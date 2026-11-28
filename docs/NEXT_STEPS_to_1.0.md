@@ -584,10 +584,21 @@ that is the C++ destructor on a reference type and it double-frees the moment th
 escapes.
 
 **Not cues, on purpose:** `len` / `contains` (`x.len` is a field on the builtins, and a user
-type declaring `def len(): int` is an ordinary method -- no operator dispatches on it),
-`at` / index (no `[]` operator on user types yet; when there is, it goes in this list),
-arithmetic operators (rejected: `+` on a user type reads as overloading, and the language
-has taken the Zig position on that).
+type declaring `def len(): int` is an ordinary method -- no operator dispatches on it).
+
+**Planned, as cues (REVERSED 2026-11-28, Sean):** arithmetic operators and index. This list
+used to reject them ("`+` on a user type reads as overloading, and the language has taken the
+Zig position on that"). Sean reversed it: the motivation is scipy / scikit-learn /
+pytorch-compatible APIs, so that numeric Python ports to Zebra without rewriting every
+`a + b` and `a[i, j]` as a method call. Design: Fable's proposal (wiki
+`project_zebra-operator-cues_2026-11-28`), ten rules -- the cues `plus minus times div rem
+negate`, their `r`- and `Assign` forms, `at` / `set`; overloads only for these cues, by
+parameter count and type; no `throws`, no defaults; comparison unchanged. Lowered by a rewrite
+pass after the checker, so both emitters see plain calls. First consumer: zebra-sci (NDArray),
+golden-tested against the Python libraries on both backends. NOT in the first cut: generic `+`
+over a type parameter (four missing pieces), `**` / `//` (Zebra has neither operator), slices,
+and a cue on a generic class, an interface, an `extend` or a mixin. Step 0 is BUG-822: every
+arithmetic use of a user type is refused by the checker until a cue gives it meaning.
 
 ## ITERATORS / GENERATORS — a real gap, with a real receipt
 

@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-816. Next new bug: BUG-817.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-822. Next new bug: BUG-823.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -43,6 +43,84 @@
 > `--release`; BUG-228 shipped Debug binaries from `--release` for four days under 19
 > green gates. If an entry claims a safety property, it must say which mode it was
 > measured in.
+
+---
+
+### BUG-821: a parameter named like a method of its class passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, reproduced on fe5a48c)
+- **Repro:** `class R` with `var s: int = 0` and `def seed(seed: int)` / `this.s = seed`; `r.seed(4)`.
+  `-c` exits 0; a build fails inside zig: "function parameter shadows declaration of 'seed'". The
+  same with `cue init(seed: int)` beside a method `seed`.
+- **Family:** BUG-483 (a parameter named like a `use`d module) and BUG-497 (a method named `self`):
+  an emitted declaration and a user name meeting in one Zig scope. Neither fix covered a parameter
+  against a sibling method.
+- **Fix shape:** rename the parameter on emit (the way locals that collide are), or refuse it in the
+  checker naming the method. Renaming is better: `def seed(seed: int)` is ordinary Python-shaped
+  code, and the program is unambiguous in Zebra. Check the V route too.
+- **Control when fixing:** the repro builds and prints 4; a parameter that shadows nothing is
+  emitted unchanged.
+
+---
+
+### BUG-820: a method named `std` makes the emitted `std` ambiguous inside its class
+- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci -- NumPy's `a.std()` -- and
+  narrowed here)
+- **Repro:** `class A` with `var v: float = 4.0`, `def std(): float` / `return Math.sqrt(this.v)`;
+  `a.std()`. `-c` exits 0; zig: "ambiguous reference", reported at the line of `Math.sqrt`. A method
+  `std` in a class whose code emits nothing through `std.` builds fine, and a top-level `def std`
+  did NOT reproduce, so the collision is the method declaration against the file's
+  `const std = @import("std")` inside the struct's scope.
+- **Fix shape:** emit runtime references inside a struct through a name no user member can take
+  (e.g. `@import("std")` bound once as `_zbr_std`, or the method name mangled when it is `std`), not
+  a checker refusal: `std` is a reasonable method name for a numeric library.
+- **Control when fixing:** the repro prints 2.0; a class without a `std` member emits unchanged.
+
+---
+
+### BUG-819: a defaulted parameter is not filled when the receiver's type is written through its module
+- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, reproduced on fe5a48c)
+- **Repro:** `pm.zbr` declares `class NDArray` with `def item(i: int? = nil, j: int? = nil): int`;
+  the program does `use pm`, `var a = pm.NDArray()`, `var t: pm.NDArray = a`, `t.item(0)`. `-c`
+  exits 0; zig: "member function expected 2 argument(s), found 1". With `use pm exposing NDArray`
+  and `var t: NDArray` it builds: the default fill finds the method's signature for a bare type
+  name and not for a qualified one.
+- **Fix shape:** resolve a `mod.Type` annotation to the same dep type the bare name reaches before
+  the call's defaults are filled (and check the other per-type lookups -- throws, return type --
+  for the same qualified-name gap).
+- **Control when fixing:** the repro prints 5; a missing required argument through `pm.NDArray` is
+  still refused.
+
+---
+
+### BUG-818: a namespace inside a module is not reachable through the module's name
+- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, reproduced on fe5a48c)
+- **Repro:** `pm.zbr` holds `namespace linalg` with `def norm(x: int): int`; the program does
+  `use pm` then `pm.linalg.norm(3)`. `-c` exits 0; zig: "root source file struct 'pm' has no member
+  named 'linalg'". `use pm exposing linalg` then `linalg.norm(3)` works.
+- **Fix shape:** either emit the namespace so the qualified path reaches it, or refuse
+  `pm.linalg` in the checker naming `exposing linalg`. Emitting is the one a Python port wants
+  (`np.linalg.norm`).
+- **Control when fixing:** the repro prints 6; `pm.nope.norm(3)` is refused by name.
+
+---
+
+### BUG-817: `implements` checks no members -- a class missing an interface method passes `-c`
+- **Status:** OPEN (filed 2026-11-28; found from Fable's operator-cues probe, broader than cues)
+- **Repro (def):** `interface Named` / `def name(): str`; `class P implements Named` with no `name`;
+  `var n: Named = P()`. `-c` exits 0 and `zebra diagnostics` answers `[]`; a build fails inside zig
+  with a `@compileError` "type P does not implement Named.name" -- the generated vtable's message.
+- **Repro (cue):** `interface Eq(T)` / `cue equals(other: T): bool`; `class P implements Eq(P)`
+  with no `equals`; `var e: Eq(P) = a` and `e.equals(P(1))`: the same.
+- **Cause:** the checker refuses "which does not implement" only for a coercion of a class that does
+  NOT declare `implements` (TypeChecker's coercion checks); a declaration `implements I` is taken on
+  trust, and nothing compares the class's members to I's. Without a coercion zig never builds the
+  vtable, so the missing member is not reported at all.
+- **Fix shape:** at the class declaration, for each `implements I`, refuse each member of I the class
+  (or a mixin it includes) does not provide with a matching signature, at the `implements` clause,
+  naming the member. Measure over the corpus, zebra-ide and the GameEngine first.
+- **Control when fixing:** both repros refused at the class by `-c` and `zebra diagnostics`; a class
+  that implements every member builds; a generic interface instance is checked against its
+  substituted signatures.
 
 ---
 
