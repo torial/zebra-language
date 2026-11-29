@@ -1,0 +1,22 @@
+# Helper module for struct_implements_xmod_test: an interface, a struct implementing it, and
+# functions taking and returning the interface. Has no main().
+
+interface Shape
+    def area(): int
+
+struct Sq implements Shape
+    var s: int
+    def area(): int
+        return .s * .s
+
+def total(xs: List(Shape)): int
+    var t = 0
+    for x in xs
+        t = t + x.area()
+    return t
+
+def one(s: Shape): int
+    return s.area()
+
+def makeSq(n: int): Shape
+    return Sq(n)

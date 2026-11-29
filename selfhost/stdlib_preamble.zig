@@ -607,12 +607,56 @@ pub fn _zbr_iface_eq_of(comptime T: type) _ZbrIfaceEq {
         fn _zbr_eq(a: *anyopaque, b: *anyopaque) bool {
             const x: *T = @ptrCast(@alignCast(a));
             const y: *T = @ptrCast(@alignCast(b));
+            // A struct held by an interface is boxed (below): compare the values it holds.
+            if (comptime @hasDecl(T, "_zbr_boxed")) return _zbr_val_eql(x.v, y.v);
             // A class is a pointer (its cue, else identity); a struct is a value (its
             // cue, else its fields).
             if (comptime @typeInfo(T) == .@"struct" and @hasField(T, "_type_tag")) return _zbr_val_eql(x, y);
             return _zbr_val_eql(x.*, y.*);
         }
     }._zbr_eq };
+}
+// `struct S implements I` (2026-11-29): an interface value is a pointer and a vtable, and
+// a struct is a value, so converting one COPIES it into a heap box. The box starts with
+// the `_type_tag` word every class starts with, which is what `iface is S` reads through
+// `.ptr`; the interface's thunks reach the struct's methods through `.v`. The copy is the
+// struct's own semantics (it is copied on assignment): a method called through the
+// interface changes the box, never the variable it was converted from.
+pub fn _ZbrStructBox(comptime S: type) type {
+    return struct {
+        _type_tag: u64,
+        v: S,
+        pub const _zbr_boxed = S;
+        pub const _zbr_ifaces: []const u64 = if (@hasDecl(S, "_zbr_ifaces")) S._zbr_ifaces else &.{};
+        comptime {
+            // `is` reads the tag at offset 0; a layout that moved it would read the
+            // struct's first field instead, so refuse to build rather than guess.
+            if (@offsetOf(@This(), "_type_tag") != 0) @compileError("_ZbrStructBox(" ++ @typeName(S) ++ "): the type tag is not at offset 0");
+        }
+    };
+}
+fn _ZbrIfaceObj(comptime T: type) type {
+    return if (@typeInfo(T) == .pointer) T else *_ZbrStructBox(T);
+}
+// What an interface's `from` stores behind `.ptr`: a class pointer as it is, a struct
+// value boxed. Anything else is not a Zebra type that can implement an interface.
+pub fn _zbr_iface_obj(v: anytype) _ZbrIfaceObj(@TypeOf(v)) {
+    const T = @TypeOf(v);
+    if (comptime @typeInfo(T) == .pointer) return v;
+    if (comptime !(@typeInfo(T) == .@"struct" and @hasDecl(T, "_zbr_tag"))) @compileError(@typeName(T) ++ " is neither a class nor a struct that implements an interface");
+    const b = _allocator.create(_ZbrStructBox(T)) catch @panic("OOM");
+    b.* = .{ ._type_tag = T._zbr_tag, .v = v };
+    return b;
+}
+fn _ZbrIfaceSelf(comptime T: type) type {
+    return if (@hasDecl(T, "_zbr_boxed")) *T._zbr_boxed else *T;
+}
+// The receiver an interface thunk calls the method on: the struct inside a box, else the
+// class instance itself.
+pub fn _zbr_iface_self(comptime T: type, p: *anyopaque) _ZbrIfaceSelf(T) {
+    const t: *T = @ptrCast(@alignCast(p));
+    if (comptime @hasDecl(T, "_zbr_boxed")) return &t.v;
+    return t;
 }
 fn _zbr_is_iface(comptime T: type) bool {
     return @typeInfo(T) == .@"struct" and @hasDecl(T, "VTable") and @hasField(T.VTable, "_eq");

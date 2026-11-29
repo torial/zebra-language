@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-837. Next new bug: BUG-838.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-838. Next new bug: BUG-839.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -133,6 +133,21 @@
 
 ---
 
+### BUG-838: `if iface is C as c` and `branch iface` / `on C as c` pass `-c` and fail inside zig
+- **Status:** OPEN (filed 2026-11-29; found writing `struct S implements I`, but the shape is a class's)
+- **Repro:** `interface Shape` / `def area(): float`; `class Circle implements Shape`;
+  `var s: Shape = Circle(1.0)`, then `if s is Circle as c` / `print(c.r)`. `-c` exits 0; zig: "expected
+  optional type, found 'Shape'" -- the binding is emitted as an optional unwrap (`if (s) |c|`). The
+  same program with `branch s` / `on Circle as cc` emits `switch (_zbr_val(s))` with a `.Circle` arm.
+- **What works:** `s is Circle` as a bool (it reads the type tag through `.ptr`).
+- **Fix shape:** either downcast (`c` bound to the `*Circle` behind `.ptr` when the tag matches; for a
+  struct the box's `.v`, a copy) or refuse both forms at the `as` with the bool form named. A downcast
+  is a language decision -- ask Sean which.
+- **Control when fixing:** both repros either run or are refused by `-c` and `zebra diagnostics`;
+  `s is Circle` stays a bool.
+
+---
+
 ### BUG-817: `implements` checks no members -- a class missing an interface method passes `-c`
 - **Status:** OPEN (filed 2026-11-28; found from Fable's operator-cues probe, broader than cues)
 - **Repro (def):** `interface Named` / `def name(): str`; `class P implements Named` with no `name`;
@@ -150,6 +165,9 @@
 - **Control when fixing:** both repros refused at the class by `-c` and `zebra diagnostics`; a class
   that implements every member builds; a generic interface instance is checked against its
   substituted signatures.
+- **A struct too (2026-11-29):** since `struct S implements I` parses, a struct missing a member is
+  the same leak -- zig's "no field or member function named 'name' in '_zbr_ty_R'". The fix covers
+  both declarations.
 
 ---
 

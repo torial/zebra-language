@@ -1,0 +1,32 @@
+# `struct S implements I` across modules (2026-11-29): a struct here implementing the used
+# module's interface (its `.from` boxes the copy), the used module's own struct, both into
+# its List(Shape), and a local interface on the same struct.
+
+use struct_implements_xmod_lib exposing Shape, Sq, one, total, makeSq
+
+interface Local
+    def tag(): str
+
+struct Tri implements Shape, Local
+    var b: int
+    var h: int
+    def area(): int
+        return .b * .h / 2
+    def tag(): str
+        return "tri"
+
+def main()
+    var t = Tri(4, 3)
+    print("dep param ${one(t)}")
+    var s: Shape = t
+    print("dep local ${s.area()}")
+    var xs: List(Shape) = []
+    xs.add(t)
+    xs.add(Sq(3))
+    xs.add(makeSq(2))
+    print("dep list ${total(xs)}")
+    var l: Local = t
+    print("local iface " + l.tag())
+    var q: Shape = Sq(5)
+    print("dep struct local ${q.area()} is Sq ${q is Sq}, is Tri ${s is Tri}")
+    print("struct_implements_xmod: OK")

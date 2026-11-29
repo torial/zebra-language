@@ -1,0 +1,131 @@
+# @boundary runs
+#
+# `struct S implements I` (2026-11-29, Sean asked for it). The expectation below was written
+# from the decision before the first run: a struct converted to an interface is COPIED into a
+# box (a struct is copied on assignment, QUICKSTART §6); a method called through the
+# interface changes the box, not the variable; two interface values from one conversion
+# share the box (as two holding one class instance share it); == compares the held structs
+# by value. Every coercion site QUICKSTART §16 lists, the optional forms, a super-interface,
+# a generic interface, `is`.
+
+interface Named
+    def name(): str
+
+interface Shape implements Named
+    def area(): int
+    def grow()
+
+interface Comparable(T)
+    def compareTo(other: T): int
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+
+    def area(): int
+        return .w * .h
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+struct Score implements Comparable(Score)
+    var v: int
+
+    def compareTo(other: Score): int
+        return .v - other.v
+
+class Circle implements Shape
+    var r: int
+    cue init(r: int)
+        .r = r
+    def area(): int
+        return 3 * .r * .r
+    def name(): str
+        return "circle ${.r}"
+    def grow()
+        .r = .r + 1
+
+class Holder
+    var s: Shape = Rect(1, 1)
+    var t: Shape
+
+    cue init(t: Shape)
+        .t = t
+
+def mk(n: int): Shape
+    return Rect(n, 2)
+
+def describe(s: Shape): str
+    return s.name() + " = ${s.area()}"
+
+def label(n: Named): str
+    return "named " + n.name()
+
+def maybe(s: Shape?): str
+    if s as v
+        return "some " + v.name()
+    return "none"
+
+def cmp(a: Comparable(Score), b: Score): int
+    return a.compareTo(b)
+
+def main()
+    var r = Rect(2, 3)
+    var s: Shape = r
+    print("local: " + describe(s))
+    print("param: " + describe(r))
+    print("ctor arg: " + describe(Rect(4, 5)))
+    print("return: " + describe(mk(3)))
+    # a struct is COPIED in: growing through the interface leaves `r` alone
+    s.grow()
+    print("after grow: s " + s.name() + ", r " + r.name())
+    # two interface values from one conversion share the one box
+    var s2: Shape = s
+    s2.grow()
+    print("shared box: s " + s.name() + ", s2 " + s2.name())
+    # and a struct copied out of `r` after the conversion is not affected by either
+    r.grow()
+    print("r grown alone: r " + r.name() + ", s " + s.name())
+    # assignment into an existing interface slot
+    var a: Shape = Circle(1)
+    print("before assign: " + describe(a))
+    a = Rect(7, 1)
+    print("after assign: " + describe(a))
+    # List(I).add, mixed with a class
+    var xs: List(Shape) = []
+    xs.add(Rect(1, 2))
+    xs.add(Circle(2))
+    xs.add(r)
+    var total = 0
+    for x in xs
+        total = total + x.area()
+    print("list total ${total}")
+    # a field and its default
+    var h = Holder(Rect(9, 9))
+    print("field default: " + h.s.name() + ", field: " + h.t.name())
+    # upcast to the super-interface
+    print("super: " + label(Rect(5, 5)))
+    var n: Named = s
+    print("super local: " + n.name())
+    # optional
+    var o: Shape? = Rect(6, 1)
+    print("optional: " + maybe(o))
+    var no: Shape? = nil
+    print("optional nil: " + maybe(no))
+    var orr: Rect? = Rect(8, 1)
+    print("optional struct: " + maybe(orr))
+    # generic interface
+    print("generic: ${cmp(Score(10), Score(3))}")
+    # is
+    print("is Rect ${s is Rect}, is Circle ${s is Circle}, assigned a is Rect ${a is Rect}")
+    print("is Named ${s is Named}")
+    # equality: equal structs compare equal, as struct values do
+    var e1: Shape = Rect(2, 2)
+    var e2: Shape = Rect(2, 2)
+    var e3: Shape = Rect(2, 3)
+    var c1: Shape = Circle(2)
+    print("eq ${e1 == e2}, ne ${e1 == e3}, struct vs class ${e1 == c1}")
+    print("struct_implements: OK")

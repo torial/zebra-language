@@ -630,10 +630,13 @@ index cues". How it is put together, so the next change lands in the right place
   `a > 0.5` giving a mask array, and `a[mask]`. Today `==` goes through `cue equals` and
   the ordering operators through `cue compare`, both fixed to a bool / int result, so a NumPy-shaped
   mask has no spelling. Generic `+` stays out until zebra-sci asks for it (Fable: not needed).
-- **QUESTION FOR SEAN (Fable noticed, 2026-11-29): `struct X implements I`.** The parser refuses it
-  ("unexpected top-level token: 'implements'"), yet `Ast.DeclStruct` carries an `ifaces` list that
-  AstBuilder builds and nothing fills -- the retired bootstrap's AST had `s.implements` for structs.
-  Add the syntax (a struct value into an interface slot), or drop the field. Not decided here.
+- **`struct X implements I` -- DECIDED and BUILT 2026-11-29 (Sean: "I'd like struct X implements I
+  support").** Fable had noticed the parser refused it while `Ast.DeclStruct.ifaces` was built and
+  never filled. The conversion copies the struct into a runtime box (`_ZbrStructBox`, tag first so
+  `is` reads it as a class's tag) and goes through the interface's own `from`; QUICKSTART §16 has the
+  semantics. Pinned by `test/boundary/struct_implements_probe.zbr` (written before the first run)
+  and `test/struct_implements_xmod_test.zbr`. Not in it: `is S as s` (BUG-838, classes too) and a
+  front-end check for a missing member (BUG-817, classes too).
 - **Speed, for the runtime / stdlib queue rather than this one** (Fable's measurements, 2026-11-28):
   a 400x400 matmul in zebra-sci is ~30x NumPy. On the V route, VSL's dgemm took 10.8 ms single-
   threaded against OpenBLAS's 3.7 ms, so a way to CALL a V library from Zebra would gain more

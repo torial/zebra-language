@@ -1678,6 +1678,7 @@ smoke_run test/bug835_optional_param_test.zbr "bug835: OK"
 smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:19:17: error: type mismatch: expected int, got str"
 smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:20:17: error: type mismatch: expected str, got int"
 smoke_run test/bug834_local_named_like_fn_test.zbr "bug834: OK"
+smoke_run test/struct_implements_xmod_test.zbr "struct_implements_xmod: OK"
 smoke_tc_fail test/fail_fixtures/bug837_call_scalar_local_test.zbr 'bug837_call_scalar_local_test.zbr:8:11: error: `count` is a local holding int, not a function: it cannot be called'
 smoke_tc_fail test/fail_fixtures/bug837_call_scalar_local_test.zbr 'bug837_call_scalar_local_test.zbr:10:11: error: `name` is a local holding str, not a function: it cannot be called'
 # V-route fixes (Fable, 2026-11-29): BUG-829 / 833 module and local names, BUG-836 an operand

@@ -1887,6 +1887,16 @@ class Parser
         const _dl = .peek().line
         const _dc = .peek().col - 1
         const name = .eatId()?
+        # `struct Point implements Shape, Printable` (2026-11-29, Sean): a struct value
+        # converts to an interface it implements, as a class instance does; the
+        # interface holds a heap COPY (a struct is a value -- QUICKSTART §16).
+        var ifaces = List(str)()
+        if .textIs("implements")
+            .advance()
+            ifaces.add(.eatTypeName()?)
+            while .textIs(",")
+                .advance()
+                ifaces.add(.eatTypeName()?)
         .skipEol()
         var members = List(PNode)()
         var invs = List(PNode)()
@@ -1905,7 +1915,6 @@ class Parser
                     members.add(pd)
             if .isDedent()
                 .advance()
-        var ifaces = List(str)()
         var type_params = List(str)()
         return PNode.struct_(PClass(name, type_params, ifaces, List(str)(), members, invs, is_reflectable, is_derive_debug, is_derive_eq, is_derive_hash, nil, _dl, _dc))
 

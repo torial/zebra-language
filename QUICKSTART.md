@@ -1043,6 +1043,8 @@ var p3 = Point(3, 4)              # positional — x=3, y=4
   assignment positions (the compiler auto-materialises the temporary).
   Expression-position chains (call args, compound expressions) still need a
   manual temp — see §27.
+- **A struct may implement an interface** (`struct Rect implements Shape`); converting it
+  copies the value into a box the interface holds -- §16.
 - **Empty / marker types are legal.** A body-less `struct` or `class` is a valid
   instantiable marker type (type tags, phantom types):
   ```zebra
@@ -2229,7 +2231,31 @@ if obj is Printable
 ```
 
 - `implements` declares interface conformance — the compiler verifies all
-  required methods exist via `comptime { Iface.check(@This()); }`.
+  required methods exist via `comptime { Iface.check(@This()); }`. (That check runs inside zig,
+  so a missing method is reported there, not by `-c` -- BUG-817.)
+- **A struct implements an interface the same way** (`struct Rect implements Shape, Named`),
+  and converts at every site a class does. A struct is a value, so the conversion **copies** it
+  into a box the interface holds: a method called through the interface changes that box, never
+  the variable it came from; two interface values made from one conversion (`var s2: Shape = s`)
+  share the box, as two holding one class instance share it; `==` compares the held structs by
+  value. `iface is Rect` works; `iface is Rect as r` does not yet, for a class either (BUG-838).
+  ```zebra
+  interface Shape
+      def area(): int
+      def grow()
+
+  struct Rect implements Shape
+      var w: int
+      var h: int
+      def area(): int
+          return .w * .h
+      def grow()
+          .w = .w + 1
+
+  var r = Rect(2, 3)
+  var s: Shape = r      # a copy of r
+  s.grow()              # s holds 3x3; r is still 2x3
+  ```
 - A class instance converts to an interface it implements wherever one is expected -- a
   local, a parameter, a return, a field and its default, an assignment, `List(I).add` --
   and the same holds for the interface held optionally (`var s: Printable? = Dog("rex")`,

@@ -3501,588 +3501,602 @@ pub const _zbr_ty_Parser = struct {
         const _dc: i64 = (self.peek().col - 1);
 // zbr:selfhost/Parser.zbr:1889
         const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:1890
-        self.skipEol();
-// zbr:selfhost/Parser.zbr:1891
-        var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:1892
-        var invs = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:1893
-        if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:1894
-            self.advance();
-// zbr:selfhost/Parser.zbr:1895
-            while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:1896
-                self.skipEol();
-// zbr:selfhost/Parser.zbr:1897
-                if (self.isDedent()) {
-                    break;
-                }
-// zbr:selfhost/Parser.zbr:1899
-                const pd = (try self.parseMemberDecl(false));
-// zbr:selfhost/Parser.zbr:1900
-                if (_zbr_val(pd) == .invariant_decl) {
-                    const inv_exprs = pd.invariant_decl;
-// zbr:selfhost/Parser.zbr:1901
-                    const inv_list: _ZbrList(_zbr_ty_PNode) = inv_exprs;
-// zbr:selfhost/Parser.zbr:1902
-                    for (inv_list.items) |inv_e| {
-// zbr:selfhost/Parser.zbr:1903
-                        invs.append(_zbr_rt._allocator, inv_e) catch @panic("OOM");
-                    }
-                } else {
-// zbr:selfhost/Parser.zbr:1905
-                    members.append(_zbr_rt._allocator, pd) catch @panic("OOM");
-                }
-            }
-// zbr:selfhost/Parser.zbr:1906
-            if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:1907
-                self.advance();
-            }
-        }
-// zbr:selfhost/Parser.zbr:1908
-        const ifaces = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:1909
-        const type_params = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:1910
-        return _zbr_ty_PNode{ .struct_ = blk_box_6: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "struct_")) = _zbr_ty_PClass.init(name, type_params, ifaces, _zbr_new(_ZbrList([]const u8)), members, invs, is_reflectable, is_derive_debug, is_derive_eq, is_derive_hash, null, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_6 _bp; } };
-    }
-
-    // zbr:selfhost/Parser.zbr:1915
-    pub fn parseConstraintClause(self: *_zbr_ty_Parser, tp: []const u8) anyerror![]const u8 {
-        @setRuntimeSafety(true);
-        defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:1916
-        (try self.expectText("where"));
-// zbr:selfhost/Parser.zbr:1917
-        const again: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:1918
-        if (!std.mem.eql(u8, again, tp)) {
-// zbr:selfhost/Parser.zbr:1919
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1919", .message = self.errorAt(_str_concat(_str_concat(_str_concat(_str_concat("`where` must name the type parameter it constrains: write `", tp, _zbr_rt._allocator), " where ", _zbr_rt._allocator), tp, _zbr_rt._allocator), " implements ...`", _zbr_rt._allocator)) }; return error.ZebraError; }
-        }
-// zbr:selfhost/Parser.zbr:1920
-        (try self.expectText("implements"));
-// zbr:selfhost/Parser.zbr:1921
-        return (try self.eatTypeName());
-    }
-
-    // zbr:selfhost/Parser.zbr:1923
-    pub fn parseInterfaceDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
-        @setRuntimeSafety(true);
-        defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:1924
-        (try self.expectText("interface"));
-// zbr:selfhost/Parser.zbr:1925
-        const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:1926
-        const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:1927
-        var name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:1928
-        var type_params = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:1931
-        if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:1932
-            name = self.peek().text;
-// zbr:selfhost/Parser.zbr:1933
-            self.advance();
-// zbr:selfhost/Parser.zbr:1934
-            if ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:1935
-                type_params.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:1936
-                while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:1937
-                    self.advance();
-// zbr:selfhost/Parser.zbr:1938
-                    type_params.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
-                }
-            }
-// zbr:selfhost/Parser.zbr:1939
-            (try self.expectText(")"));
-        } else {
-// zbr:selfhost/Parser.zbr:1941
-            name = (try self.eatId());
-        }
-// zbr:selfhost/Parser.zbr:1942
         var ifaces = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:1943
+// zbr:selfhost/Parser.zbr:1894
         if (self.textIs("implements")) {
-// zbr:selfhost/Parser.zbr:1944
+// zbr:selfhost/Parser.zbr:1895
             self.advance();
-// zbr:selfhost/Parser.zbr:1945
+// zbr:selfhost/Parser.zbr:1896
             ifaces.append(_zbr_rt._allocator, _intern((try self.eatTypeName()))) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:1946
+// zbr:selfhost/Parser.zbr:1897
             while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:1947
+// zbr:selfhost/Parser.zbr:1898
                 self.advance();
-// zbr:selfhost/Parser.zbr:1948
+// zbr:selfhost/Parser.zbr:1899
                 ifaces.append(_zbr_rt._allocator, _intern((try self.eatTypeName()))) catch @panic("OOM");
             }
         }
-// zbr:selfhost/Parser.zbr:1949
+// zbr:selfhost/Parser.zbr:1900
         self.skipEol();
-// zbr:selfhost/Parser.zbr:1950
+// zbr:selfhost/Parser.zbr:1901
         var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:1951
+// zbr:selfhost/Parser.zbr:1902
+        var invs = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:1903
         if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:1952
+// zbr:selfhost/Parser.zbr:1904
             self.advance();
-// zbr:selfhost/Parser.zbr:1953
+// zbr:selfhost/Parser.zbr:1905
             while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:1954
+// zbr:selfhost/Parser.zbr:1906
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:1955
+// zbr:selfhost/Parser.zbr:1907
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:1957
-                members.append(_zbr_rt._allocator, (try self.parseMemberDecl(false))) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:1909
+                const pd = (try self.parseMemberDecl(false));
+// zbr:selfhost/Parser.zbr:1910
+                if (_zbr_val(pd) == .invariant_decl) {
+                    const inv_exprs = pd.invariant_decl;
+// zbr:selfhost/Parser.zbr:1911
+                    const inv_list: _ZbrList(_zbr_ty_PNode) = inv_exprs;
+// zbr:selfhost/Parser.zbr:1912
+                    for (inv_list.items) |inv_e| {
+// zbr:selfhost/Parser.zbr:1913
+                        invs.append(_zbr_rt._allocator, inv_e) catch @panic("OOM");
+                    }
+                } else {
+// zbr:selfhost/Parser.zbr:1915
+                    members.append(_zbr_rt._allocator, pd) catch @panic("OOM");
+                }
             }
-// zbr:selfhost/Parser.zbr:1958
+// zbr:selfhost/Parser.zbr:1916
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:1959
+// zbr:selfhost/Parser.zbr:1917
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:1962
-        if ((@as(i64, @intCast(members.items.len)) == 0)) {
-// zbr:selfhost/Parser.zbr:1963
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1963", .message = self.errorAt(_str_concat(_str_concat("interface '", name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:1918
+        const type_params = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/Parser.zbr:1919
+        return _zbr_ty_PNode{ .struct_ = blk_box_6: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "struct_")) = _zbr_ty_PClass.init(name, type_params, ifaces, _zbr_new(_ZbrList([]const u8)), members, invs, is_reflectable, is_derive_debug, is_derive_eq, is_derive_hash, null, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_6 _bp; } };
+    }
+
+    // zbr:selfhost/Parser.zbr:1924
+    pub fn parseConstraintClause(self: *_zbr_ty_Parser, tp: []const u8) anyerror![]const u8 {
+        @setRuntimeSafety(true);
+        defer self._check_invariant();
+// zbr:selfhost/Parser.zbr:1925
+        (try self.expectText("where"));
+// zbr:selfhost/Parser.zbr:1926
+        const again: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:1927
+        if (!std.mem.eql(u8, again, tp)) {
+// zbr:selfhost/Parser.zbr:1928
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1928", .message = self.errorAt(_str_concat(_str_concat(_str_concat(_str_concat("`where` must name the type parameter it constrains: write `", tp, _zbr_rt._allocator), " where ", _zbr_rt._allocator), tp, _zbr_rt._allocator), " implements ...`", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
+// zbr:selfhost/Parser.zbr:1929
+        (try self.expectText("implements"));
+// zbr:selfhost/Parser.zbr:1930
+        return (try self.eatTypeName());
+    }
+
+    // zbr:selfhost/Parser.zbr:1932
+    pub fn parseInterfaceDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
+        @setRuntimeSafety(true);
+        defer self._check_invariant();
+// zbr:selfhost/Parser.zbr:1933
+        (try self.expectText("interface"));
+// zbr:selfhost/Parser.zbr:1934
+        const _dl: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:1935
+        const _dc: i64 = (self.peek().col - 1);
+// zbr:selfhost/Parser.zbr:1936
+        var name: []const u8 = "";
+// zbr:selfhost/Parser.zbr:1937
+        var type_params = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/Parser.zbr:1940
+        if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:1941
+            name = self.peek().text;
+// zbr:selfhost/Parser.zbr:1942
+            self.advance();
+// zbr:selfhost/Parser.zbr:1943
+            if ((!self.textIs(")"))) {
+// zbr:selfhost/Parser.zbr:1944
+                type_params.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:1945
+                while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:1946
+                    self.advance();
+// zbr:selfhost/Parser.zbr:1947
+                    type_params.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
+                }
+            }
+// zbr:selfhost/Parser.zbr:1948
+            (try self.expectText(")"));
+        } else {
+// zbr:selfhost/Parser.zbr:1950
+            name = (try self.eatId());
+        }
+// zbr:selfhost/Parser.zbr:1951
+        var ifaces = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/Parser.zbr:1952
+        if (self.textIs("implements")) {
+// zbr:selfhost/Parser.zbr:1953
+            self.advance();
+// zbr:selfhost/Parser.zbr:1954
+            ifaces.append(_zbr_rt._allocator, _intern((try self.eatTypeName()))) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:1955
+            while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:1956
+                self.advance();
+// zbr:selfhost/Parser.zbr:1957
+                ifaces.append(_zbr_rt._allocator, _intern((try self.eatTypeName()))) catch @panic("OOM");
+            }
+        }
+// zbr:selfhost/Parser.zbr:1958
+        self.skipEol();
+// zbr:selfhost/Parser.zbr:1959
+        var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:1960
+        if (self.isIndent()) {
+// zbr:selfhost/Parser.zbr:1961
+            self.advance();
+// zbr:selfhost/Parser.zbr:1962
+            while (((!self.isDedent()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:1963
+                self.skipEol();
 // zbr:selfhost/Parser.zbr:1964
+                if (self.isDedent()) {
+                    break;
+                }
+// zbr:selfhost/Parser.zbr:1966
+                members.append(_zbr_rt._allocator, (try self.parseMemberDecl(false))) catch @panic("OOM");
+            }
+// zbr:selfhost/Parser.zbr:1967
+            if (self.isDedent()) {
+// zbr:selfhost/Parser.zbr:1968
+                self.advance();
+            }
+        }
+// zbr:selfhost/Parser.zbr:1971
+        if ((@as(i64, @intCast(members.items.len)) == 0)) {
+// zbr:selfhost/Parser.zbr:1972
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1972", .message = self.errorAt(_str_concat(_str_concat("interface '", name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
+        }
+// zbr:selfhost/Parser.zbr:1973
         return _zbr_ty_PNode{ .interface_ = blk_box_7: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "interface_")) = _zbr_ty_PClass.init(name, type_params, ifaces, _zbr_new(_ZbrList([]const u8)), members, _zbr_new(_ZbrList(_zbr_ty_PNode)), false, false, false, false, null, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_7 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:1966
+    // zbr:selfhost/Parser.zbr:1975
     pub fn parseMixinDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:1967
-        (try self.expectText("mixin"));
-// zbr:selfhost/Parser.zbr:1968
-        const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:1969
-        const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:1970
-        const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:1971
-        self.skipEol();
-// zbr:selfhost/Parser.zbr:1972
-        var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:1973
-        if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:1974
-            self.advance();
-// zbr:selfhost/Parser.zbr:1975
-            while (((!self.isDedent()) and (!self.isEof()))) {
 // zbr:selfhost/Parser.zbr:1976
-                self.skipEol();
+        (try self.expectText("mixin"));
 // zbr:selfhost/Parser.zbr:1977
+        const _dl: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:1978
+        const _dc: i64 = (self.peek().col - 1);
+// zbr:selfhost/Parser.zbr:1979
+        const name: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:1980
+        self.skipEol();
+// zbr:selfhost/Parser.zbr:1981
+        var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:1982
+        if (self.isIndent()) {
+// zbr:selfhost/Parser.zbr:1983
+            self.advance();
+// zbr:selfhost/Parser.zbr:1984
+            while (((!self.isDedent()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:1985
+                self.skipEol();
+// zbr:selfhost/Parser.zbr:1986
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:1979
+// zbr:selfhost/Parser.zbr:1988
                 members.append(_zbr_rt._allocator, (try self.parseMemberDecl(false))) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:1980
+// zbr:selfhost/Parser.zbr:1989
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:1981
+// zbr:selfhost/Parser.zbr:1990
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:1982
+// zbr:selfhost/Parser.zbr:1991
         const empty_str_list = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:1983
+// zbr:selfhost/Parser.zbr:1992
         if ((@as(i64, @intCast(members.items.len)) == 0)) {
-// zbr:selfhost/Parser.zbr:1984
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1984", .message = self.errorAt(_str_concat(_str_concat("mixin '", name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:1993
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:1993", .message = self.errorAt(_str_concat(_str_concat("mixin '", name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:1985
+// zbr:selfhost/Parser.zbr:1994
         return _zbr_ty_PNode{ .mixin_ = blk_box_8: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "mixin_")) = _zbr_ty_PClass.init(name, empty_str_list, empty_str_list, empty_str_list, members, _zbr_new(_ZbrList(_zbr_ty_PNode)), false, false, false, false, null, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_8 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:1987
+    // zbr:selfhost/Parser.zbr:1996
     pub fn parseExtendDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:1988
+// zbr:selfhost/Parser.zbr:1997
         (try self.expectText("extend"));
-// zbr:selfhost/Parser.zbr:1989
+// zbr:selfhost/Parser.zbr:1998
         const target_name: []const u8 = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:1990
+// zbr:selfhost/Parser.zbr:1999
         self.skipEol();
-// zbr:selfhost/Parser.zbr:1991
+// zbr:selfhost/Parser.zbr:2000
         var members = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:1992
+// zbr:selfhost/Parser.zbr:2001
         if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:1993
+// zbr:selfhost/Parser.zbr:2002
             self.advance();
-// zbr:selfhost/Parser.zbr:1994
+// zbr:selfhost/Parser.zbr:2003
             while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:1995
+// zbr:selfhost/Parser.zbr:2004
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:1996
+// zbr:selfhost/Parser.zbr:2005
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:1998
+// zbr:selfhost/Parser.zbr:2007
                 members.append(_zbr_rt._allocator, (try self.parseMemberDecl(false))) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:1999
+// zbr:selfhost/Parser.zbr:2008
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2000
+// zbr:selfhost/Parser.zbr:2009
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:2001
+// zbr:selfhost/Parser.zbr:2010
         if ((@as(i64, @intCast(members.items.len)) == 0)) {
-// zbr:selfhost/Parser.zbr:2002
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2002", .message = self.errorAt(_str_concat(_str_concat("extend '", target_name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2011
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2011", .message = self.errorAt(_str_concat(_str_concat("extend '", target_name, _zbr_rt._allocator), "' must have a body", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2003
+// zbr:selfhost/Parser.zbr:2012
         return _zbr_ty_PNode{ .extend_ = blk_box_9: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "extend_")) = _zbr_ty_PExtend.init(target_name, members); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_9 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2005
+    // zbr:selfhost/Parser.zbr:2014
     pub fn parseUnionDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2006
-        (try self.expectText("union"));
-// zbr:selfhost/Parser.zbr:2007
-        const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2008
-        const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:2009
-        const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2010
-        self.skipEol();
-// zbr:selfhost/Parser.zbr:2011
-        var variants = _zbr_new(_ZbrList(_zbr_ty_PUnionVariant));
-// zbr:selfhost/Parser.zbr:2012
-        if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2013
-            self.advance();
-// zbr:selfhost/Parser.zbr:2014
-            while (((!self.isDedent()) and (!self.isEof()))) {
 // zbr:selfhost/Parser.zbr:2015
-                self.skipEol();
+        (try self.expectText("union"));
 // zbr:selfhost/Parser.zbr:2016
+        const _dl: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2017
+        const _dc: i64 = (self.peek().col - 1);
+// zbr:selfhost/Parser.zbr:2018
+        const name: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:2019
+        self.skipEol();
+// zbr:selfhost/Parser.zbr:2020
+        var variants = _zbr_new(_ZbrList(_zbr_ty_PUnionVariant));
+// zbr:selfhost/Parser.zbr:2021
+        if (self.isIndent()) {
+// zbr:selfhost/Parser.zbr:2022
+            self.advance();
+// zbr:selfhost/Parser.zbr:2023
+            while (((!self.isDedent()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:2024
+                self.skipEol();
+// zbr:selfhost/Parser.zbr:2025
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:2018
-                const vname_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2019
-                const vname_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2020
-                const vname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2021
-                var vtype: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2022
-                if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2023
-                    self.advance();
-// zbr:selfhost/Parser.zbr:2025
-                    if (self.textIs("^")) {
-// zbr:selfhost/Parser.zbr:2026
-                        self.advance();
 // zbr:selfhost/Parser.zbr:2027
+                const vname_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2028
+                const vname_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:2029
+                const vname: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:2030
+                var vtype: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2031
+                if (self.textIs(":")) {
+// zbr:selfhost/Parser.zbr:2032
+                    self.advance();
+// zbr:selfhost/Parser.zbr:2034
+                    if (self.textIs("^")) {
+// zbr:selfhost/Parser.zbr:2035
+                        self.advance();
+// zbr:selfhost/Parser.zbr:2036
                         vtype = _str_concat("^", (try self.eatTypeName()), _zbr_rt._allocator);
                     } else {
-// zbr:selfhost/Parser.zbr:2029
+// zbr:selfhost/Parser.zbr:2038
                         vtype = (try self.eatTypeName());
                     }
-// zbr:selfhost/Parser.zbr:2030
+// zbr:selfhost/Parser.zbr:2039
                     if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2031
+// zbr:selfhost/Parser.zbr:2040
                         self.advance();
-// zbr:selfhost/Parser.zbr:2032
+// zbr:selfhost/Parser.zbr:2041
                         vtype = _str_concat(vtype, "?", _zbr_rt._allocator);
                     }
                 }
-// zbr:selfhost/Parser.zbr:2033
+// zbr:selfhost/Parser.zbr:2042
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2034
+// zbr:selfhost/Parser.zbr:2043
                 variants.append(_zbr_rt._allocator, _zbr_ty_PUnionVariant.init(vname, vtype, vname_line, vname_col)) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:2035
+// zbr:selfhost/Parser.zbr:2044
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2036
+// zbr:selfhost/Parser.zbr:2045
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:2037
+// zbr:selfhost/Parser.zbr:2046
         return _zbr_ty_PNode{ .union_decl = blk_box_10: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "union_decl")) = _zbr_ty_PUnionDecl.init(name, variants, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_10 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2043
+    // zbr:selfhost/Parser.zbr:2052
     pub fn eatTypeNameOpt(self: *_zbr_ty_Parser) anyerror![]const u8 {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2044
+// zbr:selfhost/Parser.zbr:2053
         var tn: []const u8 = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2045
+// zbr:selfhost/Parser.zbr:2054
         if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2046
+// zbr:selfhost/Parser.zbr:2055
             self.advance();
-// zbr:selfhost/Parser.zbr:2047
+// zbr:selfhost/Parser.zbr:2056
             tn = _str_concat(tn, "?", _zbr_rt._allocator);
         }
-// zbr:selfhost/Parser.zbr:2048
+// zbr:selfhost/Parser.zbr:2057
         return tn;
     }
 
-    // zbr:selfhost/Parser.zbr:2050
+    // zbr:selfhost/Parser.zbr:2059
     pub fn parseSigDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2051
+// zbr:selfhost/Parser.zbr:2060
         (try self.expectText("sig"));
-// zbr:selfhost/Parser.zbr:2052
+// zbr:selfhost/Parser.zbr:2061
         const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2053
+// zbr:selfhost/Parser.zbr:2062
         const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:2054
+// zbr:selfhost/Parser.zbr:2063
         var name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2055
+// zbr:selfhost/Parser.zbr:2064
         var has_params: bool = false;
-// zbr:selfhost/Parser.zbr:2056
+// zbr:selfhost/Parser.zbr:2065
         if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:2057
+// zbr:selfhost/Parser.zbr:2066
             name = self.peek().text;
-// zbr:selfhost/Parser.zbr:2058
+// zbr:selfhost/Parser.zbr:2067
             self.advance();
-// zbr:selfhost/Parser.zbr:2059
+// zbr:selfhost/Parser.zbr:2068
             has_params = true;
         } else {
-// zbr:selfhost/Parser.zbr:2061
+// zbr:selfhost/Parser.zbr:2070
             name = (try self.eatId());
         }
-// zbr:selfhost/Parser.zbr:2062
+// zbr:selfhost/Parser.zbr:2071
         var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:2063
+// zbr:selfhost/Parser.zbr:2072
         if (has_params) {
-// zbr:selfhost/Parser.zbr:2064
+// zbr:selfhost/Parser.zbr:2073
             while ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:2065
+// zbr:selfhost/Parser.zbr:2074
                 if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2066
+// zbr:selfhost/Parser.zbr:2075
                     self.advance();
                 } else {
-// zbr:selfhost/Parser.zbr:2068
+// zbr:selfhost/Parser.zbr:2077
                     const pname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2069
+// zbr:selfhost/Parser.zbr:2078
                     var ptype: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2070
+// zbr:selfhost/Parser.zbr:2079
                     if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2071
+// zbr:selfhost/Parser.zbr:2080
                         self.advance();
-// zbr:selfhost/Parser.zbr:2072
+// zbr:selfhost/Parser.zbr:2081
                         ptype = (try self.eatTypeNameOpt());
                     }
-// zbr:selfhost/Parser.zbr:2073
+// zbr:selfhost/Parser.zbr:2082
                     var pdefault = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2074
+// zbr:selfhost/Parser.zbr:2083
                     if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:2075
+// zbr:selfhost/Parser.zbr:2084
                         self.advance();
-// zbr:selfhost/Parser.zbr:2076
+// zbr:selfhost/Parser.zbr:2085
                         pdefault.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                     }
-// zbr:selfhost/Parser.zbr:2077
+// zbr:selfhost/Parser.zbr:2086
                     params.append(_zbr_rt._allocator, _zbr_ty_PParam.init(pname, ptype, pdefault)) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/Parser.zbr:2078
+// zbr:selfhost/Parser.zbr:2087
             (try self.expectText(")"));
         }
-// zbr:selfhost/Parser.zbr:2079
+// zbr:selfhost/Parser.zbr:2088
         var return_type: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2080
+// zbr:selfhost/Parser.zbr:2089
         if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2081
+// zbr:selfhost/Parser.zbr:2090
             self.advance();
-// zbr:selfhost/Parser.zbr:2082
+// zbr:selfhost/Parser.zbr:2091
             return_type = (try self.eatTypeNameOpt());
         }
-// zbr:selfhost/Parser.zbr:2083
+// zbr:selfhost/Parser.zbr:2092
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2084
+// zbr:selfhost/Parser.zbr:2093
         return _zbr_ty_PNode{ .sig_ = blk_box_11: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "sig_")) = _zbr_ty_PSig.init(name, params, return_type, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_11 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2086
+    // zbr:selfhost/Parser.zbr:2095
     pub fn parseTypeAliasDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2087
-        (try self.expectText("type"));
-// zbr:selfhost/Parser.zbr:2088
-        var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:2089
-        var name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2090
-        if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:2093
-            name = self.peek().text;
-// zbr:selfhost/Parser.zbr:2094
-            self.advance();
-// zbr:selfhost/Parser.zbr:2095
-            while ((!self.textIs(")"))) {
 // zbr:selfhost/Parser.zbr:2096
-                if (self.textIs(",")) {
+        (try self.expectText("type"));
 // zbr:selfhost/Parser.zbr:2097
+        var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
+// zbr:selfhost/Parser.zbr:2098
+        var name: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2099
+        if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:2102
+            name = self.peek().text;
+// zbr:selfhost/Parser.zbr:2103
+            self.advance();
+// zbr:selfhost/Parser.zbr:2104
+            while ((!self.textIs(")"))) {
+// zbr:selfhost/Parser.zbr:2105
+                if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:2106
                     self.advance();
                 } else {
-// zbr:selfhost/Parser.zbr:2099
+// zbr:selfhost/Parser.zbr:2108
                     const pname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2100
+// zbr:selfhost/Parser.zbr:2109
                     (try self.expectText(":"));
-// zbr:selfhost/Parser.zbr:2101
+// zbr:selfhost/Parser.zbr:2110
                     const ptype: []const u8 = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2102
+// zbr:selfhost/Parser.zbr:2111
                     params.append(_zbr_rt._allocator, _zbr_ty_PParam.init(pname, ptype, _zbr_new(_ZbrList(_zbr_ty_PNode)))) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/Parser.zbr:2103
+// zbr:selfhost/Parser.zbr:2112
             (try self.expectText(")"));
         } else {
-// zbr:selfhost/Parser.zbr:2105
+// zbr:selfhost/Parser.zbr:2114
             name = (try self.eatId());
         }
-// zbr:selfhost/Parser.zbr:2106
+// zbr:selfhost/Parser.zbr:2115
         (try self.expectText("="));
-// zbr:selfhost/Parser.zbr:2107
+// zbr:selfhost/Parser.zbr:2116
         const base_type: []const u8 = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2108
+// zbr:selfhost/Parser.zbr:2117
         var constraint = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2109
+// zbr:selfhost/Parser.zbr:2118
         if (self.textIs("where")) {
-// zbr:selfhost/Parser.zbr:2110
+// zbr:selfhost/Parser.zbr:2119
             self.advance();
-// zbr:selfhost/Parser.zbr:2111
+// zbr:selfhost/Parser.zbr:2120
             constraint.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2112
+// zbr:selfhost/Parser.zbr:2121
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2113
+// zbr:selfhost/Parser.zbr:2122
         return _zbr_ty_PNode{ .type_alias_ = blk_box_12: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "type_alias_")) = _zbr_ty_PTypeAlias.init(name, params, base_type, constraint); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_12 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2117
+    // zbr:selfhost/Parser.zbr:2126
     pub fn parseMemberDecl(self: *_zbr_ty_Parser, is_static: bool) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2118
+// zbr:selfhost/Parser.zbr:2127
         var pending_private: bool = false;
-// zbr:selfhost/Parser.zbr:2119
+// zbr:selfhost/Parser.zbr:2128
         var pending_public: bool = false;
-// zbr:selfhost/Parser.zbr:2120
+// zbr:selfhost/Parser.zbr:2129
         if ((self.textIs("private") or self.textIs("public"))) {
-// zbr:selfhost/Parser.zbr:2121
+// zbr:selfhost/Parser.zbr:2130
             if (self.textIs("private")) {
-// zbr:selfhost/Parser.zbr:2122
+// zbr:selfhost/Parser.zbr:2131
                 pending_private = true;
             } else {
-// zbr:selfhost/Parser.zbr:2124
+// zbr:selfhost/Parser.zbr:2133
                 pending_public = true;
             }
-// zbr:selfhost/Parser.zbr:2125
-            self.advance();
-        }
-// zbr:selfhost/Parser.zbr:2126
-        var pending_profile: bool = false;
-// zbr:selfhost/Parser.zbr:2127
-        var pending_once: bool = false;
-// zbr:selfhost/Parser.zbr:2128
-        var pending_pure: bool = false;
-// zbr:selfhost/Parser.zbr:2129
-        var pending_node_export: bool = false;
-// zbr:selfhost/Parser.zbr:2130
-        var pending_tags = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:2131
-        var pending_deprecated: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2132
-        while ((self.peek().kind == _zbr_ty_TokenKind.at_id)) {
-// zbr:selfhost/Parser.zbr:2133
-            const dtext: []const u8 = self.peek().text;
 // zbr:selfhost/Parser.zbr:2134
             self.advance();
+        }
 // zbr:selfhost/Parser.zbr:2135
-            if (std.mem.eql(u8, dtext, "@deprecated")) {
+        var pending_profile: bool = false;
 // zbr:selfhost/Parser.zbr:2136
+        var pending_once: bool = false;
+// zbr:selfhost/Parser.zbr:2137
+        var pending_pure: bool = false;
+// zbr:selfhost/Parser.zbr:2138
+        var pending_node_export: bool = false;
+// zbr:selfhost/Parser.zbr:2139
+        var pending_tags = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/Parser.zbr:2140
+        var pending_deprecated: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2141
+        while ((self.peek().kind == _zbr_ty_TokenKind.at_id)) {
+// zbr:selfhost/Parser.zbr:2142
+            const dtext: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:2143
+            self.advance();
+// zbr:selfhost/Parser.zbr:2144
+            if (std.mem.eql(u8, dtext, "@deprecated")) {
+// zbr:selfhost/Parser.zbr:2145
                 pending_deprecated = (try self.parseDeprecatedArg());
             } else {
-// zbr:selfhost/Parser.zbr:2137
+// zbr:selfhost/Parser.zbr:2146
                 if (std.mem.eql(u8, dtext, "@profile")) {
-// zbr:selfhost/Parser.zbr:2138
+// zbr:selfhost/Parser.zbr:2147
                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2139
+// zbr:selfhost/Parser.zbr:2148
                     pending_profile = true;
                 } else {
-// zbr:selfhost/Parser.zbr:2140
+// zbr:selfhost/Parser.zbr:2149
                     if (std.mem.eql(u8, dtext, "@once")) {
-// zbr:selfhost/Parser.zbr:2141
+// zbr:selfhost/Parser.zbr:2150
                         self.skipEol();
-// zbr:selfhost/Parser.zbr:2142
+// zbr:selfhost/Parser.zbr:2151
                         pending_once = true;
                     } else {
-// zbr:selfhost/Parser.zbr:2143
+// zbr:selfhost/Parser.zbr:2152
                         if (std.mem.eql(u8, dtext, "@pure")) {
-// zbr:selfhost/Parser.zbr:2144
+// zbr:selfhost/Parser.zbr:2153
                             self.skipEol();
-// zbr:selfhost/Parser.zbr:2145
+// zbr:selfhost/Parser.zbr:2154
                             pending_pure = true;
                         } else {
-// zbr:selfhost/Parser.zbr:2146
+// zbr:selfhost/Parser.zbr:2155
                             if (std.mem.eql(u8, dtext, "@node_export")) {
-// zbr:selfhost/Parser.zbr:2147
+// zbr:selfhost/Parser.zbr:2156
                                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2148
+// zbr:selfhost/Parser.zbr:2157
                                 pending_node_export = true;
                             } else {
-// zbr:selfhost/Parser.zbr:2149
+// zbr:selfhost/Parser.zbr:2158
                                 if (std.mem.eql(u8, dtext, "@tag")) {
-// zbr:selfhost/Parser.zbr:2150
+// zbr:selfhost/Parser.zbr:2159
                                     if (self.textIs("(")) {
-// zbr:selfhost/Parser.zbr:2151
+// zbr:selfhost/Parser.zbr:2160
                                         self.advance();
-// zbr:selfhost/Parser.zbr:2152
+// zbr:selfhost/Parser.zbr:2161
                                         while ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:2153
+// zbr:selfhost/Parser.zbr:2162
                                             if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2154
+// zbr:selfhost/Parser.zbr:2163
                                                 self.advance();
                                             } else {
-// zbr:selfhost/Parser.zbr:2156
+// zbr:selfhost/Parser.zbr:2165
                                                 const raw_tag: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:2157
+// zbr:selfhost/Parser.zbr:2166
                                                 self.advance();
-// zbr:selfhost/Parser.zbr:2158
+// zbr:selfhost/Parser.zbr:2167
                                                 var tag_val: []const u8 = raw_tag;
-// zbr:selfhost/Parser.zbr:2159
+// zbr:selfhost/Parser.zbr:2168
                                                 if (_zebra_ge(@as(i64, @intCast(raw_tag.len)), 2)) {
-// zbr:selfhost/Parser.zbr:2160
+// zbr:selfhost/Parser.zbr:2169
                                                     tag_val = raw_tag[@intCast(1)..@intCast((@as(i64, @intCast(raw_tag.len)) - 1))];
                                                 }
-// zbr:selfhost/Parser.zbr:2161
+// zbr:selfhost/Parser.zbr:2170
                                                 pending_tags.append(_zbr_rt._allocator, _intern(tag_val)) catch @panic("OOM");
                                             }
                                         }
-// zbr:selfhost/Parser.zbr:2162
+// zbr:selfhost/Parser.zbr:2171
                                         (try self.expectText(")"));
                                     }
-// zbr:selfhost/Parser.zbr:2163
+// zbr:selfhost/Parser.zbr:2172
                                     self.skipEol();
                                 } else {
-// zbr:selfhost/Parser.zbr:2165
+// zbr:selfhost/Parser.zbr:2174
                                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2166
+// zbr:selfhost/Parser.zbr:2175
                                     std.debug.print("{s}\n", .{_str_concat(_str_concat("warning: unknown member @-directive '", dtext, _zbr_rt._allocator), "'; ignored", _zbr_rt._allocator)});
                                 }
                             }
@@ -4091,162 +4105,162 @@ pub const _zbr_ty_Parser = struct {
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:2169
+// zbr:selfhost/Parser.zbr:2178
         var is_static_here: bool = is_static;
-// zbr:selfhost/Parser.zbr:2170
+// zbr:selfhost/Parser.zbr:2179
         if ((self.textIs("static") and (((((!std.mem.eql(u8, pending_deprecated, "") or pending_profile) or pending_once) or pending_pure) or pending_node_export) or _zebra_gt(@as(i64, @intCast(pending_tags.items.len)), 0)))) {
-// zbr:selfhost/Parser.zbr:2171
+// zbr:selfhost/Parser.zbr:2180
             self.advance();
-// zbr:selfhost/Parser.zbr:2172
+// zbr:selfhost/Parser.zbr:2181
             is_static_here = true;
         }
-// zbr:selfhost/Parser.zbr:2173
+// zbr:selfhost/Parser.zbr:2182
         if (self.textIs("def")) {
-// zbr:selfhost/Parser.zbr:2174
+// zbr:selfhost/Parser.zbr:2183
             return (try self.parseMethodDecl(is_static_here, pending_private, pending_public, pending_profile, pending_once, pending_tags, false, pending_pure, pending_node_export, false, false, pending_deprecated));
         } else {
-// zbr:selfhost/Parser.zbr:2175
+// zbr:selfhost/Parser.zbr:2184
             if (self.textIs("var")) {
-// zbr:selfhost/Parser.zbr:2176
+// zbr:selfhost/Parser.zbr:2185
                 return (try self.parseDeclField(false, is_static, pending_private, pending_public));
             } else {
-// zbr:selfhost/Parser.zbr:2177
+// zbr:selfhost/Parser.zbr:2186
                 if (self.textIs("const")) {
-// zbr:selfhost/Parser.zbr:2178
+// zbr:selfhost/Parser.zbr:2187
                     return (try self.parseDeclField(true, is_static, pending_private, pending_public));
                 } else {
-// zbr:selfhost/Parser.zbr:2179
+// zbr:selfhost/Parser.zbr:2188
                     if (self.textIs("cue")) {
-// zbr:selfhost/Parser.zbr:2180
+// zbr:selfhost/Parser.zbr:2189
                         if (std.mem.eql(u8, self.peekAt(1).text, "init")) {
-// zbr:selfhost/Parser.zbr:2181
+// zbr:selfhost/Parser.zbr:2190
                             return (try self.parseDeclInit());
                         }
-// zbr:selfhost/Parser.zbr:2185
+// zbr:selfhost/Parser.zbr:2194
                         const cue_base: []const u8 = self.peekAt(1).text;
-// zbr:selfhost/Parser.zbr:2186
+// zbr:selfhost/Parser.zbr:2195
                         if ((!(std.mem.indexOf(u8, _zbr_mv_CUE_NAMES, _str_concat(_str_concat("|", cue_base, _zbr_rt._allocator), "|", _zbr_rt._allocator)) != null))) {
-// zbr:selfhost/Parser.zbr:2187
-                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2187", .message = self.errorAt(_str_concat(_str_concat("unknown cue '", cue_base, _zbr_rt._allocator), "': the cues are init, toString, equals, hash, compare, iter, next, begin, end, the operator cues plus minus times div rem negate, rplus rminus rtimes rdiv rrem, plusAssign minusAssign timesAssign divAssign remAssign, and the index cues at, set (a method the compiler calls for you; anything else is a `def`)", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2196
+                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2196", .message = self.errorAt(_str_concat(_str_concat("unknown cue '", cue_base, _zbr_rt._allocator), "': the cues are init, toString, equals, hash, compare, iter, next, begin, end, the operator cues plus minus times div rem negate, rplus rminus rtimes rdiv rrem, plusAssign minusAssign timesAssign divAssign remAssign, and the index cues at, set (a method the compiler calls for you; anything else is a `def`)", _zbr_rt._allocator)) }; return error.ZebraError; }
                         }
-// zbr:selfhost/Parser.zbr:2188
+// zbr:selfhost/Parser.zbr:2197
                         return (try self.parseMethodDecl(is_static, pending_private, pending_public, false, false, _zbr_new(_ZbrList([]const u8)), false, false, false, false, true, ""));
                     } else {
-// zbr:selfhost/Parser.zbr:2189
+// zbr:selfhost/Parser.zbr:2198
                         if (self.textIs("invariant")) {
-// zbr:selfhost/Parser.zbr:2190
+// zbr:selfhost/Parser.zbr:2199
                             return (try self.parseInvariantDecl());
                         }
                     }
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:2191
-        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2191", .message = self.errorAt(_str_concat(_str_concat("unexpected member: '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2200
+        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2200", .message = self.errorAt(_str_concat(_str_concat("unexpected member: '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
     }
 
-    // zbr:selfhost/Parser.zbr:2193
+    // zbr:selfhost/Parser.zbr:2202
     pub fn parseInvariantDecl(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2194
+// zbr:selfhost/Parser.zbr:2203
         self.advance();
-// zbr:selfhost/Parser.zbr:2195
+// zbr:selfhost/Parser.zbr:2204
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2196
+// zbr:selfhost/Parser.zbr:2205
         var expr_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2197
+// zbr:selfhost/Parser.zbr:2206
         if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2198
+// zbr:selfhost/Parser.zbr:2207
             self.advance();
-// zbr:selfhost/Parser.zbr:2199
+// zbr:selfhost/Parser.zbr:2208
             while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:2200
+// zbr:selfhost/Parser.zbr:2209
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2201
+// zbr:selfhost/Parser.zbr:2210
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:2203
+// zbr:selfhost/Parser.zbr:2212
                 expr_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2204
+// zbr:selfhost/Parser.zbr:2213
                 self.skipEol();
             }
-// zbr:selfhost/Parser.zbr:2205
+// zbr:selfhost/Parser.zbr:2214
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2206
+// zbr:selfhost/Parser.zbr:2215
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:2207
+// zbr:selfhost/Parser.zbr:2216
         return _zbr_ty_PNode{ .invariant_decl = expr_nodes };
     }
 
-    // zbr:selfhost/Parser.zbr:2209
+    // zbr:selfhost/Parser.zbr:2218
     pub fn parseDeclField(self: *_zbr_ty_Parser, is_const: bool, is_static: bool, is_private: bool, is_public: bool) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2210
+// zbr:selfhost/Parser.zbr:2219
         if (is_const) {
-// zbr:selfhost/Parser.zbr:2211
+// zbr:selfhost/Parser.zbr:2220
             (try self.expectText("const"));
         } else {
-// zbr:selfhost/Parser.zbr:2213
+// zbr:selfhost/Parser.zbr:2222
             (try self.expectText("var"));
         }
-// zbr:selfhost/Parser.zbr:2214
-        const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2215
-        const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:2216
-        const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2217
-        var type_name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2218
-        if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2219
-            self.advance();
-// zbr:selfhost/Parser.zbr:2220
-            type_name = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2221
-            if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2222
-                self.advance();
 // zbr:selfhost/Parser.zbr:2223
+        const _dl: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2224
+        const _dc: i64 = (self.peek().col - 1);
+// zbr:selfhost/Parser.zbr:2225
+        const name: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:2226
+        var type_name: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2227
+        if (self.textIs(":")) {
+// zbr:selfhost/Parser.zbr:2228
+            self.advance();
+// zbr:selfhost/Parser.zbr:2229
+            type_name = (try self.eatTypeName());
+// zbr:selfhost/Parser.zbr:2230
+            if (self.textIs("?")) {
+// zbr:selfhost/Parser.zbr:2231
+                self.advance();
+// zbr:selfhost/Parser.zbr:2232
                 type_name = _str_concat(type_name, "?", _zbr_rt._allocator);
             }
         }
-// zbr:selfhost/Parser.zbr:2224
+// zbr:selfhost/Parser.zbr:2233
         var init_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2225
+// zbr:selfhost/Parser.zbr:2234
         if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:2226
+// zbr:selfhost/Parser.zbr:2235
             self.advance();
-// zbr:selfhost/Parser.zbr:2227
+// zbr:selfhost/Parser.zbr:2236
             init_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2231
+// zbr:selfhost/Parser.zbr:2240
         if ((std.mem.eql(u8, type_name, "") and (!is_static))) {
-// zbr:selfhost/Parser.zbr:2232
+// zbr:selfhost/Parser.zbr:2241
             var fz_t: []const u8 = "<type>";
-// zbr:selfhost/Parser.zbr:2233
+// zbr:selfhost/Parser.zbr:2242
             if (_zebra_gt(@as(i64, @intCast(init_expr.items.len)), 0)) {
-// zbr:selfhost/Parser.zbr:2234
+// zbr:selfhost/Parser.zbr:2243
                 switch (_zbr_val(_zbr_at(init_expr.items, 0))) {
                     .expr_int => {
-// zbr:selfhost/Parser.zbr:2236
+// zbr:selfhost/Parser.zbr:2245
                         fz_t = "int";
                     },
                     .expr_float => {
-// zbr:selfhost/Parser.zbr:2238
+// zbr:selfhost/Parser.zbr:2247
                         fz_t = "float";
                     },
                     .expr_bool => {
-// zbr:selfhost/Parser.zbr:2240
+// zbr:selfhost/Parser.zbr:2249
                         fz_t = "bool";
                     },
                     .expr_str => {
-// zbr:selfhost/Parser.zbr:2242
+// zbr:selfhost/Parser.zbr:2251
                         fz_t = "str";
                     },
                     else => {
@@ -4254,594 +4268,594 @@ pub const _zbr_ty_Parser = struct {
                     },
                 }
             }
-// zbr:selfhost/Parser.zbr:2245
+// zbr:selfhost/Parser.zbr:2254
             const fz_kw: []const u8 = @as([]const u8, if (is_const) "const" else "var");
-// zbr:selfhost/Parser.zbr:2246
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2246", .message = self.errorAtPos(_dl, (_dc + 1), _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("field `", name, _zbr_rt._allocator), "` needs a type: write `", _zbr_rt._allocator), fz_kw, _zbr_rt._allocator), " ", _zbr_rt._allocator), name, _zbr_rt._allocator), ": ", _zbr_rt._allocator), fz_t, _zbr_rt._allocator), " = ...`", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2255
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2255", .message = self.errorAtPos(_dl, (_dc + 1), _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("field `", name, _zbr_rt._allocator), "` needs a type: write `", _zbr_rt._allocator), fz_kw, _zbr_rt._allocator), " ", _zbr_rt._allocator), name, _zbr_rt._allocator), ": ", _zbr_rt._allocator), fz_t, _zbr_rt._allocator), " = ...`", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2247
+// zbr:selfhost/Parser.zbr:2256
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2248
+// zbr:selfhost/Parser.zbr:2257
         return _zbr_ty_PNode{ .field_ = blk_box_13: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "field_")) = _zbr_ty_PField.init(name, type_name, is_const, is_static, is_private, is_public, init_expr, _dl, _dc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_13 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2250
+    // zbr:selfhost/Parser.zbr:2259
     pub fn parseDeclInit(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2251
+// zbr:selfhost/Parser.zbr:2260
         (try self.expectText("cue"));
-// zbr:selfhost/Parser.zbr:2252
+// zbr:selfhost/Parser.zbr:2261
         if (!std.mem.eql(u8, self.peek().text, "init")) {
-// zbr:selfhost/Parser.zbr:2253
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2253", .message = self.errorAt(_str_concat(_str_concat("expected 'init' after cue, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2262
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2262", .message = self.errorAt(_str_concat(_str_concat("expected 'init' after cue, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2254
+// zbr:selfhost/Parser.zbr:2263
         const was_open_call: bool = self.isOpenCall();
-// zbr:selfhost/Parser.zbr:2255
+// zbr:selfhost/Parser.zbr:2264
         self.advance();
-// zbr:selfhost/Parser.zbr:2256
+// zbr:selfhost/Parser.zbr:2265
         if ((!was_open_call)) {
-// zbr:selfhost/Parser.zbr:2257
+// zbr:selfhost/Parser.zbr:2266
             (try self.expectText("("));
         }
-// zbr:selfhost/Parser.zbr:2258
+// zbr:selfhost/Parser.zbr:2267
         var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:2259
+// zbr:selfhost/Parser.zbr:2268
         while ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:2260
+// zbr:selfhost/Parser.zbr:2269
             if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2261
+// zbr:selfhost/Parser.zbr:2270
                 self.advance();
             } else {
-// zbr:selfhost/Parser.zbr:2263
+// zbr:selfhost/Parser.zbr:2272
                 const pname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2264
+// zbr:selfhost/Parser.zbr:2273
                 var ptype: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2265
+// zbr:selfhost/Parser.zbr:2274
                 if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2266
+// zbr:selfhost/Parser.zbr:2275
                     self.advance();
-// zbr:selfhost/Parser.zbr:2267
+// zbr:selfhost/Parser.zbr:2276
                     ptype = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2268
+// zbr:selfhost/Parser.zbr:2277
                     if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2269
+// zbr:selfhost/Parser.zbr:2278
                         self.advance();
-// zbr:selfhost/Parser.zbr:2270
+// zbr:selfhost/Parser.zbr:2279
                         ptype = _str_concat(ptype, "?", _zbr_rt._allocator);
                     }
                 }
-// zbr:selfhost/Parser.zbr:2271
+// zbr:selfhost/Parser.zbr:2280
                 var pdefault = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2272
+// zbr:selfhost/Parser.zbr:2281
                 if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:2273
+// zbr:selfhost/Parser.zbr:2282
                     self.advance();
-// zbr:selfhost/Parser.zbr:2274
+// zbr:selfhost/Parser.zbr:2283
                     pdefault.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                 }
-// zbr:selfhost/Parser.zbr:2275
+// zbr:selfhost/Parser.zbr:2284
                 params.append(_zbr_rt._allocator, _zbr_ty_PParam.init(pname, ptype, pdefault)) catch @panic("OOM");
             }
         }
-// zbr:selfhost/Parser.zbr:2276
+// zbr:selfhost/Parser.zbr:2285
         (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:2277
+// zbr:selfhost/Parser.zbr:2286
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2278
+// zbr:selfhost/Parser.zbr:2287
         var stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2279
+// zbr:selfhost/Parser.zbr:2288
         if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2280
+// zbr:selfhost/Parser.zbr:2289
             stmts = (try self.parseBlock());
         }
-// zbr:selfhost/Parser.zbr:2281
+// zbr:selfhost/Parser.zbr:2290
         return _zbr_ty_PNode{ .init_ = blk_box_14: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "init_")) = _zbr_ty_PInit.init(params, stmts); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_14 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2285
+    // zbr:selfhost/Parser.zbr:2294
     pub fn parseDeprecatedArg(self: *_zbr_ty_Parser) anyerror![]const u8 {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2286
+// zbr:selfhost/Parser.zbr:2295
         var msg: []const u8 = "deprecated";
-// zbr:selfhost/Parser.zbr:2287
+// zbr:selfhost/Parser.zbr:2296
         if (self.textIs("(")) {
-// zbr:selfhost/Parser.zbr:2288
+// zbr:selfhost/Parser.zbr:2297
             self.advance();
-// zbr:selfhost/Parser.zbr:2289
+// zbr:selfhost/Parser.zbr:2298
             if ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:2290
+// zbr:selfhost/Parser.zbr:2299
                 const raw: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:2291
+// zbr:selfhost/Parser.zbr:2300
                 self.advance();
-// zbr:selfhost/Parser.zbr:2292
+// zbr:selfhost/Parser.zbr:2301
                 if (_zebra_ge(@as(i64, @intCast(raw.len)), 2)) {
-// zbr:selfhost/Parser.zbr:2293
+// zbr:selfhost/Parser.zbr:2302
                     msg = raw[@intCast(1)..@intCast((@as(i64, @intCast(raw.len)) - 1))];
                 }
             }
-// zbr:selfhost/Parser.zbr:2294
+// zbr:selfhost/Parser.zbr:2303
             (try self.expectText(")"));
         }
-// zbr:selfhost/Parser.zbr:2295
+// zbr:selfhost/Parser.zbr:2304
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2296
+// zbr:selfhost/Parser.zbr:2305
         return msg;
     }
 
-    // zbr:selfhost/Parser.zbr:2298
+    // zbr:selfhost/Parser.zbr:2307
     pub fn parseMethodDecl(self: *_zbr_ty_Parser, is_static: bool, is_private: bool, is_public: bool, is_profile: bool, is_once: bool, tags: _ZbrList([]const u8), is_export: bool, is_pure: bool, is_node_export: bool, is_extern: bool, is_cue: bool, deprecated: []const u8) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2299
+// zbr:selfhost/Parser.zbr:2308
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2300
+// zbr:selfhost/Parser.zbr:2309
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2301
+// zbr:selfhost/Parser.zbr:2310
         if (is_cue) {
-// zbr:selfhost/Parser.zbr:2302
+// zbr:selfhost/Parser.zbr:2311
             (try self.expectText("cue"));
         } else {
-// zbr:selfhost/Parser.zbr:2304
+// zbr:selfhost/Parser.zbr:2313
             (try self.expectText("def"));
         }
-// zbr:selfhost/Parser.zbr:2305
-        const _dl: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2306
-        const _dc: i64 = (self.peek().col - 1);
-// zbr:selfhost/Parser.zbr:2307
-        var name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2308
-        var has_params: bool = false;
-// zbr:selfhost/Parser.zbr:2309
-        var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:2310
-        var type_params = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:2311
-        if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:2312
-            name = self.peek().text;
-// zbr:selfhost/Parser.zbr:2313
-            self.advance();
 // zbr:selfhost/Parser.zbr:2314
+        const _dl: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2315
+        const _dc: i64 = (self.peek().col - 1);
+// zbr:selfhost/Parser.zbr:2316
+        var name: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2317
+        var has_params: bool = false;
+// zbr:selfhost/Parser.zbr:2318
+        var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
+// zbr:selfhost/Parser.zbr:2319
+        var type_params = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/Parser.zbr:2320
+        if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:2321
+            name = self.peek().text;
+// zbr:selfhost/Parser.zbr:2322
+            self.advance();
+// zbr:selfhost/Parser.zbr:2323
             has_params = true;
         } else {
-// zbr:selfhost/Parser.zbr:2316
+// zbr:selfhost/Parser.zbr:2325
             name = (try self.eatId());
         }
-// zbr:selfhost/Parser.zbr:2317
-        if (has_params) {
-// zbr:selfhost/Parser.zbr:2322
-            const saved_pos: i64 = self.pos;
-// zbr:selfhost/Parser.zbr:2323
-            var all_bare: bool = true;
-// zbr:selfhost/Parser.zbr:2324
-            while ((((!self.textIs(")")) and (!self.isEol())) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:2325
-                if (self.textIs(",")) {
 // zbr:selfhost/Parser.zbr:2326
+        if (has_params) {
+// zbr:selfhost/Parser.zbr:2331
+            const saved_pos: i64 = self.pos;
+// zbr:selfhost/Parser.zbr:2332
+            var all_bare: bool = true;
+// zbr:selfhost/Parser.zbr:2333
+            while ((((!self.textIs(")")) and (!self.isEol())) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:2334
+                if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:2335
                     self.advance();
                 } else {
-// zbr:selfhost/Parser.zbr:2327
+// zbr:selfhost/Parser.zbr:2336
                     if (((self.isId() and !std.mem.eql(u8, self.peekAt(1).text, ":")) and !std.mem.eql(u8, self.peekAt(1).text, "="))) {
-// zbr:selfhost/Parser.zbr:2328
+// zbr:selfhost/Parser.zbr:2337
                         type_params.append(_zbr_rt._allocator, _intern(self.peek().text)) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2329
+// zbr:selfhost/Parser.zbr:2338
                         self.advance();
                     } else {
-// zbr:selfhost/Parser.zbr:2331
+// zbr:selfhost/Parser.zbr:2340
                         all_bare = false;
                         break;
                     }
                 }
             }
-// zbr:selfhost/Parser.zbr:2333
+// zbr:selfhost/Parser.zbr:2342
             if (((all_bare and self.textIs(")")) and std.mem.eql(u8, self.peekAt(1).text, "("))) {
-// zbr:selfhost/Parser.zbr:2335
+// zbr:selfhost/Parser.zbr:2344
                 self.advance();
-// zbr:selfhost/Parser.zbr:2336
+// zbr:selfhost/Parser.zbr:2345
                 self.advance();
             } else {
-// zbr:selfhost/Parser.zbr:2339
+// zbr:selfhost/Parser.zbr:2348
                 self.pos = saved_pos;
-// zbr:selfhost/Parser.zbr:2340
+// zbr:selfhost/Parser.zbr:2349
                 type_params = _zbr_new(_ZbrList([]const u8));
             }
-// zbr:selfhost/Parser.zbr:2342
+// zbr:selfhost/Parser.zbr:2351
             while ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:2343
+// zbr:selfhost/Parser.zbr:2352
                 if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2344
+// zbr:selfhost/Parser.zbr:2353
                     self.advance();
                 } else {
-// zbr:selfhost/Parser.zbr:2346
+// zbr:selfhost/Parser.zbr:2355
                     const pname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2347
+// zbr:selfhost/Parser.zbr:2356
                     var ptype: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2348
+// zbr:selfhost/Parser.zbr:2357
                     if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2349
+// zbr:selfhost/Parser.zbr:2358
                         self.advance();
-// zbr:selfhost/Parser.zbr:2350
+// zbr:selfhost/Parser.zbr:2359
                         ptype = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2351
+// zbr:selfhost/Parser.zbr:2360
                         if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2352
+// zbr:selfhost/Parser.zbr:2361
                             self.advance();
-// zbr:selfhost/Parser.zbr:2353
+// zbr:selfhost/Parser.zbr:2362
                             ptype = _str_concat(ptype, "?", _zbr_rt._allocator);
                         }
                     }
-// zbr:selfhost/Parser.zbr:2354
+// zbr:selfhost/Parser.zbr:2363
                     var pdefault = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2355
+// zbr:selfhost/Parser.zbr:2364
                     if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:2356
+// zbr:selfhost/Parser.zbr:2365
                         self.advance();
-// zbr:selfhost/Parser.zbr:2357
+// zbr:selfhost/Parser.zbr:2366
                         pdefault.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                     }
-// zbr:selfhost/Parser.zbr:2358
+// zbr:selfhost/Parser.zbr:2367
                     params.append(_zbr_rt._allocator, _zbr_ty_PParam.init(pname, ptype, pdefault)) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/Parser.zbr:2359
+// zbr:selfhost/Parser.zbr:2368
             (try self.expectText(")"));
         }
-// zbr:selfhost/Parser.zbr:2360
+// zbr:selfhost/Parser.zbr:2369
         var return_type: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2363
+// zbr:selfhost/Parser.zbr:2372
         if ((has_params and self.textIs("->"))) {
-// zbr:selfhost/Parser.zbr:2364
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2364", .message = self.errorAt("the return type is written with a colon, `def f(x: int): int`, not `->` (QUICKSTART §1.5)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2373
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2373", .message = self.errorAt("the return type is written with a colon, `def f(x: int): int`, not `->` (QUICKSTART §1.5)") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2367
+// zbr:selfhost/Parser.zbr:2376
         if (has_params) {
-// zbr:selfhost/Parser.zbr:2368
+// zbr:selfhost/Parser.zbr:2377
             (try self.refuseTrailingColon());
         }
-// zbr:selfhost/Parser.zbr:2369
+// zbr:selfhost/Parser.zbr:2378
         if ((has_params and self.textIs(":"))) {
-// zbr:selfhost/Parser.zbr:2370
+// zbr:selfhost/Parser.zbr:2379
             self.advance();
-// zbr:selfhost/Parser.zbr:2371
+// zbr:selfhost/Parser.zbr:2380
             return_type = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2372
+// zbr:selfhost/Parser.zbr:2381
             if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2373
+// zbr:selfhost/Parser.zbr:2382
                 self.advance();
-// zbr:selfhost/Parser.zbr:2374
+// zbr:selfhost/Parser.zbr:2383
                 return_type = _str_concat(return_type, "?", _zbr_rt._allocator);
             }
         }
-// zbr:selfhost/Parser.zbr:2375
+// zbr:selfhost/Parser.zbr:2384
         var throws_: bool = false;
-// zbr:selfhost/Parser.zbr:2376
+// zbr:selfhost/Parser.zbr:2385
         if (self.textIs("throws")) {
-// zbr:selfhost/Parser.zbr:2377
+// zbr:selfhost/Parser.zbr:2386
             self.advance();
-// zbr:selfhost/Parser.zbr:2378
+// zbr:selfhost/Parser.zbr:2387
             throws_ = true;
         }
-// zbr:selfhost/Parser.zbr:2379
-        self.skipEol();
-// zbr:selfhost/Parser.zbr:2380
-        var stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2381
-        if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2382
-            stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2384
-            if (self.textIs("catch")) {
-// zbr:selfhost/Parser.zbr:2385
-                var catch_binding: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2386
-                const kw_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2387
-                const kw_col: i64 = self.peek().col;
 // zbr:selfhost/Parser.zbr:2388
-                self.advance();
+        self.skipEol();
 // zbr:selfhost/Parser.zbr:2389
-                if (self.textIs("|")) {
+        var stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:2390
-                    self.advance();
+        if (self.isIndent()) {
 // zbr:selfhost/Parser.zbr:2391
+            stmts = (try self.parseBlock());
+// zbr:selfhost/Parser.zbr:2393
+            if (self.textIs("catch")) {
+// zbr:selfhost/Parser.zbr:2394
+                var catch_binding: []const u8 = "";
+// zbr:selfhost/Parser.zbr:2395
+                const kw_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2396
+                const kw_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:2397
+                self.advance();
+// zbr:selfhost/Parser.zbr:2398
+                if (self.textIs("|")) {
+// zbr:selfhost/Parser.zbr:2399
+                    self.advance();
+// zbr:selfhost/Parser.zbr:2400
                     catch_binding = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2392
+// zbr:selfhost/Parser.zbr:2401
                     (try self.expectText("|"));
                 } else {
-// zbr:selfhost/Parser.zbr:2393
+// zbr:selfhost/Parser.zbr:2402
                     if ((_zbr_val(self.peek().kind) == .id)) {
-// zbr:selfhost/Parser.zbr:2396
-                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2396", .message = self.errorAt(_str_concat(_str_concat("the catch binding goes between pipes: `catch |", self.peek().text, _zbr_rt._allocator), "|`", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2405
+                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2405", .message = self.errorAt(_str_concat(_str_concat("the catch binding goes between pipes: `catch |", self.peek().text, _zbr_rt._allocator), "|`", _zbr_rt._allocator)) }; return error.ZebraError; }
                     }
                 }
-// zbr:selfhost/Parser.zbr:2397
+// zbr:selfhost/Parser.zbr:2406
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2398
+// zbr:selfhost/Parser.zbr:2407
                 const catch_stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2399
+// zbr:selfhost/Parser.zbr:2408
                 var wrapped = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2400
+// zbr:selfhost/Parser.zbr:2409
                 wrapped.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_try_catch = blk_box_15: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_try_catch")) = _zbr_ty_PTryCatch.init(stmts, catch_binding, catch_stmts, line, col, kw_line, kw_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_15 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2401
+// zbr:selfhost/Parser.zbr:2410
                 stmts = wrapped;
             }
         }
-// zbr:selfhost/Parser.zbr:2421
+// zbr:selfhost/Parser.zbr:2430
         if (is_extern) {
-// zbr:selfhost/Parser.zbr:2422
+// zbr:selfhost/Parser.zbr:2431
             var ext_bad: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2423
+// zbr:selfhost/Parser.zbr:2432
             var ext_where: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2424
+// zbr:selfhost/Parser.zbr:2433
             if ((std.mem.eql(u8, return_type, "int") or std.mem.eql(u8, return_type, "uint"))) {
-// zbr:selfhost/Parser.zbr:2425
+// zbr:selfhost/Parser.zbr:2434
                 ext_bad = return_type;
-// zbr:selfhost/Parser.zbr:2426
+// zbr:selfhost/Parser.zbr:2435
                 ext_where = "return type";
             }
-// zbr:selfhost/Parser.zbr:2427
+// zbr:selfhost/Parser.zbr:2436
             for (params.items) |ep| {
-// zbr:selfhost/Parser.zbr:2428
+// zbr:selfhost/Parser.zbr:2437
                 if (std.mem.eql(u8, ext_bad, "")) {
-// zbr:selfhost/Parser.zbr:2429
+// zbr:selfhost/Parser.zbr:2438
                     if ((std.mem.eql(u8, ep.type_name, "int") or std.mem.eql(u8, ep.type_name, "uint"))) {
-// zbr:selfhost/Parser.zbr:2430
+// zbr:selfhost/Parser.zbr:2439
                         ext_bad = ep.type_name;
-// zbr:selfhost/Parser.zbr:2431
+// zbr:selfhost/Parser.zbr:2440
                         ext_where = _str_concat(_str_concat("parameter `", ep.name, _zbr_rt._allocator), "`", _zbr_rt._allocator);
                     }
                 }
             }
-// zbr:selfhost/Parser.zbr:2432
+// zbr:selfhost/Parser.zbr:2441
             if (!std.mem.eql(u8, ext_bad, "")) {
-// zbr:selfhost/Parser.zbr:2433
+// zbr:selfhost/Parser.zbr:2442
                 var ext_sized: []const u8 = "int64";
-// zbr:selfhost/Parser.zbr:2434
+// zbr:selfhost/Parser.zbr:2443
                 if (std.mem.eql(u8, ext_bad, "uint")) {
-// zbr:selfhost/Parser.zbr:2435
+// zbr:selfhost/Parser.zbr:2444
                     ext_sized = "uint64";
                 }
-// zbr:selfhost/Parser.zbr:2436
+// zbr:selfhost/Parser.zbr:2445
                 var ext_small: []const u8 = "int32";
-// zbr:selfhost/Parser.zbr:2437
+// zbr:selfhost/Parser.zbr:2446
                 if (std.mem.eql(u8, ext_bad, "uint")) {
-// zbr:selfhost/Parser.zbr:2438
+// zbr:selfhost/Parser.zbr:2447
                     ext_small = "uint32";
                 }
-// zbr:selfhost/Parser.zbr:2439
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2439", .message = self.errorAtPos(line, col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("`", ext_bad, _zbr_rt._allocator), "` is ambiguous in an `extern` signature (", _zbr_rt._allocator), ext_where, _zbr_rt._allocator), " of `", _zbr_rt._allocator), name, _zbr_rt._allocator), "`): Zebra's `", _zbr_rt._allocator), ext_bad, _zbr_rt._allocator), "` is 64-bit, C's `int` is 32-bit. Write `", _zbr_rt._allocator), ext_small, _zbr_rt._allocator), "` for C `int`, or `", _zbr_rt._allocator), ext_sized, _zbr_rt._allocator), "` for C `long long`/`int64_t`.", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2448
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2448", .message = self.errorAtPos(line, col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("`", ext_bad, _zbr_rt._allocator), "` is ambiguous in an `extern` signature (", _zbr_rt._allocator), ext_where, _zbr_rt._allocator), " of `", _zbr_rt._allocator), name, _zbr_rt._allocator), "`): Zebra's `", _zbr_rt._allocator), ext_bad, _zbr_rt._allocator), "` is 64-bit, C's `int` is 32-bit. Write `", _zbr_rt._allocator), ext_small, _zbr_rt._allocator), "` for C `int`, or `", _zbr_rt._allocator), ext_sized, _zbr_rt._allocator), "` for C `long long`/`int64_t`.", _zbr_rt._allocator)) }; return error.ZebraError; }
             }
-// zbr:selfhost/Parser.zbr:2457
+// zbr:selfhost/Parser.zbr:2466
             var ext_str: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2458
+// zbr:selfhost/Parser.zbr:2467
             var ext_str_where: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2459
+// zbr:selfhost/Parser.zbr:2468
             if (std.mem.eql(u8, return_type, "str")) {
-// zbr:selfhost/Parser.zbr:2460
+// zbr:selfhost/Parser.zbr:2469
                 ext_str = return_type;
-// zbr:selfhost/Parser.zbr:2461
+// zbr:selfhost/Parser.zbr:2470
                 ext_str_where = "return type";
             }
-// zbr:selfhost/Parser.zbr:2462
+// zbr:selfhost/Parser.zbr:2471
             for (params.items) |sp| {
-// zbr:selfhost/Parser.zbr:2463
+// zbr:selfhost/Parser.zbr:2472
                 if (std.mem.eql(u8, ext_str, "")) {
-// zbr:selfhost/Parser.zbr:2464
+// zbr:selfhost/Parser.zbr:2473
                     if (std.mem.eql(u8, sp.type_name, "str")) {
-// zbr:selfhost/Parser.zbr:2465
+// zbr:selfhost/Parser.zbr:2474
                         ext_str = sp.type_name;
-// zbr:selfhost/Parser.zbr:2466
+// zbr:selfhost/Parser.zbr:2475
                         ext_str_where = _str_concat(_str_concat("parameter `", sp.name, _zbr_rt._allocator), "`", _zbr_rt._allocator);
                     }
                 }
             }
-// zbr:selfhost/Parser.zbr:2467
+// zbr:selfhost/Parser.zbr:2476
             if (!std.mem.eql(u8, ext_str, "")) {
-// zbr:selfhost/Parser.zbr:2468
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2468", .message = self.errorAtPos(line, col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("`", ext_str, _zbr_rt._allocator), "` is not a C-ABI type in an `extern` signature (", _zbr_rt._allocator), ext_str_where, _zbr_rt._allocator), " of `", _zbr_rt._allocator), name, _zbr_rt._allocator), "`): Zebra's `", _zbr_rt._allocator), ext_str, _zbr_rt._allocator), "` is a slice (pointer + length) and C has no such type. Write `^byte` for a C `char*`, then `zig\"std.mem.span(...)\"` to read it back as a str.", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2477
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2477", .message = self.errorAtPos(line, col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("`", ext_str, _zbr_rt._allocator), "` is not a C-ABI type in an `extern` signature (", _zbr_rt._allocator), ext_str_where, _zbr_rt._allocator), " of `", _zbr_rt._allocator), name, _zbr_rt._allocator), "`): Zebra's `", _zbr_rt._allocator), ext_str, _zbr_rt._allocator), "` is a slice (pointer + length) and C has no such type. Write `^byte` for a C `char*`, then `zig\"std.mem.span(...)\"` to read it back as a str.", _zbr_rt._allocator)) }; return error.ZebraError; }
             }
         }
-// zbr:selfhost/Parser.zbr:2469
+// zbr:selfhost/Parser.zbr:2478
         return _zbr_ty_PNode{ .method_ = blk_box_16: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "method_")) = _zbr_ty_PMethod.init(name, is_static, is_private, is_public, throws_, params, return_type, stmts, is_profile, is_once, tags, is_export, type_params, is_pure, is_node_export, _dl, _dc, is_extern, is_cue, deprecated); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_16 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2480
+    // zbr:selfhost/Parser.zbr:2489
     pub fn refuseSameLineStmt(self: *_zbr_ty_Parser) anyerror!void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2481
+// zbr:selfhost/Parser.zbr:2490
         if ((((self.isDedent() or self.isEof()) or self.isEol()) or (self.pos == 0))) {
-// zbr:selfhost/Parser.zbr:2482
+// zbr:selfhost/Parser.zbr:2491
             return;
         }
-// zbr:selfhost/Parser.zbr:2483
+// zbr:selfhost/Parser.zbr:2492
         const prev = self.peekAt((-1));
-// zbr:selfhost/Parser.zbr:2484
+// zbr:selfhost/Parser.zbr:2493
         if ((((_zbr_val(prev.kind) == .eol) or (_zbr_val(prev.kind) == .dedent)) or (_zbr_val(prev.kind) == .indent))) {
-// zbr:selfhost/Parser.zbr:2485
+// zbr:selfhost/Parser.zbr:2494
             return;
         }
-// zbr:selfhost/Parser.zbr:2486
+// zbr:selfhost/Parser.zbr:2495
         if ((prev.line == self.peek().line)) {
-// zbr:selfhost/Parser.zbr:2487
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2487", .message = self.errorAt(_str_concat(_str_concat("`", self.peek().text, _zbr_rt._allocator), "` follows a complete statement on the same line -- one statement per line (is an operator or a comma missing before it?)", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2496
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2496", .message = self.errorAt(_str_concat(_str_concat("`", self.peek().text, _zbr_rt._allocator), "` follows a complete statement on the same line -- one statement per line (is an operator or a comma missing before it?)", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
     }
 
-    // zbr:selfhost/Parser.zbr:2489
+    // zbr:selfhost/Parser.zbr:2498
     pub fn parseBlock(self: *_zbr_ty_Parser) anyerror!_ZbrList(_zbr_ty_PNode) {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2490
+// zbr:selfhost/Parser.zbr:2499
         if ((!self.isIndent())) {
-// zbr:selfhost/Parser.zbr:2491
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2491", .message = self.errorAt(_str_concat(_str_concat("expected indent, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2500
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2500", .message = self.errorAt(_str_concat(_str_concat("expected indent, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2492
+// zbr:selfhost/Parser.zbr:2501
         self.advance();
-// zbr:selfhost/Parser.zbr:2493
+// zbr:selfhost/Parser.zbr:2502
         var stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2494
+// zbr:selfhost/Parser.zbr:2503
         while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:2495
+// zbr:selfhost/Parser.zbr:2504
             self.skipEol();
-// zbr:selfhost/Parser.zbr:2496
+// zbr:selfhost/Parser.zbr:2505
             if (self.isDedent()) {
                 break;
             }
-// zbr:selfhost/Parser.zbr:2498
+// zbr:selfhost/Parser.zbr:2507
             stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2499
+// zbr:selfhost/Parser.zbr:2508
             (try self.refuseSameLineStmt());
         }
-// zbr:selfhost/Parser.zbr:2500
+// zbr:selfhost/Parser.zbr:2509
         if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2501
+// zbr:selfhost/Parser.zbr:2510
             self.advance();
         }
-// zbr:selfhost/Parser.zbr:2502
+// zbr:selfhost/Parser.zbr:2511
         return stmts;
     }
 
-    // zbr:selfhost/Parser.zbr:2504
+    // zbr:selfhost/Parser.zbr:2513
     pub fn parseStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2510
+// zbr:selfhost/Parser.zbr:2519
         if ((self.textIs("try") and ((_zbr_val(self.peekAt(1).kind) == .eol) or std.mem.eql(u8, self.peekAt(1).text, ":")))) {
-// zbr:selfhost/Parser.zbr:2511
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2511", .message = self.errorAt("there is no `try` block in Zebra: propagate with `expr?`, take a fallback inline with `expr catch value`, or add a method-level `catch |e|` clause after the body (QUICKSTART §12)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2520
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2520", .message = self.errorAt("there is no `try` block in Zebra: propagate with `expr?`, take a fallback inline with `expr catch value`, or add a method-level `catch |e|` clause after the body (QUICKSTART §12)") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2512
+// zbr:selfhost/Parser.zbr:2521
         if ((self.textIs("catch") and ((_zbr_val(self.peekAt(1).kind) == .eol) or (_zbr_val(self.peekAt(1).kind) == .id)))) {
-// zbr:selfhost/Parser.zbr:2513
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2513", .message = self.errorAt("a `catch` clause belongs after the method body, at the same indent as `def`, as `catch |e|`; there is no statement-level catch (QUICKSTART §12)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2522
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2522", .message = self.errorAt("a `catch` clause belongs after the method body, at the same indent as `def`, as `catch |e|`; there is no statement-level catch (QUICKSTART §12)") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2514
+// zbr:selfhost/Parser.zbr:2523
         if (self.textIs("pass")) {
-// zbr:selfhost/Parser.zbr:2515
+// zbr:selfhost/Parser.zbr:2524
             self.advance();
-// zbr:selfhost/Parser.zbr:2516
+// zbr:selfhost/Parser.zbr:2525
             self.skipEol();
-// zbr:selfhost/Parser.zbr:2517
+// zbr:selfhost/Parser.zbr:2526
             return _zbr_ty_PNode{ .stmt_pass = {} };
         } else {
-// zbr:selfhost/Parser.zbr:2518
+// zbr:selfhost/Parser.zbr:2527
             if (self.textIs("break")) {
-// zbr:selfhost/Parser.zbr:2519
+// zbr:selfhost/Parser.zbr:2528
                 self.advance();
-// zbr:selfhost/Parser.zbr:2520
+// zbr:selfhost/Parser.zbr:2529
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2521
+// zbr:selfhost/Parser.zbr:2530
                 return _zbr_ty_PNode{ .stmt_break = {} };
             } else {
-// zbr:selfhost/Parser.zbr:2522
+// zbr:selfhost/Parser.zbr:2531
                 if (self.textIs("continue")) {
-// zbr:selfhost/Parser.zbr:2523
+// zbr:selfhost/Parser.zbr:2532
                     self.advance();
-// zbr:selfhost/Parser.zbr:2524
+// zbr:selfhost/Parser.zbr:2533
                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2525
+// zbr:selfhost/Parser.zbr:2534
                     return _zbr_ty_PNode{ .stmt_continue = {} };
                 } else {
-// zbr:selfhost/Parser.zbr:2526
+// zbr:selfhost/Parser.zbr:2535
                     if (self.textIs("return")) {
-// zbr:selfhost/Parser.zbr:2527
+// zbr:selfhost/Parser.zbr:2536
                         return (try self.parseReturnStmt());
                     } else {
-// zbr:selfhost/Parser.zbr:2528
+// zbr:selfhost/Parser.zbr:2537
                         if (self.textIs("if")) {
-// zbr:selfhost/Parser.zbr:2529
+// zbr:selfhost/Parser.zbr:2538
                             return (try self.parseIfStmt());
                         } else {
-// zbr:selfhost/Parser.zbr:2530
+// zbr:selfhost/Parser.zbr:2539
                             if (self.textIs("while")) {
-// zbr:selfhost/Parser.zbr:2531
+// zbr:selfhost/Parser.zbr:2540
                                 return (try self.parseWhileStmt());
                             } else {
-// zbr:selfhost/Parser.zbr:2532
+// zbr:selfhost/Parser.zbr:2541
                                 if (self.textIs("for")) {
-// zbr:selfhost/Parser.zbr:2533
+// zbr:selfhost/Parser.zbr:2542
                                     return (try self.parseForInStmt());
                                 } else {
-// zbr:selfhost/Parser.zbr:2534
+// zbr:selfhost/Parser.zbr:2543
                                     if (self.textIs("var")) {
-// zbr:selfhost/Parser.zbr:2535
+// zbr:selfhost/Parser.zbr:2544
                                         if ((std.mem.eql(u8, self.peekAt(1).text, "{") or std.mem.eql(u8, self.peekAt(1).text, "("))) {
-// zbr:selfhost/Parser.zbr:2536
+// zbr:selfhost/Parser.zbr:2545
                                             return (try self.parseDestructStmt());
                                         }
-// zbr:selfhost/Parser.zbr:2537
+// zbr:selfhost/Parser.zbr:2546
                                         return (try self.parseVarStmt(false));
                                     } else {
-// zbr:selfhost/Parser.zbr:2538
+// zbr:selfhost/Parser.zbr:2547
                                         if (self.textIs("const")) {
-// zbr:selfhost/Parser.zbr:2539
+// zbr:selfhost/Parser.zbr:2548
                                             return (try self.parseVarStmt(true));
                                         } else {
-// zbr:selfhost/Parser.zbr:2540
+// zbr:selfhost/Parser.zbr:2549
                                             if (self.textIs("assert")) {
-// zbr:selfhost/Parser.zbr:2541
+// zbr:selfhost/Parser.zbr:2550
                                                 return (try self.parseAssertStmt());
                                             } else {
-// zbr:selfhost/Parser.zbr:2542
+// zbr:selfhost/Parser.zbr:2551
                                                 if (self.textIs("raise")) {
-// zbr:selfhost/Parser.zbr:2543
+// zbr:selfhost/Parser.zbr:2552
                                                     return (try self.parseRaiseStmt());
                                                 } else {
-// zbr:selfhost/Parser.zbr:2544
+// zbr:selfhost/Parser.zbr:2553
                                                     if (self.textIs("yield")) {
-// zbr:selfhost/Parser.zbr:2545
+// zbr:selfhost/Parser.zbr:2554
                                                         return (try self.parseYieldStmt());
                                                     } else {
-// zbr:selfhost/Parser.zbr:2547
+// zbr:selfhost/Parser.zbr:2556
                                                         if (self.textIs("branch")) {
-// zbr:selfhost/Parser.zbr:2548
+// zbr:selfhost/Parser.zbr:2557
                                                             return (try self.parseBranchStmt());
                                                         } else {
-// zbr:selfhost/Parser.zbr:2549
+// zbr:selfhost/Parser.zbr:2558
                                                             if (self.textIs("allocate")) {
-// zbr:selfhost/Parser.zbr:2550
+// zbr:selfhost/Parser.zbr:2559
                                                                 return (try self.parseAllocateStmt());
                                                             } else {
-// zbr:selfhost/Parser.zbr:2551
+// zbr:selfhost/Parser.zbr:2560
                                                                 if (self.textIs("with")) {
-// zbr:selfhost/Parser.zbr:2552
+// zbr:selfhost/Parser.zbr:2561
                                                                     return (try self.parseWithStmt());
                                                                 } else {
-// zbr:selfhost/Parser.zbr:2553
+// zbr:selfhost/Parser.zbr:2562
                                                                     if (self.textIs("using")) {
-// zbr:selfhost/Parser.zbr:2554
+// zbr:selfhost/Parser.zbr:2563
                                                                         return (try self.parseInStmt());
                                                                     } else {
-// zbr:selfhost/Parser.zbr:2555
+// zbr:selfhost/Parser.zbr:2564
                                                                         if (self.textIs("require")) {
-// zbr:selfhost/Parser.zbr:2556
+// zbr:selfhost/Parser.zbr:2565
                                                                             return (try self.parseContractStmt("require"));
                                                                         } else {
-// zbr:selfhost/Parser.zbr:2557
+// zbr:selfhost/Parser.zbr:2566
                                                                             if (self.textIs("ensure")) {
-// zbr:selfhost/Parser.zbr:2558
+// zbr:selfhost/Parser.zbr:2567
                                                                                 return (try self.parseContractStmt("ensure"));
                                                                             } else {
-// zbr:selfhost/Parser.zbr:2559
+// zbr:selfhost/Parser.zbr:2568
                                                                                 if (self.textIs("print")) {
-// zbr:selfhost/Parser.zbr:2561
+// zbr:selfhost/Parser.zbr:2570
                                                                                     self.advance();
-// zbr:selfhost/Parser.zbr:2562
+// zbr:selfhost/Parser.zbr:2571
                                                                                     (try self.expectText("("));
-// zbr:selfhost/Parser.zbr:2563
+// zbr:selfhost/Parser.zbr:2572
                                                                                     const args = (try self.parseCallArgs());
-// zbr:selfhost/Parser.zbr:2564
+// zbr:selfhost/Parser.zbr:2573
                                                                                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2565
+// zbr:selfhost/Parser.zbr:2574
                                                                                     return _zbr_ty_PNode{ .stmt_print = args };
                                                                                 } else {
-// zbr:selfhost/Parser.zbr:2567
+// zbr:selfhost/Parser.zbr:2576
                                                                                     return (try self.parseExprOrAssignStmt());
                                                                                 }
                                                                             }
@@ -4864,817 +4878,817 @@ pub const _zbr_ty_Parser = struct {
         }
     }
 
-    // zbr:selfhost/Parser.zbr:2569
+    // zbr:selfhost/Parser.zbr:2578
     pub fn parseReturnStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2570
+// zbr:selfhost/Parser.zbr:2579
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2571
+// zbr:selfhost/Parser.zbr:2580
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2572
+// zbr:selfhost/Parser.zbr:2581
         (try self.expectText("return"));
-// zbr:selfhost/Parser.zbr:2573
+// zbr:selfhost/Parser.zbr:2582
         var value = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2574
+// zbr:selfhost/Parser.zbr:2583
         if ((((!self.isEol()) and (!self.isEof())) and (!self.isDedent()))) {
-// zbr:selfhost/Parser.zbr:2575
+// zbr:selfhost/Parser.zbr:2584
             value.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2576
+// zbr:selfhost/Parser.zbr:2585
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2577
+// zbr:selfhost/Parser.zbr:2586
         return _zbr_ty_PNode{ .stmt_return = blk_box_17: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_return")) = _zbr_ty_PReturn.init(value, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_17 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2579
+    // zbr:selfhost/Parser.zbr:2588
     pub fn parseIfStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2580
+// zbr:selfhost/Parser.zbr:2589
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2581
+// zbr:selfhost/Parser.zbr:2590
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2582
+// zbr:selfhost/Parser.zbr:2591
         (try self.expectText("if"));
-// zbr:selfhost/Parser.zbr:2583
+// zbr:selfhost/Parser.zbr:2592
         const cond_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2585
+// zbr:selfhost/Parser.zbr:2594
         var capture_name: ?[]const u8 = null;
-// zbr:selfhost/Parser.zbr:2586
+// zbr:selfhost/Parser.zbr:2595
         if (self.textIs("as")) {
-// zbr:selfhost/Parser.zbr:2587
+// zbr:selfhost/Parser.zbr:2596
             self.advance();
-// zbr:selfhost/Parser.zbr:2588
+// zbr:selfhost/Parser.zbr:2597
             capture_name = (try self.eatId());
         }
-// zbr:selfhost/Parser.zbr:2589
+// zbr:selfhost/Parser.zbr:2598
         if (self.isEol()) {
-// zbr:selfhost/Parser.zbr:2591
+// zbr:selfhost/Parser.zbr:2600
             self.skipEol();
-// zbr:selfhost/Parser.zbr:2592
+// zbr:selfhost/Parser.zbr:2601
             const then_stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2593
+// zbr:selfhost/Parser.zbr:2602
             var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2594
+// zbr:selfhost/Parser.zbr:2603
             if (self.textIs("else")) {
-// zbr:selfhost/Parser.zbr:2595
+// zbr:selfhost/Parser.zbr:2604
                 self.advance();
-// zbr:selfhost/Parser.zbr:2596
+// zbr:selfhost/Parser.zbr:2605
                 if (self.textIs("if")) {
-// zbr:selfhost/Parser.zbr:2597
+// zbr:selfhost/Parser.zbr:2606
                     else_stmts.append(_zbr_rt._allocator, (try self.parseIfStmt())) catch @panic("OOM");
                 } else {
-// zbr:selfhost/Parser.zbr:2599
+// zbr:selfhost/Parser.zbr:2608
                     (try self.refuseTrailingColon());
-// zbr:selfhost/Parser.zbr:2600
+// zbr:selfhost/Parser.zbr:2609
                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2601
+// zbr:selfhost/Parser.zbr:2610
                     else_stmts = (try self.parseBlock());
                 }
             }
-// zbr:selfhost/Parser.zbr:2602
+// zbr:selfhost/Parser.zbr:2611
             var cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2603
+// zbr:selfhost/Parser.zbr:2612
             cond_list.append(_zbr_rt._allocator, cond_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2604
+// zbr:selfhost/Parser.zbr:2613
             var pif = _zbr_ty_PIf.init(cond_list, then_stmts, else_stmts, line, col);
-// zbr:selfhost/Parser.zbr:2605
+// zbr:selfhost/Parser.zbr:2614
             pif.is_capture = capture_name;
-// zbr:selfhost/Parser.zbr:2606
+// zbr:selfhost/Parser.zbr:2615
             return _zbr_ty_PNode{ .stmt_if = blk_box_18: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_if")) = pif; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_18 _bp; } };
         } else {
-// zbr:selfhost/Parser.zbr:2609
-            if ((capture_name != null)) {
-// zbr:selfhost/Parser.zbr:2610
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2610", .message = self.errorAt("inline if does not support capture binding; use block form") }; return error.ZebraError; }
-            }
-// zbr:selfhost/Parser.zbr:2611
-            (try self.refuseTrailingColon());
-// zbr:selfhost/Parser.zbr:2612
-            (try self.expectText(":"));
-// zbr:selfhost/Parser.zbr:2613
-            var then_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2614
-            then_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2615
-            var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2616
-            if (self.textIs("else")) {
-// zbr:selfhost/Parser.zbr:2617
-                self.advance();
 // zbr:selfhost/Parser.zbr:2618
-                if (self.textIs("if")) {
+            if ((capture_name != null)) {
 // zbr:selfhost/Parser.zbr:2619
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2619", .message = self.errorAt("inline if does not support capture binding; use block form") }; return error.ZebraError; }
+            }
+// zbr:selfhost/Parser.zbr:2620
+            (try self.refuseTrailingColon());
+// zbr:selfhost/Parser.zbr:2621
+            (try self.expectText(":"));
+// zbr:selfhost/Parser.zbr:2622
+            var then_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2623
+            then_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2624
+            var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2625
+            if (self.textIs("else")) {
+// zbr:selfhost/Parser.zbr:2626
+                self.advance();
+// zbr:selfhost/Parser.zbr:2627
+                if (self.textIs("if")) {
+// zbr:selfhost/Parser.zbr:2628
                     else_stmts.append(_zbr_rt._allocator, (try self.parseIfStmt())) catch @panic("OOM");
                 } else {
-// zbr:selfhost/Parser.zbr:2621
+// zbr:selfhost/Parser.zbr:2630
                     (try self.expectText(":"));
-// zbr:selfhost/Parser.zbr:2622
+// zbr:selfhost/Parser.zbr:2631
                     else_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/Parser.zbr:2623
+// zbr:selfhost/Parser.zbr:2632
             var cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2624
+// zbr:selfhost/Parser.zbr:2633
             cond_list.append(_zbr_rt._allocator, cond_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2625
+// zbr:selfhost/Parser.zbr:2634
             return _zbr_ty_PNode{ .stmt_if = blk_box_19: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_if")) = _zbr_ty_PIf.init(cond_list, then_stmts, else_stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_19 _bp; } };
         }
     }
 
-    // zbr:selfhost/Parser.zbr:2627
+    // zbr:selfhost/Parser.zbr:2636
     pub fn parseWhileStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2628
-        const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2629
-        const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2630
-        (try self.expectText("while"));
-// zbr:selfhost/Parser.zbr:2634
-        if (self.textIs("var")) {
-// zbr:selfhost/Parser.zbr:2635
-            self.advance();
-// zbr:selfhost/Parser.zbr:2636
-            const bind_name: []const u8 = (try self.eatId());
 // zbr:selfhost/Parser.zbr:2637
-            (try self.expectText("="));
+        const line: i64 = self.peek().line;
 // zbr:selfhost/Parser.zbr:2638
-            const init_expr_pn = (try self.parseExpr());
+        const col: i64 = self.peek().col;
 // zbr:selfhost/Parser.zbr:2639
-            (try self.expectText(","));
-// zbr:selfhost/Parser.zbr:2640
-            const filter_expr_pn = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2641
-            self.skipEol();
-// zbr:selfhost/Parser.zbr:2642
-            const body_stmts: _ZbrList(_zbr_ty_PNode) = (try self.parseBlock());
+        (try self.expectText("while"));
 // zbr:selfhost/Parser.zbr:2643
-            var init_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+        if (self.textIs("var")) {
 // zbr:selfhost/Parser.zbr:2644
-            init_list.append(_zbr_rt._allocator, init_expr_pn) catch @panic("OOM");
+            self.advance();
 // zbr:selfhost/Parser.zbr:2645
-            var filter_operand = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            const bind_name: []const u8 = (try self.eatId());
 // zbr:selfhost/Parser.zbr:2646
-            filter_operand.append(_zbr_rt._allocator, filter_expr_pn) catch @panic("OOM");
+            (try self.expectText("="));
 // zbr:selfhost/Parser.zbr:2647
-            var if_cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            const init_expr_pn = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:2648
-            if_cond_list.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_unary = blk_box_20: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("not", filter_operand); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_20 _bp; } }) catch @panic("OOM");
+            (try self.expectText(","));
 // zbr:selfhost/Parser.zbr:2649
-            var break_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            const filter_expr_pn = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:2650
-            break_list.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_break = {} }) catch @panic("OOM");
+            self.skipEol();
 // zbr:selfhost/Parser.zbr:2651
-            const empty_else = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            const body_stmts: _ZbrList(_zbr_ty_PNode) = (try self.parseBlock());
 // zbr:selfhost/Parser.zbr:2652
-            var wrapped = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            var init_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2653
+            init_list.append(_zbr_rt._allocator, init_expr_pn) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:2654
-            wrapped.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_var = blk_box_21: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_var")) = _zbr_ty_PVar.init(bind_name, false, "", init_list, line, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_21 _bp; } }) catch @panic("OOM");
+            var filter_operand = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:2655
-            wrapped.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_if = blk_box_22: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_if")) = _zbr_ty_PIf.init(if_cond_list, break_list, empty_else, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_22 _bp; } }) catch @panic("OOM");
+            filter_operand.append(_zbr_rt._allocator, filter_expr_pn) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:2656
-            for (body_stmts.items) |bs| {
+            var if_cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:2657
+            if_cond_list.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_unary = blk_box_20: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("not", filter_operand); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_20 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2658
+            var break_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2659
+            break_list.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_break = {} }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2660
+            const empty_else = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2661
+            var wrapped = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2663
+            wrapped.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_var = blk_box_21: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_var")) = _zbr_ty_PVar.init(bind_name, false, "", init_list, line, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_21 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2664
+            wrapped.append(_zbr_rt._allocator, _zbr_ty_PNode{ .stmt_if = blk_box_22: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_if")) = _zbr_ty_PIf.init(if_cond_list, break_list, empty_else, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_22 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2665
+            for (body_stmts.items) |bs| {
+// zbr:selfhost/Parser.zbr:2666
                 wrapped.append(_zbr_rt._allocator, bs) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:2658
+// zbr:selfhost/Parser.zbr:2667
             var true_cond = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2661
+// zbr:selfhost/Parser.zbr:2670
             true_cond.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_bool = blk_box_23: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_bool")) = _zbr_ty_PBoolLit.init(true, 0, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_23 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2662
+// zbr:selfhost/Parser.zbr:2671
             return _zbr_ty_PNode{ .stmt_while = blk_box_24: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_while")) = _zbr_ty_PWhile.init(true_cond, wrapped, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_24 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:2663
+// zbr:selfhost/Parser.zbr:2672
         const cond_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2664
+// zbr:selfhost/Parser.zbr:2673
         (try self.refuseTrailingColon());
-// zbr:selfhost/Parser.zbr:2665
+// zbr:selfhost/Parser.zbr:2674
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2666
+// zbr:selfhost/Parser.zbr:2675
         const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2667
+// zbr:selfhost/Parser.zbr:2676
         var cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2668
+// zbr:selfhost/Parser.zbr:2677
         cond_list.append(_zbr_rt._allocator, cond_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2669
+// zbr:selfhost/Parser.zbr:2678
         return _zbr_ty_PNode{ .stmt_while = blk_box_25: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_while")) = _zbr_ty_PWhile.init(cond_list, stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_25 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2671
+    // zbr:selfhost/Parser.zbr:2680
     pub fn parseContractStmt(self: *_zbr_ty_Parser, kw: []const u8) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2672
+// zbr:selfhost/Parser.zbr:2681
         self.advance();
-// zbr:selfhost/Parser.zbr:2673
+// zbr:selfhost/Parser.zbr:2682
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2674
+// zbr:selfhost/Parser.zbr:2683
         const stmts: _ZbrList(_zbr_ty_PNode) = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2676
+// zbr:selfhost/Parser.zbr:2685
         var expr_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2677
+// zbr:selfhost/Parser.zbr:2686
         for (stmts.items) |s| {
-// zbr:selfhost/Parser.zbr:2678
+// zbr:selfhost/Parser.zbr:2687
             switch (_zbr_val(s)) {
                 .stmt_expr => |_ptr_inner| {
                     const inner = _ptr_inner.*;
-// zbr:selfhost/Parser.zbr:2680
+// zbr:selfhost/Parser.zbr:2689
                     expr_nodes.append(_zbr_rt._allocator, inner) catch @panic("OOM");
                 },
                 else => {
-// zbr:selfhost/Parser.zbr:2682
+// zbr:selfhost/Parser.zbr:2691
                     expr_nodes.append(_zbr_rt._allocator, s) catch @panic("OOM");
                 },
             }
         }
-// zbr:selfhost/Parser.zbr:2683
+// zbr:selfhost/Parser.zbr:2692
         if (std.mem.eql(u8, kw, "ensure")) {
-// zbr:selfhost/Parser.zbr:2684
+// zbr:selfhost/Parser.zbr:2693
             return _zbr_ty_PNode{ .stmt_ensure = expr_nodes };
         }
-// zbr:selfhost/Parser.zbr:2685
+// zbr:selfhost/Parser.zbr:2694
         return _zbr_ty_PNode{ .stmt_require = expr_nodes };
     }
 
-    // zbr:selfhost/Parser.zbr:2687
+    // zbr:selfhost/Parser.zbr:2696
     pub fn parseAllocateStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2688
+// zbr:selfhost/Parser.zbr:2697
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2689
+// zbr:selfhost/Parser.zbr:2698
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2690
+// zbr:selfhost/Parser.zbr:2699
         (try self.expectText("allocate"));
-// zbr:selfhost/Parser.zbr:2691
+// zbr:selfhost/Parser.zbr:2700
         const source_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2692
+// zbr:selfhost/Parser.zbr:2701
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2693
+// zbr:selfhost/Parser.zbr:2702
         const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2694
+// zbr:selfhost/Parser.zbr:2703
         var source_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2695
+// zbr:selfhost/Parser.zbr:2704
         source_list.append(_zbr_rt._allocator, source_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2696
+// zbr:selfhost/Parser.zbr:2705
         return _zbr_ty_PNode{ .stmt_allocate = blk_box_26: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_allocate")) = _zbr_ty_PAllocate.init(source_list, stmts, false, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_26 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2698
+    // zbr:selfhost/Parser.zbr:2707
     pub fn parseWithStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2699
+// zbr:selfhost/Parser.zbr:2708
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2700
+// zbr:selfhost/Parser.zbr:2709
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2701
+// zbr:selfhost/Parser.zbr:2710
         (try self.expectText("with"));
-// zbr:selfhost/Parser.zbr:2702
+// zbr:selfhost/Parser.zbr:2711
         const target_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2703
+// zbr:selfhost/Parser.zbr:2712
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2704
+// zbr:selfhost/Parser.zbr:2713
         const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2705
+// zbr:selfhost/Parser.zbr:2714
         var target_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2706
+// zbr:selfhost/Parser.zbr:2715
         target_list.append(_zbr_rt._allocator, target_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2707
+// zbr:selfhost/Parser.zbr:2716
         return _zbr_ty_PNode{ .stmt_with = blk_box_27: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_with")) = _zbr_ty_PWith.init(target_list, stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_27 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2709
+    // zbr:selfhost/Parser.zbr:2718
     pub fn parseInStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2710
+// zbr:selfhost/Parser.zbr:2719
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2711
+// zbr:selfhost/Parser.zbr:2720
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2712
+// zbr:selfhost/Parser.zbr:2721
         (try self.expectText("using"));
-// zbr:selfhost/Parser.zbr:2713
+// zbr:selfhost/Parser.zbr:2722
         const expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2714
+// zbr:selfhost/Parser.zbr:2723
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2715
+// zbr:selfhost/Parser.zbr:2724
         const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2716
+// zbr:selfhost/Parser.zbr:2725
         var expr_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2717
+// zbr:selfhost/Parser.zbr:2726
         expr_list.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2718
+// zbr:selfhost/Parser.zbr:2727
         return _zbr_ty_PNode{ .stmt_in = blk_box_28: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_in")) = _zbr_ty_PInScope.init(expr_list, stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_28 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2724
+    // zbr:selfhost/Parser.zbr:2733
     pub fn parseForInStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2725
+// zbr:selfhost/Parser.zbr:2734
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2726
+// zbr:selfhost/Parser.zbr:2735
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2727
+// zbr:selfhost/Parser.zbr:2736
         (try self.expectText("for"));
-// zbr:selfhost/Parser.zbr:2728
+// zbr:selfhost/Parser.zbr:2737
         var var_names = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:2729
+// zbr:selfhost/Parser.zbr:2738
         var_names.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2730
+// zbr:selfhost/Parser.zbr:2739
         while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2731
+// zbr:selfhost/Parser.zbr:2740
             self.advance();
-// zbr:selfhost/Parser.zbr:2732
+// zbr:selfhost/Parser.zbr:2741
             var_names.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2733
-        (try self.expectText("in"));
-// zbr:selfhost/Parser.zbr:2734
-        const start_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2738
-        (try self.refuseTrailingColon());
-// zbr:selfhost/Parser.zbr:2739
-        if ((self.textIs(":") or self.textIs(".."))) {
-// zbr:selfhost/Parser.zbr:2740
-            const range_is_dotdot: bool = self.textIs("..");
-// zbr:selfhost/Parser.zbr:2741
-            self.advance();
 // zbr:selfhost/Parser.zbr:2742
-            const stop_expr = (try self.parseExpr());
+        (try self.expectText("in"));
 // zbr:selfhost/Parser.zbr:2743
-            var step_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2745
-            if ((self.textIs(":") and (!range_is_dotdot))) {
-// zbr:selfhost/Parser.zbr:2746
-                self.advance();
+        const start_expr = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:2747
+        (try self.refuseTrailingColon());
+// zbr:selfhost/Parser.zbr:2748
+        if ((self.textIs(":") or self.textIs(".."))) {
+// zbr:selfhost/Parser.zbr:2749
+            const range_is_dotdot: bool = self.textIs("..");
+// zbr:selfhost/Parser.zbr:2750
+            self.advance();
+// zbr:selfhost/Parser.zbr:2751
+            const stop_expr = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:2752
+            var step_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2754
+            if ((self.textIs(":") and (!range_is_dotdot))) {
+// zbr:selfhost/Parser.zbr:2755
+                self.advance();
+// zbr:selfhost/Parser.zbr:2756
                 step_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:2748
+// zbr:selfhost/Parser.zbr:2757
             self.skipEol();
-// zbr:selfhost/Parser.zbr:2749
+// zbr:selfhost/Parser.zbr:2758
             const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2750
+// zbr:selfhost/Parser.zbr:2759
             var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2751
+// zbr:selfhost/Parser.zbr:2760
             if (self.textIs("else")) {
-// zbr:selfhost/Parser.zbr:2752
+// zbr:selfhost/Parser.zbr:2761
                 self.advance();
-// zbr:selfhost/Parser.zbr:2753
+// zbr:selfhost/Parser.zbr:2762
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2754
+// zbr:selfhost/Parser.zbr:2763
                 else_stmts = (try self.parseBlock());
             }
-// zbr:selfhost/Parser.zbr:2755
+// zbr:selfhost/Parser.zbr:2764
             var start_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2756
+// zbr:selfhost/Parser.zbr:2765
             start_list.append(_zbr_rt._allocator, start_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2757
+// zbr:selfhost/Parser.zbr:2766
             var stop_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2758
+// zbr:selfhost/Parser.zbr:2767
             stop_list.append(_zbr_rt._allocator, stop_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2759
+// zbr:selfhost/Parser.zbr:2768
             return _zbr_ty_PNode{ .stmt_for_num = blk_box_29: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_for_num")) = _zbr_ty_PForNum.init(_zbr_at(var_names.items, 0), start_list, stop_list, step_list, stmts, else_stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_29 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:2761
+// zbr:selfhost/Parser.zbr:2770
         var filter_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2762
+// zbr:selfhost/Parser.zbr:2771
         if (self.textIs("if")) {
-// zbr:selfhost/Parser.zbr:2763
+// zbr:selfhost/Parser.zbr:2772
             self.advance();
-// zbr:selfhost/Parser.zbr:2764
+// zbr:selfhost/Parser.zbr:2773
             filter_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2765
+// zbr:selfhost/Parser.zbr:2774
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2766
+// zbr:selfhost/Parser.zbr:2775
         const stmts = (try self.parseBlock());
-// zbr:selfhost/Parser.zbr:2767
+// zbr:selfhost/Parser.zbr:2776
         var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2768
+// zbr:selfhost/Parser.zbr:2777
         if (self.textIs("else")) {
-// zbr:selfhost/Parser.zbr:2769
+// zbr:selfhost/Parser.zbr:2778
             self.advance();
-// zbr:selfhost/Parser.zbr:2770
+// zbr:selfhost/Parser.zbr:2779
             self.skipEol();
-// zbr:selfhost/Parser.zbr:2771
+// zbr:selfhost/Parser.zbr:2780
             else_stmts = (try self.parseBlock());
         }
-// zbr:selfhost/Parser.zbr:2772
+// zbr:selfhost/Parser.zbr:2781
         var iter_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2773
+// zbr:selfhost/Parser.zbr:2782
         iter_list.append(_zbr_rt._allocator, start_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2774
+// zbr:selfhost/Parser.zbr:2783
         return _zbr_ty_PNode{ .stmt_for_in = blk_box_30: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_for_in")) = _zbr_ty_PForIn.init(var_names, iter_list, filter_list, stmts, else_stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_30 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2777
+    // zbr:selfhost/Parser.zbr:2786
     pub fn parseDestructStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2778
+// zbr:selfhost/Parser.zbr:2787
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2779
+// zbr:selfhost/Parser.zbr:2788
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2780
+// zbr:selfhost/Parser.zbr:2789
         (try self.expectText("var"));
-// zbr:selfhost/Parser.zbr:2781
+// zbr:selfhost/Parser.zbr:2790
         var is_struct: bool = false;
-// zbr:selfhost/Parser.zbr:2782
+// zbr:selfhost/Parser.zbr:2791
         var close: []const u8 = ")";
-// zbr:selfhost/Parser.zbr:2783
+// zbr:selfhost/Parser.zbr:2792
         if (self.textIs("{")) {
-// zbr:selfhost/Parser.zbr:2784
+// zbr:selfhost/Parser.zbr:2793
             is_struct = true;
-// zbr:selfhost/Parser.zbr:2785
+// zbr:selfhost/Parser.zbr:2794
             close = "}";
-// zbr:selfhost/Parser.zbr:2786
+// zbr:selfhost/Parser.zbr:2795
             self.advance();
         } else {
-// zbr:selfhost/Parser.zbr:2788
+// zbr:selfhost/Parser.zbr:2797
             (try self.expectText("("));
         }
-// zbr:selfhost/Parser.zbr:2789
+// zbr:selfhost/Parser.zbr:2798
         var names = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:2790
+// zbr:selfhost/Parser.zbr:2799
         names.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2791
+// zbr:selfhost/Parser.zbr:2800
         while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2792
+// zbr:selfhost/Parser.zbr:2801
             self.advance();
-// zbr:selfhost/Parser.zbr:2793
+// zbr:selfhost/Parser.zbr:2802
             names.append(_zbr_rt._allocator, _intern((try self.eatId()))) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2794
+// zbr:selfhost/Parser.zbr:2803
         (try self.expectText(close));
-// zbr:selfhost/Parser.zbr:2795
+// zbr:selfhost/Parser.zbr:2804
         (try self.expectText("="));
-// zbr:selfhost/Parser.zbr:2796
+// zbr:selfhost/Parser.zbr:2805
         var init_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2797
+// zbr:selfhost/Parser.zbr:2806
         init_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2798
+// zbr:selfhost/Parser.zbr:2807
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2799
+// zbr:selfhost/Parser.zbr:2808
         return _zbr_ty_PNode{ .stmt_destruct = blk_box_31: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_destruct")) = _zbr_ty_PDestruct.init(names, init_expr, is_struct, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_31 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2801
+    // zbr:selfhost/Parser.zbr:2810
     pub fn parseVarStmt(self: *_zbr_ty_Parser, is_const: bool) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2802
+// zbr:selfhost/Parser.zbr:2811
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2803
+// zbr:selfhost/Parser.zbr:2812
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2804
+// zbr:selfhost/Parser.zbr:2813
         if (is_const) {
-// zbr:selfhost/Parser.zbr:2805
+// zbr:selfhost/Parser.zbr:2814
             (try self.expectText("const"));
         } else {
-// zbr:selfhost/Parser.zbr:2807
+// zbr:selfhost/Parser.zbr:2816
             (try self.expectText("var"));
         }
-// zbr:selfhost/Parser.zbr:2808
+// zbr:selfhost/Parser.zbr:2817
         const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:2809
+// zbr:selfhost/Parser.zbr:2818
         var type_name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2810
+// zbr:selfhost/Parser.zbr:2819
         if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:2811
+// zbr:selfhost/Parser.zbr:2820
             self.advance();
-// zbr:selfhost/Parser.zbr:2812
+// zbr:selfhost/Parser.zbr:2821
             type_name = (try self.eatTypeName());
-// zbr:selfhost/Parser.zbr:2813
+// zbr:selfhost/Parser.zbr:2822
             if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:2814
+// zbr:selfhost/Parser.zbr:2823
                 self.advance();
-// zbr:selfhost/Parser.zbr:2815
+// zbr:selfhost/Parser.zbr:2824
                 type_name = _str_concat(type_name, "?", _zbr_rt._allocator);
             }
         }
-// zbr:selfhost/Parser.zbr:2816
+// zbr:selfhost/Parser.zbr:2825
         var init_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2817
-        if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:2818
-            self.advance();
-// zbr:selfhost/Parser.zbr:2820
-            if ((self.textIs("def") and std.mem.eql(u8, self.peekAt(1).text, "("))) {
-// zbr:selfhost/Parser.zbr:2823
-                const lam = (try self.parseLambdaPrefix());
-// zbr:selfhost/Parser.zbr:2824
-                if (self.textIs("=")) {
 // zbr:selfhost/Parser.zbr:2826
-                    self.advance();
+        if (self.textIs("=")) {
 // zbr:selfhost/Parser.zbr:2827
-                    var body_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2828
-                    body_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+            self.advance();
 // zbr:selfhost/Parser.zbr:2829
-                    self.skipEol();
-// zbr:selfhost/Parser.zbr:2830
-                    const lambda_node = _zbr_ty_PLambda.init(lam.params, lam.return_type, _zbr_new(_ZbrList(_zbr_ty_PCaptureVar)), body_expr, _zbr_new(_ZbrList(_zbr_ty_PNode)));
-// zbr:selfhost/Parser.zbr:2831
-                    init_expr.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_lambda = lambda_node }) catch @panic("OOM");
+            if ((self.textIs("def") and std.mem.eql(u8, self.peekAt(1).text, "("))) {
 // zbr:selfhost/Parser.zbr:2832
+                const lam = (try self.parseLambdaPrefix());
+// zbr:selfhost/Parser.zbr:2833
+                if (self.textIs("=")) {
+// zbr:selfhost/Parser.zbr:2835
+                    self.advance();
+// zbr:selfhost/Parser.zbr:2836
+                    var body_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2837
+                    body_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2838
+                    self.skipEol();
+// zbr:selfhost/Parser.zbr:2839
+                    const lambda_node = _zbr_ty_PLambda.init(lam.params, lam.return_type, _zbr_new(_ZbrList(_zbr_ty_PCaptureVar)), body_expr, _zbr_new(_ZbrList(_zbr_ty_PNode)));
+// zbr:selfhost/Parser.zbr:2840
+                    init_expr.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_lambda = lambda_node }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2841
                     return _zbr_ty_PNode{ .stmt_var = blk_box_32: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_var")) = _zbr_ty_PVar.init(name, is_const, type_name, init_expr, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_32 _bp; } };
                 }
-// zbr:selfhost/Parser.zbr:2834
+// zbr:selfhost/Parser.zbr:2843
                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2835
+// zbr:selfhost/Parser.zbr:2844
                 if ((!self.isIndent())) {
-// zbr:selfhost/Parser.zbr:2836
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2836", .message = self.errorAt("expected indent after lambda header") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2845
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2845", .message = self.errorAt("expected indent after lambda header") }; return error.ZebraError; }
                 }
-// zbr:selfhost/Parser.zbr:2837
+// zbr:selfhost/Parser.zbr:2846
                 self.advance();
-// zbr:selfhost/Parser.zbr:2838
+// zbr:selfhost/Parser.zbr:2847
                 var captures = _zbr_new(_ZbrList(_zbr_ty_PCaptureVar));
-// zbr:selfhost/Parser.zbr:2839
+// zbr:selfhost/Parser.zbr:2848
                 if (self.textIs("capture")) {
-// zbr:selfhost/Parser.zbr:2840
+// zbr:selfhost/Parser.zbr:2849
                     captures = (try self.parseCaptureBlock());
                 }
-// zbr:selfhost/Parser.zbr:2841
+// zbr:selfhost/Parser.zbr:2850
                 var body_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2842
+// zbr:selfhost/Parser.zbr:2851
                 while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:2843
+// zbr:selfhost/Parser.zbr:2852
                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2844
+// zbr:selfhost/Parser.zbr:2853
                     if (self.isDedent()) {
                         break;
                     }
-// zbr:selfhost/Parser.zbr:2846
+// zbr:selfhost/Parser.zbr:2855
                     body_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2847
+// zbr:selfhost/Parser.zbr:2856
                     (try self.refuseSameLineStmt());
                 }
-// zbr:selfhost/Parser.zbr:2848
+// zbr:selfhost/Parser.zbr:2857
                 if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2849
+// zbr:selfhost/Parser.zbr:2858
                     self.advance();
                 }
-// zbr:selfhost/Parser.zbr:2850
+// zbr:selfhost/Parser.zbr:2859
                 const lambda_node = _zbr_ty_PLambda.init(lam.params, lam.return_type, captures, _zbr_new(_ZbrList(_zbr_ty_PNode)), body_stmts);
-// zbr:selfhost/Parser.zbr:2851
+// zbr:selfhost/Parser.zbr:2860
                 init_expr.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_lambda = lambda_node }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2852
+// zbr:selfhost/Parser.zbr:2861
                 return _zbr_ty_PNode{ .stmt_var = blk_box_33: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_var")) = _zbr_ty_PVar.init(name, is_const, type_name, init_expr, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_33 _bp; } };
             }
-// zbr:selfhost/Parser.zbr:2853
+// zbr:selfhost/Parser.zbr:2862
             init_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2857
+// zbr:selfhost/Parser.zbr:2866
             if ((self.textIs("if") and (self.peek().line == line))) {
-// zbr:selfhost/Parser.zbr:2858
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2858", .message = self.errorAt("there is no `a if c else b` in Zebra: the conditional expression is the call form `if(c, a, b)` (QUICKSTART §1.5)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2867
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2867", .message = self.errorAt("there is no `a if c else b` in Zebra: the conditional expression is the call form `if(c, a, b)` (QUICKSTART §1.5)") }; return error.ZebraError; }
             }
         }
-// zbr:selfhost/Parser.zbr:2859
+// zbr:selfhost/Parser.zbr:2868
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2860
+// zbr:selfhost/Parser.zbr:2869
         return _zbr_ty_PNode{ .stmt_var = blk_box_34: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_var")) = _zbr_ty_PVar.init(name, is_const, type_name, init_expr, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_34 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2862
+    // zbr:selfhost/Parser.zbr:2871
     pub fn parseAssertStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2863
-        const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2864
-        const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2865
-        (try self.expectText("assert"));
-// zbr:selfhost/Parser.zbr:2866
-        const cond_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2867
-        var cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2868
-        cond_list.append(_zbr_rt._allocator, cond_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2869
-        var msg_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2870
-        if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2871
-            self.advance();
 // zbr:selfhost/Parser.zbr:2872
+        const line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:2873
+        const col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:2874
+        (try self.expectText("assert"));
+// zbr:selfhost/Parser.zbr:2875
+        const cond_expr = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:2876
+        var cond_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2877
+        cond_list.append(_zbr_rt._allocator, cond_expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:2878
+        var msg_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2879
+        if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:2880
+            self.advance();
+// zbr:selfhost/Parser.zbr:2881
             msg_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:2873
+// zbr:selfhost/Parser.zbr:2882
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2874
+// zbr:selfhost/Parser.zbr:2883
         return _zbr_ty_PNode{ .stmt_assert = blk_box_35: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_assert")) = _zbr_ty_PAssert.init(cond_list, msg_list, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_35 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2881
+    // zbr:selfhost/Parser.zbr:2890
     pub fn parseYieldStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2882
+// zbr:selfhost/Parser.zbr:2891
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2883
+// zbr:selfhost/Parser.zbr:2892
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2884
+// zbr:selfhost/Parser.zbr:2893
         (try self.expectText("yield"));
-// zbr:selfhost/Parser.zbr:2885
+// zbr:selfhost/Parser.zbr:2894
         var val_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2886
+// zbr:selfhost/Parser.zbr:2895
         if (((self.isEol() or self.isEof()) or self.isDedent())) {
-// zbr:selfhost/Parser.zbr:2887
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2887", .message = self.errorAt("`yield` takes the value to produce: `yield expr` (a generator finishes with a bare `return`)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:2896
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:2896", .message = self.errorAt("`yield` takes the value to produce: `yield expr` (a generator finishes with a bare `return`)") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:2888
+// zbr:selfhost/Parser.zbr:2897
         val_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2889
+// zbr:selfhost/Parser.zbr:2898
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2890
+// zbr:selfhost/Parser.zbr:2899
         return _zbr_ty_PNode{ .stmt_yield = blk_box_36: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_yield")) = _zbr_ty_PYield.init(val_list, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_36 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2892
+    // zbr:selfhost/Parser.zbr:2901
     pub fn parseRaiseStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2893
+// zbr:selfhost/Parser.zbr:2902
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2894
+// zbr:selfhost/Parser.zbr:2903
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2895
+// zbr:selfhost/Parser.zbr:2904
         (try self.expectText("raise"));
-// zbr:selfhost/Parser.zbr:2896
+// zbr:selfhost/Parser.zbr:2905
         var msg_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2897
+// zbr:selfhost/Parser.zbr:2906
         if ((((!self.isEol()) and (!self.isEof())) and (!self.isDedent()))) {
-// zbr:selfhost/Parser.zbr:2898
+// zbr:selfhost/Parser.zbr:2907
             msg_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2899
+// zbr:selfhost/Parser.zbr:2908
             if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2900
+// zbr:selfhost/Parser.zbr:2909
                 self.advance();
-// zbr:selfhost/Parser.zbr:2901
+// zbr:selfhost/Parser.zbr:2910
                 msg_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
             }
         }
-// zbr:selfhost/Parser.zbr:2902
+// zbr:selfhost/Parser.zbr:2911
         self.skipEol();
-// zbr:selfhost/Parser.zbr:2903
+// zbr:selfhost/Parser.zbr:2912
         return _zbr_ty_PNode{ .stmt_raise = blk_box_37: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_raise")) = _zbr_ty_PRaise.init(msg_list, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_37 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2905
+    // zbr:selfhost/Parser.zbr:2914
     pub fn parseBranchStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:2906
-        const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2907
-        const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2908
-        (try self.expectText("branch"));
-// zbr:selfhost/Parser.zbr:2909
-        const subject = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:2910
-        self.skipEol();
-// zbr:selfhost/Parser.zbr:2911
-        var arms = _zbr_new(_ZbrList(_zbr_ty_PBranchOn));
-// zbr:selfhost/Parser.zbr:2912
-        var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2913
-        if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2914
-            self.advance();
 // zbr:selfhost/Parser.zbr:2915
-            while (((!self.isDedent()) and (!self.isEof()))) {
+        const line: i64 = self.peek().line;
 // zbr:selfhost/Parser.zbr:2916
-                self.skipEol();
+        const col: i64 = self.peek().col;
 // zbr:selfhost/Parser.zbr:2917
+        (try self.expectText("branch"));
+// zbr:selfhost/Parser.zbr:2918
+        const subject = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:2919
+        self.skipEol();
+// zbr:selfhost/Parser.zbr:2920
+        var arms = _zbr_new(_ZbrList(_zbr_ty_PBranchOn));
+// zbr:selfhost/Parser.zbr:2921
+        var else_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2922
+        if (self.isIndent()) {
+// zbr:selfhost/Parser.zbr:2923
+            self.advance();
+// zbr:selfhost/Parser.zbr:2924
+            while (((!self.isDedent()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:2925
+                self.skipEol();
+// zbr:selfhost/Parser.zbr:2926
                 if (self.isDedent()) {
                     break;
                 }
-// zbr:selfhost/Parser.zbr:2919
+// zbr:selfhost/Parser.zbr:2928
                 if (self.textIs("on")) {
-// zbr:selfhost/Parser.zbr:2920
+// zbr:selfhost/Parser.zbr:2929
                     const on_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2921
-                    const on_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:2922
-                    self.advance();
-// zbr:selfhost/Parser.zbr:2926
-                    var patterns = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:2927
-                    var struct_pat_node = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:2930
-                    const first_tok: []const u8 = self.peek().text;
+                    const on_col: i64 = self.peek().col;
 // zbr:selfhost/Parser.zbr:2931
-                    const first_char_upper: bool = ((!std.mem.eql(u8, first_tok, "") and _zebra_ge(_zbr_at(first_tok, 0), 'A')) and _zebra_le(_zbr_at(first_tok, 0), 'Z'));
-// zbr:selfhost/Parser.zbr:2932
-                    const is_dotted: bool = (std.mem.eql(u8, self.peekAt(1).text, ".") and self.isOpenCallAt(2));
+                    self.advance();
+// zbr:selfhost/Parser.zbr:2935
+                    var patterns = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/Parser.zbr:2936
+                    var struct_pat_node = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:2939
+                    const first_tok: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:2940
+                    const first_char_upper: bool = ((!std.mem.eql(u8, first_tok, "") and _zebra_ge(_zbr_at(first_tok, 0), 'A')) and _zebra_le(_zbr_at(first_tok, 0), 'Z'));
+// zbr:selfhost/Parser.zbr:2941
+                    const is_dotted: bool = (std.mem.eql(u8, self.peekAt(1).text, ".") and self.isOpenCallAt(2));
+// zbr:selfhost/Parser.zbr:2945
                     const dotted_upper: bool = (((is_dotted and !std.mem.eql(u8, self.peekAt(2).text, "")) and _zebra_ge(_zbr_at(self.peekAt(2).text, 0), 'A')) and _zebra_le(_zbr_at(self.peekAt(2).text, 0), 'Z'));
-// zbr:selfhost/Parser.zbr:2937
+// zbr:selfhost/Parser.zbr:2946
                     if (((first_char_upper and self.isOpenCall()) or (is_dotted and dotted_upper))) {
-// zbr:selfhost/Parser.zbr:2938
+// zbr:selfhost/Parser.zbr:2947
                         struct_pat_node.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                     } else {
-// zbr:selfhost/Parser.zbr:2940
+// zbr:selfhost/Parser.zbr:2949
                         patterns.append(_zbr_rt._allocator, _intern((try self.eatBranchPattern()))) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2941
+// zbr:selfhost/Parser.zbr:2950
                         while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2944
+// zbr:selfhost/Parser.zbr:2953
                             if (self.isStmtKeyword(self.peekAt(1).text)) {
                                 break;
                             }
-// zbr:selfhost/Parser.zbr:2946
+// zbr:selfhost/Parser.zbr:2955
                             self.advance();
-// zbr:selfhost/Parser.zbr:2947
+// zbr:selfhost/Parser.zbr:2956
                             patterns.append(_zbr_rt._allocator, _intern((try self.eatBranchPattern()))) catch @panic("OOM");
                         }
                     }
-// zbr:selfhost/Parser.zbr:2950
+// zbr:selfhost/Parser.zbr:2959
                     var inline_comma: bool = false;
-// zbr:selfhost/Parser.zbr:2951
+// zbr:selfhost/Parser.zbr:2960
                     if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2952
+// zbr:selfhost/Parser.zbr:2961
                         self.advance();
-// zbr:selfhost/Parser.zbr:2953
+// zbr:selfhost/Parser.zbr:2962
                         inline_comma = true;
                     }
-// zbr:selfhost/Parser.zbr:2954
+// zbr:selfhost/Parser.zbr:2963
                     var binding: []const u8 = "";
-// zbr:selfhost/Parser.zbr:2955
+// zbr:selfhost/Parser.zbr:2964
                     if ((!inline_comma)) {
-// zbr:selfhost/Parser.zbr:2956
+// zbr:selfhost/Parser.zbr:2965
                         if (self.textIs("as")) {
-// zbr:selfhost/Parser.zbr:2957
+// zbr:selfhost/Parser.zbr:2966
                             self.advance();
-// zbr:selfhost/Parser.zbr:2958
+// zbr:selfhost/Parser.zbr:2967
                             binding = (try self.eatId());
                         }
                     }
-// zbr:selfhost/Parser.zbr:2959
+// zbr:selfhost/Parser.zbr:2968
                     var filter_cond = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2960
+// zbr:selfhost/Parser.zbr:2969
                     if ((!inline_comma)) {
-// zbr:selfhost/Parser.zbr:2961
+// zbr:selfhost/Parser.zbr:2970
                         if (self.textIs("if")) {
-// zbr:selfhost/Parser.zbr:2962
+// zbr:selfhost/Parser.zbr:2971
                             self.advance();
-// zbr:selfhost/Parser.zbr:2963
+// zbr:selfhost/Parser.zbr:2972
                             filter_cond.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                         }
                     }
-// zbr:selfhost/Parser.zbr:2964
+// zbr:selfhost/Parser.zbr:2973
                     self.skipEol();
-// zbr:selfhost/Parser.zbr:2965
+// zbr:selfhost/Parser.zbr:2974
                     var stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2966
+// zbr:selfhost/Parser.zbr:2975
                     if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2967
+// zbr:selfhost/Parser.zbr:2976
                         stmts = (try self.parseBlock());
                     } else {
-// zbr:selfhost/Parser.zbr:2968
+// zbr:selfhost/Parser.zbr:2977
                         if ((((!self.isEol()) and (!self.isDedent())) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:2970
+// zbr:selfhost/Parser.zbr:2979
                             stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
                         }
                     }
-// zbr:selfhost/Parser.zbr:2971
+// zbr:selfhost/Parser.zbr:2980
                     var arm = _zbr_ty_PBranchOn.init(patterns, binding, filter_cond, stmts, on_line, on_col);
-// zbr:selfhost/Parser.zbr:2972
+// zbr:selfhost/Parser.zbr:2981
                     arm.struct_pat_node = struct_pat_node;
-// zbr:selfhost/Parser.zbr:2973
+// zbr:selfhost/Parser.zbr:2982
                     arms.append(_zbr_rt._allocator, arm) catch @panic("OOM");
                 } else {
-// zbr:selfhost/Parser.zbr:2974
+// zbr:selfhost/Parser.zbr:2983
                     if (self.textIs("else")) {
-// zbr:selfhost/Parser.zbr:2975
+// zbr:selfhost/Parser.zbr:2984
                         const else_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:2976
+// zbr:selfhost/Parser.zbr:2985
                         self.advance();
-// zbr:selfhost/Parser.zbr:2977
+// zbr:selfhost/Parser.zbr:2986
                         if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:2979
+// zbr:selfhost/Parser.zbr:2988
                             self.advance();
-// zbr:selfhost/Parser.zbr:2980
+// zbr:selfhost/Parser.zbr:2989
                             else_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
                         } else {
-// zbr:selfhost/Parser.zbr:2981
+// zbr:selfhost/Parser.zbr:2990
                             if (((((!self.isEol()) and (!self.isDedent())) and (!self.isEof())) and (self.peek().line == else_line))) {
-// zbr:selfhost/Parser.zbr:2985
+// zbr:selfhost/Parser.zbr:2994
                                 else_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
                             } else {
-// zbr:selfhost/Parser.zbr:2987
+// zbr:selfhost/Parser.zbr:2996
                                 self.skipEol();
-// zbr:selfhost/Parser.zbr:2988
+// zbr:selfhost/Parser.zbr:2997
                                 if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:2989
+// zbr:selfhost/Parser.zbr:2998
                                     else_stmts = (try self.parseBlock());
                                 }
                             }
@@ -5684,145 +5698,145 @@ pub const _zbr_ty_Parser = struct {
                     }
                 }
             }
-// zbr:selfhost/Parser.zbr:2992
+// zbr:selfhost/Parser.zbr:3001
             if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:2993
+// zbr:selfhost/Parser.zbr:3002
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:2994
+// zbr:selfhost/Parser.zbr:3003
         var subj_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:2995
+// zbr:selfhost/Parser.zbr:3004
         subj_list.append(_zbr_rt._allocator, subject) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:2996
+// zbr:selfhost/Parser.zbr:3005
         return _zbr_ty_PNode{ .stmt_branch = blk_box_38: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_branch")) = _zbr_ty_PBranch.init(subj_list, arms, else_stmts, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_38 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:2998
+    // zbr:selfhost/Parser.zbr:3007
     pub fn eatBranchPattern(self: *_zbr_ty_Parser) anyerror![]const u8 {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3000
-        var sb = _zbr_new(_ZbrList(u8));
-// zbr:selfhost/Parser.zbr:3002
-        sb.appendSlice(_zbr_rt._allocator, self.peek().text) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3003
-        self.advance();
-// zbr:selfhost/Parser.zbr:3005
-        var going: bool = true;
-// zbr:selfhost/Parser.zbr:3006
-        while (going) {
-// zbr:selfhost/Parser.zbr:3007
-            if (self.textIs(".")) {
-// zbr:selfhost/Parser.zbr:3008
-                sb.appendSlice(_zbr_rt._allocator, ".") catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3009
-                self.advance();
-// zbr:selfhost/Parser.zbr:3010
-                sb.appendSlice(_zbr_rt._allocator, self.peek().text) catch @panic("OOM");
+        var sb = _zbr_new(_ZbrList(u8));
 // zbr:selfhost/Parser.zbr:3011
+        sb.appendSlice(_zbr_rt._allocator, self.peek().text) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3012
+        self.advance();
+// zbr:selfhost/Parser.zbr:3014
+        var going: bool = true;
+// zbr:selfhost/Parser.zbr:3015
+        while (going) {
+// zbr:selfhost/Parser.zbr:3016
+            if (self.textIs(".")) {
+// zbr:selfhost/Parser.zbr:3017
+                sb.appendSlice(_zbr_rt._allocator, ".") catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3018
+                self.advance();
+// zbr:selfhost/Parser.zbr:3019
+                sb.appendSlice(_zbr_rt._allocator, self.peek().text) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3020
                 self.advance();
             } else {
-// zbr:selfhost/Parser.zbr:3012
+// zbr:selfhost/Parser.zbr:3021
                 if (self.textIs("..")) {
-// zbr:selfhost/Parser.zbr:3013
+// zbr:selfhost/Parser.zbr:3022
                     sb.appendSlice(_zbr_rt._allocator, "..") catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3014
+// zbr:selfhost/Parser.zbr:3023
                     self.advance();
-// zbr:selfhost/Parser.zbr:3015
+// zbr:selfhost/Parser.zbr:3024
                     sb.appendSlice(_zbr_rt._allocator, self.peek().text) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3016
+// zbr:selfhost/Parser.zbr:3025
                     self.advance();
                 } else {
-// zbr:selfhost/Parser.zbr:3018
+// zbr:selfhost/Parser.zbr:3027
                     going = false;
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:3019
+// zbr:selfhost/Parser.zbr:3028
         return (try _zbr_rt._allocator.dupe(u8, sb.items));
     }
 
-    // zbr:selfhost/Parser.zbr:3021
+    // zbr:selfhost/Parser.zbr:3030
     pub fn parseExprOrAssignStmt(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3022
+// zbr:selfhost/Parser.zbr:3031
         const line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3023
+// zbr:selfhost/Parser.zbr:3032
         const col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3024
+// zbr:selfhost/Parser.zbr:3033
         const target_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3025
+// zbr:selfhost/Parser.zbr:3034
         var op: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3026
+// zbr:selfhost/Parser.zbr:3035
         if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:3027
+// zbr:selfhost/Parser.zbr:3036
             op = "=";
         } else {
-// zbr:selfhost/Parser.zbr:3028
+// zbr:selfhost/Parser.zbr:3037
             if (self.textIs("+=")) {
-// zbr:selfhost/Parser.zbr:3029
+// zbr:selfhost/Parser.zbr:3038
                 op = "+=";
             } else {
-// zbr:selfhost/Parser.zbr:3030
+// zbr:selfhost/Parser.zbr:3039
                 if (self.textIs("-=")) {
-// zbr:selfhost/Parser.zbr:3031
+// zbr:selfhost/Parser.zbr:3040
                     op = "-=";
                 } else {
-// zbr:selfhost/Parser.zbr:3032
+// zbr:selfhost/Parser.zbr:3041
                     if (self.textIs("*=")) {
-// zbr:selfhost/Parser.zbr:3033
+// zbr:selfhost/Parser.zbr:3042
                         op = "*=";
                     } else {
-// zbr:selfhost/Parser.zbr:3040
+// zbr:selfhost/Parser.zbr:3049
                         if (self.textIs("/=")) {
-// zbr:selfhost/Parser.zbr:3041
+// zbr:selfhost/Parser.zbr:3050
                             op = "/=";
                         } else {
-// zbr:selfhost/Parser.zbr:3042
+// zbr:selfhost/Parser.zbr:3051
                             if (self.textIs("//=")) {
-// zbr:selfhost/Parser.zbr:3043
+// zbr:selfhost/Parser.zbr:3052
                                 op = "//=";
                             } else {
-// zbr:selfhost/Parser.zbr:3044
+// zbr:selfhost/Parser.zbr:3053
                                 if (self.textIs("%=")) {
-// zbr:selfhost/Parser.zbr:3045
+// zbr:selfhost/Parser.zbr:3054
                                     op = "%=";
                                 } else {
-// zbr:selfhost/Parser.zbr:3046
+// zbr:selfhost/Parser.zbr:3055
                                     if (self.textIs("**=")) {
-// zbr:selfhost/Parser.zbr:3047
+// zbr:selfhost/Parser.zbr:3056
                                         op = "**=";
                                     } else {
-// zbr:selfhost/Parser.zbr:3048
+// zbr:selfhost/Parser.zbr:3057
                                         if (self.textIs("&=")) {
-// zbr:selfhost/Parser.zbr:3049
+// zbr:selfhost/Parser.zbr:3058
                                             op = "&=";
                                         } else {
-// zbr:selfhost/Parser.zbr:3050
+// zbr:selfhost/Parser.zbr:3059
                                             if (self.textIs("|=")) {
-// zbr:selfhost/Parser.zbr:3051
+// zbr:selfhost/Parser.zbr:3060
                                                 op = "|=";
                                             } else {
-// zbr:selfhost/Parser.zbr:3052
+// zbr:selfhost/Parser.zbr:3061
                                                 if (self.textIs("^=")) {
-// zbr:selfhost/Parser.zbr:3053
+// zbr:selfhost/Parser.zbr:3062
                                                     op = "^=";
                                                 } else {
-// zbr:selfhost/Parser.zbr:3054
+// zbr:selfhost/Parser.zbr:3063
                                                     if (self.textIs("<<=")) {
-// zbr:selfhost/Parser.zbr:3055
+// zbr:selfhost/Parser.zbr:3064
                                                         op = "<<=";
                                                     } else {
-// zbr:selfhost/Parser.zbr:3056
+// zbr:selfhost/Parser.zbr:3065
                                                         if (self.textIs(">>=")) {
-// zbr:selfhost/Parser.zbr:3057
+// zbr:selfhost/Parser.zbr:3066
                                                             op = ">>=";
                                                         } else {
-// zbr:selfhost/Parser.zbr:3060
+// zbr:selfhost/Parser.zbr:3069
                                                             if (((((((self.textIs("+%=") or self.textIs("-%=")) or self.textIs("*%=")) or self.textIs("+|=")) or self.textIs("-|=")) or self.textIs("*|=")) or self.textIs("<<|="))) {
-// zbr:selfhost/Parser.zbr:3061
+// zbr:selfhost/Parser.zbr:3070
                                                                 op = self.peek().text;
                                                             }
                                                         }
@@ -5838,29 +5852,10 @@ pub const _zbr_ty_Parser = struct {
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:3062
-        if ((self.textIs("<-") or self.textIs("<<-"))) {
-// zbr:selfhost/Parser.zbr:3066
-            const co_deep: bool = self.textIs("<<-");
-// zbr:selfhost/Parser.zbr:3067
-            self.advance();
-// zbr:selfhost/Parser.zbr:3068
-            const value_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3069
-            self.skipEol();
-// zbr:selfhost/Parser.zbr:3070
-            var tgt = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3071
-            tgt.append(_zbr_rt._allocator, target_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3072
-            var val = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3073
-            val.append(_zbr_rt._allocator, value_expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3074
-            return _zbr_ty_PNode{ .stmt_copy_out = blk_box_39: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_copy_out")) = _zbr_ty_PCopyOut.init(tgt, val, co_deep, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_39 _bp; } };
-        }
+        if ((self.textIs("<-") or self.textIs("<<-"))) {
 // zbr:selfhost/Parser.zbr:3075
-        if (!std.mem.eql(u8, op, "")) {
+            const co_deep: bool = self.textIs("<<-");
 // zbr:selfhost/Parser.zbr:3076
             self.advance();
 // zbr:selfhost/Parser.zbr:3077
@@ -5876,337 +5871,356 @@ pub const _zbr_ty_Parser = struct {
 // zbr:selfhost/Parser.zbr:3082
             val.append(_zbr_rt._allocator, value_expr) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3083
-            return _zbr_ty_PNode{ .stmt_assign = blk_box_40: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_assign")) = _zbr_ty_PAssign.init(op, tgt, val, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_40 _bp; } };
+            return _zbr_ty_PNode{ .stmt_copy_out = blk_box_39: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_copy_out")) = _zbr_ty_PCopyOut.init(tgt, val, co_deep, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_39 _bp; } };
         }
 // zbr:selfhost/Parser.zbr:3084
-        self.skipEol();
+        if (!std.mem.eql(u8, op, "")) {
 // zbr:selfhost/Parser.zbr:3085
+            self.advance();
+// zbr:selfhost/Parser.zbr:3086
+            const value_expr = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:3087
+            self.skipEol();
+// zbr:selfhost/Parser.zbr:3088
+            var tgt = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3089
+            tgt.append(_zbr_rt._allocator, target_expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3090
+            var val = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3091
+            val.append(_zbr_rt._allocator, value_expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3092
+            return _zbr_ty_PNode{ .stmt_assign = blk_box_40: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_assign")) = _zbr_ty_PAssign.init(op, tgt, val, line, col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_40 _bp; } };
+        }
+// zbr:selfhost/Parser.zbr:3093
+        self.skipEol();
+// zbr:selfhost/Parser.zbr:3094
         return _zbr_ty_PNode{ .stmt_expr = blk_box_41: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "stmt_expr")) = target_expr; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_41 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:3091
+    // zbr:selfhost/Parser.zbr:3100
     pub fn parseExpr(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3103
+// zbr:selfhost/Parser.zbr:3112
         self.expr_depth += 1;
-// zbr:selfhost/Parser.zbr:3104
+// zbr:selfhost/Parser.zbr:3113
         if (_zebra_gt(self.expr_depth, 200)) {
-// zbr:selfhost/Parser.zbr:3105
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3105", .message = self.errorAt("expression nested too deeply (max nesting depth 200)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3114
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3114", .message = self.errorAt("expression nested too deeply (max nesting depth 200)") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:3106
+// zbr:selfhost/Parser.zbr:3115
         const result = (try self.parsePipeline());
-// zbr:selfhost/Parser.zbr:3107
+// zbr:selfhost/Parser.zbr:3116
         self.expr_depth -= 1;
-// zbr:selfhost/Parser.zbr:3108
+// zbr:selfhost/Parser.zbr:3117
         return result;
     }
 
-    // zbr:selfhost/Parser.zbr:3112
+    // zbr:selfhost/Parser.zbr:3121
     pub fn pipeSpineLeadingDot(self: *_zbr_ty_Parser, node: _zbr_ty_PNode) bool {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3113
+// zbr:selfhost/Parser.zbr:3122
         switch (_zbr_val(node)) {
             .expr_member => |_ptr_pm| {
                 const pm = _ptr_pm.*;
-// zbr:selfhost/Parser.zbr:3115
+// zbr:selfhost/Parser.zbr:3124
                 if ((@as(i64, @intCast(pm.base.items.len)) == 0)) {
-// zbr:selfhost/Parser.zbr:3116
+// zbr:selfhost/Parser.zbr:3125
                     return true;
                 }
-// zbr:selfhost/Parser.zbr:3117
+// zbr:selfhost/Parser.zbr:3126
                 return self.pipeSpineLeadingDot(_zbr_at(pm.base.items, 0));
             },
             .expr_call => |_ptr_pc| {
                 const pc = _ptr_pc.*;
-// zbr:selfhost/Parser.zbr:3119
+// zbr:selfhost/Parser.zbr:3128
                 return self.pipeSpineLeadingDot(_zbr_at(pc.callee.items, 0));
             },
             else => {
-// zbr:selfhost/Parser.zbr:3121
+// zbr:selfhost/Parser.zbr:3130
                 return false;
             },
         }
     }
 
-    // zbr:selfhost/Parser.zbr:3123
+    // zbr:selfhost/Parser.zbr:3132
     pub fn parsePipeline(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3124
-        var left = (try self.parseOr());
-// zbr:selfhost/Parser.zbr:3125
-        while (self.textIs("->")) {
-// zbr:selfhost/Parser.zbr:3126
-            self.advance();
-// zbr:selfhost/Parser.zbr:3127
-            const rhs_tok = self.peek();
-// zbr:selfhost/Parser.zbr:3128
-            const rhs = (try self.parseOr());
-// zbr:selfhost/Parser.zbr:3132
-            var rhs_ok: bool = false;
 // zbr:selfhost/Parser.zbr:3133
-            if ((((_zbr_val(rhs) == .expr_call) or (_zbr_val(rhs) == .expr_id)) or (_zbr_val(rhs) == .expr_member))) {
+        var left = (try self.parseOr());
 // zbr:selfhost/Parser.zbr:3134
+        while (self.textIs("->")) {
+// zbr:selfhost/Parser.zbr:3135
+            self.advance();
+// zbr:selfhost/Parser.zbr:3136
+            const rhs_tok = self.peek();
+// zbr:selfhost/Parser.zbr:3137
+            const rhs = (try self.parseOr());
+// zbr:selfhost/Parser.zbr:3141
+            var rhs_ok: bool = false;
+// zbr:selfhost/Parser.zbr:3142
+            if ((((_zbr_val(rhs) == .expr_call) or (_zbr_val(rhs) == .expr_id)) or (_zbr_val(rhs) == .expr_member))) {
+// zbr:selfhost/Parser.zbr:3143
                 rhs_ok = true;
             }
-// zbr:selfhost/Parser.zbr:3135
+// zbr:selfhost/Parser.zbr:3144
             if ((!rhs_ok)) {
-// zbr:selfhost/Parser.zbr:3136
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3136", .message = self.errorAtPos(rhs_tok.line, rhs_tok.col, "the right side of `->` must be a call (`x -> f(y)` is `f(x, y)`), a function or method named bare (`x -> f` is `f(x)`), or a leading-dot call (`x -> .lower()`)") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3145
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3145", .message = self.errorAtPos(rhs_tok.line, rhs_tok.col, "the right side of `->` must be a call (`x -> f(y)` is `f(x, y)`), a function or method named bare (`x -> f` is `f(x)`), or a leading-dot call (`x -> .lower()`)") }; return error.ZebraError; }
             }
-// zbr:selfhost/Parser.zbr:3141
+// zbr:selfhost/Parser.zbr:3150
             if (_zbr_val(rhs) == .expr_member) {
                 const rm558_ptr = rhs.expr_member;
                 const rm558 = rm558_ptr.*;
-// zbr:selfhost/Parser.zbr:3142
+// zbr:selfhost/Parser.zbr:3151
                 if (self.pipeSpineLeadingDot(rhs)) {
-// zbr:selfhost/Parser.zbr:3143
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3143", .message = self.errorAtPos(rhs_tok.line, rhs_tok.col, _str_concat(_str_concat(_str_concat(_str_concat("`-> .", rm558.member, _zbr_rt._allocator), "` reads a field, and the right side of `->` must be a call: write `x.", _zbr_rt._allocator), rm558.member, _zbr_rt._allocator), "`, or call a method (`x -> .lower()`)", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3152
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3152", .message = self.errorAtPos(rhs_tok.line, rhs_tok.col, _str_concat(_str_concat(_str_concat(_str_concat("`-> .", rm558.member, _zbr_rt._allocator), "` reads a field, and the right side of `->` must be a call: write `x.", _zbr_rt._allocator), rm558.member, _zbr_rt._allocator), "`, or call a method (`x -> .lower()`)", _zbr_rt._allocator)) }; return error.ZebraError; }
                 }
             }
-// zbr:selfhost/Parser.zbr:3144
+// zbr:selfhost/Parser.zbr:3153
             var lhs_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3145
+// zbr:selfhost/Parser.zbr:3154
             lhs_list.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3146
+// zbr:selfhost/Parser.zbr:3155
             var rhs_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3147
+// zbr:selfhost/Parser.zbr:3156
             rhs_list.append(_zbr_rt._allocator, rhs) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3148
+// zbr:selfhost/Parser.zbr:3157
             left = _zbr_ty_PNode{ .expr_pipeline = blk_box_42: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_pipeline")) = _zbr_ty_PPipeline.init(lhs_list, rhs_list); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_42 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3149
+// zbr:selfhost/Parser.zbr:3158
         while (self.textIs("catch")) {
-// zbr:selfhost/Parser.zbr:3150
+// zbr:selfhost/Parser.zbr:3159
             self.advance();
-// zbr:selfhost/Parser.zbr:3151
+// zbr:selfhost/Parser.zbr:3160
             var binding: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3152
+// zbr:selfhost/Parser.zbr:3161
             if (self.textIs("|")) {
-// zbr:selfhost/Parser.zbr:3153
+// zbr:selfhost/Parser.zbr:3162
                 self.advance();
-// zbr:selfhost/Parser.zbr:3154
+// zbr:selfhost/Parser.zbr:3163
                 binding = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3155
+// zbr:selfhost/Parser.zbr:3164
                 (try self.expectText("|"));
             }
-// zbr:selfhost/Parser.zbr:3156
+// zbr:selfhost/Parser.zbr:3165
             const fallback = (try self.parseOr());
-// zbr:selfhost/Parser.zbr:3157
+// zbr:selfhost/Parser.zbr:3166
             var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3158
+// zbr:selfhost/Parser.zbr:3167
             base.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3159
+// zbr:selfhost/Parser.zbr:3168
             var fb = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3160
+// zbr:selfhost/Parser.zbr:3169
             fb.append(_zbr_rt._allocator, fallback) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3161
+// zbr:selfhost/Parser.zbr:3170
             left = _zbr_ty_PNode{ .expr_catch = blk_box_43: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_catch")) = _zbr_ty_PCatch.init(base, binding, fb); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_43 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3162
+// zbr:selfhost/Parser.zbr:3171
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3164
+    // zbr:selfhost/Parser.zbr:3173
     pub fn parseOr(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3165
-        var left = (try self.parseAnd());
-// zbr:selfhost/Parser.zbr:3166
-        while ((self.textIs("or") or self.textIs("orelse"))) {
-// zbr:selfhost/Parser.zbr:3167
-            const is_orelse: bool = self.textIs("orelse");
-// zbr:selfhost/Parser.zbr:3168
-            self.advance();
-// zbr:selfhost/Parser.zbr:3169
-            const right = (try self.parseAnd());
-// zbr:selfhost/Parser.zbr:3170
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3171
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3172
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3173
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3174
-            if (is_orelse) {
+        var left = (try self.parseAnd());
 // zbr:selfhost/Parser.zbr:3175
+        while ((self.textIs("or") or self.textIs("orelse"))) {
+// zbr:selfhost/Parser.zbr:3176
+            const is_orelse: bool = self.textIs("orelse");
+// zbr:selfhost/Parser.zbr:3177
+            self.advance();
+// zbr:selfhost/Parser.zbr:3178
+            const right = (try self.parseAnd());
+// zbr:selfhost/Parser.zbr:3179
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3180
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3181
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3182
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3183
+            if (is_orelse) {
+// zbr:selfhost/Parser.zbr:3184
                 left = _zbr_ty_PNode{ .expr_orelse = blk_box_44: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_orelse")) = _zbr_ty_POrelse.init(l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_44 _bp; } };
             } else {
-// zbr:selfhost/Parser.zbr:3177
+// zbr:selfhost/Parser.zbr:3186
                 left = _zbr_ty_PNode{ .expr_binary = blk_box_45: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("or", l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_45 _bp; } };
             }
         }
-// zbr:selfhost/Parser.zbr:3178
+// zbr:selfhost/Parser.zbr:3187
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3180
+    // zbr:selfhost/Parser.zbr:3189
     pub fn parseAnd(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3181
+// zbr:selfhost/Parser.zbr:3190
         var left = (try self.parseNot());
-// zbr:selfhost/Parser.zbr:3182
+// zbr:selfhost/Parser.zbr:3191
         while (self.textIs("and")) {
-// zbr:selfhost/Parser.zbr:3183
+// zbr:selfhost/Parser.zbr:3192
             self.advance();
-// zbr:selfhost/Parser.zbr:3184
+// zbr:selfhost/Parser.zbr:3193
             const right = (try self.parseNot());
-// zbr:selfhost/Parser.zbr:3185
+// zbr:selfhost/Parser.zbr:3194
             var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3186
+// zbr:selfhost/Parser.zbr:3195
             l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3187
+// zbr:selfhost/Parser.zbr:3196
             var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3188
+// zbr:selfhost/Parser.zbr:3197
             r.append(_zbr_rt._allocator, right) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3189
+// zbr:selfhost/Parser.zbr:3198
             left = _zbr_ty_PNode{ .expr_binary = blk_box_46: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("and", l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_46 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3190
+// zbr:selfhost/Parser.zbr:3199
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3192
+    // zbr:selfhost/Parser.zbr:3201
     pub fn parseNot(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3193
+// zbr:selfhost/Parser.zbr:3202
         if (self.textIs("not")) {
-// zbr:selfhost/Parser.zbr:3194
+// zbr:selfhost/Parser.zbr:3203
             self.advance();
-// zbr:selfhost/Parser.zbr:3195
+// zbr:selfhost/Parser.zbr:3204
             const operand = (try self.parseNot());
-// zbr:selfhost/Parser.zbr:3196
+// zbr:selfhost/Parser.zbr:3205
             var ops = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3197
+// zbr:selfhost/Parser.zbr:3206
             ops.append(_zbr_rt._allocator, operand) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3198
+// zbr:selfhost/Parser.zbr:3207
             return _zbr_ty_PNode{ .expr_unary = blk_box_47: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("not", ops); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_47 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3199
+// zbr:selfhost/Parser.zbr:3208
         return (try self.parseComparison());
     }
 
-    // zbr:selfhost/Parser.zbr:3201
+    // zbr:selfhost/Parser.zbr:3210
     pub fn parseComparison(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3202
+// zbr:selfhost/Parser.zbr:3211
         const left = (try self.parseBitOr());
-// zbr:selfhost/Parser.zbr:3203
+// zbr:selfhost/Parser.zbr:3212
         var op: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3204
+// zbr:selfhost/Parser.zbr:3213
         if (self.textIs("==")) {
-// zbr:selfhost/Parser.zbr:3205
+// zbr:selfhost/Parser.zbr:3214
             op = "==";
         } else {
-// zbr:selfhost/Parser.zbr:3206
+// zbr:selfhost/Parser.zbr:3215
             if ((self.textIs("!=") or self.textIs("<>"))) {
-// zbr:selfhost/Parser.zbr:3207
+// zbr:selfhost/Parser.zbr:3216
                 op = "!=";
             } else {
-// zbr:selfhost/Parser.zbr:3208
+// zbr:selfhost/Parser.zbr:3217
                 if (self.textIs("<=")) {
-// zbr:selfhost/Parser.zbr:3209
+// zbr:selfhost/Parser.zbr:3218
                     op = "<=";
                 } else {
-// zbr:selfhost/Parser.zbr:3210
+// zbr:selfhost/Parser.zbr:3219
                     if (self.textIs(">=")) {
-// zbr:selfhost/Parser.zbr:3211
+// zbr:selfhost/Parser.zbr:3220
                         op = ">=";
                     } else {
-// zbr:selfhost/Parser.zbr:3212
+// zbr:selfhost/Parser.zbr:3221
                         if (self.textIs("<")) {
-// zbr:selfhost/Parser.zbr:3213
+// zbr:selfhost/Parser.zbr:3222
                             op = "<";
                         } else {
-// zbr:selfhost/Parser.zbr:3214
+// zbr:selfhost/Parser.zbr:3223
                             if (self.textIs(">")) {
-// zbr:selfhost/Parser.zbr:3215
+// zbr:selfhost/Parser.zbr:3224
                                 op = ">";
                             } else {
-// zbr:selfhost/Parser.zbr:3216
+// zbr:selfhost/Parser.zbr:3225
                                 if (self.textIs("in")) {
-// zbr:selfhost/Parser.zbr:3217
+// zbr:selfhost/Parser.zbr:3226
                                     op = "in";
                                 } else {
-// zbr:selfhost/Parser.zbr:3218
+// zbr:selfhost/Parser.zbr:3227
                                     if (self.textIs("is")) {
-// zbr:selfhost/Parser.zbr:3220
+// zbr:selfhost/Parser.zbr:3229
                                         self.advance();
-// zbr:selfhost/Parser.zbr:3221
+// zbr:selfhost/Parser.zbr:3230
                                         var negate_is: bool = false;
-// zbr:selfhost/Parser.zbr:3222
+// zbr:selfhost/Parser.zbr:3231
                                         if (self.textIs("not")) {
-// zbr:selfhost/Parser.zbr:3223
+// zbr:selfhost/Parser.zbr:3232
                                             self.advance();
-// zbr:selfhost/Parser.zbr:3224
+// zbr:selfhost/Parser.zbr:3233
                                             negate_is = true;
                                         }
-// zbr:selfhost/Parser.zbr:3225
-                                        const right = (try self.parseBitOr());
-// zbr:selfhost/Parser.zbr:3226
-                                        var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3227
-                                        l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3228
-                                        var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3229
-                                        r.append(_zbr_rt._allocator, right) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3230
-                                        const tc_node = _zbr_ty_PNode{ .expr_binary = blk_box_48: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("is", l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_48 _bp; } };
-// zbr:selfhost/Parser.zbr:3231
-                                        if (negate_is) {
-// zbr:selfhost/Parser.zbr:3232
-                                            var inner = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3233
-                                            inner.append(_zbr_rt._allocator, tc_node) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3234
+                                        const right = (try self.parseBitOr());
+// zbr:selfhost/Parser.zbr:3235
+                                        var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3236
+                                        l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3237
+                                        var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3238
+                                        r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3239
+                                        const tc_node = _zbr_ty_PNode{ .expr_binary = blk_box_48: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("is", l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_48 _bp; } };
+// zbr:selfhost/Parser.zbr:3240
+                                        if (negate_is) {
+// zbr:selfhost/Parser.zbr:3241
+                                            var inner = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3242
+                                            inner.append(_zbr_rt._allocator, tc_node) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3243
                                             return _zbr_ty_PNode{ .expr_unary = blk_box_49: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("not", inner); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_49 _bp; } };
                                         }
-// zbr:selfhost/Parser.zbr:3235
+// zbr:selfhost/Parser.zbr:3244
                                         return tc_node;
                                     } else {
-// zbr:selfhost/Parser.zbr:3236
-                                        if (self.textIs("not")) {
-// zbr:selfhost/Parser.zbr:3239
-                                            self.advance();
-// zbr:selfhost/Parser.zbr:3240
-                                            if ((!self.textIs("in"))) {
-// zbr:selfhost/Parser.zbr:3241
-                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3241", .message = self.errorAt("expected 'in' after 'not' in comparison") }; return error.ZebraError; }
-                                            }
-// zbr:selfhost/Parser.zbr:3242
-                                            self.advance();
-// zbr:selfhost/Parser.zbr:3243
-                                            const right = (try self.parseBitOr());
-// zbr:selfhost/Parser.zbr:3244
-                                            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3245
-                                            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3246
-                                            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3247
-                                            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+                                        if (self.textIs("not")) {
+// zbr:selfhost/Parser.zbr:3248
+                                            self.advance();
 // zbr:selfhost/Parser.zbr:3249
-                                            var inner = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                            if ((!self.textIs("in"))) {
 // zbr:selfhost/Parser.zbr:3250
-                                            var lc = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3250", .message = self.errorAt("expected 'in' after 'not' in comparison") }; return error.ZebraError; }
+                                            }
 // zbr:selfhost/Parser.zbr:3251
-                                            lc.append(_zbr_rt._allocator, left) catch @panic("OOM");
+                                            self.advance();
 // zbr:selfhost/Parser.zbr:3252
-                                            var rc = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                            const right = (try self.parseBitOr());
 // zbr:selfhost/Parser.zbr:3253
-                                            rc.append(_zbr_rt._allocator, right) catch @panic("OOM");
+                                            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3254
-                                            inner.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_binary = blk_box_50: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("in", lc, rc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_50 _bp; } }) catch @panic("OOM");
+                                            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3255
+                                            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3256
+                                            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3258
+                                            var inner = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3259
+                                            var lc = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3260
+                                            lc.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3261
+                                            var rc = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3262
+                                            rc.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3263
+                                            inner.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_binary = blk_box_50: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("in", lc, rc); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_50 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3264
                                             return _zbr_ty_PNode{ .expr_unary = blk_box_51: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("not", inner); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_51 _bp; } };
                                         }
                                     }
@@ -6217,44 +6231,44 @@ pub const _zbr_ty_Parser = struct {
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:3256
-        if (!std.mem.eql(u8, op, "")) {
-// zbr:selfhost/Parser.zbr:3257
-            self.advance();
-// zbr:selfhost/Parser.zbr:3258
-            const right = (try self.parseBitOr());
-// zbr:selfhost/Parser.zbr:3261
-            if ((((((std.mem.eql(u8, op, "==") or std.mem.eql(u8, op, "!=")) or std.mem.eql(u8, op, "<")) or std.mem.eql(u8, op, "<=")) or std.mem.eql(u8, op, ">")) or std.mem.eql(u8, op, ">="))) {
-// zbr:selfhost/Parser.zbr:3263
-                var next_op: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3264
-                if (self.textIs("==")) {
 // zbr:selfhost/Parser.zbr:3265
+        if (!std.mem.eql(u8, op, "")) {
+// zbr:selfhost/Parser.zbr:3266
+            self.advance();
+// zbr:selfhost/Parser.zbr:3267
+            const right = (try self.parseBitOr());
+// zbr:selfhost/Parser.zbr:3270
+            if ((((((std.mem.eql(u8, op, "==") or std.mem.eql(u8, op, "!=")) or std.mem.eql(u8, op, "<")) or std.mem.eql(u8, op, "<=")) or std.mem.eql(u8, op, ">")) or std.mem.eql(u8, op, ">="))) {
+// zbr:selfhost/Parser.zbr:3272
+                var next_op: []const u8 = "";
+// zbr:selfhost/Parser.zbr:3273
+                if (self.textIs("==")) {
+// zbr:selfhost/Parser.zbr:3274
                     next_op = "==";
                 } else {
-// zbr:selfhost/Parser.zbr:3266
+// zbr:selfhost/Parser.zbr:3275
                     if ((self.textIs("!=") or self.textIs("<>"))) {
-// zbr:selfhost/Parser.zbr:3267
+// zbr:selfhost/Parser.zbr:3276
                         next_op = "!=";
                     } else {
-// zbr:selfhost/Parser.zbr:3268
+// zbr:selfhost/Parser.zbr:3277
                         if (self.textIs("<=")) {
-// zbr:selfhost/Parser.zbr:3269
+// zbr:selfhost/Parser.zbr:3278
                             next_op = "<=";
                         } else {
-// zbr:selfhost/Parser.zbr:3270
+// zbr:selfhost/Parser.zbr:3279
                             if (self.textIs(">=")) {
-// zbr:selfhost/Parser.zbr:3271
+// zbr:selfhost/Parser.zbr:3280
                                 next_op = ">=";
                             } else {
-// zbr:selfhost/Parser.zbr:3272
+// zbr:selfhost/Parser.zbr:3281
                                 if (self.textIs("<")) {
-// zbr:selfhost/Parser.zbr:3273
+// zbr:selfhost/Parser.zbr:3282
                                     next_op = "<";
                                 } else {
-// zbr:selfhost/Parser.zbr:3274
+// zbr:selfhost/Parser.zbr:3283
                                     if (self.textIs(">")) {
-// zbr:selfhost/Parser.zbr:3275
+// zbr:selfhost/Parser.zbr:3284
                                         next_op = ">";
                                     }
                                 }
@@ -6262,58 +6276,58 @@ pub const _zbr_ty_Parser = struct {
                         }
                     }
                 }
-// zbr:selfhost/Parser.zbr:3276
-                if (!std.mem.eql(u8, next_op, "")) {
-// zbr:selfhost/Parser.zbr:3278
-                    var chain_ops = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/Parser.zbr:3279
-                    var chain_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3280
-                    chain_ops.append(_zbr_rt._allocator, _intern(op)) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3281
-                    chain_nodes.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3282
-                    chain_nodes.append(_zbr_rt._allocator, right) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3283
-                    while (!std.mem.eql(u8, next_op, "")) {
-// zbr:selfhost/Parser.zbr:3284
-                        chain_ops.append(_zbr_rt._allocator, _intern(next_op)) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3285
-                        self.advance();
-// zbr:selfhost/Parser.zbr:3286
-                        const next_right = (try self.parseBitOr());
+                if (!std.mem.eql(u8, next_op, "")) {
 // zbr:selfhost/Parser.zbr:3287
-                        chain_nodes.append(_zbr_rt._allocator, next_right) catch @panic("OOM");
+                    var chain_ops = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/Parser.zbr:3288
-                        next_op = "";
+                    var chain_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3289
-                        if (self.textIs("==")) {
+                    chain_ops.append(_zbr_rt._allocator, _intern(op)) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3290
+                    chain_nodes.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3291
+                    chain_nodes.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3292
+                    while (!std.mem.eql(u8, next_op, "")) {
+// zbr:selfhost/Parser.zbr:3293
+                        chain_ops.append(_zbr_rt._allocator, _intern(next_op)) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3294
+                        self.advance();
+// zbr:selfhost/Parser.zbr:3295
+                        const next_right = (try self.parseBitOr());
+// zbr:selfhost/Parser.zbr:3296
+                        chain_nodes.append(_zbr_rt._allocator, next_right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3297
+                        next_op = "";
+// zbr:selfhost/Parser.zbr:3298
+                        if (self.textIs("==")) {
+// zbr:selfhost/Parser.zbr:3299
                             next_op = "==";
                         } else {
-// zbr:selfhost/Parser.zbr:3291
+// zbr:selfhost/Parser.zbr:3300
                             if ((self.textIs("!=") or self.textIs("<>"))) {
-// zbr:selfhost/Parser.zbr:3292
+// zbr:selfhost/Parser.zbr:3301
                                 next_op = "!=";
                             } else {
-// zbr:selfhost/Parser.zbr:3293
+// zbr:selfhost/Parser.zbr:3302
                                 if (self.textIs("<=")) {
-// zbr:selfhost/Parser.zbr:3294
+// zbr:selfhost/Parser.zbr:3303
                                     next_op = "<=";
                                 } else {
-// zbr:selfhost/Parser.zbr:3295
+// zbr:selfhost/Parser.zbr:3304
                                     if (self.textIs(">=")) {
-// zbr:selfhost/Parser.zbr:3296
+// zbr:selfhost/Parser.zbr:3305
                                         next_op = ">=";
                                     } else {
-// zbr:selfhost/Parser.zbr:3297
+// zbr:selfhost/Parser.zbr:3306
                                         if (self.textIs("<")) {
-// zbr:selfhost/Parser.zbr:3298
+// zbr:selfhost/Parser.zbr:3307
                                             next_op = "<";
                                         } else {
-// zbr:selfhost/Parser.zbr:3299
+// zbr:selfhost/Parser.zbr:3308
                                             if (self.textIs(">")) {
-// zbr:selfhost/Parser.zbr:3300
+// zbr:selfhost/Parser.zbr:3309
                                                 next_op = ">";
                                             }
                                         }
@@ -6322,569 +6336,569 @@ pub const _zbr_ty_Parser = struct {
                             }
                         }
                     }
-// zbr:selfhost/Parser.zbr:3301
+// zbr:selfhost/Parser.zbr:3310
                     return _zbr_ty_PNode{ .expr_chained_cmp = blk_box_52: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_chained_cmp")) = _zbr_ty_PChainedCmp.init(chain_ops, chain_nodes); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_52 _bp; } };
                 }
             }
-// zbr:selfhost/Parser.zbr:3303
+// zbr:selfhost/Parser.zbr:3312
             var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3304
+// zbr:selfhost/Parser.zbr:3313
             l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3305
+// zbr:selfhost/Parser.zbr:3314
             var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3306
+// zbr:selfhost/Parser.zbr:3315
             r.append(_zbr_rt._allocator, right) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3307
+// zbr:selfhost/Parser.zbr:3316
             return _zbr_ty_PNode{ .expr_binary = blk_box_53: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_53 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3308
+// zbr:selfhost/Parser.zbr:3317
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3319
+    // zbr:selfhost/Parser.zbr:3328
     pub fn parseBitOr(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3320
-        var left = (try self.parseBitXor());
-// zbr:selfhost/Parser.zbr:3321
-        while (self.textIs("|")) {
-// zbr:selfhost/Parser.zbr:3322
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3323
-            self.advance();
-// zbr:selfhost/Parser.zbr:3324
-            const right = (try self.parseBitXor());
-// zbr:selfhost/Parser.zbr:3325
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3326
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3327
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3328
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3329
+        var left = (try self.parseBitXor());
+// zbr:selfhost/Parser.zbr:3330
+        while (self.textIs("|")) {
+// zbr:selfhost/Parser.zbr:3331
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3332
+            self.advance();
+// zbr:selfhost/Parser.zbr:3333
+            const right = (try self.parseBitXor());
+// zbr:selfhost/Parser.zbr:3334
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3335
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3336
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3337
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3338
             left = _zbr_ty_PNode{ .expr_binary = blk_box_54: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_54 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3330
+// zbr:selfhost/Parser.zbr:3339
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3335
+    // zbr:selfhost/Parser.zbr:3344
     pub fn parseBitXor(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3336
-        var left = (try self.parseBitAnd());
-// zbr:selfhost/Parser.zbr:3337
-        while (self.textIs("^")) {
-// zbr:selfhost/Parser.zbr:3338
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3339
-            self.advance();
-// zbr:selfhost/Parser.zbr:3340
-            const right = (try self.parseBitAnd());
-// zbr:selfhost/Parser.zbr:3341
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3342
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3343
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3344
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3345
+        var left = (try self.parseBitAnd());
+// zbr:selfhost/Parser.zbr:3346
+        while (self.textIs("^")) {
+// zbr:selfhost/Parser.zbr:3347
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3348
+            self.advance();
+// zbr:selfhost/Parser.zbr:3349
+            const right = (try self.parseBitAnd());
+// zbr:selfhost/Parser.zbr:3350
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3351
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3352
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3353
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3354
             left = _zbr_ty_PNode{ .expr_binary = blk_box_55: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_55 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3346
+// zbr:selfhost/Parser.zbr:3355
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3348
+    // zbr:selfhost/Parser.zbr:3357
     pub fn parseBitAnd(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3349
-        var left = (try self.parseShift());
-// zbr:selfhost/Parser.zbr:3350
-        while (self.textIs("&")) {
-// zbr:selfhost/Parser.zbr:3351
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3352
-            self.advance();
-// zbr:selfhost/Parser.zbr:3353
-            const right = (try self.parseShift());
-// zbr:selfhost/Parser.zbr:3354
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3355
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3356
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3357
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3358
+        var left = (try self.parseShift());
+// zbr:selfhost/Parser.zbr:3359
+        while (self.textIs("&")) {
+// zbr:selfhost/Parser.zbr:3360
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3361
+            self.advance();
+// zbr:selfhost/Parser.zbr:3362
+            const right = (try self.parseShift());
+// zbr:selfhost/Parser.zbr:3363
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3364
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3365
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3366
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3367
             left = _zbr_ty_PNode{ .expr_binary = blk_box_56: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_56 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3359
+// zbr:selfhost/Parser.zbr:3368
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3366
+    // zbr:selfhost/Parser.zbr:3375
     pub fn parseShift(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3367
-        var left = (try self.parseAddSub());
-// zbr:selfhost/Parser.zbr:3368
-        while (((self.textIs("<<") or self.textIs(">>")) or self.textIs("<<|"))) {
-// zbr:selfhost/Parser.zbr:3369
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3370
-            self.advance();
-// zbr:selfhost/Parser.zbr:3371
-            const right = (try self.parseAddSub());
-// zbr:selfhost/Parser.zbr:3372
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3373
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3374
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3375
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3376
+        var left = (try self.parseAddSub());
+// zbr:selfhost/Parser.zbr:3377
+        while (((self.textIs("<<") or self.textIs(">>")) or self.textIs("<<|"))) {
+// zbr:selfhost/Parser.zbr:3378
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3379
+            self.advance();
+// zbr:selfhost/Parser.zbr:3380
+            const right = (try self.parseAddSub());
+// zbr:selfhost/Parser.zbr:3381
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3382
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3383
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3384
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3385
             left = _zbr_ty_PNode{ .expr_binary = blk_box_57: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_57 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3377
+// zbr:selfhost/Parser.zbr:3386
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3379
+    // zbr:selfhost/Parser.zbr:3388
     pub fn parseAddSub(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3380
-        var left = (try self.parseMulDiv());
-// zbr:selfhost/Parser.zbr:3382
-        while ((((((self.textIs("+") or self.textIs("-")) or self.textIs("+%")) or self.textIs("-%")) or self.textIs("+|")) or self.textIs("-|"))) {
-// zbr:selfhost/Parser.zbr:3383
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3384
-            self.advance();
-// zbr:selfhost/Parser.zbr:3385
-            const right = (try self.parseMulDiv());
-// zbr:selfhost/Parser.zbr:3386
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3387
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3388
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3389
+        var left = (try self.parseMulDiv());
+// zbr:selfhost/Parser.zbr:3391
+        while ((((((self.textIs("+") or self.textIs("-")) or self.textIs("+%")) or self.textIs("-%")) or self.textIs("+|")) or self.textIs("-|"))) {
+// zbr:selfhost/Parser.zbr:3392
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3393
+            self.advance();
+// zbr:selfhost/Parser.zbr:3394
+            const right = (try self.parseMulDiv());
+// zbr:selfhost/Parser.zbr:3395
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3396
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3397
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3398
             r.append(_zbr_rt._allocator, right) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3390
+// zbr:selfhost/Parser.zbr:3399
             left = _zbr_ty_PNode{ .expr_binary = blk_box_58: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_58 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3391
+// zbr:selfhost/Parser.zbr:3400
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3393
+    // zbr:selfhost/Parser.zbr:3402
     pub fn parseMulDiv(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3394
-        var left = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3395
-        while (((((self.textIs("*") or self.textIs("/")) or self.textIs("%")) or self.textIs("*%")) or self.textIs("*|"))) {
-// zbr:selfhost/Parser.zbr:3396
-            const op: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3397
-            self.advance();
-// zbr:selfhost/Parser.zbr:3398
-            const right = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3399
-            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3400
-            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3401
-            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3402
-            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3403
+        var left = (try self.parseUnary());
+// zbr:selfhost/Parser.zbr:3404
+        while (((((self.textIs("*") or self.textIs("/")) or self.textIs("%")) or self.textIs("*%")) or self.textIs("*|"))) {
+// zbr:selfhost/Parser.zbr:3405
+            const op: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3406
+            self.advance();
+// zbr:selfhost/Parser.zbr:3407
+            const right = (try self.parseUnary());
+// zbr:selfhost/Parser.zbr:3408
+            var l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3409
+            l.append(_zbr_rt._allocator, left) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3410
+            var r = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3411
+            r.append(_zbr_rt._allocator, right) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3412
             left = _zbr_ty_PNode{ .expr_binary = blk_box_59: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init(op, l, r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_59 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3404
+// zbr:selfhost/Parser.zbr:3413
         return left;
     }
 
-    // zbr:selfhost/Parser.zbr:3406
+    // zbr:selfhost/Parser.zbr:3415
     pub fn parseUnary(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3407
-        if (self.textIs("-%")) {
-// zbr:selfhost/Parser.zbr:3411
-            const wn_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3412
-            const wn_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3413
-            self.advance();
-// zbr:selfhost/Parser.zbr:3414
-            const wn_operand = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3415
-            var wn_l = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3416
+        if (self.textIs("-%")) {
+// zbr:selfhost/Parser.zbr:3420
+            const wn_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3421
+            const wn_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3422
+            self.advance();
+// zbr:selfhost/Parser.zbr:3423
+            const wn_operand = (try self.parseUnary());
+// zbr:selfhost/Parser.zbr:3424
+            var wn_l = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3425
             wn_l.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_int = blk_box_60: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_int")) = _zbr_ty_PLit.init("0", wn_line, wn_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_60 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3417
+// zbr:selfhost/Parser.zbr:3426
             var wn_r = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3418
+// zbr:selfhost/Parser.zbr:3427
             wn_r.append(_zbr_rt._allocator, wn_operand) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3419
+// zbr:selfhost/Parser.zbr:3428
             return _zbr_ty_PNode{ .expr_binary = blk_box_61: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_binary")) = _zbr_ty_PBinary.init("-%", wn_l, wn_r); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_61 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3420
+// zbr:selfhost/Parser.zbr:3429
         if (self.textIs("-|")) {
-// zbr:selfhost/Parser.zbr:3421
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3421", .message = self.errorAt("there is no saturating negation (Zig has none either): write `0 -| x` to saturate at the type's minimum, or `-%x` to wrap") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3430
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3430", .message = self.errorAt("there is no saturating negation (Zig has none either): write `0 -| x` to saturate at the type's minimum, or `-%x` to wrap") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:3422
+// zbr:selfhost/Parser.zbr:3431
         if (self.textIs("-")) {
-// zbr:selfhost/Parser.zbr:3423
+// zbr:selfhost/Parser.zbr:3432
             self.advance();
-// zbr:selfhost/Parser.zbr:3424
+// zbr:selfhost/Parser.zbr:3433
             const operand = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3425
+// zbr:selfhost/Parser.zbr:3434
             var ops = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3426
+// zbr:selfhost/Parser.zbr:3435
             ops.append(_zbr_rt._allocator, operand) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3427
+// zbr:selfhost/Parser.zbr:3436
             return _zbr_ty_PNode{ .expr_unary = blk_box_62: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("-", ops); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_62 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3428
+// zbr:selfhost/Parser.zbr:3437
         if (self.textIs("~")) {
-// zbr:selfhost/Parser.zbr:3439
+// zbr:selfhost/Parser.zbr:3448
             self.advance();
-// zbr:selfhost/Parser.zbr:3440
+// zbr:selfhost/Parser.zbr:3449
             const bnot_operand = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3441
+// zbr:selfhost/Parser.zbr:3450
             var bnot_ops = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3442
+// zbr:selfhost/Parser.zbr:3451
             bnot_ops.append(_zbr_rt._allocator, bnot_operand) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3443
+// zbr:selfhost/Parser.zbr:3452
             return _zbr_ty_PNode{ .expr_unary = blk_box_63: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("~", bnot_ops); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_63 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3444
+// zbr:selfhost/Parser.zbr:3453
         if (self.isKwOld()) {
-// zbr:selfhost/Parser.zbr:3446
+// zbr:selfhost/Parser.zbr:3455
             self.advance();
-// zbr:selfhost/Parser.zbr:3447
+// zbr:selfhost/Parser.zbr:3456
             const operand = (try self.parseUnary());
-// zbr:selfhost/Parser.zbr:3448
+// zbr:selfhost/Parser.zbr:3457
             var ops = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3449
+// zbr:selfhost/Parser.zbr:3458
             ops.append(_zbr_rt._allocator, operand) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3450
+// zbr:selfhost/Parser.zbr:3459
             return _zbr_ty_PNode{ .expr_unary = blk_box_64: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_unary")) = _zbr_ty_PUnary.init("old", ops); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_64 _bp; } };
         }
-// zbr:selfhost/Parser.zbr:3451
+// zbr:selfhost/Parser.zbr:3460
         return (try self.parsePostfix());
     }
 
-    // zbr:selfhost/Parser.zbr:3453
+    // zbr:selfhost/Parser.zbr:3462
     pub fn parsePostfix(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3454
+// zbr:selfhost/Parser.zbr:3463
         var expr = (try self.parseAtom());
-// zbr:selfhost/Parser.zbr:3458
+// zbr:selfhost/Parser.zbr:3467
         if (_zbr_val(expr) == .expr_lambda) {
             const plam = expr.expr_lambda;
-// zbr:selfhost/Parser.zbr:3459
+// zbr:selfhost/Parser.zbr:3468
             if ((@as(i64, @intCast(plam.body_expr.items.len)) == 0)) {
-// zbr:selfhost/Parser.zbr:3460
+// zbr:selfhost/Parser.zbr:3469
                 return expr;
             }
         }
-// zbr:selfhost/Parser.zbr:3461
-        var going: bool = true;
-// zbr:selfhost/Parser.zbr:3462
-        while (going) {
-// zbr:selfhost/Parser.zbr:3463
-            if (self.textIs(".")) {
-// zbr:selfhost/Parser.zbr:3464
-                self.advance();
-// zbr:selfhost/Parser.zbr:3465
-                if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:3467
-                    const mname: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3468
-                    const mline: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3469
-                    const mcol: i64 = self.peek().col;
 // zbr:selfhost/Parser.zbr:3470
-                    self.advance();
+        var going: bool = true;
 // zbr:selfhost/Parser.zbr:3471
-                    const args = (try self.parseCallArgs());
+        while (going) {
 // zbr:selfhost/Parser.zbr:3472
-                    var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
+            if (self.textIs(".")) {
 // zbr:selfhost/Parser.zbr:3473
-                    base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
+                self.advance();
 // zbr:selfhost/Parser.zbr:3474
-                    var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3475
-                    callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_65: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, mname, mline, mcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_65 _bp; } }) catch @panic("OOM");
+                if (self.isOpenCall()) {
 // zbr:selfhost/Parser.zbr:3476
+                    const mname: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3477
+                    const mline: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3478
+                    const mcol: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3479
+                    self.advance();
+// zbr:selfhost/Parser.zbr:3480
+                    const args = (try self.parseCallArgs());
+// zbr:selfhost/Parser.zbr:3481
+                    var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3482
+                    base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3483
+                    var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3484
+                    callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_65: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, mname, mline, mcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_65 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3485
                     expr = _zbr_ty_PNode{ .expr_call = blk_box_66: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_call")) = _zbr_ty_PCall.init(callee, args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_66 _bp; } };
                 } else {
-// zbr:selfhost/Parser.zbr:3477
-                    if (((self.textIs("to") or self.textIs("test")) and std.mem.eql(u8, self.peekAt(1).text, "("))) {
-// zbr:selfhost/Parser.zbr:3484
-                        const kw_name: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3485
-                        const to_line: i64 = self.peek().line;
 // zbr:selfhost/Parser.zbr:3486
-                        const to_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3487
-                        self.advance();
-// zbr:selfhost/Parser.zbr:3488
-                        self.advance();
-// zbr:selfhost/Parser.zbr:3489
-                        const args = (try self.parseCallArgs());
-// zbr:selfhost/Parser.zbr:3490
-                        var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3491
-                        base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3492
-                        var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                    if (((self.textIs("to") or self.textIs("test")) and std.mem.eql(u8, self.peekAt(1).text, "("))) {
 // zbr:selfhost/Parser.zbr:3493
-                        callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_67: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, kw_name, to_line, to_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_67 _bp; } }) catch @panic("OOM");
+                        const kw_name: []const u8 = self.peek().text;
 // zbr:selfhost/Parser.zbr:3494
+                        const to_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3495
+                        const to_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3496
+                        self.advance();
+// zbr:selfhost/Parser.zbr:3497
+                        self.advance();
+// zbr:selfhost/Parser.zbr:3498
+                        const args = (try self.parseCallArgs());
+// zbr:selfhost/Parser.zbr:3499
+                        var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3500
+                        base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3501
+                        var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3502
+                        callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_67: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, kw_name, to_line, to_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_67 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3503
                         expr = _zbr_ty_PNode{ .expr_call = blk_box_68: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_call")) = _zbr_ty_PCall.init(callee, args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_68 _bp; } };
                     } else {
-// zbr:selfhost/Parser.zbr:3495
+// zbr:selfhost/Parser.zbr:3504
                         if (self.isIntLit()) {
-// zbr:selfhost/Parser.zbr:3497
+// zbr:selfhost/Parser.zbr:3506
                             const field: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3498
+// zbr:selfhost/Parser.zbr:3507
                             const tline: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3499
+// zbr:selfhost/Parser.zbr:3508
                             const tcol: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3500
+// zbr:selfhost/Parser.zbr:3509
                             self.advance();
-// zbr:selfhost/Parser.zbr:3501
+// zbr:selfhost/Parser.zbr:3510
                             var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3502
+// zbr:selfhost/Parser.zbr:3511
                             base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3503
+// zbr:selfhost/Parser.zbr:3512
                             expr = _zbr_ty_PNode{ .expr_member = blk_box_69: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, field, tline, tcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_69 _bp; } };
                         } else {
-// zbr:selfhost/Parser.zbr:3506
+// zbr:selfhost/Parser.zbr:3515
                             const fline: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3507
+// zbr:selfhost/Parser.zbr:3516
                             const fcol: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3508
+// zbr:selfhost/Parser.zbr:3517
                             const field: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3509
+// zbr:selfhost/Parser.zbr:3518
                             var base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3510
+// zbr:selfhost/Parser.zbr:3519
                             base.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3511
+// zbr:selfhost/Parser.zbr:3520
                             expr = _zbr_ty_PNode{ .expr_member = blk_box_70: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, field, fline, fcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_70 _bp; } };
                         }
                     }
                 }
             } else {
-// zbr:selfhost/Parser.zbr:3512
-                if (self.textIs("?.")) {
-// zbr:selfhost/Parser.zbr:3514
-                    self.advance();
-// zbr:selfhost/Parser.zbr:3515
-                    if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:3517
-                        const mname: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3518
-                        self.advance();
-// zbr:selfhost/Parser.zbr:3519
-                        const cargs = (try self.parseCallArgs());
-// zbr:selfhost/Parser.zbr:3520
-                        var base_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3521
+                if (self.textIs("?.")) {
+// zbr:selfhost/Parser.zbr:3523
+                    self.advance();
+// zbr:selfhost/Parser.zbr:3524
+                    if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:3526
+                        const mname: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3527
+                        self.advance();
+// zbr:selfhost/Parser.zbr:3528
+                        const cargs = (try self.parseCallArgs());
+// zbr:selfhost/Parser.zbr:3529
+                        var base_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3530
                         base_list.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3522
+// zbr:selfhost/Parser.zbr:3531
                         expr = _zbr_ty_PNode{ .expr_opt_chain = blk_box_71: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_opt_chain")) = _zbr_ty_POptChain.init(base_list, mname, true, cargs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_71 _bp; } };
                     } else {
-// zbr:selfhost/Parser.zbr:3525
+// zbr:selfhost/Parser.zbr:3534
                         const field: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3526
+// zbr:selfhost/Parser.zbr:3535
                         var base_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3527
+// zbr:selfhost/Parser.zbr:3536
                         base_list.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3528
+// zbr:selfhost/Parser.zbr:3537
                         const empty_args = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3529
+// zbr:selfhost/Parser.zbr:3538
                         expr = _zbr_ty_PNode{ .expr_opt_chain = blk_box_72: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_opt_chain")) = _zbr_ty_POptChain.init(base_list, field, false, empty_args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_72 _bp; } };
                     }
                 } else {
-// zbr:selfhost/Parser.zbr:3530
-                    if (self.textIs("?")) {
-// zbr:selfhost/Parser.zbr:3531
-                        const q_tok = self.peek();
-// zbr:selfhost/Parser.zbr:3532
-                        self.advance();
-// zbr:selfhost/Parser.zbr:3537
-                        if (((self.textIs("?") and (self.peek().line == q_tok.line)) and (self.peek().col == (q_tok.col + 1)))) {
-// zbr:selfhost/Parser.zbr:3538
-                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3538", .message = self.errorAtPos(q_tok.line, q_tok.col, "there is no `??` operator in Zebra -- write `x orelse fallback` (nil or an error), or `x!` to unwrap") }; return error.ZebraError; }
-                        }
 // zbr:selfhost/Parser.zbr:3539
+                    if (self.textIs("?")) {
+// zbr:selfhost/Parser.zbr:3540
+                        const q_tok = self.peek();
+// zbr:selfhost/Parser.zbr:3541
+                        self.advance();
+// zbr:selfhost/Parser.zbr:3546
+                        if (((self.textIs("?") and (self.peek().line == q_tok.line)) and (self.peek().col == (q_tok.col + 1)))) {
+// zbr:selfhost/Parser.zbr:3547
+                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3547", .message = self.errorAtPos(q_tok.line, q_tok.col, "there is no `??` operator in Zebra -- write `x orelse fallback` (nil or an error), or `x!` to unwrap") }; return error.ZebraError; }
+                        }
+// zbr:selfhost/Parser.zbr:3548
                         expr = _zbr_ty_PNode{ .expr_try = blk_box_73: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_try")) = expr; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_73 _bp; } };
                     } else {
-// zbr:selfhost/Parser.zbr:3540
+// zbr:selfhost/Parser.zbr:3549
                         if (self.textIs("!")) {
-// zbr:selfhost/Parser.zbr:3542
+// zbr:selfhost/Parser.zbr:3551
                             self.advance();
-// zbr:selfhost/Parser.zbr:3543
+// zbr:selfhost/Parser.zbr:3552
                             expr = _zbr_ty_PNode{ .expr_to_bang = blk_box_74: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_to_bang")) = expr; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_74 _bp; } };
                         } else {
-// zbr:selfhost/Parser.zbr:3544
-                            if (self.textIs("except")) {
-// zbr:selfhost/Parser.zbr:3548
-                                self.advance();
-// zbr:selfhost/Parser.zbr:3549
-                                var fields = _zbr_new(_ZbrList(_zbr_ty_PExceptField));
-// zbr:selfhost/Parser.zbr:3550
-                                if ((self.isEol() or self.isIndent())) {
-// zbr:selfhost/Parser.zbr:3552
-                                    self.skipEol();
 // zbr:selfhost/Parser.zbr:3553
-                                    if (self.isIndent()) {
-// zbr:selfhost/Parser.zbr:3554
-                                        self.advance();
-// zbr:selfhost/Parser.zbr:3555
-                                        while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:3556
-                                            self.skipEol();
+                            if (self.textIs("except")) {
 // zbr:selfhost/Parser.zbr:3557
+                                self.advance();
+// zbr:selfhost/Parser.zbr:3558
+                                var fields = _zbr_new(_ZbrList(_zbr_ty_PExceptField));
+// zbr:selfhost/Parser.zbr:3559
+                                if ((self.isEol() or self.isIndent())) {
+// zbr:selfhost/Parser.zbr:3561
+                                    self.skipEol();
+// zbr:selfhost/Parser.zbr:3562
+                                    if (self.isIndent()) {
+// zbr:selfhost/Parser.zbr:3563
+                                        self.advance();
+// zbr:selfhost/Parser.zbr:3564
+                                        while (((!self.isDedent()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:3565
+                                            self.skipEol();
+// zbr:selfhost/Parser.zbr:3566
                                             if (self.isDedent()) {
                                                 break;
                                             }
-// zbr:selfhost/Parser.zbr:3559
+// zbr:selfhost/Parser.zbr:3568
                                             const fname: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3560
+// zbr:selfhost/Parser.zbr:3569
                                             (try self.expectText("="));
-// zbr:selfhost/Parser.zbr:3561
+// zbr:selfhost/Parser.zbr:3570
                                             const fval = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3562
+// zbr:selfhost/Parser.zbr:3571
                                             self.skipEol();
-// zbr:selfhost/Parser.zbr:3563
+// zbr:selfhost/Parser.zbr:3572
                                             var vlist = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3564
+// zbr:selfhost/Parser.zbr:3573
                                             vlist.append(_zbr_rt._allocator, fval) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3565
+// zbr:selfhost/Parser.zbr:3574
                                             fields.append(_zbr_rt._allocator, _zbr_ty_PExceptField.init(fname, vlist)) catch @panic("OOM");
                                         }
-// zbr:selfhost/Parser.zbr:3566
+// zbr:selfhost/Parser.zbr:3575
                                         if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:3567
+// zbr:selfhost/Parser.zbr:3576
                                             self.advance();
                                         }
                                     }
                                 } else {
-// zbr:selfhost/Parser.zbr:3570
-                                    var more: bool = true;
-// zbr:selfhost/Parser.zbr:3571
-                                    while (more) {
-// zbr:selfhost/Parser.zbr:3572
-                                        const fname2: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3573
-                                        (try self.expectText("="));
-// zbr:selfhost/Parser.zbr:3574
-                                        const fval2 = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3575
-                                        var vlist2 = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3576
-                                        vlist2.append(_zbr_rt._allocator, fval2) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3577
-                                        fields.append(_zbr_rt._allocator, _zbr_ty_PExceptField.init(fname2, vlist2)) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3578
-                                        if (self.textIs(",")) {
 // zbr:selfhost/Parser.zbr:3579
+                                    var more: bool = true;
+// zbr:selfhost/Parser.zbr:3580
+                                    while (more) {
+// zbr:selfhost/Parser.zbr:3581
+                                        const fname2: []const u8 = (try self.eatId());
+// zbr:selfhost/Parser.zbr:3582
+                                        (try self.expectText("="));
+// zbr:selfhost/Parser.zbr:3583
+                                        const fval2 = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:3584
+                                        var vlist2 = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3585
+                                        vlist2.append(_zbr_rt._allocator, fval2) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3586
+                                        fields.append(_zbr_rt._allocator, _zbr_ty_PExceptField.init(fname2, vlist2)) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3587
+                                        if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3588
                                             self.advance();
                                         } else {
-// zbr:selfhost/Parser.zbr:3581
+// zbr:selfhost/Parser.zbr:3590
                                             more = false;
                                         }
                                     }
                                 }
-// zbr:selfhost/Parser.zbr:3582
+// zbr:selfhost/Parser.zbr:3591
                                 var base_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3583
+// zbr:selfhost/Parser.zbr:3592
                                 base_list.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3584
+// zbr:selfhost/Parser.zbr:3593
                                 expr = _zbr_ty_PNode{ .expr_except = blk_box_75: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_except")) = _zbr_ty_PExcept.init(base_list, fields); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_75 _bp; } };
                             } else {
-// zbr:selfhost/Parser.zbr:3585
-                                if (self.textIs("[")) {
-// zbr:selfhost/Parser.zbr:3587
-                                    self.advance();
-// zbr:selfhost/Parser.zbr:3588
-                                    const first = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3589
-                                    if (self.textIs("..")) {
-// zbr:selfhost/Parser.zbr:3591
-                                        self.advance();
-// zbr:selfhost/Parser.zbr:3592
-                                        const stop_expr = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3593
-                                        (try self.expectText("]"));
 // zbr:selfhost/Parser.zbr:3594
-                                        var obj = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3595
-                                        obj.append(_zbr_rt._allocator, expr) catch @panic("OOM");
+                                if (self.textIs("[")) {
 // zbr:selfhost/Parser.zbr:3596
-                                        var start_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                    self.advance();
 // zbr:selfhost/Parser.zbr:3597
-                                        start_list.append(_zbr_rt._allocator, first) catch @panic("OOM");
+                                    const first = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:3598
-                                        var stop_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3599
-                                        stop_list.append(_zbr_rt._allocator, stop_expr) catch @panic("OOM");
+                                    if (self.textIs("..")) {
 // zbr:selfhost/Parser.zbr:3600
+                                        self.advance();
+// zbr:selfhost/Parser.zbr:3601
+                                        const stop_expr = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:3602
+                                        (try self.expectText("]"));
+// zbr:selfhost/Parser.zbr:3603
+                                        var obj = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3604
+                                        obj.append(_zbr_rt._allocator, expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3605
+                                        var start_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3606
+                                        start_list.append(_zbr_rt._allocator, first) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3607
+                                        var stop_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3608
+                                        stop_list.append(_zbr_rt._allocator, stop_expr) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3609
                                         expr = _zbr_ty_PNode{ .expr_slice = blk_box_76: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_slice")) = _zbr_ty_PSlice.init(obj, start_list, stop_list); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_76 _bp; } };
                                     } else {
-// zbr:selfhost/Parser.zbr:3606
+// zbr:selfhost/Parser.zbr:3615
                                         var idx_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3607
+// zbr:selfhost/Parser.zbr:3616
                                         idx_list.append(_zbr_rt._allocator, first) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3608
+// zbr:selfhost/Parser.zbr:3617
                                         while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3609
+// zbr:selfhost/Parser.zbr:3618
                                             self.advance();
-// zbr:selfhost/Parser.zbr:3610
+// zbr:selfhost/Parser.zbr:3619
                                             idx_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                                         }
-// zbr:selfhost/Parser.zbr:3611
+// zbr:selfhost/Parser.zbr:3620
                                         (try self.expectText("]"));
-// zbr:selfhost/Parser.zbr:3612
+// zbr:selfhost/Parser.zbr:3621
                                         var obj = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3613
+// zbr:selfhost/Parser.zbr:3622
                                         obj.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3614
+// zbr:selfhost/Parser.zbr:3623
                                         expr = _zbr_ty_PNode{ .expr_index = blk_box_77: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_index")) = _zbr_ty_PIndex.init(obj, idx_list); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_77 _bp; } };
                                     }
                                 } else {
-// zbr:selfhost/Parser.zbr:3615
+// zbr:selfhost/Parser.zbr:3624
                                     if (self.textIs("(")) {
-// zbr:selfhost/Parser.zbr:3617
+// zbr:selfhost/Parser.zbr:3626
                                         self.advance();
-// zbr:selfhost/Parser.zbr:3618
+// zbr:selfhost/Parser.zbr:3627
                                         const args = (try self.parseCallArgs());
-// zbr:selfhost/Parser.zbr:3619
+// zbr:selfhost/Parser.zbr:3628
                                         var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3620
+// zbr:selfhost/Parser.zbr:3629
                                         callee.append(_zbr_rt._allocator, expr) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3621
+// zbr:selfhost/Parser.zbr:3630
                                         expr = _zbr_ty_PNode{ .expr_call = blk_box_78: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_call")) = _zbr_ty_PCall.init(callee, args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_78 _bp; } };
                                     } else {
-// zbr:selfhost/Parser.zbr:3623
+// zbr:selfhost/Parser.zbr:3632
                                         going = false;
                                     }
                                 }
@@ -6894,441 +6908,441 @@ pub const _zbr_ty_Parser = struct {
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:3624
+// zbr:selfhost/Parser.zbr:3633
         return expr;
     }
 
-    // zbr:selfhost/Parser.zbr:3626
+    // zbr:selfhost/Parser.zbr:3635
     pub fn parseAtom(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3627
+// zbr:selfhost/Parser.zbr:3636
         if (self.textIs("true")) {
-// zbr:selfhost/Parser.zbr:3628
+// zbr:selfhost/Parser.zbr:3637
             const t_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3629
+// zbr:selfhost/Parser.zbr:3638
             const t_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3630
+// zbr:selfhost/Parser.zbr:3639
             self.advance();
-// zbr:selfhost/Parser.zbr:3631
+// zbr:selfhost/Parser.zbr:3640
             return _zbr_ty_PNode{ .expr_bool = blk_box_79: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_bool")) = _zbr_ty_PBoolLit.init(true, t_line, t_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_79 _bp; } };
         } else {
-// zbr:selfhost/Parser.zbr:3632
+// zbr:selfhost/Parser.zbr:3641
             if (self.textIs("false")) {
-// zbr:selfhost/Parser.zbr:3633
+// zbr:selfhost/Parser.zbr:3642
                 const f_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3634
+// zbr:selfhost/Parser.zbr:3643
                 const f_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3635
+// zbr:selfhost/Parser.zbr:3644
                 self.advance();
-// zbr:selfhost/Parser.zbr:3636
+// zbr:selfhost/Parser.zbr:3645
                 return _zbr_ty_PNode{ .expr_bool = blk_box_80: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_bool")) = _zbr_ty_PBoolLit.init(false, f_line, f_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_80 _bp; } };
             } else {
-// zbr:selfhost/Parser.zbr:3637
+// zbr:selfhost/Parser.zbr:3646
                 if (self.textIs("nil")) {
-// zbr:selfhost/Parser.zbr:3638
+// zbr:selfhost/Parser.zbr:3647
                     const nil_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3639
+// zbr:selfhost/Parser.zbr:3648
                     const nil_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3640
+// zbr:selfhost/Parser.zbr:3649
                     self.advance();
-// zbr:selfhost/Parser.zbr:3641
+// zbr:selfhost/Parser.zbr:3650
                     return _zbr_ty_PNode{ .expr_nil = blk_box_81: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_nil")) = _zbr_ty_PPos.init(nil_line, nil_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_81 _bp; } };
                 } else {
-// zbr:selfhost/Parser.zbr:3642
+// zbr:selfhost/Parser.zbr:3651
                     if (self.textIs("this")) {
-// zbr:selfhost/Parser.zbr:3643
+// zbr:selfhost/Parser.zbr:3652
                         const this_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3644
+// zbr:selfhost/Parser.zbr:3653
                         const this_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3645
+// zbr:selfhost/Parser.zbr:3654
                         self.advance();
-// zbr:selfhost/Parser.zbr:3646
+// zbr:selfhost/Parser.zbr:3655
                         return _zbr_ty_PNode{ .expr_this = blk_box_82: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_this")) = _zbr_ty_PPos.init(this_line, this_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_82 _bp; } };
                     } else {
-// zbr:selfhost/Parser.zbr:3647
+// zbr:selfhost/Parser.zbr:3656
                         if (self.isKwResult()) {
-// zbr:selfhost/Parser.zbr:3648
+// zbr:selfhost/Parser.zbr:3657
                             const res_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3649
+// zbr:selfhost/Parser.zbr:3658
                             const res_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3650
+// zbr:selfhost/Parser.zbr:3659
                             self.advance();
-// zbr:selfhost/Parser.zbr:3651
+// zbr:selfhost/Parser.zbr:3660
                             return _zbr_ty_PNode{ .expr_result = blk_box_83: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_result")) = _zbr_ty_PPos.init(res_line, res_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_83 _bp; } };
                         } else {
-// zbr:selfhost/Parser.zbr:3652
+// zbr:selfhost/Parser.zbr:3661
                             if ((self.isIntLit() or self.isIntLitExplicit())) {
-// zbr:selfhost/Parser.zbr:3653
+// zbr:selfhost/Parser.zbr:3662
                                 const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3654
+// zbr:selfhost/Parser.zbr:3663
                                 const int_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3655
+// zbr:selfhost/Parser.zbr:3664
                                 const int_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3656
+// zbr:selfhost/Parser.zbr:3665
                                 self.advance();
-// zbr:selfhost/Parser.zbr:3657
+// zbr:selfhost/Parser.zbr:3666
                                 return _zbr_ty_PNode{ .expr_int = blk_box_84: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_int")) = _zbr_ty_PLit.init(text, int_line, int_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_84 _bp; } };
                             } else {
-// zbr:selfhost/Parser.zbr:3658
+// zbr:selfhost/Parser.zbr:3667
                                 if (self.isFloatLit()) {
-// zbr:selfhost/Parser.zbr:3659
+// zbr:selfhost/Parser.zbr:3668
                                     const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3660
+// zbr:selfhost/Parser.zbr:3669
                                     const flt_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3661
+// zbr:selfhost/Parser.zbr:3670
                                     const flt_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3662
+// zbr:selfhost/Parser.zbr:3671
                                     self.advance();
-// zbr:selfhost/Parser.zbr:3663
+// zbr:selfhost/Parser.zbr:3672
                                     return _zbr_ty_PNode{ .expr_float = blk_box_85: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_float")) = _zbr_ty_PLit.init(text, flt_line, flt_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_85 _bp; } };
                                 } else {
-// zbr:selfhost/Parser.zbr:3664
+// zbr:selfhost/Parser.zbr:3673
                                     if (self.isStringStart()) {
-// zbr:selfhost/Parser.zbr:3665
+// zbr:selfhost/Parser.zbr:3674
                                         return (try self.parseStringInterp());
                                     } else {
-// zbr:selfhost/Parser.zbr:3666
+// zbr:selfhost/Parser.zbr:3675
                                         if ((self.isStringSingle() or self.isStringDouble())) {
-// zbr:selfhost/Parser.zbr:3667
+// zbr:selfhost/Parser.zbr:3676
                                             const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3668
+// zbr:selfhost/Parser.zbr:3677
                                             const s_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3669
+// zbr:selfhost/Parser.zbr:3678
                                             const s_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3670
+// zbr:selfhost/Parser.zbr:3679
                                             self.advance();
-// zbr:selfhost/Parser.zbr:3671
+// zbr:selfhost/Parser.zbr:3680
                                             return _zbr_ty_PNode{ .expr_str = blk_box_86: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(text, s_line, s_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_86 _bp; } };
                                         } else {
-// zbr:selfhost/Parser.zbr:3672
+// zbr:selfhost/Parser.zbr:3681
                                             if (self.isCharLit()) {
-// zbr:selfhost/Parser.zbr:3673
+// zbr:selfhost/Parser.zbr:3682
                                                 const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3674
+// zbr:selfhost/Parser.zbr:3683
                                                 const ch_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3675
+// zbr:selfhost/Parser.zbr:3684
                                                 const ch_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3676
+// zbr:selfhost/Parser.zbr:3685
                                                 self.advance();
-// zbr:selfhost/Parser.zbr:3677
+// zbr:selfhost/Parser.zbr:3686
                                                 return _zbr_ty_PNode{ .expr_char = blk_box_87: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_char")) = _zbr_ty_PLit.init(text, ch_line, ch_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_87 _bp; } };
                                             } else {
-// zbr:selfhost/Parser.zbr:3678
+// zbr:selfhost/Parser.zbr:3687
                                                 if (self.isZigLit()) {
-// zbr:selfhost/Parser.zbr:3679
+// zbr:selfhost/Parser.zbr:3688
                                                     const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3680
+// zbr:selfhost/Parser.zbr:3689
                                                     const zl_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3681
+// zbr:selfhost/Parser.zbr:3690
                                                     const zl_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3682
+// zbr:selfhost/Parser.zbr:3691
                                                     self.advance();
-// zbr:selfhost/Parser.zbr:3683
+// zbr:selfhost/Parser.zbr:3692
                                                     return _zbr_ty_PNode{ .expr_zig_lit = blk_box_88: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_zig_lit")) = _zbr_ty_PZigLit.init(text, zl_line, zl_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_88 _bp; } };
                                                 } else {
-// zbr:selfhost/Parser.zbr:3684
+// zbr:selfhost/Parser.zbr:3693
                                                     if (self.isRawString()) {
-// zbr:selfhost/Parser.zbr:3685
+// zbr:selfhost/Parser.zbr:3694
                                                         const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3686
+// zbr:selfhost/Parser.zbr:3695
                                                         const rs_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3687
+// zbr:selfhost/Parser.zbr:3696
                                                         const rs_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3688
+// zbr:selfhost/Parser.zbr:3697
                                                         self.advance();
-// zbr:selfhost/Parser.zbr:3689
+// zbr:selfhost/Parser.zbr:3698
                                                         return _zbr_ty_PNode{ .expr_raw_str = blk_box_89: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_raw_str")) = _zbr_ty_PLit.init(text, rs_line, rs_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_89 _bp; } };
                                                     } else {
-// zbr:selfhost/Parser.zbr:3690
+// zbr:selfhost/Parser.zbr:3699
                                                         if (self.isDocString()) {
-// zbr:selfhost/Parser.zbr:3691
+// zbr:selfhost/Parser.zbr:3700
                                                             const text: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3692
+// zbr:selfhost/Parser.zbr:3701
                                                             const ds_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3693
+// zbr:selfhost/Parser.zbr:3702
                                                             const ds_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3694
+// zbr:selfhost/Parser.zbr:3703
                                                             self.advance();
-// zbr:selfhost/Parser.zbr:3695
+// zbr:selfhost/Parser.zbr:3704
                                                             return _zbr_ty_PNode{ .expr_str = blk_box_90: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(text, ds_line, ds_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_90 _bp; } };
                                                         } else {
-// zbr:selfhost/Parser.zbr:3696
-                                                            if (self.isAtLbracket()) {
-// zbr:selfhost/Parser.zbr:3700
-                                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3700", .message = self.errorAt("`@[...]` was removed: write `[...]` -- `x in [a, b]` is the same allocation-free membership test, and `[a, b]` anywhere else is a List") }; return error.ZebraError; }
-// zbr:selfhost/Parser.zbr:3701
-                                                                var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3702
-                                                                if ((!self.textIs("]"))) {
-// zbr:selfhost/Parser.zbr:3703
-                                                                    elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3704
-                                                                    while (self.textIs(",")) {
 // zbr:selfhost/Parser.zbr:3705
+                                                            if (self.isAtLbracket()) {
+// zbr:selfhost/Parser.zbr:3709
+                                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3709", .message = self.errorAt("`@[...]` was removed: write `[...]` -- `x in [a, b]` is the same allocation-free membership test, and `[a, b]` anywhere else is a List") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3710
+                                                                var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3711
+                                                                if ((!self.textIs("]"))) {
+// zbr:selfhost/Parser.zbr:3712
+                                                                    elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3713
+                                                                    while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3714
                                                                         self.advance();
-// zbr:selfhost/Parser.zbr:3706
+// zbr:selfhost/Parser.zbr:3715
                                                                         if (self.textIs("]")) {
                                                                             break;
                                                                         }
-// zbr:selfhost/Parser.zbr:3708
+// zbr:selfhost/Parser.zbr:3717
                                                                         elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                                                                     }
                                                                 }
-// zbr:selfhost/Parser.zbr:3709
+// zbr:selfhost/Parser.zbr:3718
                                                                 (try self.expectText("]"));
-// zbr:selfhost/Parser.zbr:3710
+// zbr:selfhost/Parser.zbr:3719
                                                                 return _zbr_ty_PNode{ .expr_array_lit = blk_box_91: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_array_lit")) = _zbr_ty_PArrayLit.init(elems); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_91 _bp; } };
                                                             } else {
-// zbr:selfhost/Parser.zbr:3711
-                                                                if (self.textIs("[")) {
-// zbr:selfhost/Parser.zbr:3715
-                                                                    self.advance();
-// zbr:selfhost/Parser.zbr:3716
-                                                                    var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3717
-                                                                    if ((!self.textIs("]"))) {
-// zbr:selfhost/Parser.zbr:3718
-                                                                        elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3719
-                                                                        while (self.textIs(",")) {
 // zbr:selfhost/Parser.zbr:3720
+                                                                if (self.textIs("[")) {
+// zbr:selfhost/Parser.zbr:3724
+                                                                    self.advance();
+// zbr:selfhost/Parser.zbr:3725
+                                                                    var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3726
+                                                                    if ((!self.textIs("]"))) {
+// zbr:selfhost/Parser.zbr:3727
+                                                                        elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3728
+                                                                        while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3729
                                                                             self.advance();
-// zbr:selfhost/Parser.zbr:3721
+// zbr:selfhost/Parser.zbr:3730
                                                                             if (self.textIs("]")) {
                                                                                 break;
                                                                             }
-// zbr:selfhost/Parser.zbr:3723
+// zbr:selfhost/Parser.zbr:3732
                                                                             elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                                                                         }
                                                                     }
-// zbr:selfhost/Parser.zbr:3724
+// zbr:selfhost/Parser.zbr:3733
                                                                     (try self.expectText("]"));
-// zbr:selfhost/Parser.zbr:3725
+// zbr:selfhost/Parser.zbr:3734
                                                                     return _zbr_ty_PNode{ .expr_list_lit = blk_box_92: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_list_lit")) = _zbr_ty_PArrayLit.init(elems); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_92 _bp; } };
                                                                 } else {
-// zbr:selfhost/Parser.zbr:3726
-                                                                    if (self.textIs("{")) {
-// zbr:selfhost/Parser.zbr:3732
-                                                                        self.advance();
-// zbr:selfhost/Parser.zbr:3733
-                                                                        if (self.textIs("}")) {
-// zbr:selfhost/Parser.zbr:3734
-                                                                            self.advance();
 // zbr:selfhost/Parser.zbr:3735
+                                                                    if (self.textIs("{")) {
+// zbr:selfhost/Parser.zbr:3741
+                                                                        self.advance();
+// zbr:selfhost/Parser.zbr:3742
+                                                                        if (self.textIs("}")) {
+// zbr:selfhost/Parser.zbr:3743
+                                                                            self.advance();
+// zbr:selfhost/Parser.zbr:3744
                                                                             return _zbr_ty_PNode{ .expr_dict_lit = blk_box_93: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_dict_lit")) = _zbr_ty_PDictLit.init(_zbr_new(_ZbrList(_zbr_ty_PNode)), _zbr_new(_ZbrList(_zbr_ty_PNode))); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_93 _bp; } };
                                                                         }
-// zbr:selfhost/Parser.zbr:3736
-                                                                        const first_be = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3737
-                                                                        if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:3739
-                                                                            self.advance();
-// zbr:selfhost/Parser.zbr:3740
-                                                                            const first_bv = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3741
-                                                                            var dkeys = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3742
-                                                                            var dvals = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3743
-                                                                            dkeys.append(_zbr_rt._allocator, first_be) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3744
-                                                                            dvals.append(_zbr_rt._allocator, first_bv) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3745
-                                                                            while (self.textIs(",")) {
+                                                                        const first_be = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:3746
+                                                                        if (self.textIs(":")) {
+// zbr:selfhost/Parser.zbr:3748
+                                                                            self.advance();
+// zbr:selfhost/Parser.zbr:3749
+                                                                            const first_bv = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:3750
+                                                                            var dkeys = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3751
+                                                                            var dvals = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3752
+                                                                            dkeys.append(_zbr_rt._allocator, first_be) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3753
+                                                                            dvals.append(_zbr_rt._allocator, first_bv) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3754
+                                                                            while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3755
                                                                                 self.advance();
-// zbr:selfhost/Parser.zbr:3747
+// zbr:selfhost/Parser.zbr:3756
                                                                                 if (self.textIs("}")) {
                                                                                     break;
                                                                                 }
-// zbr:selfhost/Parser.zbr:3749
+// zbr:selfhost/Parser.zbr:3758
                                                                                 const dk = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3750
+// zbr:selfhost/Parser.zbr:3759
                                                                                 (try self.expectText(":"));
-// zbr:selfhost/Parser.zbr:3751
+// zbr:selfhost/Parser.zbr:3760
                                                                                 const dv = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3752
+// zbr:selfhost/Parser.zbr:3761
                                                                                 dkeys.append(_zbr_rt._allocator, dk) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3753
+// zbr:selfhost/Parser.zbr:3762
                                                                                 dvals.append(_zbr_rt._allocator, dv) catch @panic("OOM");
                                                                             }
-// zbr:selfhost/Parser.zbr:3754
+// zbr:selfhost/Parser.zbr:3763
                                                                             (try self.expectText("}"));
-// zbr:selfhost/Parser.zbr:3755
+// zbr:selfhost/Parser.zbr:3764
                                                                             return _zbr_ty_PNode{ .expr_dict_lit = blk_box_94: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_dict_lit")) = _zbr_ty_PDictLit.init(dkeys, dvals); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_94 _bp; } };
                                                                         }
-// zbr:selfhost/Parser.zbr:3757
+// zbr:selfhost/Parser.zbr:3766
                                                                         var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3758
+// zbr:selfhost/Parser.zbr:3767
                                                                         elems.append(_zbr_rt._allocator, first_be) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3759
+// zbr:selfhost/Parser.zbr:3768
                                                                         while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3760
+// zbr:selfhost/Parser.zbr:3769
                                                                             self.advance();
-// zbr:selfhost/Parser.zbr:3761
+// zbr:selfhost/Parser.zbr:3770
                                                                             if (self.textIs("}")) {
                                                                                 break;
                                                                             }
-// zbr:selfhost/Parser.zbr:3763
+// zbr:selfhost/Parser.zbr:3772
                                                                             elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                                                                         }
-// zbr:selfhost/Parser.zbr:3764
+// zbr:selfhost/Parser.zbr:3773
                                                                         (try self.expectText("}"));
-// zbr:selfhost/Parser.zbr:3765
+// zbr:selfhost/Parser.zbr:3774
                                                                         return _zbr_ty_PNode{ .expr_set_lit = blk_box_95: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_set_lit")) = _zbr_ty_PArrayLit.init(elems); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_95 _bp; } };
                                                                     } else {
-// zbr:selfhost/Parser.zbr:3766
-                                                                        if (self.textIs("(")) {
-// zbr:selfhost/Parser.zbr:3767
-                                                                            self.advance();
-// zbr:selfhost/Parser.zbr:3768
-                                                                            const first = (try self.parseExpr());
-// zbr:selfhost/Parser.zbr:3769
-                                                                            if (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3771
-                                                                                var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3772
-                                                                                elems.append(_zbr_rt._allocator, first) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3773
-                                                                                while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3774
-                                                                                    self.advance();
 // zbr:selfhost/Parser.zbr:3775
+                                                                        if (self.textIs("(")) {
+// zbr:selfhost/Parser.zbr:3776
+                                                                            self.advance();
+// zbr:selfhost/Parser.zbr:3777
+                                                                            const first = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:3778
+                                                                            if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3780
+                                                                                var elems = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3781
+                                                                                elems.append(_zbr_rt._allocator, first) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3782
+                                                                                while (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:3783
+                                                                                    self.advance();
+// zbr:selfhost/Parser.zbr:3784
                                                                                     elems.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
                                                                                 }
-// zbr:selfhost/Parser.zbr:3776
+// zbr:selfhost/Parser.zbr:3785
                                                                                 (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:3777
+// zbr:selfhost/Parser.zbr:3786
                                                                                 return _zbr_ty_PNode{ .expr_tuple_lit = blk_box_96: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_tuple_lit")) = _zbr_ty_PTupleLit.init(elems); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_96 _bp; } };
                                                                             }
-// zbr:selfhost/Parser.zbr:3778
+// zbr:selfhost/Parser.zbr:3787
                                                                             (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:3779
+// zbr:selfhost/Parser.zbr:3788
                                                                             return first;
                                                                         } else {
-// zbr:selfhost/Parser.zbr:3780
-                                                                            if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:3782
-                                                                                const id_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3783
-                                                                                const id_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3784
-                                                                                const name: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3785
-                                                                                self.advance();
-// zbr:selfhost/Parser.zbr:3786
-                                                                                const args = (try self.parseCallArgs());
-// zbr:selfhost/Parser.zbr:3787
-                                                                                var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3788
-                                                                                callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_id = blk_box_97: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_id")) = _zbr_ty_PExprId.init(name, id_line, id_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_97 _bp; } }) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3789
+                                                                            if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:3791
+                                                                                const id_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3792
+                                                                                const id_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3793
+                                                                                const name: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3794
+                                                                                self.advance();
+// zbr:selfhost/Parser.zbr:3795
+                                                                                const args = (try self.parseCallArgs());
+// zbr:selfhost/Parser.zbr:3796
+                                                                                var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3797
+                                                                                callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_id = blk_box_97: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_id")) = _zbr_ty_PExprId.init(name, id_line, id_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_97 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3798
                                                                                 return _zbr_ty_PNode{ .expr_call = blk_box_98: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_call")) = _zbr_ty_PCall.init(callee, args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_98 _bp; } };
                                                                             } else {
-// zbr:selfhost/Parser.zbr:3790
-                                                                                if (self.textIs(".")) {
-// zbr:selfhost/Parser.zbr:3792
-                                                                                    self.advance();
-// zbr:selfhost/Parser.zbr:3793
-                                                                                    if (self.isOpenCall()) {
-// zbr:selfhost/Parser.zbr:3794
-                                                                                        const mname: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3795
-                                                                                        const smline: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3796
-                                                                                        const smcol: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3797
-                                                                                        self.advance();
-// zbr:selfhost/Parser.zbr:3798
-                                                                                        const args = (try self.parseCallArgs());
 // zbr:selfhost/Parser.zbr:3799
-                                                                                        const base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3800
-                                                                                        var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                                                                if (self.textIs(".")) {
 // zbr:selfhost/Parser.zbr:3801
-                                                                                        callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_99: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, mname, smline, smcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_99 _bp; } }) catch @panic("OOM");
+                                                                                    self.advance();
 // zbr:selfhost/Parser.zbr:3802
+                                                                                    if (self.isOpenCall()) {
+// zbr:selfhost/Parser.zbr:3803
+                                                                                        const mname: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3804
+                                                                                        const smline: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3805
+                                                                                        const smcol: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3806
+                                                                                        self.advance();
+// zbr:selfhost/Parser.zbr:3807
+                                                                                        const args = (try self.parseCallArgs());
+// zbr:selfhost/Parser.zbr:3808
+                                                                                        const base = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3809
+                                                                                        var callee = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3810
+                                                                                        callee.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_member = blk_box_99: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, mname, smline, smcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_99 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3811
                                                                                         return _zbr_ty_PNode{ .expr_call = blk_box_100: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_call")) = _zbr_ty_PCall.init(callee, args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_100 _bp; } };
                                                                                     } else {
-// zbr:selfhost/Parser.zbr:3804
+// zbr:selfhost/Parser.zbr:3813
                                                                                         const sfline: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3805
+// zbr:selfhost/Parser.zbr:3814
                                                                                         const sfcol: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3806
+// zbr:selfhost/Parser.zbr:3815
                                                                                         const field: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3807
+// zbr:selfhost/Parser.zbr:3816
                                                                                         const base = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3808
+// zbr:selfhost/Parser.zbr:3817
                                                                                         return _zbr_ty_PNode{ .expr_member = blk_box_101: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_member")) = _zbr_ty_PMember.init(base, field, sfline, sfcol); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_101 _bp; } };
                                                                                     }
                                                                                 } else {
-// zbr:selfhost/Parser.zbr:3809
-                                                                                    if (self.isId()) {
-// zbr:selfhost/Parser.zbr:3810
-                                                                                        const id_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3811
-                                                                                        const id_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3812
-                                                                                        const name: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3816
-                                                                                        if ((((@as(i64, @intCast(name.len)) == 1) and (self.peekAt(1).line == id_line)) and (self.peekAt(1).col == (id_col + 1)))) {
-// zbr:selfhost/Parser.zbr:3817
-                                                                                            const nk = self.peekAt(1).kind;
 // zbr:selfhost/Parser.zbr:3818
-                                                                                            if (((((_zbr_val(nk) == .string_double) or (_zbr_val(nk) == .string_single)) or (_zbr_val(nk) == .string_start_double)) or (_zbr_val(nk) == .string_start_single))) {
+                                                                                    if (self.isId()) {
 // zbr:selfhost/Parser.zbr:3819
-                                                                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3819", .message = self.errorAt(_str_concat(_str_concat(_str_concat("no `", name, _zbr_rt._allocator), "\"...\"` prefix: every Zebra string interpolates -- write \"n=$", _zbr_rt._allocator), "{x}\" (QUICKSTART §1.5)", _zbr_rt._allocator)) }; return error.ZebraError; }
+                                                                                        const id_line: i64 = self.peek().line;
+// zbr:selfhost/Parser.zbr:3820
+                                                                                        const id_col: i64 = self.peek().col;
+// zbr:selfhost/Parser.zbr:3821
+                                                                                        const name: []const u8 = self.peek().text;
+// zbr:selfhost/Parser.zbr:3825
+                                                                                        if ((((@as(i64, @intCast(name.len)) == 1) and (self.peekAt(1).line == id_line)) and (self.peekAt(1).col == (id_col + 1)))) {
+// zbr:selfhost/Parser.zbr:3826
+                                                                                            const nk = self.peekAt(1).kind;
+// zbr:selfhost/Parser.zbr:3827
+                                                                                            if (((((_zbr_val(nk) == .string_double) or (_zbr_val(nk) == .string_single)) or (_zbr_val(nk) == .string_start_double)) or (_zbr_val(nk) == .string_start_single))) {
+// zbr:selfhost/Parser.zbr:3828
+                                                                                                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3828", .message = self.errorAt(_str_concat(_str_concat(_str_concat("no `", name, _zbr_rt._allocator), "\"...\"` prefix: every Zebra string interpolates -- write \"n=$", _zbr_rt._allocator), "{x}\" (QUICKSTART §1.5)", _zbr_rt._allocator)) }; return error.ZebraError; }
                                                                                             }
                                                                                         }
-// zbr:selfhost/Parser.zbr:3820
+// zbr:selfhost/Parser.zbr:3829
                                                                                         self.advance();
-// zbr:selfhost/Parser.zbr:3821
+// zbr:selfhost/Parser.zbr:3830
                                                                                         return _zbr_ty_PNode{ .expr_id = blk_box_102: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_id")) = _zbr_ty_PExprId.init(name, id_line, id_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_102 _bp; } };
                                                                                     } else {
-// zbr:selfhost/Parser.zbr:3822
+// zbr:selfhost/Parser.zbr:3831
                                                                                         if ((self.isTypeKeyword() or self.isSizedTypeName())) {
-// zbr:selfhost/Parser.zbr:3826
+// zbr:selfhost/Parser.zbr:3835
                                                                                             const id_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3827
+// zbr:selfhost/Parser.zbr:3836
                                                                                             const id_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3828
+// zbr:selfhost/Parser.zbr:3837
                                                                                             const name: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3829
+// zbr:selfhost/Parser.zbr:3838
                                                                                             self.advance();
-// zbr:selfhost/Parser.zbr:3830
+// zbr:selfhost/Parser.zbr:3839
                                                                                             return _zbr_ty_PNode{ .expr_id = blk_box_103: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_id")) = _zbr_ty_PExprId.init(name, id_line, id_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_103 _bp; } };
                                                                                         } else {
-// zbr:selfhost/Parser.zbr:3831
+// zbr:selfhost/Parser.zbr:3840
                                                                                             if ((self.textIs("def") and std.mem.eql(u8, self.peekAt(1).text, "("))) {
-// zbr:selfhost/Parser.zbr:3832
+// zbr:selfhost/Parser.zbr:3841
                                                                                                 return (try self.parseLambdaExpr());
                                                                                             } else {
-// zbr:selfhost/Parser.zbr:3833
-                                                                                                if (self.textIs("if")) {
-// zbr:selfhost/Parser.zbr:3838
-                                                                                                    self.advance();
-// zbr:selfhost/Parser.zbr:3839
-                                                                                                    (try self.expectText("("));
-// zbr:selfhost/Parser.zbr:3840
-                                                                                                    var cond_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3841
-                                                                                                    cond_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3842
-                                                                                                    (try self.expectText(","));
-// zbr:selfhost/Parser.zbr:3843
-                                                                                                    var then_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3844
-                                                                                                    then_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3845
-                                                                                                    (try self.expectText(","));
-// zbr:selfhost/Parser.zbr:3846
-                                                                                                    var else_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
+                                                                                                if (self.textIs("if")) {
 // zbr:selfhost/Parser.zbr:3847
-                                                                                                    else_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+                                                                                                    self.advance();
 // zbr:selfhost/Parser.zbr:3848
-                                                                                                    (try self.expectText(")"));
+                                                                                                    (try self.expectText("("));
 // zbr:selfhost/Parser.zbr:3849
+                                                                                                    var cond_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3850
+                                                                                                    cond_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3851
+                                                                                                    (try self.expectText(","));
+// zbr:selfhost/Parser.zbr:3852
+                                                                                                    var then_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3853
+                                                                                                    then_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3854
+                                                                                                    (try self.expectText(","));
+// zbr:selfhost/Parser.zbr:3855
+                                                                                                    var else_nodes = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:3856
+                                                                                                    else_nodes.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3857
+                                                                                                    (try self.expectText(")"));
+// zbr:selfhost/Parser.zbr:3858
                                                                                                     return _zbr_ty_PNode{ .expr_if_expr = blk_box_104: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_if_expr")) = _zbr_ty_PIfExpr.init(cond_nodes, then_nodes, else_nodes); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_104 _bp; } };
                                                                                                 }
                                                                                             }
@@ -7353,363 +7367,363 @@ pub const _zbr_ty_Parser = struct {
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:3850
-        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3850", .message = self.unexpectedExprMsg() }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3859
+        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3859", .message = self.unexpectedExprMsg() }; return error.ZebraError; }
     }
 
-    // zbr:selfhost/Parser.zbr:3852
+    // zbr:selfhost/Parser.zbr:3861
     pub fn parseLambdaExpr(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3855
+// zbr:selfhost/Parser.zbr:3864
         (try self.expectText("def"));
-// zbr:selfhost/Parser.zbr:3856
+// zbr:selfhost/Parser.zbr:3865
         (try self.expectText("("));
-// zbr:selfhost/Parser.zbr:3857
+// zbr:selfhost/Parser.zbr:3866
         var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:3858
+// zbr:selfhost/Parser.zbr:3867
         if ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:3859
+// zbr:selfhost/Parser.zbr:3868
             params.append(_zbr_rt._allocator, (try self.parseLambdaParam())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3860
+// zbr:selfhost/Parser.zbr:3869
             while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3861
+// zbr:selfhost/Parser.zbr:3870
                 self.advance();
-// zbr:selfhost/Parser.zbr:3862
+// zbr:selfhost/Parser.zbr:3871
                 params.append(_zbr_rt._allocator, (try self.parseLambdaParam())) catch @panic("OOM");
             }
         }
-// zbr:selfhost/Parser.zbr:3863
+// zbr:selfhost/Parser.zbr:3872
         (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:3864
+// zbr:selfhost/Parser.zbr:3873
         var ret_type: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3865
+// zbr:selfhost/Parser.zbr:3874
         if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:3866
+// zbr:selfhost/Parser.zbr:3875
             self.advance();
-// zbr:selfhost/Parser.zbr:3867
+// zbr:selfhost/Parser.zbr:3876
             ret_type = (try self.eatTypeNameOpt());
         }
-// zbr:selfhost/Parser.zbr:3868
+// zbr:selfhost/Parser.zbr:3877
         if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:3870
+// zbr:selfhost/Parser.zbr:3879
             self.advance();
-// zbr:selfhost/Parser.zbr:3871
+// zbr:selfhost/Parser.zbr:3880
             var body_expr = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3872
+// zbr:selfhost/Parser.zbr:3881
             body_expr.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3873
+// zbr:selfhost/Parser.zbr:3882
             return _zbr_ty_PNode{ .expr_lambda = _zbr_ty_PLambda.init(params, ret_type, _zbr_new(_ZbrList(_zbr_ty_PCaptureVar)), body_expr, _zbr_new(_ZbrList(_zbr_ty_PNode))) };
         }
-// zbr:selfhost/Parser.zbr:3875
+// zbr:selfhost/Parser.zbr:3884
         self.skipEol();
-// zbr:selfhost/Parser.zbr:3876
+// zbr:selfhost/Parser.zbr:3885
         if ((!self.isIndent())) {
-// zbr:selfhost/Parser.zbr:3877
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3877", .message = self.errorAt("expected '=' or indent after lambda params") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3886
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3886", .message = self.errorAt("expected '=' or indent after lambda params") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:3878
+// zbr:selfhost/Parser.zbr:3887
         self.advance();
-// zbr:selfhost/Parser.zbr:3879
+// zbr:selfhost/Parser.zbr:3888
         var captures = _zbr_new(_ZbrList(_zbr_ty_PCaptureVar));
-// zbr:selfhost/Parser.zbr:3880
+// zbr:selfhost/Parser.zbr:3889
         if (self.textIs("capture")) {
-// zbr:selfhost/Parser.zbr:3881
+// zbr:selfhost/Parser.zbr:3890
             captures = (try self.parseCaptureBlock());
         }
-// zbr:selfhost/Parser.zbr:3882
+// zbr:selfhost/Parser.zbr:3891
         var body_stmts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3883
+// zbr:selfhost/Parser.zbr:3892
         while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:3884
+// zbr:selfhost/Parser.zbr:3893
             self.skipEol();
-// zbr:selfhost/Parser.zbr:3885
+// zbr:selfhost/Parser.zbr:3894
             if (self.isDedent()) {
                 break;
             }
-// zbr:selfhost/Parser.zbr:3887
+// zbr:selfhost/Parser.zbr:3896
             body_stmts.append(_zbr_rt._allocator, (try self.parseStmt())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3888
+// zbr:selfhost/Parser.zbr:3897
             (try self.refuseSameLineStmt());
         }
-// zbr:selfhost/Parser.zbr:3889
+// zbr:selfhost/Parser.zbr:3898
         if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:3890
+// zbr:selfhost/Parser.zbr:3899
             self.advance();
         }
-// zbr:selfhost/Parser.zbr:3891
+// zbr:selfhost/Parser.zbr:3900
         return _zbr_ty_PNode{ .expr_lambda = _zbr_ty_PLambda.init(params, ret_type, captures, _zbr_new(_ZbrList(_zbr_ty_PNode)), body_stmts) };
     }
 
-    // zbr:selfhost/Parser.zbr:3893
+    // zbr:selfhost/Parser.zbr:3902
     pub fn parseLambdaParam(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PParam {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3894
+// zbr:selfhost/Parser.zbr:3903
         const name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3895
+// zbr:selfhost/Parser.zbr:3904
         var type_name: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3896
+// zbr:selfhost/Parser.zbr:3905
         if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:3897
+// zbr:selfhost/Parser.zbr:3906
             self.advance();
-// zbr:selfhost/Parser.zbr:3898
+// zbr:selfhost/Parser.zbr:3907
             type_name = (try self.eatTypeNameOpt());
         }
-// zbr:selfhost/Parser.zbr:3899
+// zbr:selfhost/Parser.zbr:3908
         var pdefault = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3900
+// zbr:selfhost/Parser.zbr:3909
         if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:3901
+// zbr:selfhost/Parser.zbr:3910
             self.advance();
-// zbr:selfhost/Parser.zbr:3902
+// zbr:selfhost/Parser.zbr:3911
             pdefault.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:3903
+// zbr:selfhost/Parser.zbr:3912
         return _zbr_ty_PParam.init(name, type_name, pdefault);
     }
 
-    // zbr:selfhost/Parser.zbr:3905
+    // zbr:selfhost/Parser.zbr:3914
     pub fn parseLambdaPrefix(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PLambda {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3907
+// zbr:selfhost/Parser.zbr:3916
         (try self.expectText("def"));
-// zbr:selfhost/Parser.zbr:3908
+// zbr:selfhost/Parser.zbr:3917
         (try self.expectText("("));
-// zbr:selfhost/Parser.zbr:3909
+// zbr:selfhost/Parser.zbr:3918
         var params = _zbr_new(_ZbrList(_zbr_ty_PParam));
-// zbr:selfhost/Parser.zbr:3910
+// zbr:selfhost/Parser.zbr:3919
         if ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:3911
+// zbr:selfhost/Parser.zbr:3920
             params.append(_zbr_rt._allocator, (try self.parseLambdaParam())) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3912
+// zbr:selfhost/Parser.zbr:3921
             while (self.textIs(",")) {
-// zbr:selfhost/Parser.zbr:3913
+// zbr:selfhost/Parser.zbr:3922
                 self.advance();
-// zbr:selfhost/Parser.zbr:3914
+// zbr:selfhost/Parser.zbr:3923
                 params.append(_zbr_rt._allocator, (try self.parseLambdaParam())) catch @panic("OOM");
             }
         }
-// zbr:selfhost/Parser.zbr:3915
+// zbr:selfhost/Parser.zbr:3924
         (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:3916
+// zbr:selfhost/Parser.zbr:3925
         var ret_type: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3917
+// zbr:selfhost/Parser.zbr:3926
         if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:3918
+// zbr:selfhost/Parser.zbr:3927
             self.advance();
-// zbr:selfhost/Parser.zbr:3919
+// zbr:selfhost/Parser.zbr:3928
             ret_type = (try self.eatTypeNameOpt());
         }
-// zbr:selfhost/Parser.zbr:3920
+// zbr:selfhost/Parser.zbr:3929
         return _zbr_ty_PLambda.init(params, ret_type, _zbr_new(_ZbrList(_zbr_ty_PCaptureVar)), _zbr_new(_ZbrList(_zbr_ty_PNode)), _zbr_new(_ZbrList(_zbr_ty_PNode)));
     }
 
-    // zbr:selfhost/Parser.zbr:3922
+    // zbr:selfhost/Parser.zbr:3931
     pub fn parseCaptureBlock(self: *_zbr_ty_Parser) anyerror!_ZbrList(_zbr_ty_PCaptureVar) {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3924
+// zbr:selfhost/Parser.zbr:3933
         (try self.expectText("capture"));
-// zbr:selfhost/Parser.zbr:3925
+// zbr:selfhost/Parser.zbr:3934
         self.skipEol();
-// zbr:selfhost/Parser.zbr:3926
+// zbr:selfhost/Parser.zbr:3935
         if ((!self.isIndent())) {
-// zbr:selfhost/Parser.zbr:3927
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3927", .message = self.errorAt("expected indent after 'capture'") }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:3936
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:3936", .message = self.errorAt("expected indent after 'capture'") }; return error.ZebraError; }
         }
-// zbr:selfhost/Parser.zbr:3928
+// zbr:selfhost/Parser.zbr:3937
         self.advance();
-// zbr:selfhost/Parser.zbr:3929
+// zbr:selfhost/Parser.zbr:3938
         var caps = _zbr_new(_ZbrList(_zbr_ty_PCaptureVar));
-// zbr:selfhost/Parser.zbr:3930
+// zbr:selfhost/Parser.zbr:3939
         while (((!self.isDedent()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:3931
+// zbr:selfhost/Parser.zbr:3940
             self.skipEol();
-// zbr:selfhost/Parser.zbr:3932
+// zbr:selfhost/Parser.zbr:3941
             if (self.isDedent()) {
                 break;
             }
-// zbr:selfhost/Parser.zbr:3934
+// zbr:selfhost/Parser.zbr:3943
             var is_const: bool = false;
-// zbr:selfhost/Parser.zbr:3935
+// zbr:selfhost/Parser.zbr:3944
             if (self.textIs("const")) {
-// zbr:selfhost/Parser.zbr:3936
+// zbr:selfhost/Parser.zbr:3945
                 is_const = true;
-// zbr:selfhost/Parser.zbr:3937
+// zbr:selfhost/Parser.zbr:3946
                 self.advance();
             } else {
-// zbr:selfhost/Parser.zbr:3939
+// zbr:selfhost/Parser.zbr:3948
                 (try self.expectText("var"));
             }
-// zbr:selfhost/Parser.zbr:3940
+// zbr:selfhost/Parser.zbr:3949
             const cap_line: i64 = self.peek().line;
-// zbr:selfhost/Parser.zbr:3941
+// zbr:selfhost/Parser.zbr:3950
             const cap_col: i64 = self.peek().col;
-// zbr:selfhost/Parser.zbr:3942
+// zbr:selfhost/Parser.zbr:3951
             const cap_name: []const u8 = (try self.eatId());
-// zbr:selfhost/Parser.zbr:3943
+// zbr:selfhost/Parser.zbr:3952
             var cap_type: []const u8 = "";
-// zbr:selfhost/Parser.zbr:3944
+// zbr:selfhost/Parser.zbr:3953
             if (self.textIs(":")) {
-// zbr:selfhost/Parser.zbr:3945
+// zbr:selfhost/Parser.zbr:3954
                 self.advance();
-// zbr:selfhost/Parser.zbr:3946
+// zbr:selfhost/Parser.zbr:3955
                 cap_type = (try self.eatTypeNameOpt());
             }
-// zbr:selfhost/Parser.zbr:3947
+// zbr:selfhost/Parser.zbr:3956
             var init_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3948
+// zbr:selfhost/Parser.zbr:3957
             if (self.textIs("=")) {
-// zbr:selfhost/Parser.zbr:3949
+// zbr:selfhost/Parser.zbr:3958
                 self.advance();
-// zbr:selfhost/Parser.zbr:3950
+// zbr:selfhost/Parser.zbr:3959
                 init_list.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
             } else {
-// zbr:selfhost/Parser.zbr:3952
+// zbr:selfhost/Parser.zbr:3961
                 init_list.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_id = blk_box_105: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_id")) = _zbr_ty_PExprId.init(cap_name, cap_line, cap_col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_105 _bp; } }) catch @panic("OOM");
             }
-// zbr:selfhost/Parser.zbr:3953
+// zbr:selfhost/Parser.zbr:3962
             self.skipEol();
-// zbr:selfhost/Parser.zbr:3954
+// zbr:selfhost/Parser.zbr:3963
             caps.append(_zbr_rt._allocator, _zbr_ty_PCaptureVar.init(cap_name, cap_type, init_list, is_const, false)) catch @panic("OOM");
         }
-// zbr:selfhost/Parser.zbr:3955
+// zbr:selfhost/Parser.zbr:3964
         if (self.isDedent()) {
-// zbr:selfhost/Parser.zbr:3956
+// zbr:selfhost/Parser.zbr:3965
             self.advance();
         }
-// zbr:selfhost/Parser.zbr:3957
+// zbr:selfhost/Parser.zbr:3966
         return caps;
     }
 
-    // zbr:selfhost/Parser.zbr:3959
+    // zbr:selfhost/Parser.zbr:3968
     pub fn parseStringInterp(self: *_zbr_ty_Parser) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3961
-        var parts = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3963
-        parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_str = blk_box_106: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_106 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3964
-        self.advance();
-// zbr:selfhost/Parser.zbr:3966
-        while (((!self.isStringStop()) and (!self.isEof()))) {
-// zbr:selfhost/Parser.zbr:3968
-            parts.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
 // zbr:selfhost/Parser.zbr:3970
-            if (self.isStringPartFormat()) {
-// zbr:selfhost/Parser.zbr:3971
-                parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_format = blk_box_107: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_format")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_107 _bp; } }) catch @panic("OOM");
+        var parts = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3972
-                self.advance();
-            }
-// zbr:selfhost/Parser.zbr:3974
-            if (self.isRcurlySpecial()) {
+        parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_str = blk_box_106: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_106 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3973
+        self.advance();
 // zbr:selfhost/Parser.zbr:3975
+        while (((!self.isStringStop()) and (!self.isEof()))) {
+// zbr:selfhost/Parser.zbr:3977
+            parts.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3979
+            if (self.isStringPartFormat()) {
+// zbr:selfhost/Parser.zbr:3980
+                parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_format = blk_box_107: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_format")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_107 _bp; } }) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:3981
                 self.advance();
             }
-// zbr:selfhost/Parser.zbr:3977
+// zbr:selfhost/Parser.zbr:3983
+            if (self.isRcurlySpecial()) {
+// zbr:selfhost/Parser.zbr:3984
+                self.advance();
+            }
+// zbr:selfhost/Parser.zbr:3986
             if (self.isStringPart()) {
-// zbr:selfhost/Parser.zbr:3978
+// zbr:selfhost/Parser.zbr:3987
                 parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_str = blk_box_108: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_108 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3979
+// zbr:selfhost/Parser.zbr:3988
                 self.advance();
             }
         }
-// zbr:selfhost/Parser.zbr:3981
+// zbr:selfhost/Parser.zbr:3990
         if (self.isStringStop()) {
-// zbr:selfhost/Parser.zbr:3982
+// zbr:selfhost/Parser.zbr:3991
             parts.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_str = blk_box_109: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_str")) = _zbr_ty_PLit.init(self.peek().text, self.peek().line, self.peek().col); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_109 _bp; } }) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3983
+// zbr:selfhost/Parser.zbr:3992
             self.advance();
         }
-// zbr:selfhost/Parser.zbr:3984
+// zbr:selfhost/Parser.zbr:3993
         return _zbr_ty_PNode{ .expr_string_interp = blk_box_110: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_string_interp")) = _zbr_ty_PStringInterp.init(parts); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_110 _bp; } };
     }
 
-    // zbr:selfhost/Parser.zbr:3986
+    // zbr:selfhost/Parser.zbr:3995
     pub fn parseCallArgs(self: *_zbr_ty_Parser) anyerror!_ZbrList(_zbr_ty_PNode) {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/Parser.zbr:3987
-        var args = _zbr_new(_ZbrList(_zbr_ty_PNode));
-// zbr:selfhost/Parser.zbr:3988
-        while ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:3991
-            if ((self.isId() and std.mem.eql(u8, self.peekAt(1).text, ":"))) {
-// zbr:selfhost/Parser.zbr:3992
-                const label: []const u8 = self.peek().text;
-// zbr:selfhost/Parser.zbr:3993
-                self.advance();
-// zbr:selfhost/Parser.zbr:3994
-                self.advance();
-// zbr:selfhost/Parser.zbr:3995
-                const val_pn = (try self.parseExpr());
 // zbr:selfhost/Parser.zbr:3996
-                var val_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+        var args = _zbr_new(_ZbrList(_zbr_ty_PNode));
 // zbr:selfhost/Parser.zbr:3997
-                val_list.append(_zbr_rt._allocator, val_pn) catch @panic("OOM");
-// zbr:selfhost/Parser.zbr:3998
-                args.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_named_arg = blk_box_111: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_named_arg")) = _zbr_ty_PNamedArg.init(label, val_list); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_111 _bp; } }) catch @panic("OOM");
-            } else {
+        while ((!self.textIs(")"))) {
 // zbr:selfhost/Parser.zbr:4000
-                args.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
-            }
+            if ((self.isId() and std.mem.eql(u8, self.peekAt(1).text, ":"))) {
 // zbr:selfhost/Parser.zbr:4001
-            if (self.textIs(",")) {
+                const label: []const u8 = self.peek().text;
 // zbr:selfhost/Parser.zbr:4002
                 self.advance();
-            } else {
 // zbr:selfhost/Parser.zbr:4003
-                if ((!self.textIs(")"))) {
-// zbr:selfhost/Parser.zbr:4008
-                    const arg_end = self.peekAt((-1));
+                self.advance();
+// zbr:selfhost/Parser.zbr:4004
+                const val_pn = (try self.parseExpr());
+// zbr:selfhost/Parser.zbr:4005
+                var val_list = _zbr_new(_ZbrList(_zbr_ty_PNode));
+// zbr:selfhost/Parser.zbr:4006
+                val_list.append(_zbr_rt._allocator, val_pn) catch @panic("OOM");
+// zbr:selfhost/Parser.zbr:4007
+                args.append(_zbr_rt._allocator, _zbr_ty_PNode{ .expr_named_arg = blk_box_111: { const _bv: std.meta.Child(@FieldType(_zbr_ty_PNode, "expr_named_arg")) = _zbr_ty_PNamedArg.init(label, val_list); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_111 _bp; } }) catch @panic("OOM");
+            } else {
 // zbr:selfhost/Parser.zbr:4009
-                    if (((!((_zbr_val(arg_end.kind) == .eol) or (_zbr_val(arg_end.kind) == .dedent))) and (arg_end.line == self.peek().line))) {
+                args.append(_zbr_rt._allocator, (try self.parseExpr())) catch @panic("OOM");
+            }
+// zbr:selfhost/Parser.zbr:4010
+            if (self.textIs(",")) {
+// zbr:selfhost/Parser.zbr:4011
+                self.advance();
+            } else {
 // zbr:selfhost/Parser.zbr:4012
+                if ((!self.textIs(")"))) {
+// zbr:selfhost/Parser.zbr:4017
+                    const arg_end = self.peekAt((-1));
+// zbr:selfhost/Parser.zbr:4018
+                    if (((!((_zbr_val(arg_end.kind) == .eol) or (_zbr_val(arg_end.kind) == .dedent))) and (arg_end.line == self.peek().line))) {
+// zbr:selfhost/Parser.zbr:4021
                         if ((std.mem.eql(u8, self.peek().text, "=") and std.mem.eql(u8, self.peekAt(1).text, ">"))) {
-// zbr:selfhost/Parser.zbr:4013
-                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4013", .message = self.unexpectedExprMsg() }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:4022
+                            { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4022", .message = self.unexpectedExprMsg() }; return error.ZebraError; }
                         }
-// zbr:selfhost/Parser.zbr:4014
-                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4014", .message = self.errorAt(_str_concat(_str_concat("expected `,` or `)` after an argument, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:4023
+                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4023", .message = self.errorAt(_str_concat(_str_concat("expected `,` or `)` after an argument, got '", self.peek().text, _zbr_rt._allocator), "'", _zbr_rt._allocator)) }; return error.ZebraError; }
                     }
                 }
             }
         }
-// zbr:selfhost/Parser.zbr:4015
+// zbr:selfhost/Parser.zbr:4024
         (try self.expectText(")"));
-// zbr:selfhost/Parser.zbr:4016
+// zbr:selfhost/Parser.zbr:4025
         return args;
     }
 
-    // zbr:selfhost/Parser.zbr:4020
+    // zbr:selfhost/Parser.zbr:4029
     pub fn parse(src: []const u8, file_name: []const u8) anyerror!_zbr_ty_PNode {
         @setRuntimeSafety(true);
-// zbr:selfhost/Parser.zbr:4021
+// zbr:selfhost/Parser.zbr:4030
         const toks = (try _zbr_ty_Parser.lexWithFile(src, file_name));
-// zbr:selfhost/Parser.zbr:4022
+// zbr:selfhost/Parser.zbr:4031
         var p = _zbr_ty_Parser.init(toks, file_name, src);
-// zbr:selfhost/Parser.zbr:4023
+// zbr:selfhost/Parser.zbr:4032
         return (try p.parseModule());
     }
 
-    // zbr:selfhost/Parser.zbr:4027
+    // zbr:selfhost/Parser.zbr:4036
     pub fn lexWithFile(src: []const u8, file_name: []const u8) anyerror!_ZbrList(*_zbr_mod_Token._zbr_ty_Token) {
         @setRuntimeSafety(true);
-// zbr:selfhost/Parser.zbr:4027
+// zbr:selfhost/Parser.zbr:4036
         {
             var _try_err: ?anyerror = null;
             _ = &_try_err;
             _try_blk: {
-// zbr:selfhost/Parser.zbr:4028
+// zbr:selfhost/Parser.zbr:4037
                 return (_zbr_ty_Lexer.tokenize(src) catch |_tc_e| { _try_err = _tc_e; break :_try_blk; });
             }
             if (_try_err != null) {
-// zbr:selfhost/Parser.zbr:4030
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4030", .message = _str_concat(_str_concat(file_name, ":", _zbr_rt._allocator), _zbr_error_msg(), _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Parser.zbr:4039
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Parser.zbr:4039", .message = _str_concat(_str_concat(file_name, ":", _zbr_rt._allocator), _zbr_error_msg(), _zbr_rt._allocator) }; return error.ZebraError; }
             }
             unreachable;
         }
