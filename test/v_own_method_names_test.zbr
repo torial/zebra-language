@@ -1,0 +1,74 @@
+# A class's own method named like a List method is the class's, also for its TYPE.
+# On the V route `g.at(0)` on a class with `def at(i: int): Row` was typed as a list's
+# element -- of a receiver that is no list, so as nothing -- and a value of unknown type is
+# printed by V's own str(): `&row[4, 5, 6]`, with V's reference mark, where the Zig route
+# prints `row[4, 5, 6]`. Nothing was refused. `last()` had the same rule. A NumPy-shaped
+# array type, whose `at` is its indexing, met it first.
+# Run on both routes and diffed (tools/v_check.sh).
+
+class Row
+    var xs: List(int)
+
+    cue init(xs: List(int))
+        .xs = xs
+
+    cue toString(): str
+        return "row${.xs}"
+
+    def total(): int
+        var s: int = 0
+        for v in .xs
+            s = s + v
+        return s
+
+class Grid
+    var rows: List(Row)
+
+    cue init()
+        .rows = List(Row)()
+
+    def push(r: Row)
+        .rows.add(r)
+
+    # the List method names, as this class's own
+    def at(i: int): Row
+        return .rows[i]
+
+    def last(): Row
+        return .rows[.rows.count() - 1]
+
+    def first(): Row
+        return .rows[0]
+
+def main()
+    var g = Grid()
+    var one: List(int) = [4, 5, 6]
+    var two: List(int) = [7, 8]
+    g.push(Row(one))
+    g.push(Row(two))
+
+    # printed straight, bound to an untyped local, and in a hole
+    print(g.at(0))
+    var r = g.at(0)
+    print(r)
+    print("at ${g.at(1)} ${r}")
+    assert "${g.at(0)}" == "row[4, 5, 6]", "g.at(0) as text: ${g.at(0)}"
+
+    print(g.last())
+    var l = g.last()
+    print("last ${l} ${g.last()}")
+    assert "${g.last()}" == "row[7, 8]", "g.last() as text: ${g.last()}"
+
+    # a method called on the result: the type is the class's
+    print("total ${g.at(0).total()} ${g.last().total()} ${r.total()}")
+    assert g.at(0).total() == 15 and g.last().total() == 15
+
+    # a method with a name no List has, for comparison
+    print(g.first())
+
+    # and the List's own are still the List's
+    var nums: List(int) = [3, 1, 2]
+    print("list ${nums.at(1)} ${g.rows.at(1)} ${g.rows.at(0).total()}")
+    assert nums.at(1) == 1 and g.rows.at(0).total() == 15
+
+    print("v_own_method_names: OK")

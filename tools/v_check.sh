@@ -1,4 +1,5 @@
 #!/bin/bash
+# pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
 # pins: BUG-833 on the V route a bare call of a local declared with a lambda calls the local, also when a free function has its name (the module names row prints "local lib")
@@ -130,6 +131,17 @@ if ! grep -qxF 'twice 700 14' "$OUT/control_v_module_names_test.txt" || ! grep -
 elif ! grep -qF 'v_module_names_lib_twice(7)' "$WT/test/v_module_names_test_prog.v"; then echo "module names: FAILED -- the emitted V does not call the module's own twice (v_module_names_lib_twice)"; fail=1
 elif grep -qF 'theirs := i64(v_module_names_test_twice(7))' "$WT/test/v_module_names_test_prog.v"; then echo "module names: FAILED -- lib.twice(7) is emitted as the root's twice"; fail=1
 else echo "module names: ok -- lib.twice(7) is v_module_names_lib_twice(7), and the run printed the module's 14 beside the root's 700"; fi
+echo "── a class's own method named like a List method (2026-11-29) ──"
+# v_own_method_names: `g.at(0)` on a class with `def at(i: int): Row`. The route typed
+# any `.at(x)` as a list's element, so a class's own was a value of no known type and V
+# printed it itself: `&row[4, 5, 6]` where the Zig route prints `row[4, 5, 6]`, under
+# "nothing refused". Compared with the Zig route; no line of either may begin with V's
+# reference mark.
+compare v_own_method_names_test "$WT" test/v_own_method_names_test.zbr "$OUT/control_v_own_method_names_test.txt" "$WT/test/v_own_method_names_test_prog.v"
+rows=$((rows + 1))
+if ! grep -qxF 'row[4, 5, 6]' "$OUT/control_v_own_method_names_test.txt" || ! grep -qxF 'v_own_method_names: OK' "$OUT/control_v_own_method_names_test.txt"; then echo "own methods: FAILED -- NO CONTROL: the Zig run did not print row[4, 5, 6]"; fail=1
+elif grep -q '&row' "$OUT/v_own_method_names_test_v_out.txt" 2>/dev/null; then echo "own methods: FAILED -- the V run prints a class value with V's reference mark"; grep -m2 '&row' "$OUT/v_own_method_names_test_v_out.txt"; fail=1
+else echo "own methods: ok -- g.at(0) and g.last() print row[...] on both routes, straight, through a local and in a hole"; fi
 echo "── operator and index cues on both routes (2026-11-28) ──"
 # cue_ops: `a + b`, `2.0 * a`, `a += b`, `a[i, j]`, `a[i, j] = v` on a user type, overloads
 # told apart by parameter types. The cues landed with no row here: the V route printed the
@@ -172,15 +184,15 @@ rows=$((rows + 1))
 printf 'fn main() {\n\tmut m := map[u64][]voidptr{}\n\tm[1] = []voidptr{}\n\tprintln(m[1].len)\n}\n' > "$OUT/scratch/prod_control.v"
 (cd "$OUT/scratch" && "$V" -prod -check prod_control.v > "$OUT/prod_control_check.txt" 2>&1); prod_ctl=$?
 prod_bad=""; prod_n=0
-for f in "$WT"/examples/v_poc*.v "$WT/test/v_module_names_test_prog.v" "$WT/test/v_timer_resolution_test_prog.v" "$WT/test/cue_ops_test_prog.v" "$WT/test/v_render_once_test_prog.v" "$WT/test/v_import_names_test_prog.v" "$WT/test/v_crypto_test_prog.v"; do
+for f in "$WT"/examples/v_poc*.v "$WT/test/v_module_names_test_prog.v" "$WT/test/v_timer_resolution_test_prog.v" "$WT/test/cue_ops_test_prog.v" "$WT/test/v_own_method_names_test_prog.v" "$WT/test/bug788_iface_eq_test_prog.v" "$WT/test/v_render_once_test_prog.v" "$WT/test/v_import_names_test_prog.v" "$WT/test/v_crypto_test_prog.v"; do
   [ -f "$f" ] || { prod_bad="$prod_bad$(basename "$f"):not-emitted "; continue; }
   b=$(basename "$f" .v); prod_n=$((prod_n + 1))
   (cd "$OUT/scratch" && "$V" -prod -enable-globals -check "$f" > "$OUT/${b}_prod_check.txt" 2>&1) || prod_bad="$prod_bad$b "
 done
 if [ "$prod_ctl" = 0 ] || ! grep -qF 'or {}' "$OUT/prod_control_check.txt"; then echo "prod: FAILED -- NO CONTROL: $("$V" version) -prod accepted a bare read of a map of pointer arrays (exit $prod_ctl), so the row cannot see the refusal it is for"; fail=1
-elif [ "$prod_n" -lt 10 ]; then echo "prod: FAILED -- only $prod_n emitted programs to check (the examples and six tests are 18)"; fail=1
+elif [ "$prod_n" -lt 10 ]; then echo "prod: FAILED -- only $prod_n emitted programs to check (the examples and eight tests are 20)"; fail=1
 elif [ -n "$prod_bad" ]; then echo "prod: FAILED -- v -prod refuses the emitted: $prod_bad"; for b in $prod_bad; do grep -m2 ': error:' "$OUT/${b}_prod_check.txt" | cut -c1-200; done; fail=1
-else echo "prod: ok -- v -prod -check accepts all $prod_n emitted programs (the examples and six tests), and refuses the control's bare map read"; fi
+else echo "prod: ok -- v -prod -check accepts all $prod_n emitted programs (the examples and eight tests), and refuses the control's bare map read"; fi
 echo "── format specs in a hole, on both routes (2026-11-16) ──"
 # V's own interpolation knows no `>`, `<`, `^`, no fill character and no space sign, and it
 # DROPS a spec that carries one without a word (`'${n:>3}'` prints "1", vlang/v#32420): until

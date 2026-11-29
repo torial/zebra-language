@@ -2274,9 +2274,21 @@ class VGen
                 # `xs.at(i)`: the list's element type; else the callee's return type
                 branch c.callee
                     on Expr.member as cm
-                        if cm.member == "at" and c.args.count() == 1
-                            return .elemOf(.vTypeOf(cm.object))
                         var ot: str = .vTypeOf(cm.object)
+                        # BUG-832: a class's or a struct's OWN method comes before the list's
+                        # names. `g.at(0)` on a class with `def at(i: int): Row` was typed as a
+                        # list's element -- of a receiver that is no list, so as nothing -- and
+                        # the value was then printed by V's own str(): `&row[4, 5, 6]`, with V's
+                        # reference mark, where the Zig route prints `row[4, 5, 6]`. `last` had
+                        # the same rule; `pop` was moved aside the same way on 2026-11-16.
+                        var own0: str = ot
+                        if own0.startsWith("&")
+                            own0 = own0.substring(1, own0.len)
+                        if .isClassName(own0) or .isStructName(own0)
+                            if .rets.get(own0 + "." + cm.member) as own_ret
+                                return own_ret
+                        if cm.member == "at" and c.args.count() == 1
+                            return .elemOf(ot)
                         if cm.member == "last" and c.args.count() == 0
                             return .elemOf(ot)
                         if cm.member == "pop" and c.args.count() == 0 and ot.startsWith("&ZList[")
