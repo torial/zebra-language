@@ -251,6 +251,8 @@ class VGen
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
     var derived_hash: HashMap(str, bool)       # BUG-782a: the structs whose hash() only @derive(Hash) writes (none is written here)
+    var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
+    var iface_generic_impl: HashMap(str, bool) # BUG-810: an interface a class WITH TYPE PARAMETERS implements (its `==` is refused by name)
     var cue_equals: HashMap(str, bool)         # BUG-786: the classes and structs that declare `cue equals`: `==` on them is that
     var derived_eq: HashMap(str, bool)         # BUG-782b: the structs whose equals() only @derive(Eq) writes (the rule, field by field)
     var eq_names: HashMap(str, str)            # BUG-786: a V type -> its equality helper's name
@@ -335,6 +337,8 @@ class VGen
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
         .derived_hash = HashMap(str, bool)()
+        .iface_impls = HashMap(str, List(str))()
+        .iface_generic_impl = HashMap(str, bool)()
         .cue_equals = HashMap(str, bool)()
         .derived_eq = HashMap(str, bool)()
         .eq_names = HashMap(str, str)()
@@ -971,6 +975,34 @@ class VGen
             .line("")
         return .sb.build()
 
+    # BUG-810: `name` implements each interface of `ifaces` that is named plainly. A
+    # generic interface (`Comparable(Score)`) is not noted: a value of it is not compared
+    # through this table. A generic class marks its interfaces instead.
+    def noteImpls(name: str, ifaces: List(TypeRef), generic: bool)
+        for base in ifaces
+            branch base
+                on TypeRef.named as nt
+                    if generic
+                        .iface_generic_impl.set(nt.name, true)
+                    else if .iface_impls.get(nt.name) as have
+                        if not have.contains(name)
+                            have.add(name)
+                    else
+                        var fresh = List(str)()
+                        fresh.add(name)
+                        .iface_impls.set(nt.name, fresh)
+                else
+                    pass
+
+    # whether a value of V type `vt` (a class `&C` or a struct `S`) implements `iface`
+    def implementsIface(vt: str, iface: str): bool
+        var bare: str = vt
+        if bare.startsWith("&")
+            bare = bare.substring(1, bare.len)
+        if .iface_impls.get(iface) as impls
+            return impls.contains(bare)
+        return false
+
     def noteTypeNames(m: Module)
         # the classes first, so a field or a return of a class type is `&Name`
         for d in m.decls
@@ -979,8 +1011,10 @@ class VGen
                     .class_names.add(c.name)
                     if vHasCue(c.members, "equals")
                         .cue_equals.set(c.name, true)
+                    .noteImpls(c.name, c.ifaces, c.type_params.count() > 0)
                 on Decl.struct_ as st
                     .struct_names.add(st.name)
+                    .noteImpls(st.name, st.ifaces, false)   # (a struct has no type parameters)
                     if vHasCue(st.members, "equals")
                         .cue_equals.set(st.name, true)
                     else if st.mods.is_derive_eq
@@ -1362,6 +1396,8 @@ class VGen
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
         g.derived_hash = .derived_hash
+        g.iface_impls = .iface_impls
+        g.iface_generic_impl = .iface_generic_impl
         g.cue_equals = .cue_equals
         g.derived_eq = .derived_eq
         g.eq_names = .eq_names
@@ -3999,18 +4035,34 @@ class VGen
         if base == "" or not .eqRuled(base)
             return ""
         if lb != "" and rb != "" and lb != rb
+            # BUG-810: an interface value against a value of a class that implements it:
+            # the class is the concrete type, so the value is compared AS the interface
+            # (widening a value's type to an interface never changes the answer). Only
+            # a plain class side: an optional one has no cast to write.
+            if .isIfaceName(lb) and not rt.startsWith("?") and .implementsIface(rb, lb)
+                return .ifaceEq(lb, lt.startsWith("?"), l, lb + "(" + r + ")")
+            if .isIfaceName(rb) and not lt.startsWith("?") and .implementsIface(lb, rb)
+                return .ifaceEq(rb, rt.startsWith("?"), rb + "(" + l + ")", r)
             return ""
-        if .isIfaceName(base)
-            # the Zig route refuses `==` on two interface values ("operator == not
-            # allowed for type"), after its checker, where this route never heard it;
-            # V's own `==` compiled and compared the two objects' fields
-            .refuseOnce("`==` / `!=` on two values of interface " + base + ": the Zig route does not compile it either (BUG-788; compare what identifies the objects -- a List of them answers contains() by identity)")
+        if .isIfaceName(base) and .iface_generic_impl.get(base) != nil
+            # a generic class implements it: the helper would have to name every
+            # instantiation, which this route does not list
+            .refuseOnce("`==` / `!=` on two values of interface " + base + ", which a class with type parameters implements (the V route compares interface values by their concrete class, and does not list a generic class's instantiations: compare what identifies the objects)")
             return "false"
         # an optional side, or a side the emitter has no type for (it may be one):
         # the optional's helper, whose `?T` parameters take a plain value too
         if lt.startsWith("?") or rt.startsWith("?") or lt == "" or rt == ""
             return .eqFn("?" + base) + "(" + l + ", " + r + ")"
         return .eqFn(base) + "(" + l + ", " + r + ")"
+
+    # BUG-810: two sides already spelled as interface `iface` (one of them cast to it)
+    def ifaceEq(iface: str, optional: bool, l: str, r: str): str
+        if .iface_generic_impl.get(iface) != nil
+            .refuseOnce("`==` / `!=` on a value of interface " + iface + ", which a class with type parameters implements (the V route compares interface values by their concrete class, and does not list a generic class's instantiations: compare what identifies the objects)")
+            return "false"
+        if optional
+            return .eqFn("?" + iface) + "(" + l + ", " + r + ")"
+        return .eqFn(iface) + "(" + l + ", " + r + ")"
 
     # the equality helper for V type `vt`: fn (vt, vt) bool, by the rule
     def eqFn(vt: str): str
@@ -4041,7 +4093,19 @@ class VGen
             else
                 .refused.add("`==` on a map whose V type is not understood (" + vt + ")")
         else if .isIfaceName(bare)
-            body = "\treturn zif_same(zr_a, zr_b)\n"   # an interface value in a container or a field: identity
+            # BUG-810: the Zig route's rule (BUG-788). The same concrete type, then that
+            # type's own rule -- its `cue equals`, identity for a class without one,
+            # fields for a struct; two different concrete types are unequal. `is`
+            # narrows each side to its class (a reference) or its struct, which is
+            # what that type's helper takes. An interface nothing implements has no
+            # value to compare.
+            body = ""
+            for cn in .iface_impls.get(bare) orelse List(str)()
+                var ct: str = cn
+                if .isClassName(cn)
+                    ct = "&" + cn
+                body = body + "\tif zr_a is " + cn + " {\n\t\tif zr_b is " + cn + " {\n\t\t\treturn " + .eqFn(ct) + "(zr_a, zr_b)\n\t\t}\n\t\treturn false\n\t}\n"
+            body = body + "\treturn false\n"
         else if .isUnionName(bare)
             # the same variant, then its payload by the rule (a payload-less one: the
             # variant alone). `is` on each side, not a match: a one-variant union

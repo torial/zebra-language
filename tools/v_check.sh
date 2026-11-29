@@ -1,4 +1,5 @@
 #!/bin/bash
+# pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
 # pins: BUG-833 on the V route a bare call of a local declared with a lambda calls the local, also when a free function has its name (the module names row prints "local lib")
 # pins: BUG-830 `v -prod` accepts what the V route emits: the runtime's printer reads its map with `or {}`, a field default that is the type's zero is left out, and an operand of `+` binds its temporary once (the prod row: `v -prod -check` over the emitted examples and tests, with a planted bare map read as its control)
@@ -1157,7 +1158,12 @@ echo "── == on the V route is the one rule the Zig runtime decides it by (BU
 # An interface value: a List of them answers contains() by identity (eq_iface_has) -- held
 # on the V route alone as well, since under the pinned Zig (0.17.1) the Zig route does not
 # compile it (the runtime's struct branch reads `info.fields`); it runs under Zig 0.16 and
-# prints the same line. `==` on two of them compiles on neither (BUG-788), refused by name.
+# prints the same line. `==` on two of them is the Zig route's rule since BUG-810 (BUG-788:
+# the same concrete type, then that type's own rule; two different concrete types are
+# unequal): eq_iface is held on both routes, and test/bug788_iface_eq_test.zbr -- a class
+# with a `cue equals`, an interface against a class value, an optional interface, a
+# parameter, a List -- is compared. Until BUG-810 this row held the REFUSAL, and tripped
+# the day the Zig route began to run the program (2026-11-25), which is what it was for.
 eq_bad=""
 eq_hold() {   # <name> <lines> [v]: the hand-written lines on stdin, held whole on both routes (v: the V route alone)
   local name=$1 n=$2 only=${3:-} want="$OUT/eq_want_$1.txt" o
@@ -1776,16 +1782,24 @@ eq_ifh="the Zig route does not compile contains() over interface values under th
 diff -q "$OUT/eq_want_eq_iface_has.txt" "$OUT/control_eq_iface_has.txt" > /dev/null 2>&1 && eq_ifh="the Zig route answers contains() over interface values now: move eq_iface_has into the compared programs"
 eq_806="the Zig route does not answer the two BUG-806 shapes by the rule yet"
 diff -q "$OUT/eq_want_eq_union_rule.txt" "$OUT/control_eq_union_rule.txt" > /dev/null 2>&1 && eq_806="the Zig route answers the two BUG-806 shapes by the rule now: move eq_union_rule into the compared programs"
-# `==` on two interface values: refused by name here, and the Zig route does not run it either
-(cd "$OUT" && "$ZEBRA" --target v eq_iface.zbr > "$OUT/eq_iface_emit.txt" 2>&1)
-[ "$(refusal_lines "$OUT/eq_iface_emit.txt" | grep -c 'on two values of interface Namer: .*BUG-788')" = 1 ] || eq_bad="$eq_bad eq_iface:not-refused-by-name-once"
-(cd "$OUT" && "$ZEBRA" eq_iface.zbr > "$OUT/control_eq_iface.txt" 2> "$OUT/eq_iface_zig_err.txt") && eq_bad="$eq_bad eq_iface:the-Zig-route-runs-it-now-(BUG-788-decided?)-give-this-route-the-same-answer"
+# `==` on two interface values (BUG-810): one object under two names, a second object with
+# the same field (a class without `cue equals`: identity), another class -- on both routes
+eq_vonly eq_iface
+eq_hold eq_iface 2 <<'WANT'
+iface [true] [false] [false] [false]
+has [true] [false]
+WANT
+compare bug788_iface_eq_test "$WT" test/bug788_iface_eq_test.zbr "$OUT/control_bug788_iface_eq_test.txt" "$WT/test/bug788_iface_eq_test_prog.v"
+grep -qxF '788 cue: TFF' "$OUT/control_bug788_iface_eq_test.txt" && grep -qxF '788 opt: TTTFF' "$OUT/control_bug788_iface_eq_test.txt" || eq_bad="$eq_bad bug788:NO-CONTROL-the-Zig-run-did-not-print-the-cue-and-opt-lines"
+diff -q "$OUT/control_bug788_iface_eq_test.txt" "$OUT/bug788_iface_eq_test_v_out.txt" > /dev/null 2>&1 || eq_bad="$eq_bad bug788:the-V-route-does-not-print-the-Zig-route's-seven-lines"
+# the mechanism: the interface's helper asks each side's concrete type
+grep -q "if zr_a is Dog {" "$OUT/eq_iface.v" 2>/dev/null || eq_bad="$eq_bad no-concrete-type-test-in-eq_iface.v"
 # the mechanism: a program that compares a class carries a helper, one that compares only
 # numbers and strs carries none
 grep -q "^fn zeq_h" "$OUT/eq_cls.v" 2>/dev/null || eq_bad="$eq_bad no-helper-in-eq_cls.v"
 grep -q "^fn zeq_h" "$OUT/lam_ret.v" 2>/dev/null && eq_bad="$eq_bad a-helper-in-lam_ret.v-which-compares-no-ruled-type"
 if [ -n "$eq_bad" ]; then echo "eq_rule: FAILED --$eq_bad"; fail=1
-else echo "eq_rule: ok -- == on the V route answers by the Zig runtime's rule: fifty-six lines written by hand over seven programs on both routes, three more on the V route alone ($eq_806; $eq_ifh), == on two interface values refused by name where the Zig route does not compile it, and no helper in a program that compares no class, struct or container"; fi
+else echo "eq_rule: ok -- == on the V route answers by the Zig runtime's rule: fifty-six lines written by hand over seven programs on both routes, three more on the V route alone ($eq_806; $eq_ifh), == on two interface values by their concrete type on both routes (two lines held, and the Zig route's seven of bug788_iface_eq_test), and no helper in a program that compares no class, struct or container"; fi
 echo "── x.hash() on a builtin and Hash.fnv64 are FNV-1a 64 on both backends; a hash() the route cannot answer is refused by name (BUG-773) ──"
 # BUG-773 gave str, every integer width, char and bool a `hash()` (Hash.fnv64: a str's bytes,
 # an integer or a bool as the eight little-endian bytes of its i64, a char as its
