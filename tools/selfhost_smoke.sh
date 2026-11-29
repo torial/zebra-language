@@ -1690,6 +1690,11 @@ smoke_run test/v_module_names_test.zbr "v_module_names: OK"
 smoke_run test/v_render_once_test.zbr "v_render_once: OK"
 smoke_run test/v_timer_resolution_test.zbr "v_timer_resolution: OK"
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
+# `struct S implements I`: the three programs v-check's struct-implements row compares the V
+# route against (the probe's V-reachable subset, the attacker, the types attacker).
+smoke_run test/v_struct_implements_probe_test.zbr "v_struct_implements_probe: OK"
+smoke_run test/v_struct_implements_test.zbr "v_struct_implements: OK"
+smoke_run test/v_struct_implements_types_test.zbr "v_struct_implements_types: OK"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

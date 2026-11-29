@@ -35,7 +35,13 @@ confirmed via `tools/bootstrap_check.sh`.
   `use`d module. The interface holds a COPY of the struct in a box: a method called through it
   changes the box, not the original; copies of the interface value share the box; `==` compares
   the structs by value; `iface is S` works. A struct missing a method is reported by zig, as for a
-  class (BUG-817). On the V route it is refused by name, and the struct's methods panic with the reason: V aliases the struct where the Zig route converts a copy.
+  class (BUG-817). On the V route (Fable) a value struct meets an interface as the conversion of
+  a fresh copy, `I(S{...(e)})`, at an argument, a declared local, an assignment, a return, a
+  field default and `List(I).add` / `set`: V itself copies a struct it converts, except that one
+  passed `mut` to an interface parameter is moved to the heap and aliased from then on, so the
+  struct is never what is passed. A struct that is also taken by reference (`^S`) is still
+  refused there by name, its methods panicking with the reason (`v-check` row
+  `struct-implements`: three programs against the Zig route under both collectors).
 - **V route, faster list indexing (Fable):** `xs[i]` and `xs[i] = v` check the bounds once and
   reach the element directly, where V's checked access reloaded and multiplied on every access.
   zebra-sci's loops (`a @ b`, `solve`) take 0.33 to 0.65 of their former time, nothing slower;

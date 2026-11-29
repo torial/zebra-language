@@ -1,0 +1,81 @@
+# `struct S implements I` on the V route, the second attacker: struct lvalues whose TYPE the
+# V emitter has to work out for itself, since the copy is written only where it knows the
+# value is a struct (CodeGenV.zbr structValueOf). A local from a method's result, from a
+# field read, from an element; a field path and an element passed directly; a field list
+# walked inside a method; a narrowed optional; a lambda's struct parameter; a copy of a
+# local. The Zig route is the control (the `struct-implements` row of tools/v_check.sh).
+
+interface Shape
+    def name(): str
+    def grow()
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+class Box
+    var own: Rect = Rect(50, 50)
+    var items: List(Rect) = List(Rect)()
+
+    cue init()
+        .items.add(Rect(7, 7))
+        .items.add(Rect(8, 8))
+
+    def getOwn(): Rect
+        return .own
+
+    def first(): Rect
+        return .items[0]
+
+    # a field list walked inside a method, each element handed to a growing callee
+    def bumpAll(): str
+        var out = ""
+        for it in .items
+            out = out + bump(it) + " "
+        return out + "/ " + .items[0].name() + " " + .items[1].name()
+
+def bump(s: Shape): str
+    s.grow()
+    return s.name()
+
+def pick(rs: List(Rect), i: int): Rect
+    return rs[i]
+
+def main()
+    var b = Box()
+    # a local from a method's result, from a field read, from an element
+    var q = b.getOwn()
+    print("1 method result: " + bump(q) + " / q " + q.name())
+    var f = b.own
+    print("2 field copy: " + bump(f) + " / f " + f.name() + " / own " + b.own.name())
+    var e = b.items[1]
+    print("3 element copy: " + bump(e) + " / e " + e.name())
+    var g = b.first()
+    print("4 method element: " + bump(g) + " / g " + g.name())
+    # a field path two deep, and a list field's element by index, passed directly
+    print("5 path: " + bump(b.own) + " / own " + b.own.name())
+    print("6 path element: " + bump(b.items[0]) + " / " + b.items[0].name())
+    print("7 walked field: " + b.bumpAll())
+    # an optional struct narrowed
+    var o: Rect? = Rect(3, 3)
+    if o as v
+        print("8 narrowed: " + bump(v) + " / v " + v.name())
+    # a lambda's struct parameter, and a lambda taking the interface
+    var viaLambda = def(p: Rect): str
+        return bump(p)
+    var r = Rect(2, 3)
+    print("9 lambda param: " + viaLambda(r) + " / r " + r.name())
+    # a struct copied from another, then the copy handed on
+    var r2 = r
+    print("11 copy of a local: " + bump(r2) + " / r2 " + r2.name() + " / r " + r.name())
+    # a function's parameter list element
+    var rs: List(Rect) = [Rect(1, 1), Rect(2, 2)]
+    var p0 = pick(rs, 0)
+    print("12 picked: " + bump(p0) + " / p0 " + p0.name() + " / rs[0] " + rs[0].name())
+    print("v_struct_implements_types: OK")

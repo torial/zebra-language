@@ -1,0 +1,170 @@
+# `struct S implements I` on the V route, the attacker (the `struct-implements` row of
+# tools/v_check.sh; the Zig route is the control, both collectors).
+#
+# The rule: a struct converted to an interface is COPIED into a box; copies of the interface
+# value share that box. V breaks it one way: a struct passed `mut` to an interface parameter
+# is moved to the heap, and the parameter and every LATER conversion alias the variable. So
+# here, at every place a struct LVALUE can meet an interface, the callee or a later step
+# changes the interface's copy and the line prints the source, which must not have moved.
+# With the copy taken out of the emitter (CodeGenV.zbr ifaceBox), 15 of these lines are wrong.
+#
+# NOT here, because the Zig route cannot run them and so there is no control: `xs[i] = r`,
+# `xs.set(i, r)` and `m[k] = r` into a container of an interface, and a lambda whose parameter
+# is an interface (all four fail inside zig, for a class value too); and the receiver handed
+# on (`bump(this)`, `return this` as the interface), where the Zig route aliases the receiver
+# and the V route copies it (reported to the Zebra seat 2026-11-29).
+
+interface Shape
+    def name(): str
+    def grow()
+    def absorb(other: Shape)
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+    def absorb(other: Shape)
+        other.grow()
+        .h = .h + 100
+
+    # the receiver handed on as an interface, to a callee that grows it, and returned as one
+    def bumpSelf(): str
+        return bump(this) + " / self " + .name()
+
+    def asShape(): Shape
+        return this
+
+struct Pair
+    var a: Rect
+    var b: Rect
+
+class Circle implements Shape
+    var r: int
+    cue init(r: int)
+        .r = r
+    def name(): str
+        return "circle ${.r}"
+    def grow()
+        .r = .r + 1
+    def absorb(other: Shape)
+        other.grow()
+        .r = .r + 100
+
+class Holder
+    var t: Shape
+    var own: Rect = Rect(50, 50)
+    var kept: List(Shape) = List(Shape)()
+
+    cue init(t: Shape)
+        .t = t
+
+    def keep(s: Shape)
+        .kept.add(s)
+
+    # a field of this object handed to a callee that grows its parameter
+    def bumpOwn(): str
+        return bump(.own) + " / own " + .own.name()
+
+    def ownAsShape(): Shape
+        return .own
+
+    def setT(s: Shape)
+        .t = s
+
+var origin = Rect(0, 0)
+
+# the callee CHANGES what it was given
+def bump(s: Shape): str
+    s.grow()
+    return s.name()
+
+def bumpMaybe(s: Shape?): str
+    if s as v
+        v.grow()
+        return "some " + v.name()
+    return "none"
+
+def mk(): Rect
+    return Rect(30, 30)
+
+def viaParam(p: Rect): str
+    var s: Shape = p
+    s.grow()
+    return bump(p) + " / " + s.name() + " / p.w ${p.w}"   # (p.name() on a struct parameter does not build on V whatever the interface: param_ctl.zbr)
+
+def main()
+    var r = Rect(2, 3)
+    # 1. a callee that grows its interface parameter: the caller's struct stays
+    print("1 arg: " + bump(r) + " / r " + r.name())
+    # 2. after that call, every later conversion of r is still a copy
+    var s: Shape = r
+    s.grow()
+    var xs: List(Shape) = []
+    xs.add(r)
+    xs[0].grow()
+    xs[0].grow()
+    print("2 after the call: s " + s.name() + ", xs[0] " + xs[0].name() + ", r " + r.name())
+    # 3. named argument, optional parameter
+    print("3 named: " + bump(s: r) + ", optional: " + bumpMaybe(r) + " / r " + r.name())
+    # 4. a struct parameter inside a function
+    print("4 param: " + viaParam(r) + " / r " + r.name())
+    # 5. a local with no declared type, from a function's result
+    var q = mk()
+    print("5 untyped local: " + bump(q) + " / q " + q.name())
+    # 6. a loop variable over a list of structs
+    var rs: List(Rect) = [Rect(1, 1), Rect(2, 2)]
+    var seen = ""
+    for x in rs
+        seen = seen + bump(x) + " "
+    print("6 loop: " + seen + "/ rs " + rs[0].name() + " " + rs[1].name())
+    # 7. an element by index, a field of a struct, a module variable
+    var pr = Pair(Rect(5, 5), Rect(6, 6))
+    print("7 index: " + bump(rs[1]) + ", field: " + bump(pr.a) + ", module: " + bump(origin) + " / " + rs[1].name() + " " + pr.a.name() + " " + origin.name())
+    # 9. a class's constructor, method and field assignment taking the struct
+    var h = Holder(r)
+    h.t.grow()
+    h.keep(r)
+    h.kept[0].grow()
+    h.kept[0].grow()
+    print("9 ctor: " + h.t.name() + ", method: " + h.kept[0].name() + " / r " + r.name())
+    h.t = r
+    h.t.grow()
+    h.setT(r)
+    print("9 field assign: " + h.t.name() + " / r " + r.name())
+    # 10. a class's own struct field, handed on and returned
+    print("10 own: " + h.bumpOwn())
+    var os = h.ownAsShape()
+    os.grow()
+    print("10 return field: " + os.name() + " / own " + h.own.name())
+    # 11. an interface method whose parameter is an interface, on a struct, a class and
+    # an interface value
+    var c = Circle(1)
+    r.absorb(r)
+    print("11 struct.absorb(r): r " + r.name())
+    c.absorb(r)
+    print("11 class.absorb(r): c " + c.name() + ", r " + r.name())
+    s.absorb(r)
+    print("11 iface.absorb(r): s " + s.name() + ", r " + r.name())
+    # 12. assignment into an existing interface local, from the struct by name
+    var a: Shape = Circle(9)
+    a = r
+    a.grow()
+    a.grow()
+    xs.add(Circle(9))
+    print("12 assign: a " + a.name() + " / r " + r.name())
+    # 13. copies of the interface value share the box; a walk's variable is one of them
+    var s2: Shape = s
+    s2.grow()
+    for x in xs
+        x.grow()
+    print("13 shared: s " + s.name() + ", s2 " + s2.name() + ", walked " + xs[0].name() + " " + xs[1].name() + " / r " + r.name())
+    # 14. and r itself still changes alone
+    r.grow()
+    print("14 r alone: r " + r.name() + ", s " + s.name() + ", h.t " + h.t.name())
+    print("v_struct_implements: OK")

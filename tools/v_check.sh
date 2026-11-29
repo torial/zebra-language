@@ -3206,17 +3206,37 @@ else
 fi
 if [ -n "$oob_bad" ]; then echo "index-bounds: FAILED --$oob_bad"; fail=1
 else echo "index-bounds: ok -- 6 out-of-range reads and writes (float, int, str, class) refused in V's words under -gc none and -gc boehm with nothing printed, the Zig route refusing the same 6, and the in-range run identical to Zig"; fi
-echo "── struct S implements I is refused on the V route, at the emit and at the run, until it converts a copy ──"
+echo "── struct S implements I on the V route: a struct meets an interface as a COPY (the Zig route's rule); one taken by reference is refused by name ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the
-# interface value share (2026-11-29). V aliases instead: a struct local passed `mut` to an
-# interface parameter anywhere is moved to the heap, and every later conversion of it shares
-# the original -- a silent wrong answer (3 of 18 lines of the Zig route's probe). Until the V
-# route holds that rule (Fable's), the struct is refused by name AND its methods are stubbed,
-# so a run that reaches one panics with the reason instead of printing a wrong number. The
-# control: the same struct with no `implements`, used directly, must stay clean and match a
-# fresh Zig run under both collectors -- the refusal must not leak to every struct.
-cat > "$OUT/sif_on.zbr" <<'ZBR'
+# interface value share (a8713f8). V converts a struct value by copying too, until the struct
+# is passed `mut` to an interface parameter -- which is how the route passes every interface
+# argument: V then moves the struct to the heap, and the parameter and every LATER conversion
+# alias the caller's variable (the seat's finding, e8e7bad; 3 of the probe's 18 lines wrong,
+# silently). The route was refused by name from e8e7bad until it wrote the conversion of a
+# fresh copy, `I(S{...(e)})`, at every place a value struct meets an interface (CodeGenV.zbr
+# ifaceBox: an argument, a declared local, an assignment, a return, a field default,
+# List(I).add / set), so the struct itself is never what is passed.
+#   - three programs through both backends, stdout compared whole under -gc none and boehm:
+#     the probe (every coercion site), the attacker (a callee or a later step changes the
+#     interface's copy at every place a struct LVALUE can meet one, and the line prints the
+#     source) and the types attacker (lvalues whose type the emitter must infer). Each emit
+#     must refuse nothing and must WRITE the copy (a program that never reached the code under
+#     test would pass a comparison).
+#   - a struct that implements an interface AND is taken by reference (`^Rect`) is a heap
+#     struct on this route and would be shared: refused by name, its methods stubbed, the run
+#     stopping with the reason before it prints.
+#   - the seat's control: a struct with no `implements` stays clean and matches its Zig run.
+# Red-checked 2026-11-29 with the emitter rebuilt to return the text uncopied: the probe
+# differed in the seat's 3 lines, the attacker (less its parameter section, which then no
+# longer builds) in 15 of 17, under both collectors.
+# CANNOT SEE: `xs[i] = r`, `xs.set(i, r)`, `m[k] = r` into a container of an interface and a
+# lambda whose parameter is an interface (the Zig route fails inside zig on all four, for a
+# class too, so there is no control; the V route coerces the first three and refuses to build
+# the fourth); the receiver handed on as an interface (`bump(this)`, `return this`: the Zig
+# route ALIASES it, the V route copies -- the routes differ there, reported); a struct whose
+# type the emitter cannot infer at the site (none found: the types attacker is the search).
+cat > "$OUT/sif_ref.zbr" <<'ZBR'
 interface Shape
     def area(): int
     def grow()
@@ -3228,6 +3248,9 @@ struct Rect implements Shape
         return .w * .h
     def grow()
         .w = .w + 1
+
+def peek(r: ^Rect): int
+    return r.w
 
 def main()
     var r = Rect(2, 3)
@@ -3252,24 +3275,41 @@ def main()
     print("sif_off: OK")
 ZBR
 sif_bad=""
-sif_why='struct Rect implements an interface, which the V route does not convert yet'
-for p in sif_on sif_off; do rm -f "$OUT/$p.v"; (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1); done
+sif_why='struct Rect implements an interface and is taken by reference (^Rect), which the V route does not convert yet'
+for p in v_struct_implements_probe_test v_struct_implements_test v_struct_implements_types_test; do
+  ok_line="${p%_test}: OK"   # (a *_test.zbr is emitted as <name>_prog.v: V reads a _test.v as a test file)
+  cp "$WT/test/$p.zbr" "$OUT/$p.zbr"; rm -f "$OUT/${p}_prog.v"
+  (cd "$OUT" && "$ZEBRA" $p.zbr > "$OUT/${p}_zig_out.txt" 2> "$OUT/${p}_zig_err.txt"); pzrc=$?
+  (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1)
+  if [ "$pzrc" != 0 ] || [ "$(tail -1 "$OUT/${p}_zig_out.txt")" != "$ok_line" ]; then sif_bad="$sif_bad $p(NO CONTROL: the Zig run exited $pzrc without '$ok_line': $(tail -c 160 "$OUT/${p}_zig_err.txt" | tr '\n' ' '))"
+  elif [ ! -f "$OUT/${p}_prog.v" ]; then sif_bad="$sif_bad $p(the emit wrote no .v: $(tail -1 "$OUT/${p}_emit.txt" | cut -c1-140))"
+  elif [ "$(refusal_lines "$OUT/${p}_emit.txt" | wc -l)" != 0 ]; then sif_bad="$sif_bad $p(REFUSED: $(refusal_lines "$OUT/${p}_emit.txt" | head -1 | cut -c1-140))"
+  elif ! grep -qF '(Rect{...(' "$OUT/${p}_prog.v"; then sif_bad="$sif_bad $p(the emitted V writes no copy of the struct at a conversion: the code under test was not reached)"
+  else
+    for gc in none boehm; do
+      (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/${p}_prog.v" > "$OUT/${p}_${gc}_v_out.txt" 2> "$OUT/${p}_${gc}_v_err.txt"); pvrc=$?
+      if [ "$pvrc" != 0 ]; then sif_bad="$sif_bad $p-$gc(v exit $pvrc: $(grep -m1 -E 'error|panic' "$OUT/${p}_${gc}_v_err.txt" | cut -c1-160))"
+      elif ! diff -q "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" > /dev/null; then sif_bad="$sif_bad $p-$gc(stdout differs, V then Zig: $(diff "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
+    done
+  fi
+done
+for p in sif_ref sif_off; do rm -f "$OUT/$p.v"; (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1); done
 (cd "$OUT" && "$ZEBRA" sif_off.zbr > "$OUT/sif_off_zig_out.txt" 2> "$OUT/sif_off_zig_err.txt"); zrc=$?
-if [ ! -f "$OUT/sif_on.v" ] || [ ! -f "$OUT/sif_off.v" ]; then sif_bad="$sif_bad (an emit wrote no .v: $(tail -1 "$OUT/sif_on_emit.txt" "$OUT/sif_off_emit.txt" | tr '\n' ' ' | cut -c1-160))"
-elif ! refusal_lines "$OUT/sif_on_emit.txt" | grep -qF 'struct Rect implements an interface (the V route would alias the struct'; then sif_bad="$sif_bad (the emit did not refuse the struct by name: $(refusal_lines "$OUT/sif_on_emit.txt" | head -1 | cut -c1-140))"
+if [ ! -f "$OUT/sif_ref.v" ] || [ ! -f "$OUT/sif_off.v" ]; then sif_bad="$sif_bad (an emit wrote no .v: $(tail -1 "$OUT/sif_ref_emit.txt" "$OUT/sif_off_emit.txt" | tr '\n' ' ' | cut -c1-160))"
+elif ! refusal_lines "$OUT/sif_ref_emit.txt" | grep -qF 'struct Rect implements an interface and is taken by reference (^Rect) somewhere (the V route would alias the struct'; then sif_bad="$sif_bad (the emit did not refuse the struct taken by reference by name: $(refusal_lines "$OUT/sif_ref_emit.txt" | head -1 | cut -c1-140))"
 elif [ "$(refusal_lines "$OUT/sif_off_emit.txt" | wc -l)" != 0 ]; then sif_bad="$sif_bad (the control was refused: $(refusal_lines "$OUT/sif_off_emit.txt" | head -1 | cut -c1-140))"
 elif [ "$zrc" != 0 ] || ! tail -1 "$OUT/sif_off_zig_out.txt" | grep -q '^sif_off: OK$'; then sif_bad="$sif_bad (NO CONTROL: the Zig run of the control exited $zrc)"
 else
   for gc in none boehm; do
-    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/sif_on.v" > "$OUT/sif_on_${gc}_v_out.txt" 2> "$OUT/sif_on_${gc}_v_err.txt"); vrc=$?
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/sif_ref.v" > "$OUT/sif_ref_${gc}_v_out.txt" 2> "$OUT/sif_ref_${gc}_v_err.txt"); vrc=$?
     (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/sif_off.v" > "$OUT/sif_off_${gc}_v_out.txt" 2> "$OUT/sif_off_${gc}_v_err.txt"); vcrc=$?
-    if [ "$vrc" = 0 ] || ! grep -qF "$sif_why" "$OUT/sif_on_${gc}_v_err.txt" || [ -s "$OUT/sif_on_${gc}_v_out.txt" ]; then sif_bad="$sif_bad $gc(the run did not stop with the reason before printing: exit $vrc, stdout $(wc -c < "$OUT/sif_on_${gc}_v_out.txt") bytes, $(grep -m1 -E 'panic|error' "$OUT/sif_on_${gc}_v_err.txt" | cut -c1-140))"
+    if [ "$vrc" = 0 ] || ! grep -qF "$sif_why" "$OUT/sif_ref_${gc}_v_err.txt" || [ -s "$OUT/sif_ref_${gc}_v_out.txt" ]; then sif_bad="$sif_bad $gc(the by-reference run did not stop with the reason before printing: exit $vrc, stdout $(wc -c < "$OUT/sif_ref_${gc}_v_out.txt") bytes, $(grep -m1 -E 'panic|error' "$OUT/sif_ref_${gc}_v_err.txt" | cut -c1-140))"
     elif [ "$vcrc" != 0 ]; then sif_bad="$sif_bad $gc(the control: v exit $vcrc: $(grep -m1 -E 'error|panic' "$OUT/sif_off_${gc}_v_err.txt" | cut -c1-160))"
     elif ! diff -q "$OUT/sif_off_${gc}_v_out.txt" "$OUT/sif_off_zig_out.txt" > /dev/null; then sif_bad="$sif_bad $gc(the control's stdout differs, V then Zig: $(diff "$OUT/sif_off_${gc}_v_out.txt" "$OUT/sif_off_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
   done
 fi
 if [ -n "$sif_bad" ]; then echo "struct-implements: FAILED --$sif_bad"; fail=1
-else echo "struct-implements: ok -- refused by name at the emit, the run stops with the reason under -gc none and -gc boehm, and a struct with no implements stays clean and matches its Zig run"; fi
+else echo "struct-implements: ok -- the probe, the attacker and the types attacker (18 + 18 + 12 lines) identical to their fresh Zig runs under -gc none and -gc boehm, each emit writing the copy and refusing nothing; a struct taken by reference refused by name with the run stopping on the reason; a struct with no implements clean"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed

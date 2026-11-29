@@ -742,6 +742,51 @@ class VGen
             et = .vTypeOf(e)
         return et.startsWith("&") and .isClassName(et.substring(1, et.len))
 
+    # `struct S implements I` (2026-11-29): the VALUE struct this emitter knows an expression
+    # to be, "" otherwise -- a constructor call, a value typed as a struct, or the receiver
+    # inside a struct's own method. (A struct some declaration takes by reference, `^S`, is a heap struct,
+    # `&S` everywhere: genStruct refuses one that implements an interface.)
+    def structValueOf(e: Expr): str
+        var et: str = .ctorTypeOf(e)
+        if et == ""
+            et = .vTypeOf(e)
+        if et == ""
+            branch e
+                on Expr.this_
+                    et = .current_class
+                else
+                    pass
+        if et != "" and .isStructName(et) and not .isHeapName(et)
+            return et
+        return ""
+
+    # `struct S implements I`: the Zig route's rule (a8713f8) is that a struct converted to an
+    # interface is COPIED into a box, and copies of the interface value share that box. V
+    # converts a struct value by copying too -- until the struct is passed `mut` to an
+    # interface parameter, which is how this emitter passes every interface argument: V then
+    # moves the struct to the heap and the parameter, and every LATER conversion of it
+    # (`I(r)`, `xs << r`), aliases the caller's variable (the Zebra seat's finding, e8e7bad).
+    # So a struct that meets an interface is always written as the conversion of a fresh
+    # copy, `I(S{...e})`, and the struct itself is never what is passed: in the call-argument
+    # code that text holds a `(`, so it is bound to a temporary and the temporary goes `mut`.
+    # Probed in V directly, -gc none and boehm, with the copy taken from a local, a call's
+    # result, a class's field, the receiver, an element and an optional's payload, and from
+    # a struct V had ALREADY moved to the heap: the source is unchanged every time. `want` is
+    # the slot's V type, plain or optional; the text is returned as it came when the slot is
+    # no interface or the value is not known to be a value struct.
+    def ifaceBox(want: str, e: Expr, s: str): str
+        var w: str = want
+        if w.startsWith("!")
+            w = w.substring(1, w.len)
+        if w.startsWith("?")
+            w = w.substring(1, w.len)
+        if not .isIfaceName(w)
+            return s
+        var sn: str = .structValueOf(e)
+        if sn == ""
+            return s
+        return w + "(" + sn + "{...(" + s + ")})"
+
     # BUG-796: the method `mname` of interface `iname`, its own or one of the interfaces it
     # embeds (sixteen levels: a cycle is the checker's to refuse, not a hang here)
     def ifaceMethod(iname: str, mname: str, depth: int): DeclMethod?
@@ -1851,6 +1896,12 @@ class VGen
             var fdt: str = .vType(f.type_)
             if .isIfaceSlot(fdt) and .isClassValue(ie)
                 return " = " + fdt + "(" + .exprStr(ie) + ")"
+            if .isIfaceSlot(fdt) and .structValueOf(ie) != ""
+                # `var s: Shape = Rect(1, 1)` as a field default: a copy, converted (ifaceBox)
+                var fbox: str = .ifaceBox(fdt, ie, .exprStr(ie))
+                if fdt.startsWith("?")
+                    return " = " + fdt + "(" + fbox + ")"
+                return " = " + fbox
             # a default that is the type's own zero is left out: V calls it an "unnecessary
             # default value", a warning that -prod makes an error, and no default at all is
             # the same value. (An optional field keeps it: its zero is none, not 0.)
@@ -2003,16 +2054,16 @@ class VGen
     # ── value structs: V structs by value, a constructor by value, methods
     #    `mut` when the body assigns to a field ──────────────────────────────
     def genStruct(st: DeclStruct)
-        if st.ifaces.count() > 0
-            # `struct S implements I` (2026-11-29) is refused here until it holds the Zig
-            # route's rule: the interface keeps a COPY, and copies of the interface share it.
-            # V aliases instead: a struct local passed `mut` to an interface parameter
-            # anywhere (every interface argument is) is moved to the heap, and every later
-            # conversion of it shares the original -- probed in V directly, -gc none and
-            # boehm. Fable owns the real thing. Reported here, and every method body of the
-            # struct is stubbed, so a run that reaches one says why rather than answering.
-            .refuse("struct " + st.name + " implements an interface (the V route would alias the struct where the Zig route converts a copy)", st.span)
-            .body_refusal = "struct " + st.name + " implements an interface, which the V route does not convert yet (" + .current_file + ":" + st.span.line.toString() + ")"
+        if st.ifaces.count() > 0 and .isHeapName(st.name)
+            # `struct S implements I` (2026-11-29) holds the Zig route's rule -- the interface
+            # keeps a COPY, and copies of the interface share it -- for a VALUE struct: every
+            # place one meets an interface writes the conversion of a fresh copy (ifaceBox).
+            # A struct some declaration takes by reference (`^S`) is a heap struct on this
+            # route, `&S` everywhere, and V converts a reference by sharing it: that one is
+            # still refused here by name, and every method body of the struct is stubbed, so a
+            # run that reaches one says why rather than answering.
+            .refuse("struct " + st.name + " implements an interface and is taken by reference (^" + st.name + ") somewhere (the V route would alias the struct where the Zig route converts a copy)", st.span)
+            .body_refusal = "struct " + st.name + " implements an interface and is taken by reference (^" + st.name + "), which the V route does not convert yet (" + .current_file + ":" + st.span.line.toString() + ")"
         var heap: bool = .isHeapName(st.name)
         var ret_name: str = st.name
         if heap
@@ -3029,6 +3080,7 @@ class VGen
                         .line(rt + " := " + .coWrap(rv, rvs))
                         rvs = rt
                     .popRegions(.fn_region_base)
+                    rvs = .ifaceBox(.current_ret, rv, rvs)   # a struct returned as an interface: a copy, converted
                     if .current_ret.startsWith("!?")
                         # a nilable-and-throws def: the value wrapped (see retSpelling)
                         var wt: str = .current_ret.substring(2, .current_ret.len)
@@ -3513,6 +3565,10 @@ class VGen
                 # closure capturing the name with [mut], a bare assignment
                 # copies the struct (vlang/v#30348)
                 rhs = tname + "(" + rhs + ")"
+            if v.type_ != nil
+                # `var s: Shape = r` / `var o: Shape? = Rect(6, 1)`: a struct into a DECLARED
+                # interface local is a copy, converted (ifaceBox; unchanged for anything else)
+                rhs = .ifaceBox(.vType(v.type_), ie, rhs)
             if opt_untyped
                 rhs = "zopt_id[" + opt_decl.substring(1, opt_decl.len) + "](" + rhs + ")"
             else if opt_decl != ""
@@ -5226,6 +5282,8 @@ class VGen
                 .local_names.add(tn)
                 s = tn
             .narrowed_or_used = false
+            if .structValueOf(e) != ""
+                return .ifaceBox(want, e, s)   # `struct S implements I`: a copy, converted (see ifaceBox)
         if .vTypeOf(e) == "&ZJson"
             return coerceRendered(s, want)
         if .isSigName(want) and isLambdaExpr(e)
@@ -5568,6 +5626,20 @@ class VGen
                     cargs = cargs + .coerced(a.value, .elemOf(rtype))
                     ci = ci + 1
                 return obj + "." + name + "(" + cargs + ")"
+            if (name == "add" or name == "append" or name == "set" or name == "insert") and args.count() >= 1 and .isIfaceSlot(.elemOf(rtype)) and .structValueOf(args.at(args.count() - 1).value) != ""
+                # `xs.add(r)` on a List(Shape): the struct goes in as a copy, converted
+                # (ifaceBox). The element is the LAST argument; an index before it is as written.
+                var bargs: str = ""
+                var bi: int = 0
+                for a in args
+                    if bi > 0
+                        bargs = bargs + ", "
+                    if bi == args.count() - 1
+                        bargs = bargs + .ifaceBox(.elemOf(rtype), a.value, .exprStr(a.value))
+                    else
+                        bargs = bargs + .exprStr(a.value)
+                    bi = bi + 1
+                return obj + "." + name + "(" + bargs + ")"
             # the list's own, where the string's would be taken by name (the
             # comparing ones are free functions: see zebra_rt.v)
             if (name == "indexOf" or name == "contains") and args.count() == 1 and .eqRuled(.elemOf(rtype))
