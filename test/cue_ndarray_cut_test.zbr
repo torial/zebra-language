@@ -1,0 +1,208 @@
+# Origin: zebra-sci cues/ndarray_cut.zbr (Fable, 2026-11-28), copied unedited below this line.
+# The NDArray cut: what zebra-sci's array asks of operator and index cues, in one file.
+# A 2-D float array with the cue names the real `sci/np.zbr` will take. Every expected
+# line is in ndarray_cut.expected, worked out by hand from the two arrays below BEFORE
+# the first run; nothing there is recorded from a program.
+#
+#     a = [[1, 2], [3, 4]]        b = [[10, 20], [30, 40]]
+class NDArray
+    var rows: int
+    var cols: int
+    var data: List(float)
+
+    cue init(rows: int, cols: int, data: List(float))
+        assert data.count() == rows * cols, "NDArray: ${data.count()} values for shape (${rows}, ${cols})"
+        .rows = rows
+        .cols = cols
+        .data = data
+
+    # this array's shape read into locals first: a method that reads its own fields ONLY
+    # inside an `assert` is a Zig error today (the emitter writes `_ = self;` beside the
+    # use: `pointless discard of function parameter`, COMPILER_FINDINGS F7)
+    def same(o: NDArray)
+        var r: int = .rows
+        var c: int = .cols
+        assert r == o.rows and c == o.cols, "operands could not be broadcast together with shapes (${r}, ${c}) (${o.rows}, ${o.cols})"
+
+    # a + b, a + 2.0, 2.0 + a
+    cue plus(o: NDArray): NDArray
+        .same(o)
+        var out = List(float)()
+        for i in 0..(.data.count())
+            out.add(.data[i] + o.data[i])
+        return NDArray(.rows, .cols, out)
+
+    cue plus(k: float): NDArray
+        var out = List(float)()
+        for v in .data
+            out.add(v + k)
+        return NDArray(.rows, .cols, out)
+
+    cue rplus(k: float): NDArray
+        return .plus(k)
+
+    # a - b, a - 2.0, 2.0 - a
+    cue minus(o: NDArray): NDArray
+        .same(o)
+        var out = List(float)()
+        for i in 0..(.data.count())
+            out.add(.data[i] - o.data[i])
+        return NDArray(.rows, .cols, out)
+
+    cue minus(k: float): NDArray
+        return .plus(0.0 - k)
+
+    cue rminus(k: float): NDArray
+        var out = List(float)()
+        for v in .data
+            out.add(k - v)
+        return NDArray(.rows, .cols, out)
+
+    # a * b (element by element, as NumPy), a * 2.0, 2.0 * a
+    cue times(o: NDArray): NDArray
+        .same(o)
+        var out = List(float)()
+        for i in 0..(.data.count())
+            out.add(.data[i] * o.data[i])
+        return NDArray(.rows, .cols, out)
+
+    cue times(k: float): NDArray
+        var out = List(float)()
+        for v in .data
+            out.add(v * k)
+        return NDArray(.rows, .cols, out)
+
+    cue rtimes(k: float): NDArray
+        return .times(k)
+
+    # a / 2.0, 12.0 / a
+    cue div(k: float): NDArray
+        var out = List(float)()
+        for v in .data
+            out.add(v / k)
+        return NDArray(.rows, .cols, out)
+
+    cue rdiv(k: float): NDArray
+        var out = List(float)()
+        for v in .data
+            out.add(k / v)
+        return NDArray(.rows, .cols, out)
+
+    cue negate(): NDArray
+        return .rminus(0.0)
+
+    # a += b and a *= 2.0 change the array in place: every name for it sees the change
+    cue plusAssign(o: NDArray)
+        .same(o)
+        for i in 0..(.data.count())
+            .data[i] = .data[i] + o.data[i]
+
+    cue timesAssign(k: float)
+        for i in 0..(.data.count())
+            .data[i] = .data[i] * k
+
+    # a[i, j] is a number; a[i] is row i as a 1 x cols array (a copy in this cut);
+    # a[[2, 0]] is those rows in that order
+    cue at(i: int, j: int): float
+        return .data[i * .cols + j]
+
+    cue at(i: int): NDArray
+        var out = List(float)()
+        for j in 0..(.cols)
+            out.add(.data[i * .cols + j])
+        return NDArray(1, .cols, out)
+
+    cue at(picks: List(int)): NDArray
+        var out = List(float)()
+        for i in picks
+            for j in 0..(.cols)
+                out.add(.data[i * .cols + j])
+        return NDArray(picks.count(), .cols, out)
+
+    # a[i, j] = v;  a[i] = row;  a[i] = v (the number in every column, as NumPy broadcasts)
+    cue set(i: int, j: int, v: float)
+        .data[i * .cols + j] = v
+
+    cue set(i: int, row: NDArray)
+        assert row.rows == 1 and row.cols == .cols, "could not broadcast input array from shape (${row.rows}, ${row.cols}) into shape (${.cols})"
+        for j in 0..(.cols)
+            .data[i * .cols + j] = row.data[j]
+
+    cue set(i: int, v: float)
+        for j in 0..(.cols)
+            .data[i * .cols + j] = v
+
+    cue toString(): str
+        var lines = List(str)()
+        for i in 0..(.rows)
+            var cells = List(str)()
+            for j in 0..(.cols)
+                cells.add("${.data[i * .cols + j]}")
+            lines.add("[" + cells.join(", ") + "]")
+        return "[" + lines.join(", ") + "]"
+
+class Tick
+    var n: int
+
+    cue init()
+        .n = 0
+
+    def next(): int
+        .n = .n + 1
+        return 1
+
+def main()
+    var a = NDArray(2, 2, [1.0, 2.0, 3.0, 4.0])
+    var b = NDArray(2, 2, [10.0, 20.0, 30.0, 40.0])
+    print("add ${a + b}")
+    print("add-scalar ${a + 0.5}")
+    print("radd-scalar ${0.5 + a}")
+    print("sub ${b - a}")
+    print("sub-scalar ${b - 0.5}")
+    print("rsub-scalar ${10.0 - a}")
+    print("mul ${a * a}")
+    print("mul-scalar ${a * 2.0}")
+    print("rmul-scalar ${2.0 * a}")
+    var n: int = 3
+    print("rmul-int ${n * a}")
+    print("div-scalar ${a / 2.0}")
+    print("rdiv-scalar ${12.0 / a}")
+    print("neg ${-a}")
+    print("chain ${a + b + a}")
+    print("mixed ${(b - a) * 2.0 / 4.0}")
+    print("precedence ${a + b * 2.0}")
+    print("neg-then ${-a + 1.0}")
+    print("item ${a[1, 0]}")
+    print("row ${a[1]}")
+    print("rows ${b[[1, 0]]}")
+
+    var c = a + 0.0
+    c[0, 1] = 7.0
+    print("set-item ${c}")
+    c[1] = b[0]
+    print("set-row ${c}")
+    c[0] = 0.5
+    print("set-row-scalar ${c}")
+    c[1, 1] += 2.0
+    print("item-plus ${c}")
+    c[1, 0] *= 3.0
+    print("item-times ${c}")
+    c[0] += b[1]
+    print("row-plus ${c}")
+    c += a
+    print("plus-assign ${c}")
+    c *= 2.0
+    print("times-assign ${c}")
+
+    # two names, one array: an in-place cue through one is seen through the other
+    var d = c
+    d += a
+    print("alias ${c}")
+
+    # the index of `c[i, j] += v` is evaluated once
+    var t = Tick()
+    c[t.next(), 0] += 1.0
+    print("once ${t.n} ${c}")
+
+    # no operator changed its operands
+    print("operands ${a} ${b}")

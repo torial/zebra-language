@@ -1,0 +1,58 @@
+# BUG-828: a method whose ONLY read of `this` sits in one statement position was emitted with
+# `_ = self;` beside the use, and zig refused it ("pointless discard of function parameter").
+# The walker that decides it (CodeGen.stmtMentionsThis) listed statement kinds by hand and fell
+# to `else pass`; each method below reads `this` in exactly one position that list missed.
+class Box
+    var n: int
+    var xs: List(int)
+
+    cue init(n: int)
+        .n = n
+        .xs = List(int)()
+        .xs.add(n)
+
+    def same(o: Box)
+        assert .n == o.n, "boxes differ"
+
+    def onlyInMessage(k: int)
+        assert k > 0, "bad ${.n}"
+
+    def onlyInRaise(k: int): int throws
+        if k < 0
+            raise "negative beside ${.n}"
+        return k
+
+    def onlyInDestruct(): int
+        var (a, b) = (.n, 1)
+        return a + b
+
+    def onlyInFilter(ks: List(int)): int
+        var t = 0
+        for k in ks if k != .n
+            t = t + k
+        return t
+
+    def onlyInCopyOut(): int
+        var out: List(int) = List()
+        allocate Arena()
+            var inner: List(int) = List()
+            inner.add(.n)
+            out <<- inner
+        return out.len
+
+    def onlyInStmtLambda(): int
+        var f = def(k: int): int
+            var r = k + this.n
+            return r
+        return f(1)
+
+def main()
+    var a = Box(1)
+    a.same(Box(1))
+    a.onlyInMessage(2)
+    print(a.onlyInRaise(3)?)
+    print(a.onlyInDestruct())
+    print(a.onlyInFilter([1, 2, 3]))
+    print(a.onlyInCopyOut())
+    print(a.onlyInStmtLambda())
+    print("bug828: OK")

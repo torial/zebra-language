@@ -6,6 +6,57 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-835: an argument to an OPTIONAL parameter was never type-checked -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed and fixed the same day, found fixing BUG-827).
+- **Repro:** `def add(extra: int? = nil): int` on a class; `b.add("x")`. `-c` exited 0; zig: "expected
+  type '?i64', found '*const [1:0]u8'". The same for a free function (`label(7)` for `name: str?`).
+- **Cause:** the positional check reads a parameter's type from a tag, and `paramTag` of an optional
+  is `opt`, which carries no payload, so the check found no expected type and compared nothing.
+  BUG-827's wrong fallback had been hiding one case of it under the wrong message.
+- **Fix:** `TypeChecker.optionalSlotPayload`: for a positional argument to a `T?` parameter, the
+  argument is compared with `T` -- unless it is itself optional or `nil`, which the slot takes.
+- **Fixtures:** `test/fail_fixtures/bug835_optional_param_mismatch_test.zbr` (`smoke_tc_fail` x2; both
+  lines passed `-c` and failed inside zig on b3cf0b6), and `test/bug835_optional_param_test.zbr`, what
+  must still be accepted: `nil`, an `int?` variable, the payload, an int literal into a `float?`.
+- **Measured before landing:** `-c` over this repo, zebra-ide, the GameEngine and zebra-sci, old
+  compiler against new (see the commit message for the counts).
+
+---
+
+### BUG-828: a method that read its fields ONLY inside an `assert` was emitted with `_ = self;` -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28; found by Fable building zebra-sci, its F7).
+- **Repro:** `def same(o: Box)` whose whole body is `assert .n == o.n, "boxes differ"`. `-c` exited 0;
+  zig: "pointless discard of function parameter" at the `def`.
+- **Cause:** `CodeGen.stmtMentionsThis` -- whose answer decides `_ = self;` -- listed statement kinds by
+  hand and fell to `else pass`. Six positions read `this` invisibly: an `assert`'s condition and its
+  message, a `raise` message, a destructuring `var`, a `for` filter, and `<<-` (also `with`, `in`,
+  `allocate`, `yield`, a contract, a `for`'s `else` and a branch guard, by reading).
+- **Fix:** `stmtMentionsThis` takes its expressions from `exprsInStmts`, the statement walker
+  `lint_expr_walkers` already holds exhaustive over `Stmt`, instead of a second hand-kept list. A new
+  statement kind now reaches it through that gate.
+- **Fixture:** `test/bug828_self_only_in_stmt_test.zbr` (`smoke_run`): seven methods, each reading
+  `this` in one position; six were red on b3cf0b6 (the block-bodied lambda was already handled and
+  stays as a guard). zebra-sci's `test/cue_ndarray_cut_test.zbr` carries the workaround it no longer
+  needs.
+
+---
+
+### BUG-827: a positional argument to a method was checked against a same-named FREE function -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28; found by Fable building zebra-sci, its F6).
+- **Repro:** `class Box` with `def total(extra: int? = nil, twice: bool = false): int`, and a free
+  `def total(b: Box, ...)` beside it; `b.total(1)` was refused "type mismatch: expected Box, got int"
+  while `b.total(extra: 1)` compiled. Across a module and within one.
+- **Cause:** in `checkCallExpr`'s positional loop, when the method's parameter had no decodable tag
+  (`int?`), the lookup fell back to the FREE function of that name (`methodParamTypeAtAny("", ...)`),
+  whose first parameter is the class.
+- **Fix:** the free function is consulted only when the lookup class has no method of that name
+  (`methodOfClass`), at both fallbacks in the loop (the positional tag and BUG-630's `sig` branch).
+  Removing the fallback alone would have let `b.total("x")` fail inside zig -- BUG-835, fixed with it.
+- **Fixture:** `test/bug827_method_free_test.zbr` + `bug827_method_free_lib.zbr` (`smoke_run`):
+  a dep module's class and a same-file one; three positions red on b3cf0b6.
+
+---
+
 ### BUG-824: a source under a directory whose name contains `.zbr` emits `<out>/.zig` -- FIXED 2026-11-28
 - **Status:** FIXED 2026-11-28 (filed and fixed the same day).
 - **Repro:** `zebra --emit-zig --output-dir o C:/Projects/.zbr-tmp/x/hello.zbr` wrote `o/.zig`;

@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A positional argument to an optional parameter is type-checked** (BUG-835): `b.add("x")` for
+  `def add(extra: int? = nil)` is refused at the argument ("expected int, got str"); it used to pass
+  `-c` and fail inside zig. `nil` and an optional value are accepted as before.
+- **Fixed:** a method's positional argument checked against a same-named free function (BUG-827,
+  `b.total(1)` beside `def total(b: Box, ...)`); a method reading `this` only in an `assert`, a
+  `raise` message, a destructuring `var`, a `for` filter or `<<-` failing inside zig with "pointless
+  discard" (BUG-828).
 - **Operator and index cues** (QUICKSTART "Operator and index cues"): a class or struct declaring
   `cue plus` / `minus` / `times` / `div` / `rem` / `negate`, their `r`- forms (`2.0 * a`), their
   `Assign` forms (`a += b`) and `cue at` / `cue set` (`a[i, j]`, `a[i, j] = v`) gives the operator a

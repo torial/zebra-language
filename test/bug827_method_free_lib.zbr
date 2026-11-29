@@ -1,0 +1,18 @@
+# BUG-827's library: a class method and a free function of the same name, the free one
+# taking the class first (NumPy's `a.sum(0)` beside `np.sum(a, axis)`).
+class Box
+    var v: int
+
+    cue init(v: int)
+        .v = v
+
+    def total(extra: int? = nil, twice: bool = false): int
+        var e: int = 0
+        if extra as x
+            e = x
+        if twice
+            return 2 * (.v + e)
+        return .v + e
+
+def total(b: Box, extra: int? = nil, twice: bool = false): int
+    return b.total(extra, twice)

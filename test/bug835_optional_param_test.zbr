@@ -1,0 +1,34 @@
+# BUG-835: what an optional parameter must still ACCEPT, now that a plain argument to one is
+# compared with its payload: nil, an optional value, the payload itself, an int into a float?.
+class Box
+    var v: int
+
+    cue init(v: int)
+        .v = v
+
+    def add(extra: int? = nil): int
+        if extra as x
+            return .v + x
+        return .v
+
+def scale(x: float, by: float? = nil): float
+    if by as b
+        return x * b
+    return x
+
+def label(name: str? = nil): str
+    return name orelse "anon"
+
+def main()
+    var b = Box(5)
+    var maybe: int? = nil
+    var some: int? = 2
+    print(b.add())          # 5
+    print(b.add(nil))       # 5
+    print(b.add(maybe))     # 5
+    print(b.add(some))      # 7
+    print(b.add(3))         # 8
+    print(scale(2.0, 3))    # 6.0 -- an int literal into a float?
+    print(label("ann"))     # ann
+    print(label(nil))       # anon
+    print("bug835: OK")

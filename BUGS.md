@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-826. Next new bug: BUG-827.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-836. Next new bug: BUG-837.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -43,6 +43,112 @@
 > `--release`; BUG-228 shipped Debug binaries from `--release` for four days under 19
 > green gates. If an entry claims a safety property, it must say which mode it was
 > measured in.
+
+---
+
+### BUG-836: on the V route, an operand of `+` is evaluated more than once
+- **Status:** OPEN (filed 2026-11-29; found by Fable through the new `-prod` row of `v-check`; V route,
+  silent, since BUG-761 2026-11-17; FIXED on Fable's branch `v-route-fixes`)
+- **Repro:** a counter `made` incremented in `make()`;
+  `print("n=" + countOf(make()).toString() + " made=" + made.toString() + "!")`. The Zig route prints
+  `n=1 made=1!`; the V route at b3cf0b6 prints `n=1 made=5!` -- the emitted main binds
+  `zt1 := make()` ... `zt5 := make()`, five calls for one in the source. Nothing refused.
+- **Cause:** `CodeGenV.checkedArith` rendered BOTH operands (`exprStr`) for every pair only to ask
+  whether they were integers; for a str `+` it returned "" and `chainStr` rendered them again.
+  Rendering binds temporaries, and a temporary may hold a call's result.
+- **Also:** the unused temporaries are a third cause of BUG-830 (`v -prod -check` refused them in
+  `examples/v_poc_utf8.v`); the refusal was the symptom.
+- **Fix (branch):** `checkedArith` asks `vIntJoin(lt, rt, l_lit, r_lit)` first and renders only an
+  integer pair.
+- **Control when fixing:** `test/v_render_once_test.zbr` prints what the Zig route prints and the
+  emitted main calls `make()` as many times as the source does (6); `v_poc_utf8` passes `-prod -check`.
+
+---
+
+### BUG-834: a local named like a free function of the same file passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-28; found by Fable writing BUG-829's fixtures, its F8; reproduced on b3cf0b6)
+- **Repro (two shapes):** `def twice(n: int): int` / `return n * 2`; in `main`, `var a: int = twice(3)`,
+  `print(a)`, then LATER `var twice = 5`. And `var twice = twice(4)`. `-c` exits 0 on both; zig: "use of
+  undeclared identifier 'twice'" at the CALL -- in the first shape on the line BEFORE the local exists.
+  Evidence: zebra-sci `.out/repro/f8/`.
+- **Suspected cause:** the emitter renames the free function's call site by asking whether a LOCAL of
+  that name exists anywhere in the function, not whether one is in scope at the call.
+- **Fix shape:** a call before the local is declared (and the initialiser of the local itself) calls
+  the function; or refuse the shadowing by name. The first is better: Python accepts both shapes.
+- **Control when fixing:** r8 prints 6 then 5, r8b prints 8; a call AFTER `var twice = 5` that tries
+  `twice(1)` is refused by the checker (an int is not callable).
+
+---
+
+### BUG-833: on the V route, a call of a local lambda calls the free function of the same name instead
+- **Status:** OPEN (filed 2026-11-28; found by Fable, its V14; V route; FIXED on Fable's branch
+  `v-route-fixes`, pinned by `test/v_module_names_test.zbr`, "local lib")
+- **Repro:** `def describe(): str` returning "root"; in `main`, `var describe = def(): str = "local"`
+  then `print(describe())`, built with `--target v`. No message: the route renames the local
+  `describe_v` and writes the call as the free function's, so it prints "root"; the Zig route prints
+  "local".
+- **Control when fixing:** the repro prints "local" on both routes; a call of the free function where
+  no such local exists still calls it.
+
+---
+
+### BUG-832: on the V route, a user method named `at` that returns a class prints with V's reference mark
+- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, its V7; V route, his to fix)
+- **Repro:** a class whose method `def at(i: int): NDArray` returns another instance; `print(a.at(1))`,
+  and `var r = a.at(1)` then `print(r)`, built with `--target v`. No message: it prints `&[4. 5. 6.]`
+  where the Zig route prints `[4. 5. 6.]`. `var r: NDArray = a.at(1)` prints correctly.
+- **Suspected cause:** the user method shares its name with the built-in list method `at`, and the
+  print path types the call by the built-in's result.
+- **Control when fixing:** the repro prints what the Zig route prints; a `List(int).at(0)` still prints
+  a bare value.
+
+---
+
+### BUG-831: on the V route, `Timer` reads the wall clock, which moves in whole milliseconds on Windows
+- **Status:** OPEN (filed 2026-11-28; found by Fable, its V13; V route, his to fix)
+- **Repro:** `var t = Timer.start()`, a short loop, `print(t.elapsedMicros())`, built with `--target v`.
+  No message: `zebra_rt.v`'s `ZTimer` keeps `time.now()`, so a reading is a multiple of 1000 and a
+  short measurement reads 0 or 1000, and a clock set back mid-run gives a negative time. The Zig route
+  reads a monotonic clock in nanoseconds. Measured in plain V (V c4dee97): 2,000 of 2,000 short
+  `time.since(time.now())` readings were whole milliseconds; `time.new_stopwatch()` read 40 us for the
+  same loop. Evidence: zebra-sci `.out/repro/v13/`.
+- **Fix shape:** a monotonic source (`time.sys_mono_now()` or a stopwatch) behind the same surface.
+- **Control when fixing:** a short loop reads a non-multiple of 1000 on Windows; the two routes agree
+  to within the run-to-run noise on a measured loop.
+
+---
+
+### BUG-830: `v -prod` refuses every emitted program, inside the V runtime's printer
+- **Status:** OPEN (filed 2026-11-28; found by Fable, its V12; V route, his to fix)
+- **Repro:** `print("hello")` built on the V route with `-prod` (V c4dee97). V refuses, five times:
+  "accessing map value that contain pointers requires an `or {}` block outside `unsafe`", at
+  `zr_show_paths[zr_t]` in `zshow_enter` / `zshow_leave`. Without `-prod` it is a warning.
+- **Fix shape (proven by Fable on emitted text):** read the map once with `or { []voidptr{} }` /
+  `or { return }`, work on the local, write it back. A cyclic class print then prints what the Zig route
+  prints under `-prod`, with `-gc none` and with boehm.
+- **Second cause (Fable's V15, folded in here):** a class field whose default is its type's zero
+  (`var n: int = 0`, `= false`, `= ""`) is emitted `n i64 = 0`, which `-prod` refuses as "unnecessary
+  default value": `test/cue_ops_test.zbr` did not pass `v -prod -check`. Fix on Fable's branch:
+  `fieldDefault` leaves a zero default out, except on an optional field, whose zero is `none`.
+- **Note:** `v-check` builds no `-prod` program, so no gate could see this; the fix adds one (a
+  `v -prod -check` row with a planted bare map read as its control).
+- **Control when fixing:** `print("hello")` builds under `-prod`; a cyclic print is unchanged.
+
+---
+
+### BUG-829: on the V route, a module-qualified call `m.name(...)` loses its module
+- **Status:** OPEN (filed 2026-11-28; found by Fable, its V11; V route, his to fix)
+- **Repro:** `use m`; the root declares `def solve(n: int, reps: int)` printing `m.solve(n) + reps`,
+  where `m.zbr` declares `def solve(x: int): int`. Emitted as the ROOT's function (`r2_solve(n)`), so V
+  refuses "expected 2 arguments, but got 1". The Zig route calls the module's. With matching signatures
+  it would call the wrong function without a word.
+- **Wider than the repro (Fable's reading):** `CodeGenV.callStr` hands `Mod.name(args)` to
+  `identCallStr(m.member, args)` with the module dropped, so besides `freeFnName` preferring the
+  current module's def, inside a class with a method of that name it would become `self.name(...)`,
+  and a function-typed local of that name would be called instead. `Mod.name` as a VALUE is
+  `vSafe(m.member)` with no `globalName` prefix, so a global two modules declare is spelled bare.
+- **Control when fixing:** one fixture per shape (root function, sibling method, local, value), each
+  printing what the Zig route prints.
 
 ---
 

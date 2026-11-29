@@ -1372,78 +1372,19 @@ def exprMentionsThis(e: Expr): bool
             pass
     return false
 
+# BUG-828: every expression the statement holds, in nested blocks too, comes from
+# exprsInStmts -- the walker `lint_expr_walkers` holds exhaustive over Stmt -- rather than
+# from a second hand-kept list. That list fell to `else pass` and missed `assert`, `raise`,
+# a destructuring `var`, a `for` filter, `<<-`, `with`, `in`, `allocate`, `yield` and a
+# contract, and each miss emitted `_ = self;` beside a real use ("pointless discard").
 def stmtMentionsThis(s: Stmt): bool
-    branch s
-        on Stmt.assign as a
-            return exprMentionsThis(a.target) or exprMentionsThis(a.value)
-        on Stmt.return_ as r
-            if r.value != nil
-                return exprMentionsThis(r.value!)
-            return false
-        on Stmt.var_ as v
-            if v.init_expr != nil
-                return exprMentionsThis(v.init_expr!)
-            return false
-        on Stmt.expr as e
-            return exprMentionsThis(e)
-        on Stmt.if_ as i
-            # BUG-166 (fuzz F10): must scan else-if and else branches too — a
-            # self-use only in an else branch was invisible, emitting a
-            # pointless `_ = self;` the bootstrap (collectRefs) never emits.
-            for st in i.then_stmts
-                if stmtMentionsThis(st)
-                    return true
-            for ei in i.else_ifs
-                if exprMentionsThis(ei.cond)
-                    return true
-                if bodyMentionsThis(ei.stmts)
-                    return true
-            if i.else_stmts as ies
-                if bodyMentionsThis(ies)
-                    return true
-            return exprMentionsThis(i.cond)
-        on Stmt.while_ as w
-            return exprMentionsThis(w.cond) or bodyMentionsThis(w.stmts)
-        on Stmt.for_in as fi
-            return exprMentionsThis(fi.iter) or bodyMentionsThis(fi.stmts)
-        on Stmt.for_num as fnum
-            # BUG-166 follow-up (seeds 61/63/69/…): the for_num arm was
-            # missing entirely — a self-use only inside a range loop was
-            # invisible, emitting a pointless `_ = self;`.
-            if exprMentionsThis(fnum.start)
-                return true
-            if exprMentionsThis(fnum.stop_)
-                return true
-            if fnum.step != nil
-                if exprMentionsThis(fnum.step!)
-                    return true
-            return bodyMentionsThis(fnum.stmts)
-        on Stmt.print_ as p
-            for a in p.args
-                if exprMentionsThis(a)
-                    return true
-            return false
-        on Stmt.branch_ as b
-            if exprMentionsThis(b.expr)
-                return true
-            for c in b.cases
-                for cv in c.values
-                    if exprMentionsThis(cv)
-                        return true
-                if bodyMentionsThis(c.stmts)
-                    return true
-            if b.else_ as be
-                return bodyMentionsThis(be)
-            return false
-        on Stmt.try_catch as tc
-            if bodyMentionsThis(tc.stmts)
-                return true
-            for cl in tc.clauses
-                if bodyMentionsThis(cl.stmts)
-                    return true
-            return false
-        else
-            pass
+    var one = List(Stmt)()
+    one.add(s)
+    var es = List(Expr)()
+    exprsInStmts(one, es)
+    for e in es
+        if exprMentionsThis(e)
+            return true
     return false
 
 # BUG-478: a field SHADOWED by a parameter of the same name is not a use of `self` -- a

@@ -624,6 +624,17 @@ index cues". How it is put together, so the next change lands in the right place
   zebra-sci's 2,155 golden numbers on both backends (Fable's step 5).
 - Two codegen leaks found writing it, worked around and filed: BUG-825 (`^T?` into a `T?`
   parameter), BUG-826 (`.set` on a dep's union list interned as a str).
+- Fable's NDArray cut (zebra-sci's real cue names, 31 golden lines worked out by hand) is
+  `test/cue_ndarray_cut_test.zbr`, gated as a golden.
+- **NEXT cue item (Fable, 2026-11-28): comparison cues that return a value, not a `bool`** --
+  `a > 0.5` giving a mask array, and `a[mask]`. Today `==` goes through `cue equals` and
+  the ordering operators through `cue compare`, both fixed to a bool / int result, so a NumPy-shaped
+  mask has no spelling. Generic `+` stays out until zebra-sci asks for it (Fable: not needed).
+- **Speed, for the runtime / stdlib queue rather than this one** (Fable's measurements, 2026-11-28):
+  a 400x400 matmul in zebra-sci is ~30x NumPy. On the V route, VSL's dgemm took 10.8 ms single-
+  threaded against OpenBLAS's 3.7 ms, so a way to CALL a V library from Zebra would gain more
+  than hand-tuned loops in Zebra. On the Zig route the same question is a C BLAS through FFI,
+  which works today (prebuilt-library `use`).
 
 ## ITERATORS / GENERATORS — a real gap, with a real receipt
 

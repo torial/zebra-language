@@ -1640,6 +1640,7 @@ smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_ty
 # Operator and index cues (2026-11-28): the golden was derived by hand (each value from the
 # fields), the Zig and V routes both print it; the refusals are the plan's ten rules.
 smoke_golden test/cue_ops_test.zbr
+smoke_golden test/cue_ndarray_cut_test.zbr
 smoke_run test/cue_xmod_test.zbr "xmod 3.0 7.0 6.5 26.5"
 smoke_tc_fail test/fail_fixtures/cue_dup_overload_test.zbr "cue_dup_overload_test.zbr:13:8: error: this operator / index cue has the same parameter types as the one (line 10)"
 smoke_tc_fail test/fail_fixtures/cue_reserved_prefix_test.zbr "cue_reserved_prefix_test.zbr:4:9: error: \`zbrop_t1\`: names starting with \`zbrop_\` are reserved"
@@ -1668,6 +1669,14 @@ smoke_tc_fail test/fail_fixtures/cue_refusals_test.zbr "cue_refusals_test.zbr:12
 smoke_tc_fail test/fail_fixtures/cue_refusals_test.zbr "cue_refusals_test.zbr:127:13: error: no \`cue plus\` on \`Box\` takes (float)"
 smoke_tc_fail test/fail_fixtures/cue_refusals_test.zbr "cue_refusals_test.zbr:128:16: error: \`plus\` on 'Box' is an operator cue, overloaded by parameter types"
 smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:26:5: error: \`-=\` has no meaning for \`P\`"
+# BUG-827 / BUG-828 / BUG-835 (2026-11-29, from Fable's zebra-sci findings F6 / F7): a method's positional
+# argument checked against a same-named FREE function; `_ = self;` beside a use of `this` in a
+# statement the walker missed; an argument to an optional parameter never compared.
+smoke_run test/bug827_method_free_test.zbr "bug827: OK"
+smoke_run test/bug828_self_only_in_stmt_test.zbr "bug828: OK"
+smoke_run test/bug835_optional_param_test.zbr "bug835: OK"
+smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:19:17: error: type mismatch: expected int, got str"
+smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:20:17: error: type mismatch: expected str, got int"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

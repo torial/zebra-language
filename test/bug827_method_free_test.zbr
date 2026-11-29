@@ -1,0 +1,29 @@
+# BUG-827: a POSITIONAL argument to a method was checked against the free function of the same
+# name: `b.total(1)` was refused "type mismatch: expected Box, got int" (the free `total`'s first
+# parameter), while `b.total(extra: 1)` compiled. Across a module and within one.
+use bug827_method_free_lib exposing Box, total
+
+class Cell
+    var v: int
+
+    cue init(v: int)
+        .v = v
+
+    def scaled(by: int? = nil): int
+        if by as k
+            return .v * k
+        return .v
+
+def scaled(c: Cell, by: int? = nil): int
+    return c.scaled(by)
+
+def main()
+    var b = Box(5)
+    print(b.total(1))               # 6
+    print(b.total(extra: 1))        # 6
+    print(b.total(1, true))         # 12
+    print(total(b, 2))              # 7 -- the free function, still checked as itself
+    var c = Cell(3)
+    print(c.scaled(4))              # 12
+    print(scaled(c, 2))             # 6
+    print("bug827: OK")

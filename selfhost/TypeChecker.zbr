@@ -10753,6 +10753,32 @@ def checkSysArgv(mem: ExprMember, call: ExprCall, file: str, line: int, ctx: Inf
     if want == 2
         checkExpr(call.args.at(1).value, Type_.string_, file, eline, ecol, ctx)
 
+# BUG-827: does the class (this module's or a dep's) declare a method of this name? Class
+# methods register their parameter list, so its presence is the answer.
+def methodOfClass(class_name: str, method_name: str, ctx: InferCtx): bool
+    if class_name == ""
+        return false
+    return ctx.fnParamListAny(class_name, method_name) != nil
+
+# BUG-835: the payload `T` of the idx-th parameter when it is declared `T?` and the argument
+# is a plain (non-optional, non-nil) value; nil otherwise -- no slot, no check.
+def optionalSlotPayload(class_name: str, method_name: str, idx: int, v: Expr, ctx: InferCtx): Type_?
+    var ps: List(Param)? = nil
+    if class_name != ""
+        ps = ctx.fnParamListAny(class_name, method_name)
+    if ps == nil and not methodOfClass(class_name, method_name, ctx)
+        ps = ctx.fnParamListAny("", method_name)
+    if ps as pl
+        if idx < pl.len
+            if pl.at(idx).type_ as pt
+                var decl: Type_ = typeFromRef(pt)
+                if decl is Type_.optional as inner
+                    var got: Type_ = inferExpr(v, ctx)
+                    if got is Type_.optional or got is Type_.context_dependent
+                        return nil
+                    return inner
+    return nil
+
 def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
     # Bail if any arg is named — reordering complicates positional indexing.
     for arg in call.args
@@ -10840,8 +10866,17 @@ def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
         else
             if lookup_class != ""
                 expected = ctx.methodParamTypeAtAny(lookup_class, lookup_method, idx)
-            if expected == nil
+            # BUG-827: the free function of the same name is consulted only when the class has
+            # no such method. A method parameter whose type has no positional tag (`int?`) left
+            # `expected` nil, and `b.total(1)` was then checked against the free
+            # `def total(b: Box, ...)`'s FIRST parameter: "expected Box, got int".
+            if expected == nil and not methodOfClass(lookup_class, lookup_method, ctx)
                 expected = ctx.methodParamTypeAtAny("", lookup_method, idx)
+            # BUG-835: an optional parameter has no positional tag, so nothing was compared and
+            # `b.total("x")` for `total(extra: int? = nil)` failed inside zig. A plain argument is
+            # compared with the payload; an optional or `nil` argument is left alone.
+            if expected == nil and arg.name == nil
+                expected = optionalSlotPayload(lookup_class, lookup_method, idx, arg.value, ctx)
             # BUG-709: a `named(...)` tag now decodes, but only a declared class / enum / union
             # is compared here. A `sig` keeps BUG-630's branch below (its message names the
             # parameter), and a generic `T` stays unchecked, as before.
@@ -10869,7 +10904,7 @@ def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
             var fps: List(Param)? = nil
             if lookup_class != ""
                 fps = ctx.fnParamListAny(lookup_class, lookup_method)
-            if fps == nil
+            if fps == nil and not methodOfClass(lookup_class, lookup_method, ctx)   # BUG-827
                 fps = ctx.fnParamListAny("", lookup_method)
             if fps as fpl
                 if idx < fpl.len and arg.name == nil

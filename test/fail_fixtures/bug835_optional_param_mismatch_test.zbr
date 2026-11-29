@@ -1,0 +1,20 @@
+# BUG-835: a plain argument of the wrong type to an optional parameter passed -c and failed
+# inside zig ("expected type '?i64', found '*const [1:0]u8'"). Refused at the argument now.
+class Box
+    var v: int
+
+    cue init(v: int)
+        .v = v
+
+    def add(extra: int? = nil): int
+        if extra as x
+            return .v + x
+        return .v
+
+def label(name: str? = nil): str
+    return name orelse "anon"
+
+def main()
+    var b = Box(5)
+    print(b.add("x"))
+    print(label(7))
