@@ -95,6 +95,9 @@ compare() {
   local name=$1 dir=$2 zbr=$3 ctl=$4 vfile=$5
   rows=$((rows + 1))
   (cd "$dir" && "$ZEBRA" "$zbr" > "$ctl" 2> "$OUT/${name}_zig_err.txt"); local zrc=$?
+  # the emitted file is THIS run's or it is not there: one left by an earlier run would pass
+  # the `-f` test below for an emit that wrote nothing, and be built, run and compared
+  rm -f "$vfile"
   (cd "$dir" && "$ZEBRA" --target v "$zbr" > "$OUT/${name}_emit.txt" 2>&1)
   local refusals; refusals=$(refusal_lines "$OUT/${name}_emit.txt" | wc -l)
   if [ ! -f "$vfile" ]; then echo "$name: EMIT FAILED"; grep -E "error" "$OUT/${name}_emit.txt" | head -2 | cut -c1-160; fail=1; return; fi
