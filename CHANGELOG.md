@@ -29,7 +29,7 @@ confirmed via `tools/bootstrap_check.sh`.
   `use`d module. The interface holds a COPY of the struct in a box: a method called through it
   changes the box, not the original; copies of the interface value share the box; `==` compares
   the structs by value; `iface is S` works. A struct missing a method is reported by zig, as for a
-  class (BUG-817). (The V route: see the commit.)
+  class (BUG-817). On the V route it is refused by name, and the struct's methods panic with the reason: V aliases the struct where the Zig route converts a copy.
 - **V route:** `List.reserve(n)` works (it was refused: the runtime had no such method). Under
   `-gc none` a list grown by `add` keeps every block it outgrew, so Fable's zebra-sci
   measurement of a million-float list peaked at 1,572 MB growing against 770 MB reserved. A

@@ -250,6 +250,7 @@ class VGen
     var show_fields: HashMap(str, List(str))   # BUG-746: a class's / struct's fields in declared order, for its printed text
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
+    var body_refusal: str                      # refused in every body emitted while set (a struct implementing an interface: its methods)
     var derived_hash: HashMap(str, bool)       # BUG-782a: the structs whose hash() only @derive(Hash) writes (none is written here)
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
     var iface_generic_impl: HashMap(str, bool) # BUG-810: an interface a class WITH TYPE PARAMETERS implements (its `==` is refused by name)
@@ -336,6 +337,7 @@ class VGen
         .show_fields = HashMap(str, List(str))()
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
+        .body_refusal = ""
         .derived_hash = HashMap(str, bool)()
         .iface_impls = HashMap(str, List(str))()
         .iface_generic_impl = HashMap(str, bool)()
@@ -469,6 +471,8 @@ class VGen
     # itself when the function is reached (the refusal list says it was stubbed)
     def genBody(stmts: List(Stmt), what: str)
         var mark: int = .refused.count()
+        if .body_refusal != ""
+            .refused.add(.body_refusal)   # stubbed whatever the body holds: the run says why
         .capturing = true
         .captured = List(str)()
         .genStmts(stmts)
@@ -1999,6 +2003,16 @@ class VGen
     # ── value structs: V structs by value, a constructor by value, methods
     #    `mut` when the body assigns to a field ──────────────────────────────
     def genStruct(st: DeclStruct)
+        if st.ifaces.count() > 0
+            # `struct S implements I` (2026-11-29) is refused here until it holds the Zig
+            # route's rule: the interface keeps a COPY, and copies of the interface share it.
+            # V aliases instead: a struct local passed `mut` to an interface parameter
+            # anywhere (every interface argument is) is moved to the heap, and every later
+            # conversion of it shares the original -- probed in V directly, -gc none and
+            # boehm. Fable owns the real thing. Reported here, and every method body of the
+            # struct is stubbed, so a run that reaches one says why rather than answering.
+            .refuse("struct " + st.name + " implements an interface (the V route would alias the struct where the Zig route converts a copy)", st.span)
+            .body_refusal = "struct " + st.name + " implements an interface, which the V route does not convert yet (" + .current_file + ":" + st.span.line.toString() + ")"
         var heap: bool = .isHeapName(st.name)
         var ret_name: str = st.name
         if heap
@@ -2076,6 +2090,7 @@ class VGen
             .depth = .depth - 1
             .line("}")
             .line("")
+        .body_refusal = ""
         .current_class = ""
         .current_methods = List(str)()
         .current_statics = List(str)()

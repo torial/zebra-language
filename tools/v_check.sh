@@ -3094,6 +3094,70 @@ else
 fi
 if [ -n "$rsv_bad" ]; then echo "reserve: FAILED --$rsv_bad"; fail=1
 else echo "reserve: ok -- $(wc -l < "$OUT/rsv_zig_out.txt") lines alike under -gc none and -gc boehm, and a negative n stops both backends after $(wc -l < "$OUT/rsv_neg_zig_out.txt") with the Zig route's trap"; fi
+echo "── struct S implements I is refused on the V route, at the emit and at the run, until it converts a copy ──"
+rows=$((rows + 1))
+# The Zig route converts a struct to an interface by COPYING it into a box that copies of the
+# interface value share (2026-11-29). V aliases instead: a struct local passed `mut` to an
+# interface parameter anywhere is moved to the heap, and every later conversion of it shares
+# the original -- a silent wrong answer (3 of 18 lines of the Zig route's probe). Until the V
+# route holds that rule (Fable's), the struct is refused by name AND its methods are stubbed,
+# so a run that reaches one panics with the reason instead of printing a wrong number. The
+# control: the same struct with no `implements`, used directly, must stay clean and match a
+# fresh Zig run under both collectors -- the refusal must not leak to every struct.
+cat > "$OUT/sif_on.zbr" <<'ZBR'
+interface Shape
+    def area(): int
+    def grow()
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+    def area(): int
+        return .w * .h
+    def grow()
+        .w = .w + 1
+
+def main()
+    var r = Rect(2, 3)
+    var s: Shape = r
+    s.grow()
+    print("s ${s.area()} r ${r.area()}")
+ZBR
+cat > "$OUT/sif_off.zbr" <<'ZBR'
+struct Rect
+    var w: int
+    var h: int
+    def area(): int
+        return .w * .h
+    def grow()
+        .w = .w + 1
+
+def main()
+    var r = Rect(2, 3)
+    var c = r
+    c.grow()
+    print("c ${c.area()} r ${r.area()}")
+    print("sif_off: OK")
+ZBR
+sif_bad=""
+sif_why='struct Rect implements an interface, which the V route does not convert yet'
+for p in sif_on sif_off; do rm -f "$OUT/$p.v"; (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1); done
+(cd "$OUT" && "$ZEBRA" sif_off.zbr > "$OUT/sif_off_zig_out.txt" 2> "$OUT/sif_off_zig_err.txt"); zrc=$?
+if [ ! -f "$OUT/sif_on.v" ] || [ ! -f "$OUT/sif_off.v" ]; then sif_bad="$sif_bad (an emit wrote no .v: $(tail -1 "$OUT/sif_on_emit.txt" "$OUT/sif_off_emit.txt" | tr '\n' ' ' | cut -c1-160))"
+elif ! refusal_lines "$OUT/sif_on_emit.txt" | grep -qF 'struct Rect implements an interface (the V route would alias the struct'; then sif_bad="$sif_bad (the emit did not refuse the struct by name: $(refusal_lines "$OUT/sif_on_emit.txt" | head -1 | cut -c1-140))"
+elif [ "$(refusal_lines "$OUT/sif_off_emit.txt" | wc -l)" != 0 ]; then sif_bad="$sif_bad (the control was refused: $(refusal_lines "$OUT/sif_off_emit.txt" | head -1 | cut -c1-140))"
+elif [ "$zrc" != 0 ] || ! tail -1 "$OUT/sif_off_zig_out.txt" | grep -q '^sif_off: OK$'; then sif_bad="$sif_bad (NO CONTROL: the Zig run of the control exited $zrc)"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/sif_on.v" > "$OUT/sif_on_${gc}_v_out.txt" 2> "$OUT/sif_on_${gc}_v_err.txt"); vrc=$?
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/sif_off.v" > "$OUT/sif_off_${gc}_v_out.txt" 2> "$OUT/sif_off_${gc}_v_err.txt"); vcrc=$?
+    if [ "$vrc" = 0 ] || ! grep -qF "$sif_why" "$OUT/sif_on_${gc}_v_err.txt" || [ -s "$OUT/sif_on_${gc}_v_out.txt" ]; then sif_bad="$sif_bad $gc(the run did not stop with the reason before printing: exit $vrc, stdout $(wc -c < "$OUT/sif_on_${gc}_v_out.txt") bytes, $(grep -m1 -E 'panic|error' "$OUT/sif_on_${gc}_v_err.txt" | cut -c1-140))"
+    elif [ "$vcrc" != 0 ]; then sif_bad="$sif_bad $gc(the control: v exit $vcrc: $(grep -m1 -E 'error|panic' "$OUT/sif_off_${gc}_v_err.txt" | cut -c1-160))"
+    elif ! diff -q "$OUT/sif_off_${gc}_v_out.txt" "$OUT/sif_off_zig_out.txt" > /dev/null; then sif_bad="$sif_bad $gc(the control's stdout differs, V then Zig: $(diff "$OUT/sif_off_${gc}_v_out.txt" "$OUT/sif_off_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
+  done
+fi
+if [ -n "$sif_bad" ]; then echo "struct-implements: FAILED --$sif_bad"; fail=1
+else echo "struct-implements: ok -- refused by name at the emit, the run stops with the reason under -gc none and -gc boehm, and a struct with no implements stays clean and matches its Zig run"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed
