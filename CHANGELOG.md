@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V route (Fable):** `v -prod` builds the emitted program (BUG-830: the runtime's printer, a
+  zero field default, unused temporaries); an operand of `+` is evaluated once (BUG-836, a silent
+  wrong answer since 2026-11-17); a module-qualified call, function value or global keeps its
+  module (BUG-829); a local lambda is called rather than a same-named free function (BUG-833);
+  `Timer` reads a monotonic clock (BUG-831); `==` on interface values follows the Zig route's rule
+  (BUG-810); a class's own `at` / `last` keeps its return type (BUG-832). `v-check` gains rows for
+  each, a cues row, and a `v -prod -check` row with a planted control.
 - **A positional argument to an optional parameter is type-checked** (BUG-835): `b.add("x")` for
   `def add(extra: int? = nil)` is refused at the argument ("expected int, got str"); it used to pass
   `-c` and fail inside zig. `nil` and an optional value are accepted as before.

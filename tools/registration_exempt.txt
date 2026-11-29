@@ -115,3 +115,4 @@ bug106_cast_test  # documentation only (no main): records why `expr to Type` cas
 bug718_sqlite_dep_lib  # helper module used by bug718_sqlite_in_dep_test (the program's only Sqlite.open, in a used module); has no main()
 cue_xmod_lib  # helper module (Arr and its operator cues) for cue_xmod_test; has no main()
 bug827_method_free_lib  # helper module (Box and a same-named free total) for bug827_method_free_test; has no main()
+v_module_names_lib  # helper module (names the root also declares) for v_module_names_test; has no main()

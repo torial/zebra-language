@@ -1378,6 +1378,10 @@ def exprMentionsThis(e: Expr): bool
 # a destructuring `var`, a `for` filter, `<<-`, `with`, `in`, `allocate`, `yield` and a
 # contract, and each miss emitted `_ = self;` beside a real use ("pointless discard").
 def stmtMentionsThis(s: Stmt): bool
+    # A contract statement emits nothing here (buildMethod partitions `require` / `ensure` out;
+    # `contract_uses_this` speaks for them, and knows when --turbo strips them).
+    if s is Stmt.contract
+        return false
     var one = List(Stmt)()
     one.add(s)
     var es = List(Expr)()

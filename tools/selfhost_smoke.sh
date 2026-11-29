@@ -1677,6 +1677,13 @@ smoke_run test/bug828_self_only_in_stmt_test.zbr "bug828: OK"
 smoke_run test/bug835_optional_param_test.zbr "bug835: OK"
 smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:19:17: error: type mismatch: expected int, got str"
 smoke_tc_fail test/fail_fixtures/bug835_optional_param_mismatch_test.zbr "bug835_optional_param_mismatch_test.zbr:20:17: error: type mismatch: expected str, got int"
+# V-route fixes (Fable, 2026-11-29): BUG-829 / 833 module and local names, BUG-836 an operand
+# evaluated once, BUG-831 Timer resolution, BUG-832 a class's own `at`. The Zig route must agree;
+# v-check compares the V route against it.
+smoke_run test/v_module_names_test.zbr "v_module_names: OK"
+smoke_run test/v_render_once_test.zbr "v_render_once: OK"
+smoke_run test/v_timer_resolution_test.zbr "v_timer_resolution: OK"
+smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"
