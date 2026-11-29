@@ -91,7 +91,12 @@ pub fn (mut zr_l ZList[T]) reserve(zr_n i64) {
 		zbr_panic('reserve(${zr_n}): past the V backend\'s array capacity (${max_i32} items)')
 	}
 	if zr_n > zr_l.items.cap {
-		unsafe { zr_l.items.grow_cap(int(zr_n) - zr_l.items.cap) }
+		// EXACTLY n, as the Zig route's ensureTotalCapacityPrecise: `grow_cap` rounds up to
+		// the next power of two (16,384 for 10,000 -- Fable, 2026-11-29), held for good
+		// under -gc none
+		mut zr_nw := []T{cap: int(zr_n)}
+		zr_nw << zr_l.items
+		zr_l.items = zr_nw
 	}
 }
 

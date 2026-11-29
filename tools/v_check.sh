@@ -3019,9 +3019,12 @@ rows=$((rows + 1))
 # call's result is bound to a `mut` local first; V took `fresh().reserve(3)` unbound too,
 # measured 2026-11-29, so this row cannot tell that entry from its absence.) Its stdout is
 # compared whole under both collectors. Run with eight arguments it reserves a NEGATIVE n,
-# which must stop both backends with the Zig route's `@intCast` words. CANNOT SEE: whether
-# the capacity was really taken (nothing in Zebra reads a capacity; Fable's bench/reserve in
-# zebra-sci measures it), or an n past V's 32-bit capacity (refused by name, not exercised).
+# which must stop both backends with the Zig route's `@intCast` words. The CAPACITY leg reads
+# what nothing in Zebra can: a second program's emitted V gets one line printing each list's
+# `items.cap`, which must be EXACTLY what was reserved, as the Zig route's
+# ensureTotalCapacityPrecise is (V's grow_cap gave 16384 for 10000, 196608 for 160000 -- the
+# red, 2026-11-29, Fable). CANNOT SEE: an n past V's 32-bit capacity (refused by name, not
+# exercised).
 cat > "$OUT/rsv.zbr" <<'ZBR'
 class P
     var x: int
@@ -3092,8 +3095,37 @@ else
     elif ! diff -q "$OUT/rsv_neg_${gc}_v_out.txt" "$OUT/rsv_neg_zig_out.txt" > /dev/null; then rsv_bad="$rsv_bad $gc(a negative n: stdout before the trap differs, V then Zig: $(diff "$OUT/rsv_neg_${gc}_v_out.txt" "$OUT/rsv_neg_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
   done
 fi
+cat > "$OUT/rsv_cap.zbr" <<'ZBR'
+class P
+    var x: int
+    cue init(x: int)
+        .x = x
+
+def main()
+    var a: List(float) = []
+    a.reserve(10000)
+    var b: List(int) = [1, 2, 3]
+    b.reserve(160000)
+    var c: List(str) = ["x"]
+    c.reserve(2)
+    var d: List(P) = []
+    d.add(P(1))
+    d.reserve(7)
+    print("b " + b.join(",") + " c " + c.join(",") + " d ${d.at(0).x}")
+ZBR
+rm -f "$OUT/rsv_cap.v"
+(cd "$OUT" && "$ZEBRA" --target v rsv_cap.zbr > "$OUT/rsv_cap_emit.txt" 2>&1)
+if [ ! -f "$OUT/rsv_cap.v" ] || [ "$(grep -c "^	println(" "$OUT/rsv_cap.v")" != 1 ]; then rsv_bad="$rsv_bad cap(the emit has no rsv_cap.v or not ONE println in it to append the reading to: $(grep -c "^	println(" "$OUT/rsv_cap.v" 2>/dev/null))"
+else
+  sed -i 's|^\tprintln(\(.*\)$|\tprintln(\1\n\tprintln("caps ${a.items.cap} ${b.items.cap} ${c.items.cap} ${d.items.cap} lens ${a.items.len} ${b.items.len} ${c.items.len} ${d.items.len}")|' "$OUT/rsv_cap.v"
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/rsv_cap.v" > "$OUT/rsv_cap_${gc}_v_out.txt" 2> "$OUT/rsv_cap_${gc}_v_err.txt"); vrc=$?
+    if [ "$vrc" != 0 ]; then rsv_bad="$rsv_bad cap-$gc(v exit $vrc: $(grep -m1 -E 'error|panic' "$OUT/rsv_cap_${gc}_v_err.txt" | cut -c1-160))"
+    elif ! grep -qx 'caps 10000 160000 2 7 lens 0 3 1 1' "$OUT/rsv_cap_${gc}_v_out.txt" || ! grep -qx 'b 1,2,3 c x d 1' "$OUT/rsv_cap_${gc}_v_out.txt"; then rsv_bad="$rsv_bad cap-$gc(want 'caps 10000 160000 2 7 lens 0 3 1 1' and the contents kept, got: $(tr '\n' '|' < "$OUT/rsv_cap_${gc}_v_out.txt" | cut -c1-160))"; fi
+  done
+fi
 if [ -n "$rsv_bad" ]; then echo "reserve: FAILED --$rsv_bad"; fail=1
-else echo "reserve: ok -- $(wc -l < "$OUT/rsv_zig_out.txt") lines alike under -gc none and -gc boehm, and a negative n stops both backends after $(wc -l < "$OUT/rsv_neg_zig_out.txt") with the Zig route's trap"; fi
+else echo "reserve: ok -- $(wc -l < "$OUT/rsv_zig_out.txt") lines alike under -gc none and -gc boehm, a negative n stops both backends after $(wc -l < "$OUT/rsv_neg_zig_out.txt") with the Zig route's trap, and the capacity is exactly what was reserved on both collectors"; fi
 echo "── struct S implements I is refused on the V route, at the emit and at the run, until it converts a copy ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the
