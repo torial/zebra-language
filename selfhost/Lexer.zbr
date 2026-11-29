@@ -451,6 +451,12 @@ class Lexer
                     pass
             return
 
+        # Operator cues (2026-11-28): `zbrop_` names the compiler's own -- a cue's mangled name
+        # (Parser.cueMangle) and the temporaries an `a[i] += v` is lowered through. A user name
+        # with the prefix could meet one, so it is reserved here, where every identifier passes.
+        if word.startsWith("zbrop_")
+            raise ln.toString() + ":" + cl.toString() + ": error: `" + word + "`: names starting with `zbrop_` are reserved for the compiler (operator cues are emitted under them) -- rename it"
+
         # open_call: identifier immediately followed by (
         if peek() == c'('
             pos = pos + 1

@@ -1,0 +1,39 @@
+# Operator cues across a module boundary (2026-11-28): the type and its cues are declared
+# here; cue_xmod_test uses them with operators. Helper module, no main().
+class Arr
+    var vals: List(float)
+
+    cue init(n: int, fill: float)
+        .vals = List(float)()
+        var i: int = 0
+        while i < n
+            .vals.add(fill)
+            i = i + 1
+
+    cue plus(o: Arr): Arr
+        var r = Arr(.vals.len, 0.0)
+        var i: int = 0
+        while i < .vals.len
+            r.vals.set(i, .vals.at(i) + o.vals.at(i))
+            i = i + 1
+        return r
+
+    cue rtimes(k: float): Arr
+        var r = Arr(.vals.len, 0.0)
+        var i: int = 0
+        while i < .vals.len
+            r.vals.set(i, .vals.at(i) * k)
+            i = i + 1
+        return r
+
+    cue at(i: int): float
+        return .vals.at(i)
+
+    cue set(i: int, v: float)
+        .vals.set(i, v)
+
+    def total(): float
+        var s: float = 0.0
+        for v in .vals
+            s = s + v
+        return s

@@ -1,0 +1,93 @@
+# @boundary runs
+#
+# Operator and index cues (2026-11-28), from the ten rules in Fable's design and the plan's
+# resolution order -- every expected value was derived by hand BEFORE the first run:
+#   `a + b`: the LEFT operand's `plus(typeof b)` first, then the right operand's `rplus`;
+#   an exact parameter type beats an int widened to a float; overloads are told apart by
+#   parameter types, the index's type included (`a[[0, 2]]` picks `at(List(int))`); `set` is
+#   overloaded on the value too; `a op= b` calls the Assign cue and never falls back to the
+#   binary one; `a[i] op= v` reads with `at`, combines, stores with `set`, the index once.
+class S
+    var tag: str
+
+    cue init(tag: str)
+        .tag = tag
+
+    cue plus(o: S): S
+        return S(.tag + "+" + o.tag)
+
+    cue rplus(o: T): S
+        return S("T+" + .tag)
+
+    cue plus(k: int): S
+        return S(.tag + "+int")
+
+    cue plus(k: float): S
+        return S(.tag + "+float")
+
+    cue toString(): str
+        return .tag
+
+class T
+    var tag: str = "t"
+
+    cue plus(o: S): S
+        return S("T.plus")
+
+class Pick
+    var log: List(str)
+
+    cue init()
+        .log = List(str)()
+
+    cue at(i: int): str
+        return "at-int"
+
+    cue at(ix: List(int)): str
+        return "at-list" + ix.len.toString()
+
+    cue at(name: str): str
+        return "at-str:" + name
+
+    cue set(i: int, v: int)
+        .log.add("set-int")
+
+    cue set(i: int, v: float)
+        .log.add("set-float")
+
+    cue set(i: int, v: str)
+        .log.add("set-str")
+
+class Acc
+    var n: int = 0
+
+    cue plusAssign(k: int)
+        .n = .n + k
+
+    cue plus(k: int): Acc
+        var r = Acc()
+        r.n = .n + k + 1000
+        return r
+
+def main()
+    var a = S("a")
+    var b = S("b")
+    print(a + b)          # a+b        -- S.plus(S)
+    print(a + 1)          # a+int      -- exact int beats widening to float
+    print(a + 1.5)        # a+float
+    var t = T()
+    print(t + a)          # T.plus     -- the LEFT operand's plus(S) wins over a's rplus(T)
+    var p = Pick()
+    print(p[3])           # at-int
+    print(p[[0, 2]])      # at-list2   -- the index's type picks the overload
+    print(p["k"])         # at-str:k
+    p[0] = 1
+    p[0] = 2.5
+    p[0] = "s"
+    print(p.log.len)      # 3
+    print(p.log.at(0))    # set-int
+    print(p.log.at(1))    # set-float
+    print(p.log.at(2))    # set-str
+    var c = Acc()
+    c += 5
+    print(c.n)            # 5          -- plusAssign, never plus (which would add 1000) and a rebind

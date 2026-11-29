@@ -22,7 +22,59 @@ use Lexer
 # interpolation, equals on ==, hash for HashMap/Set keys (needs equals), compare on
 # < <= > >= and sort(), iter/next on for-in. tools/surface_inventory.py reads this
 # line for docs/SURFACE.md; the list is the surface.
-var CUE_NAMES: str = "|init|toString|equals|hash|compare|iter|next|begin|end|"
+var CUE_NAMES: str = "|init|toString|equals|hash|compare|iter|next|begin|end|plus|minus|times|div|rem|negate|rplus|rminus|rtimes|rdiv|rrem|plusAssign|minusAssign|timesAssign|divAssign|remAssign|at|set|"
+
+# The OPERATOR and INDEX cues (2026-11-28, Fable's design, Sean: "build the cue operators now";
+# the motivation is NumPy / pandas / PyTorch-shaped APIs for porting Python). `a + b` on a user
+# type calls `cue plus`, `2 * a` calls `a`'s `cue rtimes`, `a += b` calls `cue plusAssign`,
+# `a[i, j]` calls `cue at(i, j)` and `a[i, j] = v` calls `cue set(i, j, v)`. These are the ONLY
+# members that may be overloaded (one per parameter-type list), so each is renamed at build time
+# to a name derived from its declared parameter types -- cueMangle, below -- and every use of
+# the operator or of the cue by name is resolved by the type checker and rewritten to that name
+# (TypeChecker.lowerCues). Comparison stays `compare` / `equals`.
+var OP_CUE_NAMES: str = "|plus|minus|times|div|rem|negate|rplus|rminus|rtimes|rdiv|rrem|plusAssign|minusAssign|timesAssign|divAssign|remAssign|at|set|"
+
+def isOpCueName(name: str): bool
+    return ("|" + name + "|") in OP_CUE_NAMES
+
+# One parameter type as it appears in a mangled cue name: lowercase letters and digits, `_` for
+# a separator. `NDArray` -> `ndarray`, `List(int)` -> `list_int`, `HashMap(str, int)` ->
+# `hashmap_str_int`, `float?` -> `floatopt`, `^Node` -> `refnode`, `a.Vec` -> `a_vec`. Already
+# lowercase with no leading `_`, so the V route's vSafe and snakeCase leave it unchanged.
+def cueTypeSpelling(type_name: str): str
+    var out: str = ""
+    for ch in type_name.lower().chars()
+        if (ch >= 'a' and ch <= 'z') or (ch >= '0' and ch <= '9')
+            out = out + ch.toString()
+        else if ch == '(' or ch == ',' or ch == '.'
+            out = out + "_"
+        else if ch == '?'
+            out = out + "opt"
+        else if ch == '^'
+            out = out + "ref"
+    return out
+
+# The emitted name of an operator or index cue: `zbrop_<cue, lowercase>` + `_<type>` per
+# parameter. A pure function of the cue and its DECLARED parameter types, so a module that
+# uses a cue another module declares can never compute a different name (it reads the dep's
+# declarations, never re-derives them from an argument). Two overloads whose names meet --
+# `NDArray` and `Ndarray` -- are refused at the declaration (Resolver.declareMember).
+def cueMangle(cue_name: str, param_type_names: List(str)): str
+    var out: str = "zbrop_" + cue_name.lower()
+    for tn in param_type_names
+        out = out + "_" + cueTypeSpelling(tn)
+    return out
+
+# The name a method declaration is BUILT under: its mangled name for an operator or index cue,
+# its own name otherwise. Resolver (duplicate members) and AstBuilder (the Decl) both call it,
+# so the two can never disagree about which declarations collide.
+def cueDeclName(m: PMethod): str
+    if m.is_cue and isOpCueName(m.name)
+        var tns = List(str)()
+        for p in m.params
+            tns.add(p.type_name)
+        return cueMangle(m.name, tns)
+    return m.name
 
 # -- Parse tree node types -----------------------------------------------------
 
@@ -2132,7 +2184,7 @@ class Parser
             # on construction. Zebra's dunders (2026-09-16, Sean). The set is closed:
             var cue_base: str = .peekAt(1).text
             if not (("|" + cue_base + "|") in CUE_NAMES)
-                raise .errorAt("unknown cue '" + cue_base + "': the cues are init, toString, equals, hash, compare, iter, next, begin, end (a method the compiler calls for you; anything else is a `def`)")
+                raise .errorAt("unknown cue '" + cue_base + "': the cues are init, toString, equals, hash, compare, iter, next, begin, end, the operator cues plus minus times div rem negate, rplus rminus rtimes rdiv rrem, plusAssign minusAssign timesAssign divAssign remAssign, and the index cues at, set (a method the compiler calls for you; anything else is a `def`)")
             return .parseMethodDecl(is_static, pending_private, pending_public, false, false, List(str)(), false, false, false, false, true)?
         else if .textIs("invariant")
             return .parseInvariantDecl()?
@@ -3547,11 +3599,18 @@ class Parser
                     stop_list.add(stop_expr)
                     expr = PNode.expr_slice(PSlice(obj, start_list, stop_list))
                 else
+                    # `a[i, j]` (2026-11-28): a multi-index, for a user type's `cue at(i, j)` /
+                    # `cue set(i, j, v)`. Every index is kept; AstBuilder makes a tuple of them,
+                    # which is what Python does with `a[i, j]` (it is `a[(i, j)]`), and the type
+                    # checker refuses it on anything without an index cue.
+                    var idx_list = List(PNode)()
+                    idx_list.add(first)
+                    while .textIs(",")
+                        .advance()
+                        idx_list.add(.parseExpr()?)
                     .expectText("]")?
                     var obj = List(PNode)()
                     obj.add(expr)
-                    var idx_list = List(PNode)()
-                    idx_list.add(first)
                     expr = PNode.expr_index(PIndex(obj, idx_list))
             else if .textIs("(")
                 # chained call: expr(args) — handles List(T)(), HashMap(K,V)(), etc.

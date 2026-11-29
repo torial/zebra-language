@@ -45,7 +45,7 @@ use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt,
 use CodeGen exposing noteDepCodegenFacts, generateModule, generateFull, generateFullWith, generateFullWithDeps, generateFullWithDepsTest, generateEntryPoint, generateTestEntryPoint, generateDep, generateDepWith, generateNodeAddon, generateNodeDts, implicitTrySites, cannotFailSites, optChainThrowLines, threadSpawnSites, inferenceGuessSites, inferenceGuessMessages, setSingleFile, singleFile, generateSingleFileCombined, generateSingleFileDepStruct, setBuildMode, setListTargetsMode, setGuiBackend, setGuiSection, setRuntimeModule, runtimeModule, rtRuntimeText, rtPublicNames, addNativeCUse, addNativeLibUse, addNativeZigUse, cHeaderZigFile, emittedExtern, emittedNeedsLibc, rtReservedNames, setTestOnly, listTestEntries, setCoverage, setCensus, setCensusHost, censusOn, setSourceRoot
 use CodeGenV exposing generateV, VResult
 use CgHelpers exposing typeRefStr
-use TypeChecker exposing containerCopySites, ModuleTypes, populateModuleTypes, buildModuleTypes, InferCtx, Diagnostic, checkModule, TcResult, walkStmts, inferExpr, typeTag, typeFromRef, semverOrder
+use TypeChecker exposing lowerCues, containerCopySites, ModuleTypes, populateModuleTypes, buildModuleTypes, InferCtx, Diagnostic, checkModule, TcResult, walkStmts, inferExpr, typeTag, typeFromRef, semverOrder
 use Checker exposing runCheck
 use Lexer
 use Token exposing TokenKind
@@ -530,6 +530,26 @@ class MultiCompiler
                     # a failed compile, which is how a deprecation becomes a contract.
                     if warnings_as_errors
                         sys.errln("error: " + tc_ctx.warningCount().toString() + " warning(s) with --warnings-as-errors")
+                        .exitWith(1, false)
+
+                # Step 4.6: operator cues (2026-11-28). The checker resolved every `a + b`,
+                # `a[i, j]`, `a += b` and `a.plus(b)` on a user type to one overload; lower them to
+                # the method calls codegen already emits, then check the lowered module again so
+                # the tables codegen reads (tc_result) describe the code it is given.
+                if tc_ctx.cue_sites.count() > 0
+                    var lc_missed: str = lowerCues(module, tc_ctx.cue_sites)
+                    if lc_missed != ""
+                        sys.errln(zbr_path + ": internal error: operator cue site(s) with node id " + lc_missed + " were resolved by the type checker but not lowered (TypeChecker.lowerCues does not reach them) -- please report this with the program")
+                        .exitWith(1, false)
+                    var lc_ctx: InferCtx = InferCtx(buildModuleTypes(module), "")
+                    lc_ctx.withSource(src)
+                    lc_ctx.withDepTypes(dep_types)
+                    lc_ctx.withReservedRuntimeNames(rtReservedNames(.preamble_path))
+                    lc_ctx.withRuntimePublicNames(rtPublicNames(.preamble_path))
+                    tc_result = checkModule(module, zbr_path, lc_ctx)
+                    if lc_ctx.hasErrors()
+                        sys.errln(zbr_path + ": internal error: the program no longer type-checks after its operator cues were lowered -- please report this with the program:")
+                        sys.errln(lc_ctx.errorMessages())
                         .exitWith(1, false)
 
                 # Step 5: Generate Zig
@@ -1874,6 +1894,12 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
         if ctx.hasErrors()
             sys.errln(ctx.errorMessages())
             refused = refused + 1
+        else if ctx.cue_sites.count() > 0
+            # operator cues: lowered here too, so the V emitter sees only method calls
+            var v_missed: str = lowerCues(m, ctx.cue_sites)
+            if v_missed != ""
+                sys.errln(m.file + ": internal error: operator cue site(s) with node id " + v_missed + " were resolved by the type checker but not lowered -- please report this with the program")
+                refused = refused + 1
         if ctx.hasWarnings()
             sys.errln(ctx.warningMessages())
             warned = warned + ctx.warningCount()

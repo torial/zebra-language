@@ -499,9 +499,12 @@ def main()
 floats do not (`7.0 /= 2.0` is `3.5`). `>>=` follows the operand type exactly as `>>`
 does: arithmetic on `int`, logical on `uint`.
 
-> **`x op= y` evaluates `x` twice for `/=`, `%=`, `//=`, `**=`, `<<=` and `>>=`**, because
-> those lower to `x = x op y`. It matters only when the target itself has side effects —
-> `a[next()] /= 2` calls `next()` twice. Hoist the index first if that bites.
+> **`x op= y` evaluates `x` twice for `/=`, `%=`, `//=`, `**=`, `<<=` and `>>=`, and for
+> EVERY compound operator when `x` is a List or str index** (BUG-320: `xs[i] += 1` is
+> `xs[i] = xs[i] + 1`), because those lower to `x = x op y`. It matters only when the target
+> itself has side effects — `a[next()] += 1` calls `next()` twice (measured 2026-11-28).
+> Hoist the index first if that bites. A user type's `a[i] op= v` (its index cues) evaluates
+> the index once.
 
 ### §3.2 Bitwise operators
 
@@ -762,6 +765,91 @@ def main()
 - There is **no `cue deinit`** in 1.0 (decided 2026-10-10, `docs/design/stability_policy.md`
   §6): every cue has a syntactic call site, and end-of-scope teardown would need a lifetime
   rule the memory model does not give. A resource with a release step uses `using` (§38).
+
+### Operator and index cues — `a + b`, `a[i, j]` on your own types
+
+A class or struct gives the arithmetic operators and `[...]` a meaning by declaring the
+matching cue (2026-11-28, for NumPy / pandas / PyTorch-shaped APIs). These are the only
+members that may be **overloaded**: one per list of parameter types, and the operator picks
+the overload by the types of its operands.
+
+| cue | shape | the compiler calls it for |
+|-----|-------|---------------------------|
+| `cue plus(o: X): R` / `minus` / `times` / `div` / `rem` | one param, returns a value | `a + o`, `a - o`, `a * o`, `a / o`, `a % o` with `a` on the left |
+| `cue rplus(o: X): R` / `rminus` / `rtimes` / `rdiv` / `rrem` | one param, returns a value | `o + a` ... when the LEFT operand has no matching cue |
+| `cue negate(): R` | no params | `-a` |
+| `cue plusAssign(o: X)` / `minusAssign` / `timesAssign` / `divAssign` / `remAssign` | one param, returns nothing | `a += o` ... (changes `a`) |
+| `cue at(i: I, ...): R` | one param per index | `a[i]`, `a[i, j]` |
+| `cue set(i: I, ..., v: V)` | the indices, then the value; returns nothing | `a[i] = v`, `a[i, j] = v` |
+
+```zebra
+class Vec
+    var x: float
+    var y: float
+    cue init(x: float, y: float)
+        .x = x
+        .y = y
+    cue plus(o: Vec): Vec
+        return Vec(.x + o.x, .y + o.y)
+    cue plus(k: float): Vec                # an overload: told apart by the parameter type
+        return Vec(.x + k, .y + k)
+    cue rtimes(k: float): Vec              # `2.0 * v`: the float has no `times(Vec)`
+        return Vec(.x * k, .y * k)
+    cue negate(): Vec
+        return Vec(0.0 - .x, 0.0 - .y)
+    cue plusAssign(o: Vec)
+        .x = .x + o.x
+        .y = .y + o.y
+
+class Grid
+    var w: int
+    var cells: List(float)
+    cue init(w: int, h: int)
+        .w = w
+        .cells = List(float)()
+        for i in 0..(w * h)
+            .cells.add(0.0)
+    cue at(r: int, c: int): float
+        return .cells.at(r * .w + c)
+    cue set(r: int, c: int, v: float)
+        .cells.set(r * .w + c, v)
+
+def main()
+    var u = Vec(1.0, 2.0)
+    var w = u + Vec(3.0, 5.0)              # plus(Vec)
+    w = w + 0.5                            # plus(float)
+    w = 2.0 * -w                           # negate, then rtimes
+    w += u                                 # plusAssign -- never `w = w + u`
+    var g = Grid(3, 2)
+    g[1, 2] = 7.5                          # set(1, 2, 7.5)
+    g[1, 2] += 1.0                         # at, then +, then set; the indices evaluated once
+    print(g[1, 2])                         # 8.5
+```
+
+- **Resolution**: `a + b` tries `a`'s `plus` taking `b`'s type, then `b`'s `rplus` taking
+  `a`'s type. An exact parameter type beats an int (literal or variable) widened to a
+  float; two overloads that fit equally well are refused as ambiguous, never picked. The
+  index's type chooses an `at` overload too: `df[["a", "b"]]` can call
+  `at(cols: List(str)): Frame` beside `at(col: str): Series`.
+- `a op= b` calls the **Assign** cue and nothing else: a type with `cue div` and no
+  `cue divAssign` refuses `a /= b`, naming `divAssign` -- it is never silently `a = a / b`.
+- `a[i] op= v` reads the element with `at`, applies `op=` to it (the element type's own
+  Assign cue when it is a user type, the number's operator otherwise), and stores it back
+  with `set` -- the base and each index evaluated **once**. (A List evaluates the index
+  twice in `xs[next()] += 1`, §3.1c; a user type does not.)
+- A **struct** receiver of `set` or an Assign cue must be a variable or field: a struct
+  temporary would be changed and thrown away, so `make()[0] = v` is refused.
+- `a.plus(b)` and `a.at(i)` by name resolve exactly like the operators.
+- `+` with a `str` on either side is always concatenation: `str` cannot be a parameter of
+  `plus` / `rplus`, and `"x" + v` asks for `v.toString()` or interpolation.
+- Refused at the declaration: `throws`, a defaulted parameter (it would make two overloads
+  match one call), a wrong shape (`negate` with a parameter, an Assign cue or `set` that
+  returns a value, an operator cue that returns nothing), `static`, `cue plus` beside a
+  `def plus`, and -- in the first cut -- an operator cue on a generic type, in an
+  interface, an `extend` block or a mixin.
+- Comparison is unchanged: `compare` / `equals`. `//` and `**` are not Zebra operators, so
+  there is no `floorDiv` / `pow` cue (`Math.pow`); `~` and the bitwise operators have no cue.
+- Names starting with `zbrop_` are reserved: the cues are emitted under them.
 
 ### Generators — `yield` writes the iterator for you
 

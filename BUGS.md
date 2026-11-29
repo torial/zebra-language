@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-824. Next new bug: BUG-825.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-826. Next new bug: BUG-827.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -43,6 +43,35 @@
 > `--release`; BUG-228 shipped Debug binaries from `--release` for four days under 19
 > green gates. If an entry claims a safety property, it must say which mode it was
 > measured in.
+
+---
+
+### BUG-826: `.set(i, v)` on a List of a union, reached through a dep module's struct, interns `v` as a str
+- **Status:** OPEN (filed 2026-11-28; found writing the operator-cue lowering, not reduced yet)
+- **Repro (the real one):** in `selfhost/TypeChecker.zbr`, inside a class method, `on Expr.string_interp
+  as si` then `si.parts.set(pi, StringPart.expr_(nse))` -- `si` is Ast's `^ExprStringInterp`, `parts`
+  its `List(StringPart)`. `-c` passes; zig: "expected type '[]const u8', found 'Ast._zbr_ty_StringPart'"
+  -- the emit wraps the value in `_intern(...)`, the str path. A single-module probe of the same shape
+  (a union list field of a struct reached through a branch binding) builds and runs: the trigger is
+  likely the receiver's element type coming from ANOTHER module, which codegen's `.set` dispatch does
+  not see and treats as a str list.
+- **Workaround:** `TypeChecker.CueLowerer.lcExpr` rebuilds the parts list (`# BUG-826`).
+- **Control when fixing:** reduce to two modules first; the repro builds, and a `List(str).set` is still
+  interned.
+
+---
+
+### BUG-825: an optional pointer passed to an optional parameter (`^T?` into `T?`) passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-28; found writing the operator-cue lowering)
+- **Repro:** `struct Holder` with `var p: ^Node?`; `def show(n: Node?): int`; `show(h.p)`. `-c` exits 0;
+  a build fails inside zig: "expected type '?T', found '?*T'". A non-optional `^Node` into a `Node`
+  parameter is dereferenced, and a `Node` into a `^Node?` field is boxed; the optional forms of both
+  are not.
+- **Workaround:** `TypeChecker.CueLowerer` unwraps each `^Expr?` field before passing it on
+  (`# BUG-825`).
+- **Fix shape:** deref through the optional at the call (`if (x) |p| p.* else null`), and box the other
+  way; or refuse it in the checker. Deref is better -- the program is unambiguous. Check the V route.
+- **Control when fixing:** the repro prints 7; a `Node?` into a `Node?` parameter is emitted unchanged.
 
 ---
 

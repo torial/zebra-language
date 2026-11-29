@@ -600,6 +600,31 @@ over a type parameter (four missing pieces), `**` / `//` (Zebra has neither oper
 and a cue on a generic class, an interface, an `extend` or a mixin. Step 0 is BUG-822: every
 arithmetic use of a user type is refused by the checker until a cue gives it meaning.
 
+**BUILT 2026-11-28 (steps 1-4; Sean: "build the cue operators now").** QUICKSTART "Operator and
+index cues". How it is put together, so the next change lands in the right place:
+- `Parser.cueDeclName` / `cueMangle`: an operator or index cue is BUILT under
+  `zbrop_<cue>_<param types>` (AstBuilder) and declared under that name (Resolver), so overloads
+  are distinct members to every pass after the parser. `zbrop_` is reserved in the Lexer.
+- The type checker alone decides: `resolveCue` picks the overload (exact beats an int widened to
+  a float; two equal fits are refused as ambiguous), `cueBinarySite` / `cueUnarySite` /
+  `cueIndexSite` / `cueNamedSite` / `cueAssignSite` record each site in `ctx.cue_sites` by node id
+  (`Ast.ExprBinary.nid`, given by AstBuilder; spans collide in `a + b + c`), and `inferExpr` gives
+  an operator on a user type its cue's return type. `checkOpCueShapes` holds the declaration rules.
+- `lowerCues` (TypeChecker) rewrites every recorded site to the method call, after the check: in
+  `compileDep` (then the lowered module is checked AGAIN, so codegen's tables describe what it
+  emits) and in `vCheckModules` for the V route. A recorded site it does not reach is refused as an
+  internal error naming the node ids -- never an operator on a struct pointer handed to zig.
+- Gated by `test/cue_ops_test.zbr` (golden derived by hand, the same output on Zig and V),
+  `test/cue_xmod_test.zbr` (a dep module's cues), `test/boundary/operator_cues_probe.zbr`
+  (resolution order, written before its first run) and three must-reject fixtures.
+- From the review: a method value of an overloaded cue (`var f = a.plus`) is refused naming the
+  call or a lambda. `zebra check` was run on a class whose `cue plus` is reached only through `+`:
+  clean -- but it also reports no unused METHOD at all (a `def unused` beside it was not flagged),
+  so the day it gains that, a cue reached by an operator must count as used. STILL OPEN:
+  zebra-sci's 2,155 golden numbers on both backends (Fable's step 5).
+- Two codegen leaks found writing it, worked around and filed: BUG-825 (`^T?` into a `T?`
+  parameter), BUG-826 (`.set` on a dep's union list interned as a str).
+
 ## ITERATORS / GENERATORS — a real gap, with a real receipt
 
 `yield` was removed and nothing replaced it. Sean's case: parsing a large string with

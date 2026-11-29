@@ -19779,7 +19779,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:10698
                             self.w.emit(";\n");
 // zbr:selfhost/CodeGen.zbr:10699
-                            self.genAssign(_zbr_ty_StmtAssign.init(a.span, _zbr_boxed(a.target.*), a.op, _bx0: { const _bv = _zbr_ty_Expr{ .ident = _zbr_ty_ExprIdent.init(a.span, sv692) }; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }));
+                            self.genAssign(_zbr_ty_StmtAssign.init(a.span, _zbr_boxed(a.target.*), a.op, _zbr_boxed(_zbr_ty_Expr{ .ident = _zbr_ty_ExprIdent.init(a.span, sv692) }), 0, ""));
 // zbr:selfhost/CodeGen.zbr:10700
                             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:10701
@@ -30446,7 +30446,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:16363
                             if (oc.has_args) {
 // zbr:selfhost/CodeGen.zbr:16364
-                                oc_call = _zbr_ty_Expr{ .call = blk_box_16: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "call")) = _zbr_ty_ExprCall.init(oc.span, oc_call, oc.args); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_16 _bp; } };
+                                oc_call = _zbr_ty_Expr{ .call = blk_box_16: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "call")) = _zbr_ty_ExprCall.init(oc.span, oc_call, oc.args, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_16 _bp; } };
                             }
 // zbr:selfhost/CodeGen.zbr:16365
                             self.w.emit("(if (");

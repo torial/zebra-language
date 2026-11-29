@@ -22,7 +22,7 @@
 #   - Recursive tree walking: resolveStmt - resolveExpr
 #   - ^T field auto-deref: c.name, m.stmts etc. work through *PClass/*PMethod
 
-use Parser exposing PNode, PParam, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
+use Parser exposing cueDeclName, PNode, PParam, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
 use CgHelpers exposing isStdlibNs, isBuiltinTypeName
 
 # -- Symbol kind encoding (stored: int in scope HashMaps) -------------------
@@ -329,14 +329,19 @@ class Resolver
                 var mwhere: str = ""
                 if mfirst > 0
                     mwhere = " (line " + mfirst.toString() + ")"
-                .errors.add(ResolveError(.fmtErrAt(line, col, "`" + name + "` is already a member of this type" + mwhere + " -- two members cannot share a name (Zebra has no overloading); rename one")))
+                if name.startsWith("zbrop_")
+                    .errors.add(ResolveError(.fmtErrAt(line, col, "this operator / index cue has the same parameter types as the one" + mwhere + " -- an operator cue may be declared once per list of parameter types (they are told apart by those types, spelled `" + name + "`; two type names that differ only in case spell the same)")))
+                else
+                    .errors.add(ResolveError(.fmtErrAt(line, col, "`" + name + "` is already a member of this type" + mwhere + " -- two members cannot share a name (Zebra has no overloading, except for the operator and index cues); rename one")))
         else
             .member_lines.put(name, line)
 
     def collectMember(member: PNode) throws
         branch member
             on PNode.method_ as m
-                .declareMember(m.name, m.line, m.col)
+                # an operator / index cue is a member under its mangled name, so its overloads
+                # (one per parameter-type list) do not collide; anything else, by its own name
+                .declareMember(cueDeclName(m), m.line, m.col)
                 .class_scope.put(m.name, 1)
                 .symbol_count = .symbol_count + 1
             on PNode.field_ as f

@@ -802,1166 +802,1171 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:452
             return;
         }
-// zbr:selfhost/Lexer.zbr:455
-        if ((self.peek() == '(')) {
-// zbr:selfhost/Lexer.zbr:456
-            self.pos = (self.pos + 1);
 // zbr:selfhost/Lexer.zbr:457
-            self.parenDepth = (self.parenDepth + 1);
+        if (std.mem.startsWith(u8, word, "zbrop_")) {
 // zbr:selfhost/Lexer.zbr:458
-            self.emit(_zbr_ty_TokenKind{ .open_call = {} }, word, ln, cl);
-// zbr:selfhost/Lexer.zbr:459
-            return;
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:458", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(ln), ":", _zbr_rt._allocator), _zbr_show(cl), _zbr_rt._allocator), ": error: `", _zbr_rt._allocator), word, _zbr_rt._allocator), "`: names starting with `zbrop_` are reserved for the compiler (operator cues are emitted under them) -- rename it", _zbr_rt._allocator) }; return error.ZebraError; }
         }
 // zbr:selfhost/Lexer.zbr:461
+        if ((self.peek() == '(')) {
+// zbr:selfhost/Lexer.zbr:462
+            self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:463
+            self.parenDepth = (self.parenDepth + 1);
+// zbr:selfhost/Lexer.zbr:464
+            self.emit(_zbr_ty_TokenKind{ .open_call = {} }, word, ln, cl);
+// zbr:selfhost/Lexer.zbr:465
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:467
         self.emit(_zbr_ty_TokenKind{ .id = {} }, word, ln, cl);
     }
 
-    // zbr:selfhost/Lexer.zbr:465
+    // zbr:selfhost/Lexer.zbr:471
     pub fn scanCharLiteral(self: *_zbr_ty_Lexer, q: u21, start: i64, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:466
+// zbr:selfhost/Lexer.zbr:472
         self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:467
+// zbr:selfhost/Lexer.zbr:473
         while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:468
+// zbr:selfhost/Lexer.zbr:474
             const c: u8 = _zbr_at(self.src, self.pos);
-// zbr:selfhost/Lexer.zbr:469
+// zbr:selfhost/Lexer.zbr:475
             if ((c == '\\')) {
-// zbr:selfhost/Lexer.zbr:470
+// zbr:selfhost/Lexer.zbr:476
                 self.pos = (self.pos + 2);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:472
+// zbr:selfhost/Lexer.zbr:478
             if ((c == q)) {
-// zbr:selfhost/Lexer.zbr:473
+// zbr:selfhost/Lexer.zbr:479
                 self.pos = (self.pos + 1);
                 break;
             }
-// zbr:selfhost/Lexer.zbr:475
+// zbr:selfhost/Lexer.zbr:481
             if ((c == '\n')) {
-// zbr:selfhost/Lexer.zbr:476
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:476", .message = _str_concat(_zbr_show(self.line), ":1: error: char literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:482
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:482", .message = _str_concat(_zbr_show(self.line), ":1: error: char literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
             }
-// zbr:selfhost/Lexer.zbr:477
+// zbr:selfhost/Lexer.zbr:483
             self.pos = (self.pos + 1);
         }
-// zbr:selfhost/Lexer.zbr:483
-        const lit: []const u8 = self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))];
-// zbr:selfhost/Lexer.zbr:484
-        const ui: i64 = (if (std.mem.indexOf(u8, lit, "\\u{")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
-// zbr:selfhost/Lexer.zbr:485
-        if (_zebra_ge(ui, 0)) {
-// zbr:selfhost/Lexer.zbr:486
-            const ue: i64 = (if (std.mem.indexOf(u8, lit, "}")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
-// zbr:selfhost/Lexer.zbr:487
-            if (_zebra_gt(ue, (ui + 3))) {
-// zbr:selfhost/Lexer.zbr:488
-                var cpv: i64 = 0;
 // zbr:selfhost/Lexer.zbr:489
-                var hok: bool = true;
+        const lit: []const u8 = self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))];
 // zbr:selfhost/Lexer.zbr:490
-                var hx: i64 = (ui + 3);
+        const ui: i64 = (if (std.mem.indexOf(u8, lit, "\\u{")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/Lexer.zbr:491
-                while (_zebra_lt(hx, ue)) {
+        if (_zebra_ge(ui, 0)) {
 // zbr:selfhost/Lexer.zbr:492
-                    const hc: u21 = _zbr_at(lit, hx);
+            const ue: i64 = (if (std.mem.indexOf(u8, lit, "}")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/Lexer.zbr:493
-                    if ((_zebra_ge(hc, '0') and _zebra_le(hc, '9'))) {
+            if (_zebra_gt(ue, (ui + 3))) {
 // zbr:selfhost/Lexer.zbr:494
+                var cpv: i64 = 0;
+// zbr:selfhost/Lexer.zbr:495
+                var hok: bool = true;
+// zbr:selfhost/Lexer.zbr:496
+                var hx: i64 = (ui + 3);
+// zbr:selfhost/Lexer.zbr:497
+                while (_zebra_lt(hx, ue)) {
+// zbr:selfhost/Lexer.zbr:498
+                    const hc: u21 = _zbr_at(lit, hx);
+// zbr:selfhost/Lexer.zbr:499
+                    if ((_zebra_ge(hc, '0') and _zebra_le(hc, '9'))) {
+// zbr:selfhost/Lexer.zbr:500
                         cpv = ((cpv * 16) + (hc - '0'));
                     } else {
-// zbr:selfhost/Lexer.zbr:495
+// zbr:selfhost/Lexer.zbr:501
                         if ((_zebra_ge(hc, 'a') and _zebra_le(hc, 'f'))) {
-// zbr:selfhost/Lexer.zbr:496
+// zbr:selfhost/Lexer.zbr:502
                             cpv = ((cpv * 16) + ((hc - 'a') + 10));
                         } else {
-// zbr:selfhost/Lexer.zbr:497
+// zbr:selfhost/Lexer.zbr:503
                             if ((_zebra_ge(hc, 'A') and _zebra_le(hc, 'F'))) {
-// zbr:selfhost/Lexer.zbr:498
+// zbr:selfhost/Lexer.zbr:504
                                 cpv = ((cpv * 16) + ((hc - 'A') + 10));
                             } else {
-// zbr:selfhost/Lexer.zbr:500
+// zbr:selfhost/Lexer.zbr:506
                                 hok = false;
                             }
                         }
                     }
-// zbr:selfhost/Lexer.zbr:501
+// zbr:selfhost/Lexer.zbr:507
                     if (_zebra_gt(cpv, 0x10FFFF)) {
                         break;
                     }
-// zbr:selfhost/Lexer.zbr:503
+// zbr:selfhost/Lexer.zbr:509
                     hx = (hx + 1);
                 }
-// zbr:selfhost/Lexer.zbr:504
+// zbr:selfhost/Lexer.zbr:510
                 if ((((hok and _zebra_ge(cpv, 0xD800)) and _zebra_le(cpv, 0xDFFF)) and (!(_zebra_ge(cpv, 0xDC80) and _zebra_le(cpv, 0xDCFF))))) {
-// zbr:selfhost/Lexer.zbr:505
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:505", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(ln), ":", _zbr_rt._allocator), _zbr_show(cl), _zbr_rt._allocator), ": error: ", _zbr_rt._allocator), lit, _zbr_rt._allocator), " is a surrogate, not a character -- only \\u{DC80}..\\u{DCFF} are allowed, the escape chars chars() yields for a byte that is not UTF-8", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:511
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:511", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(ln), ":", _zbr_rt._allocator), _zbr_show(cl), _zbr_rt._allocator), ": error: ", _zbr_rt._allocator), lit, _zbr_rt._allocator), " is a surrogate, not a character -- only \\u{DC80}..\\u{DCFF} are allowed, the escape chars chars() yields for a byte that is not UTF-8", _zbr_rt._allocator) }; return error.ZebraError; }
                 }
-// zbr:selfhost/Lexer.zbr:506
+// zbr:selfhost/Lexer.zbr:512
                 if (_zebra_gt(cpv, 0x10FFFF)) {
-// zbr:selfhost/Lexer.zbr:507
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:507", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(ln), ":", _zbr_rt._allocator), _zbr_show(cl), _zbr_rt._allocator), ": error: ", _zbr_rt._allocator), lit, _zbr_rt._allocator), " is above U+10FFFF, the last codepoint", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:513
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:513", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(ln), ":", _zbr_rt._allocator), _zbr_show(cl), _zbr_rt._allocator), ": error: ", _zbr_rt._allocator), lit, _zbr_rt._allocator), " is above U+10FFFF, the last codepoint", _zbr_rt._allocator) }; return error.ZebraError; }
                 }
             }
         }
-// zbr:selfhost/Lexer.zbr:508
+// zbr:selfhost/Lexer.zbr:514
         var kind = _zbr_ty_TokenKind{ .char_lit_single = {} };
-// zbr:selfhost/Lexer.zbr:509
+// zbr:selfhost/Lexer.zbr:515
         if ((q == '"')) {
-// zbr:selfhost/Lexer.zbr:510
+// zbr:selfhost/Lexer.zbr:516
             kind = _zbr_ty_TokenKind{ .char_lit_double = {} };
         }
-// zbr:selfhost/Lexer.zbr:511
+// zbr:selfhost/Lexer.zbr:517
         self.emit(kind, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
     }
 
-    // zbr:selfhost/Lexer.zbr:518
+    // zbr:selfhost/Lexer.zbr:524
     pub fn scanSingleQuote(self: *_zbr_ty_Lexer, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:519
+// zbr:selfhost/Lexer.zbr:525
         const p1: u21 = self.peekAt(1);
-// zbr:selfhost/Lexer.zbr:520
+// zbr:selfhost/Lexer.zbr:526
         if ((p1 == '\\')) {
-// zbr:selfhost/Lexer.zbr:521
+// zbr:selfhost/Lexer.zbr:527
             if ((self.peekAt(3) == '\'')) {
-// zbr:selfhost/Lexer.zbr:522
+// zbr:selfhost/Lexer.zbr:528
                 (try self.scanCharLiteral('\'', self.pos, ln, cl));
-// zbr:selfhost/Lexer.zbr:523
+// zbr:selfhost/Lexer.zbr:529
                 return;
             }
         } else {
-// zbr:selfhost/Lexer.zbr:524
+// zbr:selfhost/Lexer.zbr:530
             if ((((p1 != '\'') and (p1 != '\x00')) and (p1 != '\n'))) {
-// zbr:selfhost/Lexer.zbr:525
+// zbr:selfhost/Lexer.zbr:531
                 if ((self.peekAt(2) == '\'')) {
-// zbr:selfhost/Lexer.zbr:526
+// zbr:selfhost/Lexer.zbr:532
                     (try self.scanCharLiteral('\'', self.pos, ln, cl));
-// zbr:selfhost/Lexer.zbr:527
+// zbr:selfhost/Lexer.zbr:533
                     return;
                 }
             }
         }
-// zbr:selfhost/Lexer.zbr:528
+// zbr:selfhost/Lexer.zbr:534
         (try self.scanString('\'', ln, cl));
     }
 
-    // zbr:selfhost/Lexer.zbr:535
+    // zbr:selfhost/Lexer.zbr:541
     pub fn scanSimpleString(self: *_zbr_ty_Lexer, q: u21, start: i64, kind: _zbr_ty_TokenKind, ln: i64, cl: i64, raw: bool) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:536
+// zbr:selfhost/Lexer.zbr:542
         self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:537
+// zbr:selfhost/Lexer.zbr:543
         while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:538
+// zbr:selfhost/Lexer.zbr:544
             const c: u8 = _zbr_at(self.src, self.pos);
-// zbr:selfhost/Lexer.zbr:539
+// zbr:selfhost/Lexer.zbr:545
             if (((c == '\\') and (!raw))) {
-// zbr:selfhost/Lexer.zbr:540
+// zbr:selfhost/Lexer.zbr:546
                 self.pos = (self.pos + 2);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:542
+// zbr:selfhost/Lexer.zbr:548
             if ((c == q)) {
-// zbr:selfhost/Lexer.zbr:543
+// zbr:selfhost/Lexer.zbr:549
                 self.pos = (self.pos + 1);
                 break;
             }
-// zbr:selfhost/Lexer.zbr:545
+// zbr:selfhost/Lexer.zbr:551
             if ((c == '\n')) {
-// zbr:selfhost/Lexer.zbr:546
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:546", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:552
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:552", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
             }
-// zbr:selfhost/Lexer.zbr:547
+// zbr:selfhost/Lexer.zbr:553
             self.pos = (self.pos + 1);
         }
-// zbr:selfhost/Lexer.zbr:548
+// zbr:selfhost/Lexer.zbr:554
         self.emit(kind, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
     }
 
-    // zbr:selfhost/Lexer.zbr:552
+    // zbr:selfhost/Lexer.zbr:558
     pub fn scanString(self: *_zbr_ty_Lexer, q: u21, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:553
+// zbr:selfhost/Lexer.zbr:559
         if ((((q == '"') and (self.peek1() == '"')) and (self.peekAt(2) == '"'))) {
-// zbr:selfhost/Lexer.zbr:554
+// zbr:selfhost/Lexer.zbr:560
             (try self.scanDocString(ln, cl));
-// zbr:selfhost/Lexer.zbr:555
+// zbr:selfhost/Lexer.zbr:561
             return;
         }
-// zbr:selfhost/Lexer.zbr:557
+// zbr:selfhost/Lexer.zbr:563
         const openPos: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:558
-        self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:560
-        var hasInterp: bool = false;
-// zbr:selfhost/Lexer.zbr:561
-        var segStart: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:562
-        var segLn: i64 = self.line;
 // zbr:selfhost/Lexer.zbr:564
-        while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:565
-            const c: u8 = _zbr_at(self.src, self.pos);
+        self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:566
+        var hasInterp: bool = false;
 // zbr:selfhost/Lexer.zbr:567
-            if (((c == '$') and (self.peek1() == '{'))) {
+        var segStart: i64 = self.pos;
 // zbr:selfhost/Lexer.zbr:568
-                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
-// zbr:selfhost/Lexer.zbr:569
-                if ((!hasInterp)) {
+        var segLn: i64 = self.line;
 // zbr:selfhost/Lexer.zbr:570
-                    var kind = _zbr_ty_TokenKind{ .string_start_single = {} };
+        while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
 // zbr:selfhost/Lexer.zbr:571
-                    if ((q == '"')) {
-// zbr:selfhost/Lexer.zbr:572
-                        kind = _zbr_ty_TokenKind{ .string_start_double = {} };
-                    }
+            const c: u8 = _zbr_at(self.src, self.pos);
 // zbr:selfhost/Lexer.zbr:573
-                    self.emit(kind, self.src[@as(usize, @intCast(openPos))..@as(usize, @intCast(self.pos))], ln, cl);
+            if (((c == '$') and (self.peek1() == '{'))) {
 // zbr:selfhost/Lexer.zbr:574
-                    hasInterp = true;
-                } else {
+                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
+// zbr:selfhost/Lexer.zbr:575
+                if ((!hasInterp)) {
 // zbr:selfhost/Lexer.zbr:576
-                    var kind = _zbr_ty_TokenKind{ .string_part_single = {} };
+                    var kind = _zbr_ty_TokenKind{ .string_start_single = {} };
 // zbr:selfhost/Lexer.zbr:577
                     if ((q == '"')) {
 // zbr:selfhost/Lexer.zbr:578
-                        kind = _zbr_ty_TokenKind{ .string_part_double = {} };
+                        kind = _zbr_ty_TokenKind{ .string_start_double = {} };
                     }
 // zbr:selfhost/Lexer.zbr:579
+                    self.emit(kind, self.src[@as(usize, @intCast(openPos))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:580
+                    hasInterp = true;
+                } else {
+// zbr:selfhost/Lexer.zbr:582
+                    var kind = _zbr_ty_TokenKind{ .string_part_single = {} };
+// zbr:selfhost/Lexer.zbr:583
+                    if ((q == '"')) {
+// zbr:selfhost/Lexer.zbr:584
+                        kind = _zbr_ty_TokenKind{ .string_part_double = {} };
+                    }
+// zbr:selfhost/Lexer.zbr:585
                     self.emit(kind, segText, segLn, ((segStart - self.lineStart) + 1));
                 }
-// zbr:selfhost/Lexer.zbr:580
+// zbr:selfhost/Lexer.zbr:586
                 self.pos = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:581
+// zbr:selfhost/Lexer.zbr:587
                 (try self.scanInterpExpr());
-// zbr:selfhost/Lexer.zbr:582
+// zbr:selfhost/Lexer.zbr:588
                 segStart = self.pos;
-// zbr:selfhost/Lexer.zbr:583
+// zbr:selfhost/Lexer.zbr:589
                 segLn = self.line;
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:586
-            if ((c == q)) {
-// zbr:selfhost/Lexer.zbr:587
-                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
-// zbr:selfhost/Lexer.zbr:588
-                self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:589
-                if ((!hasInterp)) {
-// zbr:selfhost/Lexer.zbr:590
-                    var kind = _zbr_ty_TokenKind{ .string_single = {} };
-// zbr:selfhost/Lexer.zbr:591
-                    if ((q == '"')) {
 // zbr:selfhost/Lexer.zbr:592
+            if ((c == q)) {
+// zbr:selfhost/Lexer.zbr:593
+                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
+// zbr:selfhost/Lexer.zbr:594
+                self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:595
+                if ((!hasInterp)) {
+// zbr:selfhost/Lexer.zbr:596
+                    var kind = _zbr_ty_TokenKind{ .string_single = {} };
+// zbr:selfhost/Lexer.zbr:597
+                    if ((q == '"')) {
+// zbr:selfhost/Lexer.zbr:598
                         kind = _zbr_ty_TokenKind{ .string_double = {} };
                     }
-// zbr:selfhost/Lexer.zbr:593
+// zbr:selfhost/Lexer.zbr:599
                     self.emit(kind, self.src[@as(usize, @intCast(openPos))..@as(usize, @intCast(self.pos))], ln, cl);
                 } else {
-// zbr:selfhost/Lexer.zbr:595
+// zbr:selfhost/Lexer.zbr:601
                     var kind = _zbr_ty_TokenKind{ .string_stop_single = {} };
-// zbr:selfhost/Lexer.zbr:596
+// zbr:selfhost/Lexer.zbr:602
                     if ((q == '"')) {
-// zbr:selfhost/Lexer.zbr:597
+// zbr:selfhost/Lexer.zbr:603
                         kind = _zbr_ty_TokenKind{ .string_stop_double = {} };
                     }
-// zbr:selfhost/Lexer.zbr:598
+// zbr:selfhost/Lexer.zbr:604
                     self.emit(kind, segText, segLn, ((segStart - self.lineStart) + 1));
                 }
-// zbr:selfhost/Lexer.zbr:599
+// zbr:selfhost/Lexer.zbr:605
                 return;
             }
-// zbr:selfhost/Lexer.zbr:601
+// zbr:selfhost/Lexer.zbr:607
             if ((c == '\n')) {
-// zbr:selfhost/Lexer.zbr:602
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:602", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
-            }
-// zbr:selfhost/Lexer.zbr:603
-            if ((c == '\\')) {
 // zbr:selfhost/Lexer.zbr:608
-                const esc: u21 = self.peek1();
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:608", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+            }
 // zbr:selfhost/Lexer.zbr:609
+            if ((c == '\\')) {
+// zbr:selfhost/Lexer.zbr:614
+                const esc: u21 = self.peek1();
+// zbr:selfhost/Lexer.zbr:615
                 if ((!(((((((((esc == 'n') or (esc == 'r')) or (esc == 't')) or (esc == '\\')) or (esc == '"')) or (esc == '\'')) or (esc == '$')) or (esc == 'x')) or (esc == 'u')))) {
-// zbr:selfhost/Lexer.zbr:610
+// zbr:selfhost/Lexer.zbr:616
                     var esc_end: i64 = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:611
+// zbr:selfhost/Lexer.zbr:617
                     if (_zebra_gt(esc_end, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:612
+// zbr:selfhost/Lexer.zbr:618
                         esc_end = @as(i64, @intCast(self.src.len));
                     }
-// zbr:selfhost/Lexer.zbr:613
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:613", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator), ": error: unknown escape `", _zbr_rt._allocator), self.src[@as(usize, @intCast(self.pos))..@as(usize, @intCast(esc_end))], _zbr_rt._allocator), "` in a string -- the escapes are \\n \\r \\t \\\\ \\\" \\' \\$ \\xNN \\u{N}; for a regex, write a raw string: r\"...\"", _zbr_rt._allocator) }; return error.ZebraError; }
-                }
-// zbr:selfhost/Lexer.zbr:616
-                if ((esc == 'u')) {
-// zbr:selfhost/Lexer.zbr:617
-                    const u_col: []const u8 = _str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator);
-// zbr:selfhost/Lexer.zbr:618
-                    var u_k: i64 = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:619
-                    if ((_zebra_ge(u_k, @as(i64, @intCast(self.src.len))) or (_zbr_at(self.src, u_k) != '{'))) {
-// zbr:selfhost/Lexer.zbr:620
-                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:620", .message = _str_concat(u_col, ": error: `\\u` in a string needs braces: write `\\u{00eb}`, not `\\u00eb` (the Python / JSON spelling)", _zbr_rt._allocator) }; return error.ZebraError; }
-                    }
-// zbr:selfhost/Lexer.zbr:621
-                    u_k = (u_k + 1);
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:619", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator), ": error: unknown escape `", _zbr_rt._allocator), self.src[@as(usize, @intCast(self.pos))..@as(usize, @intCast(esc_end))], _zbr_rt._allocator), "` in a string -- the escapes are \\n \\r \\t \\\\ \\\" \\' \\$ \\xNN \\u{N}; for a regex, write a raw string: r\"...\"", _zbr_rt._allocator) }; return error.ZebraError; }
+                }
 // zbr:selfhost/Lexer.zbr:622
-                    var u_digits: i64 = 0;
+                if ((esc == 'u')) {
 // zbr:selfhost/Lexer.zbr:623
-                    while ((_zebra_lt(u_k, @as(i64, @intCast(self.src.len))) and _zbr_fn_isHexDigit(_zbr_at(self.src, u_k)))) {
+                    const u_col: []const u8 = _str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator);
 // zbr:selfhost/Lexer.zbr:624
-                        u_k = (u_k + 1);
+                    var u_k: i64 = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:625
+                    if ((_zebra_ge(u_k, @as(i64, @intCast(self.src.len))) or (_zbr_at(self.src, u_k) != '{'))) {
+// zbr:selfhost/Lexer.zbr:626
+                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:626", .message = _str_concat(u_col, ": error: `\\u` in a string needs braces: write `\\u{00eb}`, not `\\u00eb` (the Python / JSON spelling)", _zbr_rt._allocator) }; return error.ZebraError; }
+                    }
+// zbr:selfhost/Lexer.zbr:627
+                    u_k = (u_k + 1);
+// zbr:selfhost/Lexer.zbr:628
+                    var u_digits: i64 = 0;
+// zbr:selfhost/Lexer.zbr:629
+                    while ((_zebra_lt(u_k, @as(i64, @intCast(self.src.len))) and _zbr_fn_isHexDigit(_zbr_at(self.src, u_k)))) {
+// zbr:selfhost/Lexer.zbr:630
+                        u_k = (u_k + 1);
+// zbr:selfhost/Lexer.zbr:631
                         u_digits = (u_digits + 1);
                     }
-// zbr:selfhost/Lexer.zbr:626
+// zbr:selfhost/Lexer.zbr:632
                     if ((((u_digits == 0) or _zebra_ge(u_k, @as(i64, @intCast(self.src.len)))) or (_zbr_at(self.src, u_k) != '}'))) {
-// zbr:selfhost/Lexer.zbr:627
-                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:627", .message = _str_concat(u_col, ": error: `\\u{` in a string takes hex digits and a closing `}`: `\\u{00eb}`", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:633
+                        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:633", .message = _str_concat(u_col, ": error: `\\u{` in a string takes hex digits and a closing `}`: `\\u{00eb}`", _zbr_rt._allocator) }; return error.ZebraError; }
                     }
                 }
-// zbr:selfhost/Lexer.zbr:628
+// zbr:selfhost/Lexer.zbr:634
                 self.pos = (self.pos + 2);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:630
+// zbr:selfhost/Lexer.zbr:636
             self.pos = (self.pos + 1);
         }
-// zbr:selfhost/Lexer.zbr:632
-        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:632", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:638
+        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:638", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
     }
 
-    // zbr:selfhost/Lexer.zbr:636
+    // zbr:selfhost/Lexer.zbr:642
     pub fn scanInterpExpr(self: *_zbr_ty_Lexer) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:637
+// zbr:selfhost/Lexer.zbr:643
         var depth: i64 = 1;
-// zbr:selfhost/Lexer.zbr:654
-        const baseParen: i64 = self.parenDepth;
-// zbr:selfhost/Lexer.zbr:655
-        while (_zebra_gt(depth, 0)) {
-// zbr:selfhost/Lexer.zbr:656
-            if (_zebra_ge(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:657
-                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:657", .message = _str_concat(_str_concat(_zbr_show(self.line), ":1: error: an interpolation opened with $", _zbr_rt._allocator), "{ is never closed in this string", _zbr_rt._allocator) }; return error.ZebraError; }
-            }
-// zbr:selfhost/Lexer.zbr:658
-            const c: u8 = _zbr_at(self.src, self.pos);
-// zbr:selfhost/Lexer.zbr:659
-            if (((c == ' ') or (c == '\t'))) {
 // zbr:selfhost/Lexer.zbr:660
+        const baseParen: i64 = self.parenDepth;
+// zbr:selfhost/Lexer.zbr:661
+        while (_zebra_gt(depth, 0)) {
+// zbr:selfhost/Lexer.zbr:662
+            if (_zebra_ge(self.pos, @as(i64, @intCast(self.src.len)))) {
+// zbr:selfhost/Lexer.zbr:663
+                { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:663", .message = _str_concat(_str_concat(_zbr_show(self.line), ":1: error: an interpolation opened with $", _zbr_rt._allocator), "{ is never closed in this string", _zbr_rt._allocator) }; return error.ZebraError; }
+            }
+// zbr:selfhost/Lexer.zbr:664
+            const c: u8 = _zbr_at(self.src, self.pos);
+// zbr:selfhost/Lexer.zbr:665
+            if (((c == ' ') or (c == '\t'))) {
+// zbr:selfhost/Lexer.zbr:666
                 self.pos = (self.pos + 1);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:662
+// zbr:selfhost/Lexer.zbr:668
             if ((c == '{')) {
-// zbr:selfhost/Lexer.zbr:663
+// zbr:selfhost/Lexer.zbr:669
                 const ln: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:664
+// zbr:selfhost/Lexer.zbr:670
                 const cl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:665
+// zbr:selfhost/Lexer.zbr:671
                 self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:666
+// zbr:selfhost/Lexer.zbr:672
                 self.emit(_zbr_ty_TokenKind{ .lcurly = {} }, "{", ln, cl);
-// zbr:selfhost/Lexer.zbr:667
+// zbr:selfhost/Lexer.zbr:673
                 depth = (depth + 1);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:669
-            if ((c == '}')) {
-// zbr:selfhost/Lexer.zbr:670
-                const ln: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:671
-                const cl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:672
-                self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:673
-                depth = (depth - 1);
-// zbr:selfhost/Lexer.zbr:674
-                if ((depth == 0)) {
 // zbr:selfhost/Lexer.zbr:675
+            if ((c == '}')) {
+// zbr:selfhost/Lexer.zbr:676
+                const ln: i64 = self.line;
+// zbr:selfhost/Lexer.zbr:677
+                const cl: i64 = self.col();
+// zbr:selfhost/Lexer.zbr:678
+                self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:679
+                depth = (depth - 1);
+// zbr:selfhost/Lexer.zbr:680
+                if ((depth == 0)) {
+// zbr:selfhost/Lexer.zbr:681
                     self.emit(_zbr_ty_TokenKind{ .rcurly_special = {} }, "}", ln, cl);
                 } else {
-// zbr:selfhost/Lexer.zbr:677
+// zbr:selfhost/Lexer.zbr:683
                     self.emit(_zbr_ty_TokenKind{ .rcurly = {} }, "}", ln, cl);
                 }
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:681
-            if ((((c == ':') and (depth == 1)) and (self.parenDepth == baseParen))) {
-// zbr:selfhost/Lexer.zbr:682
-                const specStart: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:683
-                const specLn: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:684
-                const specCl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:685
-                self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:686
-                while (((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '}')) and (_zbr_at(self.src, self.pos) != '\n'))) {
 // zbr:selfhost/Lexer.zbr:687
+            if ((((c == ':') and (depth == 1)) and (self.parenDepth == baseParen))) {
+// zbr:selfhost/Lexer.zbr:688
+                const specStart: i64 = self.pos;
+// zbr:selfhost/Lexer.zbr:689
+                const specLn: i64 = self.line;
+// zbr:selfhost/Lexer.zbr:690
+                const specCl: i64 = self.col();
+// zbr:selfhost/Lexer.zbr:691
+                self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:692
+                while (((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '}')) and (_zbr_at(self.src, self.pos) != '\n'))) {
+// zbr:selfhost/Lexer.zbr:693
                     self.pos = (self.pos + 1);
                 }
-// zbr:selfhost/Lexer.zbr:688
+// zbr:selfhost/Lexer.zbr:694
                 if ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) == '}'))) {
-// zbr:selfhost/Lexer.zbr:689
+// zbr:selfhost/Lexer.zbr:695
                     self.emit(_zbr_ty_TokenKind{ .string_part_format = {} }, self.src[@as(usize, @intCast(specStart))..@as(usize, @intCast(self.pos))], specLn, specCl);
                     continue;
                 }
-// zbr:selfhost/Lexer.zbr:691
+// zbr:selfhost/Lexer.zbr:697
                 self.pos = specStart;
             }
-// zbr:selfhost/Lexer.zbr:699
+// zbr:selfhost/Lexer.zbr:705
             (try self.scanToken());
         }
     }
 
-    // zbr:selfhost/Lexer.zbr:703
+    // zbr:selfhost/Lexer.zbr:709
     pub fn scanDocString(self: *_zbr_ty_Lexer, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:704
+// zbr:selfhost/Lexer.zbr:710
         const start: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:705
+// zbr:selfhost/Lexer.zbr:711
         self.pos = (self.pos + 3);
-// zbr:selfhost/Lexer.zbr:707
+// zbr:selfhost/Lexer.zbr:713
         while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and ((_zbr_at(self.src, self.pos) == ' ') or (_zbr_at(self.src, self.pos) == '\t')))) {
-// zbr:selfhost/Lexer.zbr:708
+// zbr:selfhost/Lexer.zbr:714
             self.pos = (self.pos + 1);
         }
-// zbr:selfhost/Lexer.zbr:710
+// zbr:selfhost/Lexer.zbr:716
         if ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:711
+// zbr:selfhost/Lexer.zbr:717
             while (_zebra_lt((self.pos + 2), @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:712
+// zbr:selfhost/Lexer.zbr:718
                 if ((((_zbr_at(self.src, self.pos) == '"') and (_zbr_at(self.src, (self.pos + 1)) == '"')) and (_zbr_at(self.src, (self.pos + 2)) == '"'))) {
-// zbr:selfhost/Lexer.zbr:713
+// zbr:selfhost/Lexer.zbr:719
                     self.pos = (self.pos + 3);
-// zbr:selfhost/Lexer.zbr:714
+// zbr:selfhost/Lexer.zbr:720
                     self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
-// zbr:selfhost/Lexer.zbr:715
+// zbr:selfhost/Lexer.zbr:721
                     return;
                 }
-// zbr:selfhost/Lexer.zbr:718
+// zbr:selfhost/Lexer.zbr:724
                 if ((_zbr_at(self.src, self.pos) == '\n')) {
-// zbr:selfhost/Lexer.zbr:719
+// zbr:selfhost/Lexer.zbr:725
                     self.advanceNewline();
                 } else {
-// zbr:selfhost/Lexer.zbr:721
+// zbr:selfhost/Lexer.zbr:727
                     self.pos = (self.pos + 1);
                 }
             }
-// zbr:selfhost/Lexer.zbr:722
-            { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:722", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:728
+            { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:728", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
         }
-// zbr:selfhost/Lexer.zbr:724
+// zbr:selfhost/Lexer.zbr:730
         if ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) == '\n'))) {
-// zbr:selfhost/Lexer.zbr:725
+// zbr:selfhost/Lexer.zbr:731
             self.advanceNewline();
         }
-// zbr:selfhost/Lexer.zbr:726
+// zbr:selfhost/Lexer.zbr:732
         while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:727
+// zbr:selfhost/Lexer.zbr:733
             var p: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:728
+// zbr:selfhost/Lexer.zbr:734
             while ((_zebra_lt(p, @as(i64, @intCast(self.src.len))) and ((_zbr_at(self.src, p) == ' ') or (_zbr_at(self.src, p) == '\t')))) {
-// zbr:selfhost/Lexer.zbr:729
+// zbr:selfhost/Lexer.zbr:735
                 p = (p + 1);
             }
-// zbr:selfhost/Lexer.zbr:730
+// zbr:selfhost/Lexer.zbr:736
             if ((((_zebra_lt((p + 2), @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, p) == '"')) and (_zbr_at(self.src, (p + 1)) == '"')) and (_zbr_at(self.src, (p + 2)) == '"'))) {
-// zbr:selfhost/Lexer.zbr:731
+// zbr:selfhost/Lexer.zbr:737
                 self.pos = (p + 3);
-// zbr:selfhost/Lexer.zbr:732
+// zbr:selfhost/Lexer.zbr:738
                 self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
-// zbr:selfhost/Lexer.zbr:733
+// zbr:selfhost/Lexer.zbr:739
                 return;
             }
-// zbr:selfhost/Lexer.zbr:734
+// zbr:selfhost/Lexer.zbr:740
             while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:735
+// zbr:selfhost/Lexer.zbr:741
                 self.pos = (self.pos + 1);
             }
-// zbr:selfhost/Lexer.zbr:736
+// zbr:selfhost/Lexer.zbr:742
             if (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:737
+// zbr:selfhost/Lexer.zbr:743
                 self.advanceNewline();
             }
         }
-// zbr:selfhost/Lexer.zbr:739
-        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:739", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
+// zbr:selfhost/Lexer.zbr:745
+        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:745", .message = _str_concat(_zbr_show(self.line), ":1: error: string literal is never closed on this line", _zbr_rt._allocator) }; return error.ZebraError; }
     }
 
-    // zbr:selfhost/Lexer.zbr:743
+    // zbr:selfhost/Lexer.zbr:749
     pub fn scanNumericLiteral(self: *_zbr_ty_Lexer, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:744
-        const start: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:746
-        if ((((_zbr_at(self.src, self.pos) == '0') and _zebra_lt((self.pos + 1), @as(i64, @intCast(self.src.len)))) and (_zbr_at(self.src, (self.pos + 1)) == 'x'))) {
-// zbr:selfhost/Lexer.zbr:747
-            self.pos = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:748
-            self.scanWhile(.from(_zbr_fn_isHexDigit));
-// zbr:selfhost/Lexer.zbr:749
-            if ((self.peek() == '_')) {
 // zbr:selfhost/Lexer.zbr:750
-                const suffixStart: i64 = self.pos;
-// zbr:selfhost/Lexer.zbr:751
-                self.pos = (self.pos + 1);
+        const start: i64 = self.pos;
 // zbr:selfhost/Lexer.zbr:752
-                if ((self.peek() == 'u')) {
+        if ((((_zbr_at(self.src, self.pos) == '0') and _zebra_lt((self.pos + 1), @as(i64, @intCast(self.src.len)))) and (_zbr_at(self.src, (self.pos + 1)) == 'x'))) {
 // zbr:selfhost/Lexer.zbr:753
-                    self.pos = (self.pos + 1);
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:754
-                    self.scanWhile(.from(_zbr_fn_isDigit));
+            self.scanWhile(.from(_zbr_fn_isHexDigit));
 // zbr:selfhost/Lexer.zbr:755
-                    self.emit(_zbr_ty_TokenKind{ .hex_lit_unsign = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            if ((self.peek() == '_')) {
 // zbr:selfhost/Lexer.zbr:756
-                    return;
-                }
+                const suffixStart: i64 = self.pos;
 // zbr:selfhost/Lexer.zbr:757
-                self.scanWhile(.from(_zbr_fn_isDigit));
+                self.pos = (self.pos + 1);
 // zbr:selfhost/Lexer.zbr:758
-                if (_zebra_gt(self.pos, (suffixStart + 1))) {
+                if ((self.peek() == 'u')) {
 // zbr:selfhost/Lexer.zbr:759
-                    self.emit(_zbr_ty_TokenKind{ .hex_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.pos = (self.pos + 1);
 // zbr:selfhost/Lexer.zbr:760
+                    self.scanWhile(.from(_zbr_fn_isDigit));
+// zbr:selfhost/Lexer.zbr:761
+                    self.emit(_zbr_ty_TokenKind{ .hex_lit_unsign = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:762
                     return;
                 }
-// zbr:selfhost/Lexer.zbr:761
+// zbr:selfhost/Lexer.zbr:763
+                self.scanWhile(.from(_zbr_fn_isDigit));
+// zbr:selfhost/Lexer.zbr:764
+                if (_zebra_gt(self.pos, (suffixStart + 1))) {
+// zbr:selfhost/Lexer.zbr:765
+                    self.emit(_zbr_ty_TokenKind{ .hex_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:766
+                    return;
+                }
+// zbr:selfhost/Lexer.zbr:767
                 self.pos = suffixStart;
             }
-// zbr:selfhost/Lexer.zbr:762
+// zbr:selfhost/Lexer.zbr:768
             self.emit(_zbr_ty_TokenKind{ .hex_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
-// zbr:selfhost/Lexer.zbr:763
+// zbr:selfhost/Lexer.zbr:769
             return;
         }
-// zbr:selfhost/Lexer.zbr:765
+// zbr:selfhost/Lexer.zbr:771
         self.scanWhile(.from(_zbr_fn_isDigitOrUnder));
-// zbr:selfhost/Lexer.zbr:767
+// zbr:selfhost/Lexer.zbr:773
         var hasDot: bool = ((self.peek() == '.') and _zbr_fn_isDigit(self.peekAt(1)));
-// zbr:selfhost/Lexer.zbr:768
+// zbr:selfhost/Lexer.zbr:774
         if (hasDot) {
-// zbr:selfhost/Lexer.zbr:769
+// zbr:selfhost/Lexer.zbr:775
             self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:770
+// zbr:selfhost/Lexer.zbr:776
             self.scanWhile(.from(_zbr_fn_isDigitOrUnder));
         }
-// zbr:selfhost/Lexer.zbr:774
+// zbr:selfhost/Lexer.zbr:780
         if (((self.peek() == 'e') or (self.peek() == 'E'))) {
-// zbr:selfhost/Lexer.zbr:775
+// zbr:selfhost/Lexer.zbr:781
             var exp_ok: bool = _zbr_fn_isDigit(self.peekAt(1));
-// zbr:selfhost/Lexer.zbr:776
+// zbr:selfhost/Lexer.zbr:782
             if (((!exp_ok) and ((self.peekAt(1) == '+') or (self.peekAt(1) == '-')))) {
-// zbr:selfhost/Lexer.zbr:777
+// zbr:selfhost/Lexer.zbr:783
                 exp_ok = _zbr_fn_isDigit(self.peekAt(2));
             }
-// zbr:selfhost/Lexer.zbr:778
+// zbr:selfhost/Lexer.zbr:784
             if (exp_ok) {
-// zbr:selfhost/Lexer.zbr:779
+// zbr:selfhost/Lexer.zbr:785
                 self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:780
+// zbr:selfhost/Lexer.zbr:786
                 if (((self.peek() == '+') or (self.peek() == '-'))) {
-// zbr:selfhost/Lexer.zbr:781
+// zbr:selfhost/Lexer.zbr:787
                     self.pos = (self.pos + 1);
                 }
-// zbr:selfhost/Lexer.zbr:782
+// zbr:selfhost/Lexer.zbr:788
                 self.scanWhile(.from(_zbr_fn_isDigit));
-// zbr:selfhost/Lexer.zbr:783
+// zbr:selfhost/Lexer.zbr:789
                 hasDot = true;
             }
         }
-// zbr:selfhost/Lexer.zbr:785
-        const sc: u21 = self.peek();
-// zbr:selfhost/Lexer.zbr:786
-        const sc1: u21 = self.peek1();
-// zbr:selfhost/Lexer.zbr:788
-        if ((((sc == '_') and (sc1 == 'd')) and (!_zbr_fn_isIdentContinue(self.peekAt(2))))) {
-// zbr:selfhost/Lexer.zbr:789
-            self.pos = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:790
-            self.emit(_zbr_ty_TokenKind{ .decimal_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
 // zbr:selfhost/Lexer.zbr:791
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:793
-        if ((((sc == '_') and (sc1 == 'n')) and (!_zbr_fn_isIdentContinue(self.peekAt(2))))) {
+        const sc: u21 = self.peek();
+// zbr:selfhost/Lexer.zbr:792
+        const sc1: u21 = self.peek1();
 // zbr:selfhost/Lexer.zbr:794
-            self.pos = (self.pos + 2);
+        if ((((sc == '_') and (sc1 == 'd')) and (!_zbr_fn_isIdentContinue(self.peekAt(2))))) {
 // zbr:selfhost/Lexer.zbr:795
-            self.emit(_zbr_ty_TokenKind{ .number_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:796
+            self.emit(_zbr_ty_TokenKind{ .decimal_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:797
             return;
         }
+// zbr:selfhost/Lexer.zbr:799
+        if ((((sc == '_') and (sc1 == 'n')) and (!_zbr_fn_isIdentContinue(self.peekAt(2))))) {
 // zbr:selfhost/Lexer.zbr:800
-        if ((((sc == '_') and (sc1 == 'f')) or (sc == 'f'))) {
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:801
-            if ((sc == '_')) {
+            self.emit(_zbr_ty_TokenKind{ .number_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
 // zbr:selfhost/Lexer.zbr:802
-                self.pos = (self.pos + 1);
-            }
-// zbr:selfhost/Lexer.zbr:803
-            self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:804
-            self.scanWhile(.from(_zbr_fn_isIdentContinue));
-// zbr:selfhost/Lexer.zbr:805
-            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:806
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:808
-        if (((((sc == '_') and ((sc1 == 'i') or (sc1 == 'u'))) or (sc == 'i')) or (sc == 'u'))) {
-// zbr:selfhost/Lexer.zbr:809
+        if ((((sc == '_') and (sc1 == 'f')) or (sc == 'f'))) {
+// zbr:selfhost/Lexer.zbr:807
             if ((sc == '_')) {
-// zbr:selfhost/Lexer.zbr:810
+// zbr:selfhost/Lexer.zbr:808
                 self.pos = (self.pos + 1);
             }
-// zbr:selfhost/Lexer.zbr:811
+// zbr:selfhost/Lexer.zbr:809
             self.pos = (self.pos + 1);
-// zbr:selfhost/Lexer.zbr:812
+// zbr:selfhost/Lexer.zbr:810
             self.scanWhile(.from(_zbr_fn_isIdentContinue));
-// zbr:selfhost/Lexer.zbr:813
-            self.emit(_zbr_ty_TokenKind{ .integer_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
-// zbr:selfhost/Lexer.zbr:814
+// zbr:selfhost/Lexer.zbr:811
+            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:812
             return;
         }
+// zbr:selfhost/Lexer.zbr:814
+        if (((((sc == '_') and ((sc1 == 'i') or (sc1 == 'u'))) or (sc == 'i')) or (sc == 'u'))) {
+// zbr:selfhost/Lexer.zbr:815
+            if ((sc == '_')) {
 // zbr:selfhost/Lexer.zbr:816
-        if (hasDot) {
+                self.pos = (self.pos + 1);
+            }
 // zbr:selfhost/Lexer.zbr:817
+            self.pos = (self.pos + 1);
+// zbr:selfhost/Lexer.zbr:818
+            self.scanWhile(.from(_zbr_fn_isIdentContinue));
+// zbr:selfhost/Lexer.zbr:819
+            self.emit(_zbr_ty_TokenKind{ .integer_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+// zbr:selfhost/Lexer.zbr:820
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:822
+        if (hasDot) {
+// zbr:selfhost/Lexer.zbr:823
             self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
         } else {
-// zbr:selfhost/Lexer.zbr:819
+// zbr:selfhost/Lexer.zbr:825
             self.emit(_zbr_ty_TokenKind{ .integer_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
         }
     }
 
-    // zbr:selfhost/Lexer.zbr:824
+    // zbr:selfhost/Lexer.zbr:830
     pub fn wrapSatKind(self: *_zbr_ty_Lexer, c: u21, c1: u21, assign: bool) _zbr_ty_TokenKind {
         @setRuntimeSafety(true);
         _ = self;
-// zbr:selfhost/Lexer.zbr:825
+// zbr:selfhost/Lexer.zbr:831
         if ((c1 == '%')) {
-// zbr:selfhost/Lexer.zbr:826
+// zbr:selfhost/Lexer.zbr:832
             if ((c == '+')) {
-// zbr:selfhost/Lexer.zbr:827
+// zbr:selfhost/Lexer.zbr:833
                 if (assign) {
-// zbr:selfhost/Lexer.zbr:828
+// zbr:selfhost/Lexer.zbr:834
                     return _zbr_ty_TokenKind{ .plus_percent_equals = {} };
                 }
-// zbr:selfhost/Lexer.zbr:829
+// zbr:selfhost/Lexer.zbr:835
                 return _zbr_ty_TokenKind{ .plus_percent = {} };
             }
-// zbr:selfhost/Lexer.zbr:830
+// zbr:selfhost/Lexer.zbr:836
             if ((c == '-')) {
-// zbr:selfhost/Lexer.zbr:831
+// zbr:selfhost/Lexer.zbr:837
                 if (assign) {
-// zbr:selfhost/Lexer.zbr:832
+// zbr:selfhost/Lexer.zbr:838
                     return _zbr_ty_TokenKind{ .minus_percent_equals = {} };
                 }
-// zbr:selfhost/Lexer.zbr:833
+// zbr:selfhost/Lexer.zbr:839
                 return _zbr_ty_TokenKind{ .minus_percent = {} };
             }
-// zbr:selfhost/Lexer.zbr:834
+// zbr:selfhost/Lexer.zbr:840
             if (assign) {
-// zbr:selfhost/Lexer.zbr:835
+// zbr:selfhost/Lexer.zbr:841
                 return _zbr_ty_TokenKind{ .star_percent_equals = {} };
             }
-// zbr:selfhost/Lexer.zbr:836
+// zbr:selfhost/Lexer.zbr:842
             return _zbr_ty_TokenKind{ .star_percent = {} };
         }
-// zbr:selfhost/Lexer.zbr:837
+// zbr:selfhost/Lexer.zbr:843
         if ((c == '+')) {
-// zbr:selfhost/Lexer.zbr:838
+// zbr:selfhost/Lexer.zbr:844
             if (assign) {
-// zbr:selfhost/Lexer.zbr:839
+// zbr:selfhost/Lexer.zbr:845
                 return _zbr_ty_TokenKind{ .plus_bar_equals = {} };
             }
-// zbr:selfhost/Lexer.zbr:840
+// zbr:selfhost/Lexer.zbr:846
             return _zbr_ty_TokenKind{ .plus_bar = {} };
         }
-// zbr:selfhost/Lexer.zbr:841
+// zbr:selfhost/Lexer.zbr:847
         if ((c == '-')) {
-// zbr:selfhost/Lexer.zbr:842
+// zbr:selfhost/Lexer.zbr:848
             if (assign) {
-// zbr:selfhost/Lexer.zbr:843
+// zbr:selfhost/Lexer.zbr:849
                 return _zbr_ty_TokenKind{ .minus_bar_equals = {} };
             }
-// zbr:selfhost/Lexer.zbr:844
+// zbr:selfhost/Lexer.zbr:850
             return _zbr_ty_TokenKind{ .minus_bar = {} };
         }
-// zbr:selfhost/Lexer.zbr:845
+// zbr:selfhost/Lexer.zbr:851
         if (assign) {
-// zbr:selfhost/Lexer.zbr:846
+// zbr:selfhost/Lexer.zbr:852
             return _zbr_ty_TokenKind{ .star_bar_equals = {} };
         }
-// zbr:selfhost/Lexer.zbr:847
+// zbr:selfhost/Lexer.zbr:853
         return _zbr_ty_TokenKind{ .star_bar = {} };
     }
 
-    // zbr:selfhost/Lexer.zbr:849
+    // zbr:selfhost/Lexer.zbr:855
     pub fn scanOperator(self: *_zbr_ty_Lexer, ln: i64, cl: i64) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:850
-        const c: u21 = self.peek();
-// zbr:selfhost/Lexer.zbr:851
-        const c1: u21 = self.peek1();
-// zbr:selfhost/Lexer.zbr:854
-        if (((((_zebra_lt((self.pos + 3), @as(i64, @intCast(self.src.len))) and (c == '<')) and (c1 == '<')) and (_zbr_at(self.src, (self.pos + 2)) == '|')) and (_zbr_at(self.src, (self.pos + 3)) == '='))) {
-// zbr:selfhost/Lexer.zbr:855
-            self.pos = (self.pos + 4);
 // zbr:selfhost/Lexer.zbr:856
-            self.emit(_zbr_ty_TokenKind{ .double_lt_bar_equals = {} }, "<<|=", ln, cl);
+        const c: u21 = self.peek();
 // zbr:selfhost/Lexer.zbr:857
+        const c1: u21 = self.peek1();
+// zbr:selfhost/Lexer.zbr:860
+        if (((((_zebra_lt((self.pos + 3), @as(i64, @intCast(self.src.len))) and (c == '<')) and (c1 == '<')) and (_zbr_at(self.src, (self.pos + 2)) == '|')) and (_zbr_at(self.src, (self.pos + 3)) == '='))) {
+// zbr:selfhost/Lexer.zbr:861
+            self.pos = (self.pos + 4);
+// zbr:selfhost/Lexer.zbr:862
+            self.emit(_zbr_ty_TokenKind{ .double_lt_bar_equals = {} }, "<<|=", ln, cl);
+// zbr:selfhost/Lexer.zbr:863
             return;
         }
-// zbr:selfhost/Lexer.zbr:860
-        if (_zebra_lt((self.pos + 2), @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:861
-            const c2: u8 = _zbr_at(self.src, (self.pos + 2));
-// zbr:selfhost/Lexer.zbr:864
-            if ((((((c == '+') or (c == '-')) or (c == '*')) and ((c1 == '%') or (c1 == '|'))) and (c2 == '='))) {
-// zbr:selfhost/Lexer.zbr:865
-                self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:866
-                self.emit(self.wrapSatKind(c, c1, true), self.src[@as(usize, @intCast((self.pos - 3)))..@as(usize, @intCast(self.pos))], ln, cl);
+        if (_zebra_lt((self.pos + 2), @as(i64, @intCast(self.src.len)))) {
 // zbr:selfhost/Lexer.zbr:867
-                return;
-            }
-// zbr:selfhost/Lexer.zbr:868
-            if ((((c == '<') and (c1 == '<')) and (c2 == '|'))) {
-// zbr:selfhost/Lexer.zbr:869
-                self.pos = (self.pos + 3);
+            const c2: u8 = _zbr_at(self.src, (self.pos + 2));
 // zbr:selfhost/Lexer.zbr:870
-                self.emit(_zbr_ty_TokenKind{ .double_lt_bar = {} }, "<<|", ln, cl);
+            if ((((((c == '+') or (c == '-')) or (c == '*')) and ((c1 == '%') or (c1 == '|'))) and (c2 == '='))) {
 // zbr:selfhost/Lexer.zbr:871
-                return;
-            }
+                self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:872
-            if ((((c == '/') and (c1 == '/')) and (c2 == '='))) {
+                self.emit(self.wrapSatKind(c, c1, true), self.src[@as(usize, @intCast((self.pos - 3)))..@as(usize, @intCast(self.pos))], ln, cl);
 // zbr:selfhost/Lexer.zbr:873
-                self.pos = (self.pos + 3);
+                return;
+            }
 // zbr:selfhost/Lexer.zbr:874
-                self.emit(_zbr_ty_TokenKind{ .slashslash_equals = {} }, "//=", ln, cl);
+            if ((((c == '<') and (c1 == '<')) and (c2 == '|'))) {
 // zbr:selfhost/Lexer.zbr:875
-                return;
-            }
+                self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:876
-            if ((((c == '*') and (c1 == '*')) and (c2 == '='))) {
+                self.emit(_zbr_ty_TokenKind{ .double_lt_bar = {} }, "<<|", ln, cl);
 // zbr:selfhost/Lexer.zbr:877
-                self.pos = (self.pos + 3);
-// zbr:selfhost/Lexer.zbr:878
-                self.emit(_zbr_ty_TokenKind{ .starstar_equals = {} }, "**=", ln, cl);
-// zbr:selfhost/Lexer.zbr:879
                 return;
             }
-// zbr:selfhost/Lexer.zbr:880
-            if ((((c == '<') and (c1 == '<')) and (c2 == '='))) {
-// zbr:selfhost/Lexer.zbr:881
+// zbr:selfhost/Lexer.zbr:878
+            if ((((c == '/') and (c1 == '/')) and (c2 == '='))) {
+// zbr:selfhost/Lexer.zbr:879
                 self.pos = (self.pos + 3);
+// zbr:selfhost/Lexer.zbr:880
+                self.emit(_zbr_ty_TokenKind{ .slashslash_equals = {} }, "//=", ln, cl);
+// zbr:selfhost/Lexer.zbr:881
+                return;
+            }
 // zbr:selfhost/Lexer.zbr:882
-                self.emit(_zbr_ty_TokenKind{ .double_lt_equals = {} }, "<<=", ln, cl);
+            if ((((c == '*') and (c1 == '*')) and (c2 == '='))) {
 // zbr:selfhost/Lexer.zbr:883
+                self.pos = (self.pos + 3);
+// zbr:selfhost/Lexer.zbr:884
+                self.emit(_zbr_ty_TokenKind{ .starstar_equals = {} }, "**=", ln, cl);
+// zbr:selfhost/Lexer.zbr:885
                 return;
             }
 // zbr:selfhost/Lexer.zbr:886
-            if ((((c == '<') and (c1 == '<')) and (c2 == '-'))) {
+            if ((((c == '<') and (c1 == '<')) and (c2 == '='))) {
 // zbr:selfhost/Lexer.zbr:887
                 self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:888
-                self.emit(_zbr_ty_TokenKind{ .left_arrow_deep = {} }, "<<-", ln, cl);
+                self.emit(_zbr_ty_TokenKind{ .double_lt_equals = {} }, "<<=", ln, cl);
 // zbr:selfhost/Lexer.zbr:889
                 return;
             }
-// zbr:selfhost/Lexer.zbr:890
-            if ((((c == '>') and (c1 == '>')) and (c2 == '='))) {
-// zbr:selfhost/Lexer.zbr:891
-                self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:892
-                self.emit(_zbr_ty_TokenKind{ .double_gt_equals = {} }, ">>=", ln, cl);
+            if ((((c == '<') and (c1 == '<')) and (c2 == '-'))) {
 // zbr:selfhost/Lexer.zbr:893
+                self.pos = (self.pos + 3);
+// zbr:selfhost/Lexer.zbr:894
+                self.emit(_zbr_ty_TokenKind{ .left_arrow_deep = {} }, "<<-", ln, cl);
+// zbr:selfhost/Lexer.zbr:895
+                return;
+            }
+// zbr:selfhost/Lexer.zbr:896
+            if ((((c == '>') and (c1 == '>')) and (c2 == '='))) {
+// zbr:selfhost/Lexer.zbr:897
+                self.pos = (self.pos + 3);
+// zbr:selfhost/Lexer.zbr:898
+                self.emit(_zbr_ty_TokenKind{ .double_gt_equals = {} }, ">>=", ln, cl);
+// zbr:selfhost/Lexer.zbr:899
                 return;
             }
         }
-// zbr:selfhost/Lexer.zbr:898
-        if (((((c == '+') or (c == '-')) or (c == '*')) and ((c1 == '%') or (c1 == '|')))) {
-// zbr:selfhost/Lexer.zbr:899
-            self.pos = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:900
-            self.emit(self.wrapSatKind(c, c1, false), self.src[@as(usize, @intCast((self.pos - 2)))..@as(usize, @intCast(self.pos))], ln, cl);
-// zbr:selfhost/Lexer.zbr:901
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:902
-        if (((c == '+') and (c1 == '+'))) {
-// zbr:selfhost/Lexer.zbr:903
-            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:904
-            self.emit(_zbr_ty_TokenKind{ .plusplus = {} }, "++", ln, cl);
+        if (((((c == '+') or (c == '-')) or (c == '*')) and ((c1 == '%') or (c1 == '|')))) {
 // zbr:selfhost/Lexer.zbr:905
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:906
-        if (((c == '+') and (c1 == '='))) {
+            self.emit(self.wrapSatKind(c, c1, false), self.src[@as(usize, @intCast((self.pos - 2)))..@as(usize, @intCast(self.pos))], ln, cl);
 // zbr:selfhost/Lexer.zbr:907
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:908
-            self.emit(_zbr_ty_TokenKind{ .plus_equals = {} }, "+=", ln, cl);
+        if (((c == '+') and (c1 == '+'))) {
 // zbr:selfhost/Lexer.zbr:909
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:910
-        if (((c == '-') and (c1 == '>'))) {
+            self.emit(_zbr_ty_TokenKind{ .plusplus = {} }, "++", ln, cl);
 // zbr:selfhost/Lexer.zbr:911
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:912
-            self.emit(_zbr_ty_TokenKind{ .arrow = {} }, "->", ln, cl);
+        if (((c == '+') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:913
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:914
-        if (((c == '-') and (c1 == '-'))) {
+            self.emit(_zbr_ty_TokenKind{ .plus_equals = {} }, "+=", ln, cl);
 // zbr:selfhost/Lexer.zbr:915
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:916
-            self.emit(_zbr_ty_TokenKind{ .minusminus = {} }, "--", ln, cl);
+        if (((c == '-') and (c1 == '>'))) {
 // zbr:selfhost/Lexer.zbr:917
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:918
-        if (((c == '-') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .arrow = {} }, "->", ln, cl);
 // zbr:selfhost/Lexer.zbr:919
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:920
-            self.emit(_zbr_ty_TokenKind{ .minus_equals = {} }, "-=", ln, cl);
+        if (((c == '-') and (c1 == '-'))) {
 // zbr:selfhost/Lexer.zbr:921
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:922
-        if (((c == '*') and (c1 == '*'))) {
+            self.emit(_zbr_ty_TokenKind{ .minusminus = {} }, "--", ln, cl);
 // zbr:selfhost/Lexer.zbr:923
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:924
-            self.emit(_zbr_ty_TokenKind{ .starstar = {} }, "**", ln, cl);
+        if (((c == '-') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:925
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:926
-        if (((c == '*') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .minus_equals = {} }, "-=", ln, cl);
 // zbr:selfhost/Lexer.zbr:927
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:928
-            self.emit(_zbr_ty_TokenKind{ .star_equals = {} }, "*=", ln, cl);
+        if (((c == '*') and (c1 == '*'))) {
 // zbr:selfhost/Lexer.zbr:929
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:930
-        if (((c == '/') and (c1 == '/'))) {
+            self.emit(_zbr_ty_TokenKind{ .starstar = {} }, "**", ln, cl);
 // zbr:selfhost/Lexer.zbr:931
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:932
-            self.emit(_zbr_ty_TokenKind{ .slashslash = {} }, "//", ln, cl);
+        if (((c == '*') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:933
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:934
-        if (((c == '/') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .star_equals = {} }, "*=", ln, cl);
 // zbr:selfhost/Lexer.zbr:935
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:936
-            self.emit(_zbr_ty_TokenKind{ .slash_equals = {} }, "/=", ln, cl);
+        if (((c == '/') and (c1 == '/'))) {
 // zbr:selfhost/Lexer.zbr:937
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:938
-        if (((c == '%') and (c1 == '%'))) {
+            self.emit(_zbr_ty_TokenKind{ .slashslash = {} }, "//", ln, cl);
 // zbr:selfhost/Lexer.zbr:939
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:940
-            self.emit(_zbr_ty_TokenKind{ .percentpercent = {} }, "%%", ln, cl);
+        if (((c == '/') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:941
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:942
-        if (((c == '%') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .slash_equals = {} }, "/=", ln, cl);
 // zbr:selfhost/Lexer.zbr:943
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:944
-            self.emit(_zbr_ty_TokenKind{ .percent_equals = {} }, "%=", ln, cl);
+        if (((c == '%') and (c1 == '%'))) {
 // zbr:selfhost/Lexer.zbr:945
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:946
-        if (((c == '=') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .percentpercent = {} }, "%%", ln, cl);
 // zbr:selfhost/Lexer.zbr:947
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:948
-            self.emit(_zbr_ty_TokenKind{ .eq = {} }, "==", ln, cl);
+        if (((c == '%') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:949
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:950
-        if (((c == '<') and (c1 == '>'))) {
+            self.emit(_zbr_ty_TokenKind{ .percent_equals = {} }, "%=", ln, cl);
 // zbr:selfhost/Lexer.zbr:951
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:952
-            self.emit(_zbr_ty_TokenKind{ .ne = {} }, "<>", ln, cl);
+        if (((c == '=') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:953
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:954
-        if (((c == '<') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .eq = {} }, "==", ln, cl);
 // zbr:selfhost/Lexer.zbr:955
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:956
-            self.emit(_zbr_ty_TokenKind{ .le = {} }, "<=", ln, cl);
+        if (((c == '<') and (c1 == '>'))) {
 // zbr:selfhost/Lexer.zbr:957
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:958
-        if (((c == '<') and (c1 == '<'))) {
+            self.emit(_zbr_ty_TokenKind{ .ne = {} }, "<>", ln, cl);
 // zbr:selfhost/Lexer.zbr:959
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:960
-            self.emit(_zbr_ty_TokenKind{ .double_lt = {} }, "<<", ln, cl);
+        if (((c == '<') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:961
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:962
-        if (((c == '<') and (c1 == '-'))) {
+            self.emit(_zbr_ty_TokenKind{ .le = {} }, "<=", ln, cl);
 // zbr:selfhost/Lexer.zbr:963
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:964
-            self.emit(_zbr_ty_TokenKind{ .left_arrow = {} }, "<-", ln, cl);
+        if (((c == '<') and (c1 == '<'))) {
 // zbr:selfhost/Lexer.zbr:965
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:966
-        if (((c == '>') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .double_lt = {} }, "<<", ln, cl);
 // zbr:selfhost/Lexer.zbr:967
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:968
-            self.emit(_zbr_ty_TokenKind{ .ge = {} }, ">=", ln, cl);
+        if (((c == '<') and (c1 == '-'))) {
 // zbr:selfhost/Lexer.zbr:969
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:970
-        if (((c == '>') and (c1 == '>'))) {
+            self.emit(_zbr_ty_TokenKind{ .left_arrow = {} }, "<-", ln, cl);
 // zbr:selfhost/Lexer.zbr:971
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:972
-            self.emit(_zbr_ty_TokenKind{ .double_gt = {} }, ">>", ln, cl);
+        if (((c == '>') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:973
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:974
-        if (((c == '&') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .ge = {} }, ">=", ln, cl);
 // zbr:selfhost/Lexer.zbr:975
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:976
-            self.emit(_zbr_ty_TokenKind{ .ampersand_equals = {} }, "&=", ln, cl);
+        if (((c == '>') and (c1 == '>'))) {
 // zbr:selfhost/Lexer.zbr:977
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:978
-        if (((c == '|') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .double_gt = {} }, ">>", ln, cl);
 // zbr:selfhost/Lexer.zbr:979
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:980
-            self.emit(_zbr_ty_TokenKind{ .vertical_bar_equals = {} }, "|=", ln, cl);
+        if (((c == '&') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:981
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:982
-        if (((c == '^') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .ampersand_equals = {} }, "&=", ln, cl);
 // zbr:selfhost/Lexer.zbr:983
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:984
-            self.emit(_zbr_ty_TokenKind{ .caret_equals = {} }, "^=", ln, cl);
+        if (((c == '|') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:985
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:986
-        if (((c == '?') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .vertical_bar_equals = {} }, "|=", ln, cl);
 // zbr:selfhost/Lexer.zbr:987
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:988
-            self.emit(_zbr_ty_TokenKind{ .question_equals = {} }, "?=", ln, cl);
+        if (((c == '^') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:989
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:990
-        if (((c == '?') and (c1 == '.'))) {
+            self.emit(_zbr_ty_TokenKind{ .caret_equals = {} }, "^=", ln, cl);
 // zbr:selfhost/Lexer.zbr:991
-            self.pos = (self.pos + 2);
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:992
-            self.emit(_zbr_ty_TokenKind{ .question_dot = {} }, "?.", ln, cl);
+        if (((c == '?') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:993
-            return;
-        }
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:994
-        if (((c == '!') and (c1 == '='))) {
+            self.emit(_zbr_ty_TokenKind{ .question_equals = {} }, "?=", ln, cl);
 // zbr:selfhost/Lexer.zbr:995
-            self.pos = (self.pos + 2);
-// zbr:selfhost/Lexer.zbr:996
-            self.emit(_zbr_ty_TokenKind{ .bang_equals = {} }, "!=", ln, cl);
-// zbr:selfhost/Lexer.zbr:997
             return;
         }
-// zbr:selfhost/Lexer.zbr:998
-        if (((c == '.') and (c1 == '.'))) {
-// zbr:selfhost/Lexer.zbr:999
+// zbr:selfhost/Lexer.zbr:996
+        if (((c == '?') and (c1 == '.'))) {
+// zbr:selfhost/Lexer.zbr:997
             self.pos = (self.pos + 2);
+// zbr:selfhost/Lexer.zbr:998
+            self.emit(_zbr_ty_TokenKind{ .question_dot = {} }, "?.", ln, cl);
+// zbr:selfhost/Lexer.zbr:999
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:1000
-            self.emit(_zbr_ty_TokenKind{ .dotdot = {} }, "..", ln, cl);
+        if (((c == '!') and (c1 == '='))) {
 // zbr:selfhost/Lexer.zbr:1001
+            self.pos = (self.pos + 2);
+// zbr:selfhost/Lexer.zbr:1002
+            self.emit(_zbr_ty_TokenKind{ .bang_equals = {} }, "!=", ln, cl);
+// zbr:selfhost/Lexer.zbr:1003
             return;
         }
 // zbr:selfhost/Lexer.zbr:1004
-        self.pos = (self.pos + 1);
+        if (((c == '.') and (c1 == '.'))) {
 // zbr:selfhost/Lexer.zbr:1005
-        if ((c == '+')) {
+            self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:1006
-            self.emit(_zbr_ty_TokenKind{ .plus = {} }, "+", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .dotdot = {} }, "..", ln, cl);
 // zbr:selfhost/Lexer.zbr:1007
             return;
         }
-// zbr:selfhost/Lexer.zbr:1008
-        if ((c == '-')) {
-// zbr:selfhost/Lexer.zbr:1009
-            self.emit(_zbr_ty_TokenKind{ .minus = {} }, "-", ln, cl);
 // zbr:selfhost/Lexer.zbr:1010
-            return;
-        }
+        self.pos = (self.pos + 1);
 // zbr:selfhost/Lexer.zbr:1011
-        if ((c == '*')) {
+        if ((c == '+')) {
 // zbr:selfhost/Lexer.zbr:1012
-            self.emit(_zbr_ty_TokenKind{ .star = {} }, "*", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .plus = {} }, "+", ln, cl);
 // zbr:selfhost/Lexer.zbr:1013
             return;
         }
 // zbr:selfhost/Lexer.zbr:1014
-        if ((c == '/')) {
+        if ((c == '-')) {
 // zbr:selfhost/Lexer.zbr:1015
-            self.emit(_zbr_ty_TokenKind{ .slash = {} }, "/", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .minus = {} }, "-", ln, cl);
 // zbr:selfhost/Lexer.zbr:1016
             return;
         }
 // zbr:selfhost/Lexer.zbr:1017
-        if ((c == '%')) {
+        if ((c == '*')) {
 // zbr:selfhost/Lexer.zbr:1018
-            self.emit(_zbr_ty_TokenKind{ .percent = {} }, "%", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .star = {} }, "*", ln, cl);
 // zbr:selfhost/Lexer.zbr:1019
             return;
         }
 // zbr:selfhost/Lexer.zbr:1020
-        if ((c == '=')) {
+        if ((c == '/')) {
 // zbr:selfhost/Lexer.zbr:1021
-            if (self.afterLambdaParams) {
+            self.emit(_zbr_ty_TokenKind{ .slash = {} }, "/", ln, cl);
 // zbr:selfhost/Lexer.zbr:1022
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:1023
+        if ((c == '%')) {
+// zbr:selfhost/Lexer.zbr:1024
+            self.emit(_zbr_ty_TokenKind{ .percent = {} }, "%", ln, cl);
+// zbr:selfhost/Lexer.zbr:1025
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:1026
+        if ((c == '=')) {
+// zbr:selfhost/Lexer.zbr:1027
+            if (self.afterLambdaParams) {
+// zbr:selfhost/Lexer.zbr:1028
                 self.afterLambdaParams = false;
             }
-// zbr:selfhost/Lexer.zbr:1023
-            self.emit(_zbr_ty_TokenKind{ .assign = {} }, "=", ln, cl);
-// zbr:selfhost/Lexer.zbr:1024
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:1025
-        if ((c == '<')) {
-// zbr:selfhost/Lexer.zbr:1026
-            self.emit(_zbr_ty_TokenKind{ .lt = {} }, "<", ln, cl);
-// zbr:selfhost/Lexer.zbr:1027
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:1028
-        if ((c == '>')) {
 // zbr:selfhost/Lexer.zbr:1029
-            self.emit(_zbr_ty_TokenKind{ .gt = {} }, ">", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .assign = {} }, "=", ln, cl);
 // zbr:selfhost/Lexer.zbr:1030
             return;
         }
 // zbr:selfhost/Lexer.zbr:1031
-        if ((c == '&')) {
+        if ((c == '<')) {
 // zbr:selfhost/Lexer.zbr:1032
-            self.emit(_zbr_ty_TokenKind{ .ampersand = {} }, "&", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .lt = {} }, "<", ln, cl);
 // zbr:selfhost/Lexer.zbr:1033
             return;
         }
 // zbr:selfhost/Lexer.zbr:1034
-        if ((c == '|')) {
+        if ((c == '>')) {
 // zbr:selfhost/Lexer.zbr:1035
-            self.emit(_zbr_ty_TokenKind{ .vertical_bar = {} }, "|", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .gt = {} }, ">", ln, cl);
 // zbr:selfhost/Lexer.zbr:1036
             return;
         }
 // zbr:selfhost/Lexer.zbr:1037
-        if ((c == '^')) {
+        if ((c == '&')) {
 // zbr:selfhost/Lexer.zbr:1038
-            self.emit(_zbr_ty_TokenKind{ .caret = {} }, "^", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .ampersand = {} }, "&", ln, cl);
 // zbr:selfhost/Lexer.zbr:1039
             return;
         }
 // zbr:selfhost/Lexer.zbr:1040
-        if ((c == '~')) {
+        if ((c == '|')) {
 // zbr:selfhost/Lexer.zbr:1041
-            self.emit(_zbr_ty_TokenKind{ .tilde = {} }, "~", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .vertical_bar = {} }, "|", ln, cl);
 // zbr:selfhost/Lexer.zbr:1042
             return;
         }
 // zbr:selfhost/Lexer.zbr:1043
-        if ((c == '?')) {
+        if ((c == '^')) {
 // zbr:selfhost/Lexer.zbr:1044
-            self.emit(_zbr_ty_TokenKind{ .question = {} }, "?", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .caret = {} }, "^", ln, cl);
 // zbr:selfhost/Lexer.zbr:1045
             return;
         }
 // zbr:selfhost/Lexer.zbr:1046
-        if ((c == '!')) {
+        if ((c == '~')) {
 // zbr:selfhost/Lexer.zbr:1047
-            self.emit(_zbr_ty_TokenKind{ .bang = {} }, "!", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .tilde = {} }, "~", ln, cl);
 // zbr:selfhost/Lexer.zbr:1048
             return;
         }
 // zbr:selfhost/Lexer.zbr:1049
-        if ((c == '.')) {
+        if ((c == '?')) {
 // zbr:selfhost/Lexer.zbr:1050
-            self.emit(_zbr_ty_TokenKind{ .dot = {} }, ".", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .question = {} }, "?", ln, cl);
 // zbr:selfhost/Lexer.zbr:1051
             return;
         }
 // zbr:selfhost/Lexer.zbr:1052
-        if ((c == ':')) {
+        if ((c == '!')) {
 // zbr:selfhost/Lexer.zbr:1053
-            self.emit(_zbr_ty_TokenKind{ .colon = {} }, ":", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .bang = {} }, "!", ln, cl);
 // zbr:selfhost/Lexer.zbr:1054
             return;
         }
 // zbr:selfhost/Lexer.zbr:1055
-        if ((c == ';')) {
+        if ((c == '.')) {
 // zbr:selfhost/Lexer.zbr:1056
-            self.emit(_zbr_ty_TokenKind{ .semi = {} }, ";", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .dot = {} }, ".", ln, cl);
 // zbr:selfhost/Lexer.zbr:1057
             return;
         }
 // zbr:selfhost/Lexer.zbr:1058
-        if ((c == ',')) {
+        if ((c == ':')) {
 // zbr:selfhost/Lexer.zbr:1059
-            self.emit(_zbr_ty_TokenKind{ .comma = {} }, ",", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .colon = {} }, ":", ln, cl);
 // zbr:selfhost/Lexer.zbr:1060
             return;
         }
 // zbr:selfhost/Lexer.zbr:1061
-        if ((c == '(')) {
+        if ((c == ';')) {
 // zbr:selfhost/Lexer.zbr:1062
-            if (((_zebra_gt(self.parenDepth, 0) or _zebra_gt(self.bracketDepth, 0)) and _zebra_gt(@as(i64, @intCast(self.out.items.len)), 0))) {
+            self.emit(_zbr_ty_TokenKind{ .semi = {} }, ";", ln, cl);
 // zbr:selfhost/Lexer.zbr:1063
-                const lastKind = _zbr_at(self.out.items, (@as(i64, @intCast(self.out.items.len)) - 1)).kind;
+            return;
+        }
 // zbr:selfhost/Lexer.zbr:1064
+        if ((c == ',')) {
+// zbr:selfhost/Lexer.zbr:1065
+            self.emit(_zbr_ty_TokenKind{ .comma = {} }, ",", ln, cl);
+// zbr:selfhost/Lexer.zbr:1066
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:1067
+        if ((c == '(')) {
+// zbr:selfhost/Lexer.zbr:1068
+            if (((_zebra_gt(self.parenDepth, 0) or _zebra_gt(self.bracketDepth, 0)) and _zebra_gt(@as(i64, @intCast(self.out.items.len)), 0))) {
+// zbr:selfhost/Lexer.zbr:1069
+                const lastKind = _zbr_at(self.out.items, (@as(i64, @intCast(self.out.items.len)) - 1)).kind;
+// zbr:selfhost/Lexer.zbr:1070
                 switch (_zbr_val(lastKind)) {
                     .kw_def => {
-// zbr:selfhost/Lexer.zbr:1066
+// zbr:selfhost/Lexer.zbr:1072
                         self.inLambdaParams = true;
-// zbr:selfhost/Lexer.zbr:1067
+// zbr:selfhost/Lexer.zbr:1073
                         self.lambdaParamDepth = (self.parenDepth + 1);
                     },
                     else => {
@@ -1969,295 +1974,295 @@ pub const _zbr_ty_Lexer = struct {
                     },
                 }
             }
-// zbr:selfhost/Lexer.zbr:1070
+// zbr:selfhost/Lexer.zbr:1076
             self.parenDepth = (self.parenDepth + 1);
-// zbr:selfhost/Lexer.zbr:1071
+// zbr:selfhost/Lexer.zbr:1077
             self.emit(_zbr_ty_TokenKind{ .lparen = {} }, "(", ln, cl);
-// zbr:selfhost/Lexer.zbr:1072
+// zbr:selfhost/Lexer.zbr:1078
             return;
         }
-// zbr:selfhost/Lexer.zbr:1073
+// zbr:selfhost/Lexer.zbr:1079
         if ((c == ')')) {
-// zbr:selfhost/Lexer.zbr:1074
+// zbr:selfhost/Lexer.zbr:1080
             (try self.checkLambdaCloser(")", ln, cl));
-// zbr:selfhost/Lexer.zbr:1075
+// zbr:selfhost/Lexer.zbr:1081
             if ((self.inLambdaParams and (self.parenDepth == self.lambdaParamDepth))) {
-// zbr:selfhost/Lexer.zbr:1076
+// zbr:selfhost/Lexer.zbr:1082
                 self.inLambdaParams = false;
-// zbr:selfhost/Lexer.zbr:1077
+// zbr:selfhost/Lexer.zbr:1083
                 self.afterLambdaParams = true;
             }
-// zbr:selfhost/Lexer.zbr:1078
-            self.parenDepth = (self.parenDepth - 1);
-// zbr:selfhost/Lexer.zbr:1079
-            self.emit(_zbr_ty_TokenKind{ .rparen = {} }, ")", ln, cl);
-// zbr:selfhost/Lexer.zbr:1080
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:1081
-        if ((c == '[')) {
-// zbr:selfhost/Lexer.zbr:1082
-            self.bracketDepth = (self.bracketDepth + 1);
-// zbr:selfhost/Lexer.zbr:1083
-            self.emit(_zbr_ty_TokenKind{ .lbracket = {} }, "[", ln, cl);
 // zbr:selfhost/Lexer.zbr:1084
+            self.parenDepth = (self.parenDepth - 1);
+// zbr:selfhost/Lexer.zbr:1085
+            self.emit(_zbr_ty_TokenKind{ .rparen = {} }, ")", ln, cl);
+// zbr:selfhost/Lexer.zbr:1086
             return;
         }
-// zbr:selfhost/Lexer.zbr:1085
-        if ((c == ']')) {
-// zbr:selfhost/Lexer.zbr:1086
-            (try self.checkLambdaCloser("]", ln, cl));
 // zbr:selfhost/Lexer.zbr:1087
-            if (_zebra_gt(self.bracketDepth, 0)) {
+        if ((c == '[')) {
 // zbr:selfhost/Lexer.zbr:1088
-                self.bracketDepth = (self.bracketDepth - 1);
-            }
+            self.bracketDepth = (self.bracketDepth + 1);
 // zbr:selfhost/Lexer.zbr:1089
-            self.emit(_zbr_ty_TokenKind{ .rbracket = {} }, "]", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .lbracket = {} }, "[", ln, cl);
 // zbr:selfhost/Lexer.zbr:1090
             return;
         }
 // zbr:selfhost/Lexer.zbr:1091
-        if ((c == '{')) {
+        if ((c == ']')) {
 // zbr:selfhost/Lexer.zbr:1092
-            self.bracketDepth = (self.bracketDepth + 1);
+            (try self.checkLambdaCloser("]", ln, cl));
 // zbr:selfhost/Lexer.zbr:1093
-            self.emit(_zbr_ty_TokenKind{ .lcurly = {} }, "{", ln, cl);
-// zbr:selfhost/Lexer.zbr:1094
-            return;
-        }
-// zbr:selfhost/Lexer.zbr:1095
-        if ((c == '}')) {
-// zbr:selfhost/Lexer.zbr:1096
-            (try self.checkLambdaCloser("}", ln, cl));
-// zbr:selfhost/Lexer.zbr:1097
             if (_zebra_gt(self.bracketDepth, 0)) {
-// zbr:selfhost/Lexer.zbr:1098
+// zbr:selfhost/Lexer.zbr:1094
                 self.bracketDepth = (self.bracketDepth - 1);
             }
+// zbr:selfhost/Lexer.zbr:1095
+            self.emit(_zbr_ty_TokenKind{ .rbracket = {} }, "]", ln, cl);
+// zbr:selfhost/Lexer.zbr:1096
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:1097
+        if ((c == '{')) {
+// zbr:selfhost/Lexer.zbr:1098
+            self.bracketDepth = (self.bracketDepth + 1);
 // zbr:selfhost/Lexer.zbr:1099
-            self.emit(_zbr_ty_TokenKind{ .rcurly = {} }, "}", ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .lcurly = {} }, "{", ln, cl);
 // zbr:selfhost/Lexer.zbr:1100
             return;
         }
 // zbr:selfhost/Lexer.zbr:1101
-        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:1101", .message = self.lexErr(c, ln, cl) }; return error.ZebraError; }
+        if ((c == '}')) {
+// zbr:selfhost/Lexer.zbr:1102
+            (try self.checkLambdaCloser("}", ln, cl));
+// zbr:selfhost/Lexer.zbr:1103
+            if (_zebra_gt(self.bracketDepth, 0)) {
+// zbr:selfhost/Lexer.zbr:1104
+                self.bracketDepth = (self.bracketDepth - 1);
+            }
+// zbr:selfhost/Lexer.zbr:1105
+            self.emit(_zbr_ty_TokenKind{ .rcurly = {} }, "}", ln, cl);
+// zbr:selfhost/Lexer.zbr:1106
+            return;
+        }
+// zbr:selfhost/Lexer.zbr:1107
+        { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:1107", .message = self.lexErr(c, ln, cl) }; return error.ZebraError; }
     }
 
-    // zbr:selfhost/Lexer.zbr:1105
+    // zbr:selfhost/Lexer.zbr:1111
     pub fn scanToken(self: *_zbr_ty_Lexer) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:1106
+// zbr:selfhost/Lexer.zbr:1112
         const c: u8 = _zbr_at(self.src, self.pos);
-// zbr:selfhost/Lexer.zbr:1107
+// zbr:selfhost/Lexer.zbr:1113
         const ln: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:1108
+// zbr:selfhost/Lexer.zbr:1114
         const cl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:1109
+// zbr:selfhost/Lexer.zbr:1115
         switch (_zbr_val(c)) {
             '0'...'9' => {
-// zbr:selfhost/Lexer.zbr:1111
+// zbr:selfhost/Lexer.zbr:1117
                 (try self.scanNumericLiteral(ln, cl));
             },
             '@' => {
-// zbr:selfhost/Lexer.zbr:1113
+// zbr:selfhost/Lexer.zbr:1119
                 (try self.scanAt(ln, cl));
             },
             'a'...'z' => {
-// zbr:selfhost/Lexer.zbr:1115
+// zbr:selfhost/Lexer.zbr:1121
                 (try self.scanIdentOrKeyword(ln, cl));
             },
             'A'...'Z' => {
-// zbr:selfhost/Lexer.zbr:1117
+// zbr:selfhost/Lexer.zbr:1123
                 (try self.scanIdentOrKeyword(ln, cl));
             },
             '_' => {
-// zbr:selfhost/Lexer.zbr:1119
+// zbr:selfhost/Lexer.zbr:1125
                 (try self.scanIdentOrKeyword(ln, cl));
             },
             '\'' => {
-// zbr:selfhost/Lexer.zbr:1121
+// zbr:selfhost/Lexer.zbr:1127
                 (try self.scanSingleQuote(ln, cl));
             },
             '"' => {
-// zbr:selfhost/Lexer.zbr:1123
+// zbr:selfhost/Lexer.zbr:1129
                 (try self.scanString(c, ln, cl));
             },
             else => {
-// zbr:selfhost/Lexer.zbr:1125
+// zbr:selfhost/Lexer.zbr:1131
                 (try self.scanOperator(ln, cl));
             },
         }
     }
 
-    // zbr:selfhost/Lexer.zbr:1129
+    // zbr:selfhost/Lexer.zbr:1135
     pub fn run(self: *_zbr_ty_Lexer) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Lexer.zbr:1130
+// zbr:selfhost/Lexer.zbr:1136
         var atLineStart: bool = true;
-// zbr:selfhost/Lexer.zbr:1131
+// zbr:selfhost/Lexer.zbr:1137
         while (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:1132
+// zbr:selfhost/Lexer.zbr:1138
             if (atLineStart) {
-// zbr:selfhost/Lexer.zbr:1133
+// zbr:selfhost/Lexer.zbr:1139
                 atLineStart = false;
-// zbr:selfhost/Lexer.zbr:1134
+// zbr:selfhost/Lexer.zbr:1140
                 const lk = self.classifyLine();
-// zbr:selfhost/Lexer.zbr:1135
+// zbr:selfhost/Lexer.zbr:1141
                 switch (_zbr_val(lk)) {
                     .empty => {
-// zbr:selfhost/Lexer.zbr:1137
-                        const ln: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:1138
-                        const cl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:1139
-                        self.advanceNewline();
-// zbr:selfhost/Lexer.zbr:1140
-                        if (((((self.parenDepth == 0) and (self.bracketDepth == 0)) or self.afterLambdaParams) or self.inLambdaBody())) {
-// zbr:selfhost/Lexer.zbr:1141
-                            self.emit(_zbr_ty_TokenKind{ .eol = {} }, "\n", ln, cl);
-// zbr:selfhost/Lexer.zbr:1142
-                            if (self.afterLambdaParams) {
 // zbr:selfhost/Lexer.zbr:1143
-                                self.afterLambdaParams = false;
+                        const ln: i64 = self.line;
 // zbr:selfhost/Lexer.zbr:1144
+                        const cl: i64 = self.col();
+// zbr:selfhost/Lexer.zbr:1145
+                        self.advanceNewline();
+// zbr:selfhost/Lexer.zbr:1146
+                        if (((((self.parenDepth == 0) and (self.bracketDepth == 0)) or self.afterLambdaParams) or self.inLambdaBody())) {
+// zbr:selfhost/Lexer.zbr:1147
+                            self.emit(_zbr_ty_TokenKind{ .eol = {} }, "\n", ln, cl);
+// zbr:selfhost/Lexer.zbr:1148
+                            if (self.afterLambdaParams) {
+// zbr:selfhost/Lexer.zbr:1149
+                                self.afterLambdaParams = false;
+// zbr:selfhost/Lexer.zbr:1150
                                 self.pushLambda();
                             }
                         }
-// zbr:selfhost/Lexer.zbr:1145
+// zbr:selfhost/Lexer.zbr:1151
                         atLineStart = true;
                         continue;
                     },
                     .whitespace_only => {
-// zbr:selfhost/Lexer.zbr:1148
+// zbr:selfhost/Lexer.zbr:1154
                         while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:1149
+// zbr:selfhost/Lexer.zbr:1155
                             self.pos = (self.pos + 1);
                         }
-// zbr:selfhost/Lexer.zbr:1150
+// zbr:selfhost/Lexer.zbr:1156
                         if (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:1151
+// zbr:selfhost/Lexer.zbr:1157
                             self.advanceNewline();
                         }
-// zbr:selfhost/Lexer.zbr:1152
+// zbr:selfhost/Lexer.zbr:1158
                         atLineStart = true;
                         continue;
                     },
                     .comment_only => {
-// zbr:selfhost/Lexer.zbr:1155
+// zbr:selfhost/Lexer.zbr:1161
                         while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:1156
+// zbr:selfhost/Lexer.zbr:1162
                             self.pos = (self.pos + 1);
                         }
-// zbr:selfhost/Lexer.zbr:1157
+// zbr:selfhost/Lexer.zbr:1163
                         if (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
-// zbr:selfhost/Lexer.zbr:1158
+// zbr:selfhost/Lexer.zbr:1164
                             self.advanceNewline();
                         }
-// zbr:selfhost/Lexer.zbr:1159
+// zbr:selfhost/Lexer.zbr:1165
                         atLineStart = true;
                         continue;
                     },
                     .block_comment_only => {
-// zbr:selfhost/Lexer.zbr:1165
-                        while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and ((_zbr_at(self.src, self.pos) == ' ') or (_zbr_at(self.src, self.pos) == '\t')))) {
-// zbr:selfhost/Lexer.zbr:1166
-                            self.pos = (self.pos + 1);
-                        }
-// zbr:selfhost/Lexer.zbr:1167
-                        (try self.scanBlockComment());
-// zbr:selfhost/Lexer.zbr:1168
-                        while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:1169
-                            self.pos = (self.pos + 1);
-                        }
-// zbr:selfhost/Lexer.zbr:1170
-                        if (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
 // zbr:selfhost/Lexer.zbr:1171
+                        while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and ((_zbr_at(self.src, self.pos) == ' ') or (_zbr_at(self.src, self.pos) == '\t')))) {
+// zbr:selfhost/Lexer.zbr:1172
+                            self.pos = (self.pos + 1);
+                        }
+// zbr:selfhost/Lexer.zbr:1173
+                        (try self.scanBlockComment());
+// zbr:selfhost/Lexer.zbr:1174
+                        while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
+// zbr:selfhost/Lexer.zbr:1175
+                            self.pos = (self.pos + 1);
+                        }
+// zbr:selfhost/Lexer.zbr:1176
+                        if (_zebra_lt(self.pos, @as(i64, @intCast(self.src.len)))) {
+// zbr:selfhost/Lexer.zbr:1177
                             self.advanceNewline();
                         }
-// zbr:selfhost/Lexer.zbr:1172
+// zbr:selfhost/Lexer.zbr:1178
                         atLineStart = true;
                         continue;
                     },
                     .has_content => {
-// zbr:selfhost/Lexer.zbr:1175
+// zbr:selfhost/Lexer.zbr:1181
                         self.curLineLevel = self.peekLineLevel();
-// zbr:selfhost/Lexer.zbr:1176
+// zbr:selfhost/Lexer.zbr:1182
                         if ((((self.parenDepth == 0) and (self.bracketDepth == 0)) or self.inLambdaBody())) {
-// zbr:selfhost/Lexer.zbr:1177
+// zbr:selfhost/Lexer.zbr:1183
                             (try self.processIndentation());
                         }
                     },
                 }
             }
-// zbr:selfhost/Lexer.zbr:1179
+// zbr:selfhost/Lexer.zbr:1185
             const c: u8 = _zbr_at(self.src, self.pos);
-// zbr:selfhost/Lexer.zbr:1181
+// zbr:selfhost/Lexer.zbr:1187
             if (((c == ' ') or (c == '\t'))) {
-// zbr:selfhost/Lexer.zbr:1182
+// zbr:selfhost/Lexer.zbr:1188
                 self.pos = (self.pos + 1);
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:1185
-            if ((c == '\n')) {
-// zbr:selfhost/Lexer.zbr:1186
-                const ln: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:1187
-                const cl: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:1188
-                self.advanceNewline();
-// zbr:selfhost/Lexer.zbr:1189
-                if (((((self.parenDepth == 0) and (self.bracketDepth == 0)) or self.afterLambdaParams) or self.inLambdaBody())) {
-// zbr:selfhost/Lexer.zbr:1190
-                    self.emit(_zbr_ty_TokenKind{ .eol = {} }, "\n", ln, cl);
 // zbr:selfhost/Lexer.zbr:1191
-                    if (self.afterLambdaParams) {
+            if ((c == '\n')) {
 // zbr:selfhost/Lexer.zbr:1192
-                        self.afterLambdaParams = false;
+                const ln: i64 = self.line;
 // zbr:selfhost/Lexer.zbr:1193
+                const cl: i64 = self.col();
+// zbr:selfhost/Lexer.zbr:1194
+                self.advanceNewline();
+// zbr:selfhost/Lexer.zbr:1195
+                if (((((self.parenDepth == 0) and (self.bracketDepth == 0)) or self.afterLambdaParams) or self.inLambdaBody())) {
+// zbr:selfhost/Lexer.zbr:1196
+                    self.emit(_zbr_ty_TokenKind{ .eol = {} }, "\n", ln, cl);
+// zbr:selfhost/Lexer.zbr:1197
+                    if (self.afterLambdaParams) {
+// zbr:selfhost/Lexer.zbr:1198
+                        self.afterLambdaParams = false;
+// zbr:selfhost/Lexer.zbr:1199
                         self.pushLambda();
                     }
                 }
-// zbr:selfhost/Lexer.zbr:1194
+// zbr:selfhost/Lexer.zbr:1200
                 atLineStart = true;
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:1197
+// zbr:selfhost/Lexer.zbr:1203
             if ((c == '#')) {
-// zbr:selfhost/Lexer.zbr:1198
+// zbr:selfhost/Lexer.zbr:1204
                 while ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) != '\n'))) {
-// zbr:selfhost/Lexer.zbr:1199
+// zbr:selfhost/Lexer.zbr:1205
                     self.pos = (self.pos + 1);
                 }
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:1202
+// zbr:selfhost/Lexer.zbr:1208
             if (((c == '/') and (self.peek1() == '#'))) {
-// zbr:selfhost/Lexer.zbr:1203
+// zbr:selfhost/Lexer.zbr:1209
                 (try self.scanBlockComment());
                 continue;
             }
-// zbr:selfhost/Lexer.zbr:1206
+// zbr:selfhost/Lexer.zbr:1212
             (try self.scanToken());
         }
-// zbr:selfhost/Lexer.zbr:1208
+// zbr:selfhost/Lexer.zbr:1214
         if ((!atLineStart)) {
-// zbr:selfhost/Lexer.zbr:1209
+// zbr:selfhost/Lexer.zbr:1215
             self.emit(_zbr_ty_TokenKind{ .eol = {} }, "", self.line, self.col());
         }
-// zbr:selfhost/Lexer.zbr:1211
+// zbr:selfhost/Lexer.zbr:1217
         const eofCol: i64 = self.col();
-// zbr:selfhost/Lexer.zbr:1212
+// zbr:selfhost/Lexer.zbr:1218
         const eofLn: i64 = self.line;
-// zbr:selfhost/Lexer.zbr:1213
+// zbr:selfhost/Lexer.zbr:1219
         while (_zebra_gt(self.indentDepth, 0)) {
-// zbr:selfhost/Lexer.zbr:1214
+// zbr:selfhost/Lexer.zbr:1220
             self.emit(_zbr_ty_TokenKind{ .dedent = {} }, "", eofLn, eofCol);
-// zbr:selfhost/Lexer.zbr:1215
+// zbr:selfhost/Lexer.zbr:1221
             self.indentDepth = (self.indentDepth - 1);
         }
-// zbr:selfhost/Lexer.zbr:1216
+// zbr:selfhost/Lexer.zbr:1222
         self.emit(_zbr_ty_TokenKind{ .eof = {} }, "", eofLn, eofCol);
     }
 

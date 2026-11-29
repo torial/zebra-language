@@ -17,7 +17,7 @@
 #     annotate explicitly where needed.
 
 use Ast exposing StmtYield, Module, Decl, DeclUse, DeclNamespace, DeclClass, DeclInterface, DeclStruct, DeclMixin, DeclExtend, DeclEnum, DeclUnion, DeclSig, DeclTypeAlias, DeclMethod, DeclInit, DeclVar, EnumMember, UnionVariant, TypeRef, NamedTypeRef, GenericTypeRef, TupleTypeRef, AliasAppliedTypeRef, FnTypeRef, Modifiers, Param, ParamMode, Span, TypeParam, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, StmtRaise, StmtTryCatch, StmtBranch, StmtAllocate, StmtCopyOut, StmtWith, StmtIn, StmtDestruct, StmtContract, ContractKind, ExprOrelse, BranchOn, StructFieldPat, StructPat, CatchClause, StmtPrint, AssignOp, ElseIf, Expr, ExprIdent, ExprMember, ExprCall, ExprIndex, ExprSlice, ExprBinary, ExprUnary, ExprBoolLit, ExprIntLit, ExprFloatLit, ExprCharLit, ExprStringLit, ExprZigLit, ExprStringInterp, ExprTry, ExprToNonNil, ExprExcept, ExprTypeCheck, ExceptField, IntBase, BinaryOp, UnaryOp, StringKind, StringPart, Arg, ExprLambda, LambdaBody, ExprTuple, ExprArrayLit, ExprListLit, ExprSetLit, ExprDictLit, DictEntry, ExprOld, ExprCatch, ExprChainedCmp, ExprOptChain, ExprIf
-use Parser exposing useBindName, PNode, PModule, PClass, PExtend, PEnum, PField, PMethod, PInit, PReturn, PIf, PWhile, PForIn, PForNum, PVar, PAssign, PAssert, PRaise, PTryCatch, PMember, PCall, PNamedArg, PIndex, PSlice, PBinary, PUnary, PParam, PUnionDecl, PUnionVariant, PSig, PTypeAlias, PBranch, PBranchOn, PExcept, PExceptField, PStringInterp, PLambda, PCaptureVar, PWith, POrelse, PDestruct, PTupleLit, PCatch, PChainedCmp, POptChain, PIfExpr
+use Parser exposing useBindName, cueDeclName, PNode, PModule, PClass, PExtend, PEnum, PField, PMethod, PInit, PReturn, PIf, PWhile, PForIn, PForNum, PVar, PAssign, PAssert, PRaise, PTryCatch, PMember, PCall, PNamedArg, PIndex, PSlice, PBinary, PUnary, PParam, PUnionDecl, PUnionVariant, PSig, PTypeAlias, PBranch, PBranchOn, PExcept, PExceptField, PStringInterp, PLambda, PCaptureVar, PWith, POrelse, PDestruct, PTupleLit, PCatch, PChainedCmp, POptChain, PIfExpr
 
 def zspan(): Span
     return Span(0, 0, 0, 0)
@@ -343,12 +343,19 @@ class ASTBuilder
     # a BARE reference in the current method means (those the method does not declare itself).
     var mx_fields: HashMap(str, str)
     var mx_bare: HashMap(str, bool)
+    var next_nid: int   # operator cues: Ast.ExprBinary.nid and its siblings, 1.. per module
 
     cue init()
         .next_old_uid = 0
+        .next_nid = 0
         .file = ""
         .mx_fields = HashMap()
         .mx_bare = HashMap()
+
+    # A fresh node id (Ast.ExprBinary.nid). 0 is never handed out: it means "synthesized".
+    def nid(): int
+        .next_nid = .next_nid + 1
+        return .next_nid
 
     # Entry point: convert a parsed PModule into a full Ast.zbr Module.
     static def build(pm: PModule, file: str): Module throws
@@ -630,7 +637,9 @@ class ASTBuilder
         # never set by anything.
         mods.is_extern = m.is_extern
         mods.is_cue = m.is_cue
-        return Decl.method(DeclMethod(nameSpan(m.line, m.col, m.name), mods, m.name, m.type_params, params, ret_type, stmts_list, false, m.throws_, req_exprs, ens_exprs, m.tags, m.deprecated))
+        # an operator / index cue is built under its mangled name (Parser.cueDeclName), so its
+        # overloads are distinct members to every pass after this one, both emitters included
+        return Decl.method(DeclMethod(nameSpan(m.line, m.col, m.name), mods, cueDeclName(m), m.type_params, params, ret_type, stmts_list, false, m.throws_, req_exprs, ens_exprs, m.tags, m.deprecated))
 
     # ── Init (cue init) ───────────────────────────────────────────────────────
 
@@ -790,8 +799,8 @@ class ASTBuilder
                     var bop = BinaryOp.div
                     if pa.op == "%="
                         bop = BinaryOp.mod
-                    const folded = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop, target_expr, value_expr))
-                    return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded))
+                    const folded = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop, target_expr, value_expr, .nid()))
+                    return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded, .nid(), pa.op))
                 # BUG-320, the compound half. An INDEX target desugars EVERY remaining
                 # compound operator exactly as `/=` and `%=` are desugared above -- which is
                 # what that comment already proposed: "worth fixing for all of them
@@ -833,15 +842,15 @@ class ASTBuilder
                 # that is decided. Same double-evaluation cost as the four above.
                 if pa.op == "+%=" or pa.op == "-%=" or pa.op == "*%=" or pa.op == "+|=" or pa.op == "-|=" or pa.op == "*|=" or pa.op == "<<|="
                     const bop_ws = .compoundBinaryOp(pa.op)?
-                    const folded_ws = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop_ws, target_expr, value_expr))
-                    return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded_ws))
+                    const folded_ws = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop_ws, target_expr, value_expr, .nid()))
+                    return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded_ws, .nid(), pa.op))
                 if pa.op != "="
                     if target_expr is Expr.index
                         const bop_ix = .compoundBinaryOp(pa.op)?
-                        const folded_ix = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop_ix, target_expr, value_expr))
-                        return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded_ix))
+                        const folded_ix = Expr.binary(ExprBinary(Span(pa.line, pa.col, pa.line, pa.col), bop_ix, target_expr, value_expr, .nid()))
+                        return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, AssignOp.assign, folded_ix, .nid(), pa.op))
                 const op = .toAssignOp(pa.op)?
-                return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, op, value_expr))
+                return Stmt.assign(StmtAssign(Span(pa.line, pa.col, pa.line, pa.col), target_expr, op, value_expr, .nid()))
 
             on PNode.stmt_assert as pas
                 const cond_expr = .buildExpr(pas.cond.at(0))?
@@ -1205,12 +1214,19 @@ class ASTBuilder
                     else
                         const av = .buildExpr(arg_pn)?
                         args.add(Arg(spanOf(av), nil, av))
-                return Expr.call(ExprCall(spanOf(callee_expr), callee_expr, args))
+                return Expr.call(ExprCall(spanOf(callee_expr), callee_expr, args, .nid()))
 
             on PNode.expr_index as pix
                 const obj_expr = .buildExpr(pix.object.at(0))?
+                if pix.index.len > 1
+                    # `a[i, j]`: the indices as one tuple, as Python has it (`a[(i, j)]`)
+                    var ix_elems = List(Expr)()
+                    for ix_pn in pix.index
+                        ix_elems.add(.buildExpr(ix_pn)?)
+                    const ix_tup = Expr.tuple_lit(ExprTuple(spanOfFirst(ix_elems), ix_elems))
+                    return Expr.index(ExprIndex(spanOf(obj_expr), obj_expr, ix_tup, .nid()))
                 const idx_expr = .buildExpr(pix.index.at(0))?
-                return Expr.index(ExprIndex(spanOf(obj_expr), obj_expr, idx_expr))
+                return Expr.index(ExprIndex(spanOf(obj_expr), obj_expr, idx_expr, .nid()))
 
             on PNode.expr_slice as psl
                 const obj_expr = .buildExpr(psl.object.at(0))?
@@ -1246,7 +1262,7 @@ class ASTBuilder
                             var isp2: Span = spanOf(right_expr)
                             raise .file + ":" + isp2.line.toString() + ":" + isp2.col.toString() + ": error: `is` takes a type or a union variant on its right (`x is T`, `x is U.v`); to test for nil, write `x == nil`"
                 const op = .toBinaryOp(pb.op)?
-                return Expr.binary(ExprBinary(spanOf(left_expr), op, left_expr, right_expr))
+                return Expr.binary(ExprBinary(spanOf(left_expr), op, left_expr, right_expr, .nid()))
 
             on PNode.expr_orelse as po
                 const expr_val = .buildExpr(po.expr.at(0))?
@@ -1292,7 +1308,7 @@ class ASTBuilder
                     next_old_uid = next_old_uid + 1
                     return Expr.old_(ExprOld(spanOf(operand_expr), uid, operand_expr))
                 const op = .toUnaryOp(pu.op)?
-                return Expr.unary(ExprUnary(spanOf(operand_expr), op, operand_expr))
+                return Expr.unary(ExprUnary(spanOf(operand_expr), op, operand_expr, .nid()))
 
             on PNode.expr_try as inner
                 const inner_expr = .buildExpr(inner)?

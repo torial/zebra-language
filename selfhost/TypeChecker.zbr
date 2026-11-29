@@ -11,7 +11,8 @@
 #
 # Roadmap: see selfhost/TYPECHECKER_ROADMAP.md.
 
-use Ast exposing Span, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
+use Ast exposing Span, ExprStringInterp, ExprUnary, ExprSlice, ExprIsNil, ExprTypeCheck, ExceptField, ExprOptChain, DictEntry, StmtAllocate, StmtCopyOut, Modifiers, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
+use Parser exposing isOpCueName
 use AstWalk exposing bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
 
 # ── internString — storage-boundary copy ─────────────────────────────────────
@@ -1566,6 +1567,8 @@ struct Diagnostic
 
 class InferCtx
     var module_types: ModuleTypes
+    # operator cues (2026-11-28): node id -> the cue call it lowers to (lowerCues reads it)
+    var cue_sites: HashMap(str, str)
     var dep_types: ModuleTypes
     var current_class: str
     var scope: HashMap(str, Type_)
@@ -1677,6 +1680,7 @@ class InferCtx
         .module_types = module_types
         .dep_types = ModuleTypes()
         .current_class = current_class
+        .cue_sites = HashMap()
         scope = HashMap()
         .current_return_type = nil
         .current_yield_type = nil
@@ -2116,6 +2120,23 @@ class InferCtx
             if pt != nil
                 return pt
             return .dep_types.methodParamTypeAt(bare, method_name, idx)
+        return nil
+
+    def recordCue(nid: int, enc: str)
+        .cue_sites.put(nid.toString(), enc)
+
+    # The ClassTypes for a class or struct in this module or a dep, by the same lookup as
+    # hasClassAny below.
+    def classTypesAny(class_name: str): ClassTypes?
+        if .module_types.classOf(class_name) as own
+            return own
+        if .dep_types.classOf(class_name) as dep
+            return dep
+        var bare: str = stripModulePrefix(class_name)
+        if bare != class_name
+            if .module_types.classOf(bare) as own2
+                return own2
+            return .dep_types.classOf(bare)
         return nil
 
     def hasClassAny(class_name: str): bool
@@ -4680,10 +4701,16 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                     return bm_ret
                 if unknownUserMember(tn, m.member, ctx)
                     var owning_mixin: str = mixinOwningField(tn, m.member, ctx)
+                    var mv_none = List(Type_)()
                     if owning_mixin != ""
                         # BUG-595: the state is the mixin's; the class reaches it by methods.
                         ctx.addErr(ctx.file, m.span.line, m.span.col,
                                    "field '" + m.member + "' belongs to mixin '" + owning_mixin + "' and is private to it -- reach it through the mixin's methods")
+                    else if isOpCueName(m.member) and resolveCue(tn, m.member, mv_none, ctx).family
+                        # an operator cue's overloads are told apart by the call's arguments,
+                        # so a method VALUE `a.plus` cannot pick one (Fable's review item 6)
+                        ctx.addErr(ctx.file, m.span.line, m.span.col,
+                                   "`" + m.member + "` on '" + tn + "' is an operator cue, overloaded by parameter types, so `." + m.member + "` without a call cannot pick an overload -- call it (`." + m.member + "(x)`) or write a lambda (`def(x: T): R = v." + m.member + "(x)`)")
                     else
                         ctx.addErr(ctx.file, m.span.line, m.span.col,
                                    "'" + tn + "' has no field '" + m.member + "'" + fieldListHint(tn, ctx))
@@ -4741,6 +4768,11 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                 return Type_.unknown_
             return Type_.unresolved
         on Expr.call as c
+            # operator cues called by name: `a.plus(b)` has the chosen overload's return type
+            if resolveNamedCue(c, ctx) as inr
+                if inr.name != ""
+                    return inr.ret
+                return Type_.unknown_
             # §28a: `ObjectPool(Bullet)(n)` -- a pool of T, typed `ObjectPool(T)` so
             # `pool.take()` is a T? (it was untyped, and every use downstream guessed).
             branch c.callee
@@ -5989,6 +6021,11 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
         on Expr.binary as b
             var lt: Type_ = inferExpr(b.left, ctx)
             var rt: Type_ = inferExpr(b.right, ctx)
+            # operator cues: `a + b` on a user type has its cue's return type
+            if userClassOperand(lt, ctx) != nil or userClassOperand(rt, ctx) != nil
+                if resolveBinaryCue(b, lt, rt, ctx) as ibr
+                    if ibr.name != ""
+                        return ibr.ret
             # SIMD (§32): a vector operand makes the comparison a MASK (boolxN) and the
             # arithmetic a vector of the same type. Checked before the scalar arms so
             # `==` on vectors is not typed bool_ and `+` is not left unknown_.
@@ -6187,6 +6224,13 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                     if intLitSuffix(un_il.text) != ""
                         return suffixedIntType(un_il, true, ctx)
             var un_t: Type_ = inferExpr(eun.operand, ctx)
+            if eun.op == UnaryOp.neg
+                if userClassOperand(un_t, ctx) as un_cls     # `cue negate()`
+                    var un_none = List(Type_)()
+                    var un_cr: CueRes = resolveCue(un_cls, "negate", un_none, ctx)
+                    if un_cr.name != ""
+                        return un_cr.ret
+                    return Type_.unknown_
             var un_ln: int = exprSpanLine(eun.operand)
             var un_cl: int = exprSpanCol(eun.operand)
             branch eun.op
@@ -6219,6 +6263,11 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
             if isStrListCallExpr(ei.object)
                 return Type_.string_
             var idx_recv: Type_ = inferExpr(ei.object, ctx)
+            if userClassOperand(idx_recv, ctx) as idx_cls     # `cue at(...)`
+                var idx_cr: CueRes = resolveCue(idx_cls, "at", cueIndexArgs(ei.index, ctx), ctx)
+                if idx_cr.name != ""
+                    return idx_cr.ret
+                return Type_.unknown_
             branch idx_recv
                 on Type_.string_
                     # BUG-225. `s[i]` is a BYTE and always was; only the TYPE lied.
@@ -6816,16 +6865,8 @@ def walkStmt(s: Stmt, ctx: InferCtx)
                                    "'" + olt.name + "' holds a lambda whose type cannot be named, so it cannot be reassigned -- give the lambda its parameter and return types (`def(x: int): int = ...`) or declare the variable with a function type (`var " + olt.name + ": def(int): int = ...`)")
             if is_compound
                 var lhs_t: Type_ = inferExpr(sasn.target, ctx)
-                # BUG-822: `v += w` with a class or struct on either side reached zig
-                # ("invalid pointer-pointer arithmetic operator"); so did `s += v` on a str.
-                var cc_e: Expr = sasn.target
-                var cc_c: str? = userClassOperand(lhs_t, ctx)
-                if cc_c == nil
-                    cc_e = sasn.value
-                    cc_c = userClassOperand(inferExpr(sasn.value, ctx), ctx)
-                if cc_c as cc_cn
-                    ctx.addErr(ctx.file, anchorLine(cc_e, sasn.span.line), anchorCol(cc_e, sasn.span.col),
-                               "`" + compoundOpText(sasn.op) + "` has no meaning for `" + cc_cn + "`: a class or struct has no arithmetic operator -- give it a method and call that (or assign: `v = v.plus(w)`)")
+                # BUG-822's refusal of `v += w` / `n += v` on a user type is cueAssignSite's now
+                # (checkStmt1): it resolves the type's Assign cue first.
                 # BUG-412: `s += "x"` on a str is concatenation (codegen lowers it to
                 # `s = _str_concat(s, x)`); only the other compound ops are refused.
                 var str_plus_eq: bool = false
@@ -9115,7 +9156,7 @@ def checkAddOperands(b: ExprBinary, file: str, ctx: InferCtx)
         ao_side = b.right
         ao_cn = userClassOperand(ao_r, ctx)
     if ao_cn as ao_c
-        ctx.addErr(file, exprSpanLine(ao_side), exprSpanCol(ao_side), "`+` has no meaning for `" + ao_c + "`: it joins strings and adds numbers, and a class or struct has no `+` operator -- give it a method and call that")
+        ctx.addErr(file, exprSpanLine(ao_side), exprSpanCol(ao_side), "`+` has no meaning for `" + ao_c + "`: it joins strings and adds numbers, and " + cueHintBin(b.op, ao_c))
 
 # BUG-822: `- * / %` and the wrapping / saturating forms on a class or struct value passed the
 # front end and reached zig ("type 'usize' does not support field access", "invalid
@@ -9135,7 +9176,7 @@ def checkClassArith(b: ExprBinary, file: str, ctx: InferCtx)
         var ca_op: str = plainOpText(b.op)
         if isWrapSatOp(b.op)
             ca_op = wrapSatOpText(b.op)
-        ctx.addErr(file, exprSpanLine(ca_side), exprSpanCol(ca_side), "`" + ca_op + "` has no meaning for `" + ca_c + "`: a class or struct has no arithmetic operator -- give it a method and call that")
+        ctx.addErr(file, exprSpanLine(ca_side), exprSpanCol(ca_side), "`" + ca_op + "` has no meaning for `" + ca_c + "`: " + cueHintBin(b.op, ca_c))
 
 # BUG-822: the compound assignments, spelled as written, for the refusal below.
 def compoundOpText(op: AssignOp): str
@@ -9153,6 +9194,989 @@ def compoundOpText(op: AssignOp): str
         on AssignOp.slashslash_eq   return "//="
         on AssignOp.starstar_eq     return "**="
         on AssignOp.assign          return "="
+
+# ── Operator and index cues (2026-11-28) ──────────────────────────────────────────────────
+# Fable's design, Sean: "build the cue operators now". A user type that declares `cue plus`
+# gives `a + b` a meaning; `cue at` / `cue set` give it `a[i, j]`. The checker is the ONLY place
+# that decides: it resolves each operator, index or by-name cue call on a user type to ONE
+# overload (by the declared parameter types -- AstBuilder built each overload under its mangled
+# name, Parser.cueMangle) and records the decision in ctx.cue_sites, keyed by the node's id
+# (Ast.ExprBinary.nid). lowerCues (below) then rewrites every recorded node into the plain
+# method call the emitters already handle, and NO operator on a user type reaches either
+# emitter. A recorded site lowerCues cannot reach is an internal error said in words, never a
+# silently unlowered `+` that zig would refuse.
+
+# The cue a binary operator calls on its LEFT operand ("" when the operator has none).
+# `//` and `**` are not Zebra operators; comparison is `compare` / `equals`, not these.
+def binCueName(op: BinaryOp): str
+    branch op
+        on BinaryOp.add
+            return "plus"
+        on BinaryOp.sub
+            return "minus"
+        on BinaryOp.mul
+            return "times"
+        on BinaryOp.div
+            return "div"
+        on BinaryOp.mod
+            return "rem"
+        else
+            return ""
+
+# The Assign cue a compound operator calls ("" when it has none).
+def assignCueName(op_text: str): str
+    if op_text == "+="
+        return "plusAssign"
+    if op_text == "-="
+        return "minusAssign"
+    if op_text == "*="
+        return "timesAssign"
+    if op_text == "/="
+        return "divAssign"
+    if op_text == "%="
+        return "remAssign"
+    return ""
+
+def assignOpText(sa: StmtAssign): str
+    if sa.orig_op != ""
+        return sa.orig_op
+    return compoundOpText(sa.op)
+
+def isFloatT(t: Type_): bool
+    branch t
+        on Type_.float_
+            return true
+        on Type_.float_n as _
+            return true
+        else
+            return false
+
+# What an overload's parameter and an argument are compared by: a user type by its bare name,
+# anything else by its tag.
+def cueTypeKey(t: Type_): str
+    var k: Type_ = t
+    if k is Type_.ref_to as k_r
+        k = k_r
+    if k is Type_.named as k_n
+        return stripModulePrefix(k_n)
+    # typeTag has no arm for the sized numbers (they all read "?"), so `f32` and `i16` would
+    # never match a parameter, nor be told apart; they are keyed by kind and width here
+    branch k
+        on Type_.int_n as kw
+            return "i" + kw.toString()
+        on Type_.uint_n as kuw
+            return "u" + kuw.toString()
+        on Type_.float_n as kfw
+            return "f" + kfw.toString()
+        else
+            return typeTag(k)
+
+def cueTypeShow(t: Type_): str
+    var k: Type_ = t
+    if k is Type_.ref_to as k_r
+        k = k_r
+    if k is Type_.named as k_n
+        return stripModulePrefix(k_n)
+    var tag: str = cueTypeKey(k)
+    if tag == "flt"
+        return "float"
+    if tag == "unk"
+        return "an unknown type"
+    return tag
+
+# 2: the argument IS the parameter's type; 1: an int (literal or variable) widened to a float
+# parameter, as a call argument is; 0: no fit. An argument whose type is unknown fits nothing --
+# an overload is never chosen on a guess.
+def cueArgFit(param: Type_, arg: Type_): int
+    var ak: str = cueTypeKey(arg)
+    if ak == "unk" or ak == "?" or ak == "ctx" or ak == "unres"
+        return 0
+    if cueTypeKey(param) == ak
+        return 2
+    if isFloatT(param) and isIntegerType(arg)
+        return 1
+    return 0
+
+class CueRes
+    var name: str        # the overload chosen (its mangled name), "" when none
+    var ambiguous: str   # the overloads that fit equally well, when more than one
+    var family: bool     # the class declares this cue at all (for the message)
+    var ret: Type_
+    var recv_left: bool  # a binary cue: true when the LEFT operand is the receiver
+    var cls: str
+
+    cue init(cls: str)
+        .name = ""
+        .ambiguous = ""
+        .family = false
+        .ret = Type_.unknown_
+        .recv_left = true
+        .cls = cls
+
+# The overload of `cue <cue>` on class `cls` that takes `args`: every exact fit beats every
+# widened one, and two fits of the same kind are ambiguous, never a pick.
+def resolveCue(cls: str, cue_name: str, args: List(Type_), ctx: InferCtx): CueRes
+    var res = CueRes(cls)
+    if ctx.classTypesAny(cls) as ct
+        var prefix: str = "zbrop_" + cue_name.lower()
+        var best: int = 0
+        var best_names = List(str)()
+        for mn in ct.method_returns.keys()
+            if mn == prefix or mn.startsWith(prefix + "_")
+                res.family = true
+                if ct.fnParamList(mn) as ps
+                    if ps.len == args.len
+                        var score: int = 2
+                        var fits: bool = true
+                        var i: int = 0
+                        while i < ps.len
+                            var pt: Type_ = Type_.unknown_
+                            if ps.at(i).type_ as ptr
+                                pt = typeFromRef(ptr)
+                            var f: int = cueArgFit(pt, args.at(i))
+                            if f == 0
+                                fits = false
+                            else if f < score
+                                score = f
+                            i = i + 1
+                        if fits
+                            if score > best
+                                best = score
+                                best_names = List(str)()
+                            if score == best
+                                best_names.add(mn)
+        if best_names.len == 1
+            res.name = best_names.at(0)
+            if ct.methodReturn(res.name) as mr
+                res.ret = mr
+            else
+                res.ret = Type_.void_
+        else if best_names.len > 1
+            var amb: str = ""
+            for bn in best_names
+                if amb != ""
+                    amb = amb + " and "
+                var sig_s: str = ""
+                if ct.fnParamList(bn) as bps
+                    for bp in bps
+                        if sig_s != ""
+                            sig_s = sig_s + ", "
+                        if bp.type_ as bpt
+                            sig_s = sig_s + cueTypeShow(typeFromRef(bpt))
+                amb = amb + "`" + cue_name + "(" + sig_s + ")`"
+            res.ambiguous = amb
+    return res
+
+def cueArgsShow(args: List(Type_)): str
+    var out: str = ""
+    for a in args
+        if out != ""
+            out = out + ", "
+        out = out + cueTypeShow(a)
+    return "(" + out + ")"
+
+# An operand whose evaluation cannot be observed: reordering it is safe.
+def cuePureExpr(e: Expr): bool
+    branch e
+        on Expr.ident
+            return true
+        on Expr.this_
+            return true
+        on Expr.int_lit
+            return true
+        on Expr.float_lit
+            return true
+        on Expr.string_lit
+            return true
+        on Expr.bool_lit
+            return true
+        on Expr.char_lit
+            return true
+        on Expr.nil_
+            return true
+        on Expr.member as pm
+            return cuePureExpr(pm.object)
+        else
+            return false
+
+def binOpShow(op: BinaryOp): str
+    if isWrapSatOp(op)
+        return wrapSatOpText(op)
+    return plainOpText(op)
+
+# The cue a binary operator resolves to on a user type, or nil when neither operand is one
+# (or the operator has no cue). `a + b` tries a's `plus(typeof b)`, then b's `rplus(typeof a)`.
+# A str on either side of `+` is concatenation and never a cue.
+def resolveBinaryCue(b: ExprBinary, lt: Type_, rt: Type_, ctx: InferCtx): CueRes?
+    var cue_name: str = binCueName(b.op)
+    if cue_name == ""
+        return nil
+    var lc: str? = userClassOperand(lt, ctx)
+    var rc: str? = userClassOperand(rt, ctx)
+    if lc == nil and rc == nil
+        return nil
+    if isString(lt) or isString(rt) or lt is Type_.str_slice or rt is Type_.str_slice
+        return nil
+    var any_family: bool = false
+    if lc as lcn
+        var la = List(Type_)()
+        la.add(rt)
+        var lr: CueRes = resolveCue(lcn, cue_name, la, ctx)
+        any_family = lr.family
+        if lr.name != "" or lr.ambiguous != ""
+            lr.recv_left = true
+            return lr
+    if rc as rcn
+        var ra = List(Type_)()
+        ra.add(lt)
+        var rr: CueRes = resolveCue(rcn, "r" + cue_name, ra, ctx)
+        if rr.name != "" or rr.ambiguous != ""
+            rr.recv_left = false
+            return rr
+        if rr.family
+            any_family = true
+    var none = CueRes("")
+    none.family = any_family
+    return none
+
+# The argument types an index passes to `at` / `set`: `a[i, j]` is a tuple of indices.
+def cueIndexArgs(index: Expr, ctx: InferCtx): List(Type_)
+    var out = List(Type_)()
+    if index is Expr.tuple_lit as itl
+        for ie in itl.elems
+            out.add(inferExpr(ie, ctx))
+    else
+        out.add(inferExpr(index, ctx))
+    return out
+
+def cueIndexExprs(index: Expr): List(Expr)
+    var out = List(Expr)()
+    if index is Expr.tuple_lit as itl
+        for ie in itl.elems
+            out.add(ie)
+    else
+        out.add(index)
+    return out
+
+# A STRUCT receiver of `set` or an Assign cue changes the value it is called on, so it must be a
+# PLACE -- a variable, a field, a chain of them. A struct temporary (`f().p += q`, `grid()[i] = v`)
+# would be changed and thrown away; refused naming the hoist (Fable's rule 7 and review item 2).
+def cueStructTemp(cls: str, recv: Expr, ctx: InferCtx): bool
+    if ctx.classTypesAny(cls) as sct
+        if sct.is_struct and not cuePureExpr(recv)
+            return true
+    return false
+
+def cueRefuseStructTemp(cls: str, what: str, recv: Expr, file: str, ln: int, cl: int, ctx: InferCtx)
+    ctx.addErr(file, ln, cl, "`" + cls + "` is a struct, and " + what + " changes the value it is called on -- here that is a temporary, which would be changed and thrown away; bind it to a `var` first and write through that")
+
+# The class a user-type receiver names, or nil.
+def cueRecvClass(e: Expr, ctx: InferCtx): str?
+    return userClassOperand(inferExpr(e, ctx), ctx)
+
+# The by-name call of an operator cue, `a.plus(b)` / `a.at(1, 2)`: resolved like the operator.
+# nil when the callee is not a member call naming an operator cue on a class that declares it.
+def resolveNamedCue(c: ExprCall, ctx: InferCtx): CueRes?
+    if c.callee is Expr.member as cm
+        if not isOpCueName(cm.member)
+            return nil
+        if cueRecvClass(cm.object, ctx) as ncls
+            var nargs = List(Type_)()
+            for a in c.args
+                nargs.add(inferExpr(a.value, ctx))
+            var nr: CueRes = resolveCue(ncls, cm.member, nargs, ctx)
+            if nr.family
+                return nr
+    return nil
+
+def cueRefuseAmbiguous(r: CueRes, cue_name: str, args: List(Type_), file: str, line: int, col: int, ctx: InferCtx)
+    ctx.addErr(file, line, col, "`cue " + cue_name + "` on `" + r.cls + "` has more than one overload that takes " + cueArgsShow(args) + " equally well (" + r.ambiguous + ") -- make the argument's type exact, e.g. `2.0` rather than `2` for a float")
+
+# A binary operator on a user type: record the cue it resolves to. True when this site was a
+# cue (recorded, or refused as ambiguous); false leaves it to the BUG-822 refusals, which name
+# the cue that would give it a meaning.
+def cueBinarySite(b: ExprBinary, file: str, ctx: InferCtx): bool
+    var lt: Type_ = inferExpr(b.left, ctx)
+    var rt: Type_ = inferExpr(b.right, ctx)
+    if resolveBinaryCue(b, lt, rt, ctx) as r
+        if r.ambiguous != ""
+            var aargs = List(Type_)()
+            if r.recv_left
+                aargs.add(rt)
+            else
+                aargs.add(lt)
+            var acue: str = binCueName(b.op)
+            if not r.recv_left
+                acue = "r" + acue
+            cueRefuseAmbiguous(r, acue, aargs, file, exprSpanLine(b.left), exprSpanCol(b.left), ctx)
+            return true
+        if r.name != ""
+            # the r-form calls the RIGHT operand's method, so it is evaluated first; when both
+            # operands could be observed in either order, say so rather than reorder silently
+            if not r.recv_left and not cuePureExpr(b.left) and not cuePureExpr(b.right)
+                ctx.addErr(file, exprSpanLine(b.left), exprSpanCol(b.left), "`" + binOpShow(b.op) + "` here calls `cue r" + binCueName(b.op) + "` on the RIGHT operand, which would evaluate it before the left one -- bind one of them to a `var` first, so the order is the one you wrote")
+                return true
+            if b.nid == 0
+                return false
+            var side: str = "L"
+            if not r.recv_left
+                side = "R"
+            ctx.recordCue(b.nid, "bin|" + r.name + "|" + side)
+            return true
+    return false
+
+# What the BUG-822 refusals add when an operator has a cue that would give it meaning.
+def cueHintBin(op: BinaryOp, cls: str): str
+    var cue_name: str = binCueName(op)
+    if cue_name == ""
+        return "a class or struct has no `" + binOpShow(op) + "` operator"
+    return "`" + cls + "` declares no `cue " + cue_name + "` for these operand types, and the other operand's type no `cue r" + cue_name + "` -- declare one (`cue " + cue_name + "(other: " + cls + "): " + cls + "`), or give it a method and call that"
+
+# `-a`: `cue negate()`. True when the site was a cue (recorded or refused here).
+def cueUnarySite(u: ExprUnary, file: str, ctx: InferCtx): bool
+    if u.op != UnaryOp.neg
+        return false
+    if userClassOperand(inferExpr(u.operand, ctx), ctx) as ucls
+        var u_none = List(Type_)()
+        var ur: CueRes = resolveCue(ucls, "negate", u_none, ctx)
+        if ur.name != "" and u.nid != 0
+            ctx.recordCue(u.nid, "un|" + ur.name)
+            return true
+        ctx.addErr(file, exprSpanLine(u.operand), exprSpanCol(u.operand), "unary `-` has no meaning for `" + ucls + "`: it declares no `cue negate()` -- declare one, or give it a method and call that")
+        return true
+    return false
+
+# `a[i]` / `a[i, j]` read on a user type: `cue at`. True when the site was a cue.
+def cueIndexSite(ix: ExprIndex, file: str, ctx: InferCtx): bool
+    if cueRecvClass(ix.object, ctx) as icls
+        var iargs: List(Type_) = cueIndexArgs(ix.index, ctx)
+        var ir: CueRes = resolveCue(icls, "at", iargs, ctx)
+        if ir.ambiguous != ""
+            cueRefuseAmbiguous(ir, "at", iargs, file, ix.span.line, ix.span.col, ctx)
+            return true
+        if ir.name != "" and ix.nid != 0
+            ctx.recordCue(ix.nid, "at|" + ir.name)
+            return true
+        if ir.family
+            ctx.addErr(file, ix.span.line, ix.span.col, "'" + icls + "' has no index operator that takes " + cueArgsShow(iargs) + ": no `cue at` overload declares those parameter types")
+        else
+            ctx.addErr(file, ix.span.line, ix.span.col, "'" + icls + "' has no index operator: it declares no `cue at(...)` -- declare one (`cue at(i: int): T`), or give it a method and call that (`v.get(i)`)")
+        return true
+    return false
+
+# `a.plus(b)` by name. True when the site was a cue (recorded or refused here).
+def cueNamedSite(c: ExprCall, file: str, ctx: InferCtx): bool
+    if resolveNamedCue(c, ctx) as nr
+        var nargs = List(Type_)()
+        for a in c.args
+            nargs.add(inferExpr(a.value, ctx))
+        var ncue: str = ""
+        if c.callee is Expr.member as ncm
+            ncue = ncm.member
+        if nr.ambiguous != ""
+            cueRefuseAmbiguous(nr, ncue, nargs, file, c.span.line, c.span.col, ctx)
+            return true
+        if nr.name != "" and c.nid != 0
+            ctx.recordCue(c.nid, "ren|" + nr.name)
+            return true
+        ctx.addErr(file, c.span.line, c.span.col, "no `cue " + ncue + "` on `" + nr.cls + "` takes " + cueArgsShow(nargs) + " -- its overloads are told apart by their parameter types")
+        return true
+    return false
+
+# An assignment whose target or value is a user type. Records the cue it lowers to, or refuses;
+# true when it did either (the caller then checks only the operands, not the desugared binary
+# `a /= b` arrived as -- a user type never resolves `div` and rebinds; rule 5).
+def cueAssignSite(sa: StmtAssign, file: str, ctx: InferCtx): bool
+    var op_text: str = assignOpText(sa)
+    var compound: bool = op_text != "="
+    var rhs: Expr = sa.value
+    if sa.orig_op != ""
+        if sa.value is Expr.binary as ob
+            rhs = ob.right
+    # a[i] = v, a[i] op= v on a user type
+    if sa.target is Expr.index as tix
+        if cueRecvClass(tix.object, ctx) as tcls
+            var targs: List(Type_) = cueIndexArgs(tix.index, ctx)
+            var ar: CueRes = resolveCue(tcls, "at", targs, ctx)
+            var vt: Type_ = inferExpr(rhs, ctx)
+            if cueStructTemp(tcls, tix.object, ctx)
+                cueRefuseStructTemp(tcls, "`[...] " + op_text + "` (its `cue set`)", tix.object, file, tix.span.line, tix.span.col, ctx)
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            if not compound
+                var sargs = List(Type_)()
+                for ta in targs
+                    sargs.add(ta)
+                sargs.add(vt)
+                var sr: CueRes = resolveCue(tcls, "set", sargs, ctx)
+                if sr.ambiguous != ""
+                    cueRefuseAmbiguous(sr, "set", sargs, file, tix.span.line, tix.span.col, ctx)
+                else if sr.name != "" and sa.nid != 0
+                    ctx.recordCue(sa.nid, "set|" + sr.name)
+                else
+                    ctx.addErr(file, tix.span.line, tix.span.col, "'" + tcls + "' cannot be assigned through `[...]`: it declares no `cue set` taking " + cueArgsShow(sargs) + " (the indices, then the value)")
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            # compound on an index: t = a.at(i); t op= v; a.set(i, t)   (Fable's rule 6)
+            if ar.ambiguous != ""
+                cueRefuseAmbiguous(ar, "at", targs, file, tix.span.line, tix.span.col, ctx)
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            if ar.name == ""
+                ctx.addErr(file, tix.span.line, tix.span.col, "`" + op_text + "` through `[...]` reads the element first, and '" + tcls + "' declares no `cue at` taking " + cueArgsShow(targs))
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            var et: Type_ = ar.ret
+            var sargs2 = List(Type_)()
+            for ta2 in targs
+                sargs2.add(ta2)
+            sargs2.add(et)
+            var sr2: CueRes = resolveCue(tcls, "set", sargs2, ctx)
+            if sr2.name == ""
+                ctx.addErr(file, tix.span.line, tix.span.col, "`" + op_text + "` through `[...]` stores the element back, and '" + tcls + "' declares no `cue set` taking " + cueArgsShow(sargs2) + " (the indices, then the element `at` returns)")
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            var elem_part: str = ""
+            if userClassOperand(et, ctx) as ecls
+                var acue: str = assignCueName(op_text)
+                var ea = List(Type_)()
+                ea.add(vt)
+                var er: CueRes = resolveCue(ecls, acue, ea, ctx)
+                if acue == "" or er.name == ""
+                    ctx.addErr(file, tix.span.line, tix.span.col, "`" + op_text + "` on an element of type `" + ecls + "` needs its `cue " + acue + "` taking " + cueArgsShow(ea) + " -- or write `a[i] = a[i] " + op_text.substring(0, op_text.len - 1) + " v`")
+                    cueCheckOperands(sa, rhs, file, ctx)
+                    return true
+                elem_part = "asg:" + er.name
+            else if isNumeric(et)
+                elem_part = "op:" + op_text
+            else
+                ctx.addErr(file, tix.span.line, tix.span.col, "`" + op_text + "` through `[...]` on '" + tcls + "': its `cue at` returns " + cueTypeShow(et) + ", which has no `" + op_text + "`")
+                cueCheckOperands(sa, rhs, file, ctx)
+                return true
+            if sa.nid != 0
+                ctx.recordCue(sa.nid, "icx|" + ar.name + "|" + sr2.name + "|" + elem_part)
+            cueCheckOperands(sa, rhs, file, ctx)
+            return true
+    if not compound
+        return false
+    # a op= b with a user type on the left: its Assign cue, never the binary one (rule 5)
+    var lt: Type_ = inferExpr(sa.target, ctx)
+    if userClassOperand(lt, ctx) as acls
+        if cueStructTemp(acls, sa.target, ctx)
+            cueRefuseStructTemp(acls, "`" + op_text + "` (its Assign cue)", sa.target, file, anchorLine(sa.target, sa.span.line), anchorCol(sa.target, sa.span.col), ctx)
+            cueCheckOperands(sa, rhs, file, ctx)
+            return true
+        var acue2: str = assignCueName(op_text)
+        var vt2: Type_ = inferExpr(rhs, ctx)
+        var aa = List(Type_)()
+        aa.add(vt2)
+        var acr: CueRes = CueRes(acls)
+        if acue2 != ""
+            acr = resolveCue(acls, acue2, aa, ctx)
+        if acr.ambiguous != ""
+            cueRefuseAmbiguous(acr, acue2, aa, file, anchorLine(sa.target, sa.span.line), anchorCol(sa.target, sa.span.col), ctx)
+        else if acr.name != "" and sa.nid != 0
+            ctx.recordCue(sa.nid, "asg|" + acr.name)
+        else
+            var a_hint: str = "a class or struct has no `" + op_text + "` operator -- give it a method and call that"
+            if acue2 != ""
+                a_hint = "`" + acls + "` declares no `cue " + acue2 + "` taking " + cueArgsShow(aa) + " -- declare one (`cue " + acue2 + "(other: " + acls + ")`, returning nothing); `" + op_text + "` never falls back to `" + binOpShow(compoundBinOp(op_text)) + "` and a rebind"
+            ctx.addErr(file, anchorLine(sa.target, sa.span.line), anchorCol(sa.target, sa.span.col), "`" + op_text + "` has no meaning for `" + acls + "`: " + a_hint)
+        cueCheckOperands(sa, rhs, file, ctx)
+        return true
+    var vt3: Type_ = inferExpr(rhs, ctx)
+    if userClassOperand(vt3, ctx) as vcls
+        ctx.addErr(file, anchorLine(rhs, sa.span.line), anchorCol(rhs, sa.span.col), "`" + op_text + "` has no meaning for `" + vcls + "`: a class or struct on the right of a compound assignment has no operator (an Assign cue belongs to the type on the left) -- give it a method and call that")
+        cueCheckOperands(sa, rhs, file, ctx)
+        return true
+    return false
+
+def compoundBinOp(op_text: str): BinaryOp
+    if op_text == "-="
+        return BinaryOp.sub
+    if op_text == "*="
+        return BinaryOp.mul
+    if op_text == "/="
+        return BinaryOp.div
+    if op_text == "%="
+        return BinaryOp.mod
+    return BinaryOp.add
+
+# The sub-expressions of an assignment the checker still visits when cueAssignSite took the
+# statement: the target's receiver and indices, and the value as written.
+def cueCheckOperands(sa: StmtAssign, rhs: Expr, file: str, ctx: InferCtx)
+    if sa.target is Expr.index as cix
+        checkCallsInExpr(cix.object, file, sa.span.line, ctx)
+        for cie in cueIndexExprs(cix.index)
+            checkCallsInExpr(cie, file, sa.span.line, ctx)
+    else
+        checkCallsInExpr(sa.target, file, sa.span.line, ctx)
+    checkCallsInExpr(rhs, file, sa.span.line, ctx)
+
+# ── lowerCues: the rewrite every emitter sees ──────────────────────────────────────────────
+# After checkModule resolved and recorded each cue site (ctx.cue_sites, keyed by node id),
+# this rewrites them in place: `a + b` -> `a.zbrop_plus_v(b)`, `2 * a` -> `a.zbrop_rtimes_int(2)`,
+# `-a` -> `a.zbrop_negate()`, `a[i, j]` -> `a.zbrop_at_int_int(i, j)`, `a[i] = v` ->
+# `a.zbrop_set_int_float(i, v)`, `a += b` -> `a.zbrop_plusassign_v(b)`, `a.plus(b)` ->
+# `a.zbrop_plus_v(b)`, and `a[i] op= v` -> a statement sequence that reads the element once,
+# combines it, and stores it back with the base and the indices evaluated once (Fable's rule 6).
+#
+# Statement lists are references, so they are changed in place; a node whose own ^Expr child
+# changed is rebuilt (copying every field). A node is rebuilt only when a site lies under it
+# (the `changes` counter). Every recorded site must be consumed: lowerCues RETURNS the ones it
+# could not reach, and the caller refuses the program naming them -- a recorded `+` left in the
+# tree would otherwise reach zig as an operator on a struct pointer.
+class CueLowerer
+    var sites: HashMap(str, str)
+    var consumed: HashMap(str, bool)
+    var changes: int
+    var tmp_n: int
+
+    cue init(sites: HashMap(str, str))
+        .sites = sites
+        .consumed = HashMap()
+        .changes = 0
+        .tmp_n = 0
+
+    def site(nid: int): str
+        if nid == 0
+            return ""
+        var key: str = nid.toString()
+        if .sites.contains(key)
+            .consumed.put(key, true)
+            .changes = .changes + 1
+            return .sites.fetch(key)
+        return ""
+
+    def tmpName(): str
+        .tmp_n = .tmp_n + 1
+        return "zbrop_t" + .tmp_n.toString()
+
+    def callOn(span: Span, recv: Expr, method: str, args: List(Expr)): Expr
+        var cargs = List(Arg)()
+        for a in args
+            cargs.add(Arg(span, nil, a))
+        return Expr.call(ExprCall(span, Expr.member(ExprMember(span, recv, method)), cargs))
+
+    def lcExprs(xs: List(Expr))
+        var i: int = 0
+        while i < xs.len
+            var before: int = .changes
+            var ne: Expr = .lcExpr(xs.at(i))
+            if .changes != before
+                xs.set(i, ne)
+            i = i + 1
+
+    def lcArgs(xs: List(Arg))
+        var i: int = 0
+        while i < xs.len
+            var a: Arg = xs.at(i)
+            var before: int = .changes
+            var nv: Expr = .lcExpr(a.value)
+            if .changes != before
+                xs.set(i, Arg(a.span, a.name, nv))
+            i = i + 1
+
+    # expr-walker: exhaustive
+    def lcExpr(e: Expr): Expr
+        branch e
+            on Expr.binary as b
+                var st: str = .site(b.nid)
+                var nl: Expr = .lcExpr(b.left)
+                var nr: Expr = .lcExpr(b.right)
+                if st.startsWith("bin|")
+                    var parts: List(str) = st.split("|")
+                    var args = List(Expr)()
+                    if parts.at(2) == "L"
+                        args.add(nr)
+                        return .callOn(b.span, nl, parts.at(1), args)
+                    args.add(nl)
+                    return .callOn(b.span, nr, parts.at(1), args)
+                return Expr.binary(ExprBinary(b.span, b.op, nl, nr, b.nid))
+            on Expr.unary as u
+                var ust: str = .site(u.nid)
+                var no: Expr = .lcExpr(u.operand)
+                if ust.startsWith("un|")
+                    var u_noargs = List(Expr)()
+                    return .callOn(u.span, no, ust.split("|").at(1), u_noargs)
+                return Expr.unary(ExprUnary(u.span, u.op, no, u.nid))
+            on Expr.index as ix
+                var ist: str = .site(ix.nid)
+                var nobj: Expr = .lcExpr(ix.object)
+                var nidx: Expr = .lcExpr(ix.index)
+                if ist.startsWith("at|")
+                    return .callOn(ix.span, nobj, ist.split("|").at(1), cueIndexExprs(nidx))
+                return Expr.index(ExprIndex(ix.span, nobj, nidx, ix.nid))
+            on Expr.call as c
+                var cst: str = .site(c.nid)
+                .lcArgs(c.args)
+                var ncallee: Expr = .lcExpr(c.callee)
+                if cst.startsWith("ren|")
+                    if ncallee is Expr.member as rm
+                        ncallee = Expr.member(ExprMember(rm.span, rm.object, cst.split("|").at(1)))
+                return Expr.call(ExprCall(c.span, ncallee, c.args, c.nid))
+            on Expr.member as m
+                return Expr.member(ExprMember(m.span, .lcExpr(m.object), m.member))
+            on Expr.slice as sl
+                # BUG-825: a `^Expr?` field passed to an `Expr?` parameter fails inside zig, so
+                # each optional child is unwrapped and set on the rebuilt node (here and below)
+                var nsl = ExprSlice(sl.span, .lcExpr(sl.object), nil, nil)
+                if sl.start as sl_a
+                    nsl.start = .lcExpr(sl_a)
+                if sl.stop_ as sl_b
+                    nsl.stop_ = .lcExpr(sl_b)
+                return Expr.slice(nsl)
+            on Expr.cast as ca
+                return Expr.cast(ExprCast(ca.span, .lcExpr(ca.expr), ca.target))
+            on Expr.to_non_nil as tn
+                return Expr.to_non_nil(ExprToNonNil(tn.span, .lcExpr(tn.expr)))
+            on Expr.is_nil as isn
+                return Expr.is_nil(ExprIsNil(isn.span, .lcExpr(isn.expr)))
+            on Expr.orelse_ as oe
+                return Expr.orelse_(ExprOrelse(oe.span, .lcExpr(oe.expr), .lcExpr(oe.fallback)))
+            on Expr.catch_ as ce
+                return Expr.catch_(ExprCatch(ce.span, .lcExpr(ce.expr), ce.err_var, .lcExpr(ce.fallback)))
+            on Expr.if_expr as ie
+                return Expr.if_expr(ExprIf(ie.span, .lcExpr(ie.cond), .lcExpr(ie.then_expr), .lcExpr(ie.else_expr)))
+            on Expr.lambda as la
+                branch la.body_
+                    on LambdaBody.expr_ as lbe
+                        var before_l: int = .changes
+                        var nbe: Expr = .lcExpr(lbe)
+                        if .changes != before_l
+                            return Expr.lambda(ExprLambda(la.span, la.params, la.return_type, LambdaBody.expr_(nbe), la.captures))
+                    on LambdaBody.stmts as lbs
+                        .lcStmts(lbs)
+                return e
+            on Expr.list_lit as ll
+                .lcExprs(ll.elems)
+                return e
+            on Expr.dict_lit as dl
+                var di: int = 0
+                while di < dl.entries.len
+                    var de: DictEntry = dl.entries.at(di)
+                    var before_d: int = .changes
+                    var nk: Expr = .lcExpr(de.key)
+                    var nv: Expr = .lcExpr(de.value)
+                    if .changes != before_d
+                        dl.entries.set(di, DictEntry(nk, nv))
+                    di = di + 1
+                return e
+            on Expr.set_lit as sl2
+                .lcExprs(sl2.elems)
+                return e
+            on Expr.array_lit as al
+                .lcExprs(al.elems)
+                return e
+            on Expr.tuple_lit as tl
+                .lcExprs(tl.elems)
+                return e
+            on Expr.string_interp as si
+                # BUG-826: `si.parts.set(i, part)` interned the part as a str inside zig, so the
+                # parts list is rebuilt rather than updated in place
+                var before_s: int = .changes
+                var nparts: List(StringPart) = List(StringPart)()
+                for sp0 in si.parts
+                    branch sp0
+                        on StringPart.expr_ as spe
+                            nparts.add(StringPart.expr_(.lcExpr(spe)))
+                        else
+                            nparts.add(sp0)
+                if .changes != before_s
+                    return Expr.string_interp(ExprStringInterp(si.span, nparts))
+                return e
+            on Expr.try_ as tr
+                return Expr.try_(ExprTry(tr.span, .lcExpr(tr.expr)))
+            on Expr.type_check as tc
+                var ntc = ExprTypeCheck(tc.span, .lcExpr(tc.expr), tc.type_name)
+                ntc.variant_name = tc.variant_name
+                return Expr.type_check(ntc)
+            on Expr.chained_cmp as cc
+                .lcExprs(cc.operands)
+                return e
+            on Expr.except_ as ex
+                var fi: int = 0
+                while fi < ex.fields.len
+                    var ef: ExceptField = ex.fields.at(fi)
+                    var before_f: int = .changes
+                    var nfv: Expr = .lcExpr(ef.value)
+                    if .changes != before_f
+                        ex.fields.set(fi, ExceptField(ef.name, nfv))
+                    fi = fi + 1
+                return Expr.except_(ExprExcept(ex.span, .lcExpr(ex.base), ex.fields))
+            on Expr.old_ as od
+                return Expr.old_(ExprOld(od.span, od.uid, .lcExpr(od.operand)))
+            on Expr.opt_chain as oc
+                .lcArgs(oc.args)
+                return Expr.opt_chain(ExprOptChain(oc.span, .lcExpr(oc.base), oc.member, oc.has_args, oc.args))
+            on Expr.int_lit
+                return e
+            on Expr.float_lit
+                return e
+            on Expr.bool_lit
+                return e
+            on Expr.char_lit
+                return e
+            on Expr.string_lit
+                return e
+            on Expr.nil_
+                return e
+            on Expr.this_
+                return e
+            on Expr.ident
+                return e
+            on Expr.zig_lit
+                return e
+            on Expr.result_
+                return e
+
+    # The statements one lowered `a[i] op= v` becomes: the base and the indices bound once (a
+    # place stays a place -- a struct base is stored back through set, so it is never copied),
+    # the element read with `at`, combined, and stored with `set`.
+    def lcIndexCompound(sa: StmtAssign, ix: ExprIndex, enc: str, rhs: Expr): List(Stmt)
+        var out = List(Stmt)()
+        var parts: List(str) = enc.split("|")
+        var at_m: str = parts.at(1)
+        var set_m: str = parts.at(2)
+        var elem: str = parts.at(3)
+        var sp: Span = sa.span
+        var base: Expr = .lcExpr(ix.object)
+        if not cuePureExpr(base)
+            var bt: str = .tmpName()
+            out.add(Stmt.var_(DeclVar(sp, Modifiers(), bt, nil, base, false)))
+            base = Expr.ident(ExprIdent(sp, bt))
+        var idxs = List(Expr)()
+        for ie in cueIndexExprs(ix.index)
+            var nie: Expr = .lcExpr(ie)
+            if cuePureExpr(nie)
+                idxs.add(nie)
+            else
+                var it: str = .tmpName()
+                out.add(Stmt.var_(DeclVar(sp, Modifiers(), it, nil, nie, false)))
+                idxs.add(Expr.ident(ExprIdent(sp, it)))
+        var et: str = .tmpName()
+        out.add(Stmt.var_(DeclVar(sp, Modifiers(), et, nil, .callOn(sp, base, at_m, idxs), false)))
+        var et_e: Expr = Expr.ident(ExprIdent(sp, et))
+        var nrhs: Expr = .lcExpr(rhs)
+        if elem.startsWith("asg:")
+            var ea = List(Expr)()
+            ea.add(nrhs)
+            out.add(Stmt.expr(.callOn(sp, et_e, elem.substring(4, elem.len), ea)))
+        else
+            var op_text: str = elem.substring(3, elem.len)
+            out.add(Stmt.assign(StmtAssign(sp, et_e, AssignOp.assign, Expr.binary(ExprBinary(sp, compoundBinOp(op_text), et_e, nrhs)))))
+        var sargs = List(Expr)()
+        for ix2 in idxs
+            sargs.add(ix2)
+        sargs.add(et_e)
+        out.add(Stmt.expr(.callOn(sp, base, set_m, sargs)))
+        return out
+
+    def lcStmts(stmts: List(Stmt))
+        var spliced: bool = false
+        var rebuilt = List(Stmt)()
+        var i: int = 0
+        while i < stmts.len
+            var s: Stmt = stmts.at(i)
+            var before: int = .changes
+            var seq: List(Stmt) = .lcStmt(s)
+            if seq.len != 1
+                spliced = true
+            for ns in seq
+                rebuilt.add(ns)
+            if .changes != before and seq.len == 1
+                stmts.set(i, seq.at(0))
+            i = i + 1
+        if spliced
+            stmts.clear()
+            for rs in rebuilt
+                stmts.add(rs)
+
+    def one(s: Stmt): List(Stmt)
+        var out = List(Stmt)()
+        out.add(s)
+        return out
+
+    # stmt-walker: exhaustive
+    def lcStmt(s: Stmt): List(Stmt)
+        branch s
+            on Stmt.assign as sa
+                var enc: str = .site(sa.nid)
+                var rhs: Expr = sa.value
+                if sa.orig_op != ""
+                    if sa.value is Expr.binary as ob
+                        rhs = ob.right
+                if enc.startsWith("icx|")
+                    if sa.target is Expr.index as cix
+                        return .lcIndexCompound(sa, cix, enc, rhs)
+                if enc.startsWith("set|")
+                    if sa.target is Expr.index as six
+                        var sargs: List(Expr) = List(Expr)()
+                        for se in cueIndexExprs(.lcExpr(six.index))
+                            sargs.add(se)
+                        sargs.add(.lcExpr(rhs))
+                        return .one(Stmt.expr(.callOn(sa.span, .lcExpr(six.object), enc.split("|").at(1), sargs)))
+                if enc.startsWith("asg|")
+                    var aargs = List(Expr)()
+                    aargs.add(.lcExpr(rhs))
+                    return .one(Stmt.expr(.callOn(sa.span, .lcExpr(sa.target), enc.split("|").at(1), aargs)))
+                var nsa = StmtAssign(sa.span, .lcExpr(sa.target), sa.op, .lcExpr(sa.value), sa.nid, sa.orig_op)
+                return .one(Stmt.assign(nsa))
+            on Stmt.expr as se2
+                return .one(Stmt.expr(.lcExpr(se2)))
+            on Stmt.var_ as dv
+                if dv.init_expr as dvi
+                    var ndv = DeclVar(dv.span, dv.mods, dv.name, dv.type_, .lcExpr(dvi), dv.is_const)
+                    return .one(Stmt.var_(ndv))
+                return .one(s)
+            on Stmt.return_ as sr
+                var nsr = StmtReturn(sr.span, nil)
+                if sr.value as srv
+                    nsr.value = .lcExpr(srv)
+                return .one(Stmt.return_(nsr))
+            on Stmt.yield_ as sy
+                return .one(Stmt.yield_(StmtYield(sy.span, .lcExpr(sy.value))))
+            on Stmt.if_ as sif
+                .lcStmts(sif.then_stmts)
+                var ei: int = 0
+                while ei < sif.else_ifs.len
+                    var elif: ElseIf = sif.else_ifs.at(ei)
+                    .lcStmts(elif.stmts)
+                    var before_e: int = .changes
+                    var nec: Expr = .lcExpr(elif.cond)
+                    if .changes != before_e
+                        var nelif = ElseIf(elif.span, nec, elif.stmts)
+                        nelif.is_capture = elif.is_capture
+                        sif.else_ifs.set(ei, nelif)
+                    ei = ei + 1
+                if sif.else_stmts as ses
+                    .lcStmts(ses)
+                var nif = StmtIf(sif.span, .lcExpr(sif.cond), sif.then_stmts, sif.else_ifs, sif.else_stmts)
+                nif.is_capture = sif.is_capture
+                return .one(Stmt.if_(nif))
+            on Stmt.while_ as sw
+                .lcStmts(sw.stmts)
+                return .one(Stmt.while_(StmtWhile(sw.span, .lcExpr(sw.cond), sw.stmts)))
+            on Stmt.for_in as sfi
+                .lcStmts(sfi.stmts)
+                if sfi.else_ as sfe
+                    .lcStmts(sfe)
+                var nfi = StmtForIn(sfi.span, sfi.vars, .lcExpr(sfi.iter), nil, sfi.stmts, sfi.else_)
+                if sfi.filter as sff
+                    nfi.filter = .lcExpr(sff)
+                return .one(Stmt.for_in(nfi))
+            on Stmt.for_num as sfn
+                .lcStmts(sfn.stmts)
+                if sfn.else_ as sne
+                    .lcStmts(sne)
+                var nfn = StmtForNum(sfn.span, sfn.var_, .lcExpr(sfn.start), .lcExpr(sfn.stop_), nil, sfn.stmts, sfn.else_)
+                if sfn.step as sfs
+                    nfn.step = .lcExpr(sfs)
+                return .one(Stmt.for_num(nfn))
+            on Stmt.branch_ as sb
+                for bc in sb.cases
+                    .lcStmts(bc.stmts)
+                    .lcExprs(bc.values)
+                    .lcExprs(bc.guard_expr)
+                if sb.else_ as sbe
+                    .lcStmts(sbe)
+                return .one(Stmt.branch_(StmtBranch(sb.span, .lcExpr(sb.expr), sb.cases, sb.else_)))
+            on Stmt.assert_ as sas
+                var nas = StmtAssert(sas.span, .lcExpr(sas.cond), nil)
+                if sas.message as sam
+                    nas.message = .lcExpr(sam)
+                return .one(Stmt.assert_(nas))
+            on Stmt.with_ as swi
+                .lcStmts(swi.stmts)
+                return .one(Stmt.with_(StmtWith(swi.span, .lcExpr(swi.target), swi.stmts)))
+            on Stmt.in_scope as sin
+                .lcStmts(sin.stmts)
+                return .one(Stmt.in_scope(StmtIn(sin.span, .lcExpr(sin.expr), sin.stmts)))
+            on Stmt.raise_ as sra
+                var nra = StmtRaise(sra.span, nil, nil)
+                if sra.message as srm
+                    nra.message = .lcExpr(srm)
+                if sra.details as srd
+                    nra.details = .lcExpr(srd)
+                return .one(Stmt.raise_(nra))
+            on Stmt.try_catch as stc
+                .lcStmts(stc.stmts)
+                for cl in stc.clauses
+                    .lcStmts(cl.stmts)
+                return .one(s)
+            on Stmt.destruct as sde
+                return .one(Stmt.destruct(StmtDestruct(sde.span, sde.names, .lcExpr(sde.init_expr), sde.is_struct)))
+            on Stmt.allocate_ as sal
+                .lcStmts(sal.stmts)
+                return .one(Stmt.allocate_(StmtAllocate(sal.span, .lcExpr(sal.source), sal.is_scoped, sal.stmts)))
+            on Stmt.copy_out as sco
+                return .one(Stmt.copy_out(StmtCopyOut(sco.span, .lcExpr(sco.target), .lcExpr(sco.value), sco.deep)))
+            on Stmt.print_ as spr
+                .lcExprs(spr.args)
+                return .one(s)
+            on Stmt.contract as sct
+                .lcExprs(sct.exprs)
+                return .one(s)
+            on Stmt.pass_
+                return .one(s)
+            on Stmt.break_
+                return .one(s)
+            on Stmt.continue_
+                return .one(s)
+
+    def lcDecls(ds: List(Decl))
+        var i: int = 0
+        while i < ds.len
+            branch ds.at(i)
+                on Decl.method as dm
+                    if dm.stmts as dms
+                        .lcStmts(dms)
+                    .lcExprs(dm.require_)
+                    .lcExprs(dm.ensure_)
+                on Decl.init as di
+                    if di.stmts as dis
+                        .lcStmts(dis)
+                    .lcExprs(di.require_)
+                    .lcExprs(di.ensure_)
+                on Decl.var_ as dv
+                    if dv.init_expr as dvi
+                        var before: int = .changes
+                        var ndi: Expr = .lcExpr(dvi)
+                        if .changes != before
+                            ds.set(i, Decl.var_(DeclVar(dv.span, dv.mods, dv.name, dv.type_, ndi, dv.is_const)))
+                on Decl.class_ as dc
+                    .lcDecls(dc.members)
+                    .lcExprs(dc.invariants)
+                on Decl.struct_ as dst
+                    .lcDecls(dst.members)
+                    .lcExprs(dst.invariants)
+                on Decl.mixin_ as dmx
+                    .lcDecls(dmx.members)
+                on Decl.extend_ as dex
+                    .lcDecls(dex.members)
+                on Decl.interface_ as dif
+                    .lcDecls(dif.members)
+                on Decl.namespace_ as dns
+                    .lcDecls(dns.decls)
+                else
+                    pass
+            i = i + 1
+
+# Lower every recorded cue site of `m` in place. Returns the ids of the sites it could NOT reach
+# ("" when every site was consumed) -- the caller refuses the program then: an unlowered
+# operator on a user type must never reach an emitter.
+def lowerCues(m: Module, sites: HashMap(str, str)): str
+    if sites.count() == 0
+        return ""
+    var lw = CueLowerer(sites)
+    lw.lcDecls(m.decls)
+    var missed: str = ""
+    for k in sites.keys()
+        if not lw.consumed.contains(k)
+            if missed != ""
+                missed = missed + ", "
+            missed = missed + k
+    return missed
 
 # The hints codegen's genTrioLambdaArg gives a lambda argument (§28a group A): for argument
 # 0 of `.map` / `.filter` the receiver's element type, for argument 1 of a two-argument
@@ -9180,6 +10204,15 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
         on Expr.lambda as clam
             checkLambdaBody(clam, file, line, ctx)
         on Expr.call as c
+            # operator cues: `a.plus(b)` by name resolves like the operator (recorded, or
+            # refused naming the overloads); the general method-call checks would look for a
+            # member called `plus`, which the overloads are not
+            if cueNamedSite(c, file, ctx)
+                if c.callee is Expr.member as cn_m
+                    checkCallsInExpr(cn_m.object, file, line, ctx)
+                for cn_a in c.args
+                    checkCallsInExpr(cn_a.value, file, line, ctx)
+                return
             checkArgCount(c, file, line, ctx)
             checkNamedArgs(c, file, line, ctx)    # BUG-540
             checkSqliteOpenArgs(c, file, line, ctx)
@@ -9285,9 +10318,12 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
             var ix_t: Type_ = inferExpr(ix.object, ctx)
             if ix_t is Type_.ref_to as ix_rt
                 ix_t = ix_rt
-            if ix_t is Type_.named as ix_cn
-                if ctx.hasClassAny(ix_cn) and not ctx.module_types.isInterface(ix_cn) and not ctx.dep_types.isInterface(ix_cn)
-                    ctx.addErr(file, ix.span.line, ix.span.col, "'" + ix_cn + "' has no index operator: a class or struct cannot be indexed with `[...]` -- give it a method and call that (`v.at(i)`, `v.get(i)`)")
+            # operator cues: `cue at(...)` gives a user type `[...]` (recorded, or refused naming it)
+            var ix_cue: bool = cueIndexSite(ix, file, ctx)
+            # `a[i, j]` arrives as a tuple index; only an index cue takes more than one index
+            if not ix_cue and ix.index is Expr.tuple_lit
+                if ix_t is Type_.string_ or ix_t is Type_.list_ or ix_t is Type_.str_slice
+                    ctx.addErr(file, ix.span.line, ix.span.col, "`[i, j]` passes more than one index, and only a class or struct with `cue at(i, j)` takes that -- a List or a str takes one")
             # BUG-781: `t[1]` on a tuple reached zig's std through `_zbr_at` the same way.
             # A tuple's elements are read with a dot; a computed index has no single type,
             # so `[]` is refused for both. Guarded on a non-empty tuple type (BUG-218: a
@@ -9305,10 +10341,13 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
         on Expr.binary as b
             checkCallsInExpr(b.left, file, line, ctx)
             checkCallsInExpr(b.right, file, line, ctx)
-            if b.op == BinaryOp.add
-                checkAddOperands(b, file, ctx)             # BUG-778 / §28a
-            if arithClassOp(b.op)
-                checkClassArith(b, file, ctx)              # BUG-822
+            # operator cues: `a + b` on a user type that declares `cue plus` is recorded for
+            # lowerCues; without one, the refusals below name the cue that would give it meaning
+            if not cueBinarySite(b, file, ctx)
+                if b.op == BinaryOp.add
+                    checkAddOperands(b, file, ctx)             # BUG-778 / §28a
+                if arithClassOp(b.op)
+                    checkClassArith(b, file, ctx)              # BUG-822
             # An arithmetic or ordering operator on an OPTIONAL value reached Zig as
             # "invalid operands to binary expression: 'optional'" (found 2026-09-29 in
             # the book: `var a = s.tryInt()` ... `return a + b`). Refused, naming the
@@ -9378,12 +10417,11 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
             # UN-negated: `-128_i8` was refused as "128_i8 does not fit" (boundary
             # int_suffix_probe caught it). So a literal is skipped, not inferred.
             var un_lit: bool = u.operand is Expr.int_lit or u.operand is Expr.float_lit
-            if (u.op == UnaryOp.neg or u.op == UnaryOp.bit_not) and not un_lit
+            if u.op == UnaryOp.neg and not un_lit
+                cueUnarySite(u, file, ctx)     # `cue negate()`, or refused naming it
+            if u.op == UnaryOp.bit_not and not un_lit
                 if userClassOperand(inferExpr(u.operand, ctx), ctx) as un_c
-                    var un_op: str = "-"
-                    if u.op == UnaryOp.bit_not
-                        un_op = "~"
-                    ctx.addErr(file, exprSpanLine(u.operand), exprSpanCol(u.operand), "unary `" + un_op + "` has no meaning for `" + un_c + "`: a class or struct has no arithmetic operator -- give it a method and call that")
+                    ctx.addErr(file, exprSpanLine(u.operand), exprSpanCol(u.operand), "unary `~` has no meaning for `" + un_c + "`: a class or struct has no bitwise operator (and `~` is not a cue) -- give it a method and call that")
         on Expr.to_non_nil as t
             checkCallsInExpr(t.expr, file, line, ctx)
         on Expr.try_ as tr
@@ -10568,7 +11606,11 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 else
                     ctx.addErr(file, syl.span.line, syl.span.col, "`yield` belongs in a generator: a top-level `def` whose return type is `Iter(T)`")
             on Stmt.assign as sasn
-                checkCallsInExpr(sasn.value, file, sasn.span.line, ctx)  # audit #3
+                # operator cues: an assignment through a user type's `[...]`, or a compound one
+                # on a user type, is a cue site (recorded or refused there); its operands are
+                # checked there too, never the binary `a /= b` was desugared into
+                if not cueAssignSite(sasn, file, ctx)
+                    checkCallsInExpr(sasn.value, file, sasn.span.line, ctx)  # audit #3
                 # BUG-331: `x = j["k"]?` converts to x's type; `x += j["k"]?` is arithmetic.
                 if sasn.op == AssignOp.assign
                     checkJsonInto(inferExpr(sasn.target, ctx), sasn.value, file, sasn.span.line, sasn.span.col, true, ctx)
@@ -12194,6 +13236,115 @@ def checkCueShapes(tname: str, members: List(Decl), derive_eq: bool, next_types:
         if not has_equals
             ctx.addErr(file, cd.span.line, cd.span.col, "`cue compare` needs `cue equals` on the same type (otherwise `a <= b` and `a >= b` can both hold while `a == b` is false)")
 
+# ── Operator / index cue declarations (2026-11-28): the rules a declaration must meet ─────
+# Each refusal is at the `cue` line. The cue's own name is recovered from its mangled one
+# (AstBuilder built it as Parser.cueMangle).
+def opCueOfMangled(name: str): str
+    if not name.startsWith("zbrop_")
+        return ""
+    var rest: str = name.substring(6, name.len)
+    var us: int = rest.indexOf("_")
+    var low: str = rest
+    if us >= 0
+        low = rest.substring(0, us)
+    for c in "plus|minus|times|div|rem|negate|rplus|rminus|rtimes|rdiv|rrem|plusAssign|minusAssign|timesAssign|divAssign|remAssign|at|set".split("|")
+        if c.lower() == low
+            return c
+    return ""
+
+def isAssignCue(cue_name: str): bool
+    return cue_name.endsWith("Assign")
+
+def isBinaryCue(cue_name: str): bool
+    return cue_name == "plus" or cue_name == "minus" or cue_name == "times" or cue_name == "div" or cue_name == "rem" or cue_name == "rplus" or cue_name == "rminus" or cue_name == "rtimes" or cue_name == "rdiv" or cue_name == "rrem"
+
+def returnsNothing(rt: TypeRef?): bool
+    if rt as r
+        return typeFromRef(r) is Type_.void_
+    return true
+
+# where: "class", "struct", "generic", "interface", "extend", "mixin"
+def checkCueDecl(dm: DeclMethod, owner: str, w_kind: str, plain_names: HashMap(str, bool), file: str, ctx: InferCtx)
+    var cue_name: str = opCueOfMangled(dm.name)
+    if cue_name == "" or not dm.mods.is_cue
+        return
+    var ln: int = dm.span.line
+    var cl: int = dm.span.col
+    if w_kind != "class" and w_kind != "struct"
+        var w_what: str = "an interface"
+        if w_kind == "generic"
+            w_what = "a generic type (`" + owner + "(T)`)"
+        else if w_kind == "extend"
+            w_what = "an `extend` block"
+        else if w_kind == "mixin"
+            w_what = "a mixin"
+        ctx.addErr(file, ln, cl, "`cue " + cue_name + "` cannot be declared in " + w_what + " yet: operator and index cues are declared on a class or struct of their own (the first cut; recorded in docs/NEXT_STEPS_to_1.0.md)")
+        return
+    if dm.mods.is_static
+        ctx.addErr(file, ln, cl, "`cue " + cue_name + "` is called on a value of `" + owner + "`, so it cannot be `static`")
+    if dm.throws_
+        ctx.addErr(file, ln, cl, "`cue " + cue_name + "` cannot be `throws`: an operator or an index has no `?` to mark a failure with -- return a value that says it, or give it a method that throws and call that")
+    for p in dm.params
+        if p.default_ != nil
+            ctx.addErr(file, ln, cl, "`cue " + cue_name + "` cannot give `" + p.name + "` a default value: its overloads are told apart by their parameter lists, and a default would make two of them match the same call")
+    var n: int = dm.params.len
+    if cue_name == "negate"
+        if n != 0
+            ctx.addErr(file, ln, cl, "`cue negate` takes no parameters: `-a` has only the value it is called on")
+    else if isBinaryCue(cue_name) or isAssignCue(cue_name)
+        if n != 1
+            ctx.addErr(file, ln, cl, "`cue " + cue_name + "` takes exactly one parameter, the other operand (it has " + n.toString() + ")")
+    else if cue_name == "at"
+        if n < 1
+            ctx.addErr(file, ln, cl, "`cue at` takes the indices, at least one: `a[i]` is `at(i)`, `a[i, j]` is `at(i, j)`")
+    else if cue_name == "set"
+        if n < 2
+            ctx.addErr(file, ln, cl, "`cue set` takes the indices and then the value, at least two parameters: `a[i] = v` is `set(i, v)`")
+    if isAssignCue(cue_name) or cue_name == "set"
+        if not returnsNothing(dm.return_type)
+            ctx.addErr(file, ln, cl, "`cue " + cue_name + "` changes the value it is called on and returns nothing: drop the return type")
+    else if returnsNothing(dm.return_type)
+        ctx.addErr(file, ln, cl, "`cue " + cue_name + "` must return a value: `" + cue_name + "` is used inside an expression (give it a return type)")
+    if cue_name == "plus" or cue_name == "rplus"
+        if n == 1
+            if dm.params.at(0).type_ as pt0
+                if isString(typeFromRef(pt0))
+                    ctx.addErr(file, ln, cl, "`cue " + cue_name + "` cannot take a `str`: `+` with a str on either side is concatenation, and no cue changes what `\"x\" + a` means -- convert with `.toString()` or interpolate")
+    var plain: str = cue_name
+    if plain_names.contains(plain)
+        ctx.addErr(file, ln, cl, "`" + owner + "` declares both `cue " + cue_name + "` and a `def " + cue_name + "` -- one spelling: a call `a." + cue_name + "(...)` reaches the cue, so drop the `def` (or rename it)")
+
+def checkCueMembers(members: List(Decl), owner: str, w_kind: str, file: str, ctx: InferCtx)
+    var plain_names: HashMap(str, bool) = HashMap()
+    for pm in members
+        if pm is Decl.method as pdm
+            if not pdm.mods.is_cue and isOpCueName(pdm.name)
+                plain_names.put(pdm.name, true)
+    for cm in members
+        if cm is Decl.method as cdm
+            checkCueDecl(cdm, owner, w_kind, plain_names, file, ctx)
+
+def checkOpCueShapes(decls: List(Decl), file: str, ctx: InferCtx)
+    for d in decls
+        branch d
+            on Decl.class_ as dc
+                var w_kind: str = "class"
+                if dc.type_params.len > 0
+                    w_kind = "generic"
+                checkCueMembers(dc.members, dc.name, w_kind, file, ctx)
+            on Decl.struct_ as ds
+                checkCueMembers(ds.members, ds.name, "struct", file, ctx)
+            on Decl.interface_ as di
+                checkCueMembers(di.members, di.name, "interface", file, ctx)
+            on Decl.extend_ as de
+                checkCueMembers(de.members, "the extended type", "extend", file, ctx)
+            on Decl.mixin_ as dmx
+                checkCueMembers(dmx.members, dmx.name, "mixin", file, ctx)
+            on Decl.namespace_ as dn
+                checkOpCueShapes(dn.decls, file, ctx)
+            else
+                pass
+
 def checkDeclShapes(m: Module, file: str, ctx: InferCtx)
     var iface_names: List(str) = List(str)()
     var iface_arity: HashMap(str, int) = HashMap()   # generic interfaces: name → type-param count
@@ -12219,6 +13370,7 @@ def checkDeclShapes(m: Module, file: str, ctx: InferCtx)
                     if dm1s.mods.is_cue and dm1s.name == "next"
                         next_types.add(s1.name)
     checkTypeNames(m.decls, file, ctx)                  # BUG-446
+    checkOpCueShapes(m.decls, file, ctx)                 # operator / index cues (2026-11-28)
     checkShadowing(m.decls, file, ctx)                  # BUG-461
     var hash_structs: HashMap(str, DeclStruct) = HashMap()
     for dh in m.decls

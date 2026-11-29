@@ -1,0 +1,128 @@
+# Operator and index cues (2026-11-28): every line marked REFUSED below must be refused by the
+# type checker, at the line and column the smoke registration names.
+class D
+    var x: float = 1.0
+
+    cue div(k: float): D
+        return D()
+
+    cue rem(k: float): D
+        return D()
+
+class Box
+    var v: float = 0.0
+
+    cue plus(o: Box): Box
+        return Box()
+
+class Bag
+    var items: List(Box) = List(Box)()
+
+    cue at(i: int): Box
+        return .items.at(i)
+
+    cue set(i: int, b: Box)
+        .items.set(i, b)
+
+class ReadOnly
+    cue at(i: int): float
+        return 1.0
+
+class WriteOnly
+    cue set(i: int, v: float)
+        pass
+
+class Bad
+    cue plus(o: Bad): Bad throws
+        raise "no"
+
+    cue minus(o: Bad, k: float = 1.0): Bad
+        return Bad()
+
+    cue negate(k: float): Bad
+        return Bad()
+
+    cue plusAssign(o: Bad): Bad
+        return Bad()
+
+    cue times(k: float)
+        pass
+
+    cue rplus(s: str): Bad
+        return Bad()
+
+    static cue rem(k: float): Bad
+        return Bad()
+
+class Twice
+    cue at(i: int): float
+        return 1.0
+
+    def at(i: int): float
+        return 2.0
+
+class Gen(T)
+    cue plus(o: Gen(T)): Gen(T)
+        return o
+
+mixin Addable
+    cue plus(o: float): float
+        return o
+
+extend Box
+    cue minus(o: Box): Box
+        return o
+
+struct SP
+    var v: float = 0.0
+
+    cue plusAssign(o: float)
+        .v = .v + o
+
+    cue at(i: int): float
+        return .v
+
+    cue set(i: int, x: float)
+        .v = x
+
+def mkSP(): SP
+    return SP()
+
+class Amb
+    cue plus(k: float): Amb
+        return Amb()
+
+    cue plus(k: f32): Amb
+        return Amb()
+
+class RV
+    cue rtimes(k: float): RV
+        return RV()
+
+def mkRV(): RV
+    return RV()
+
+def two(): float
+    return 2.0
+
+def main()
+    var a = D()
+    a /= 2.0
+    a %= 2.0
+    var bag = Bag()
+    bag[0] += Box()
+    var ro = ReadOnly()
+    ro[0] = 2.0
+    var wo = WriteOnly()
+    wo[0] += 1.0
+    var xs = List(int)()
+    xs.add(1)
+    print(xs[0, 1])
+    var b = Box()
+    var c = b + 2.0
+    print(c.v)
+    mkSP()[0] = 2.0
+    var am = Amb() + 1
+    var rv = two() * mkRV()
+    print(b.plus(2.0))
+    var pf = b.plus

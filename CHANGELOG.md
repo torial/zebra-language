@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Operator and index cues** (QUICKSTART "Operator and index cues"): a class or struct declaring
+  `cue plus` / `minus` / `times` / `div` / `rem` / `negate`, their `r`- forms (`2.0 * a`), their
+  `Assign` forms (`a += b`) and `cue at` / `cue set` (`a[i, j]`, `a[i, j] = v`) gives the operator a
+  meaning. These cues may be overloaded by parameter types; the type checker picks the overload and
+  refuses an ambiguous one. `a[i, j]` (a multi-index) parses. Names starting with `zbrop_` are now
+  reserved. Refusals added: `throws` or a defaulted parameter on such a cue, a wrong shape, `static`,
+  a `def plus` beside `cue plus`, an operator cue on a generic type / interface / `extend` / mixin,
+  `a /= b` without `cue divAssign` (never a fallback to `/`), `[i, j]` on a List or str, a struct
+  temporary as the receiver of `set` or an Assign cue.
 - **A source under a directory whose name contains `.zbr` compiles** (BUG-824): the output file's
   name was taken from the text before the first `.zbr` in the whole path, so
   `x.zbr-dir/hello.zbr` emitted `x.zig` (and `--output-dir` wrote `<out>/.zig` for a

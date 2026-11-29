@@ -1,0 +1,5 @@
+# Operator cues: names starting with `zbrop_` are the compiler's (a cue's emitted name,
+# the temporaries `a[i] += v` is lowered through), so a user name with the prefix is refused.
+def main()
+    var zbrop_t1 = 3
+    print(zbrop_t1)

@@ -644,12 +644,20 @@ struct StmtAssign
     var target: ^Expr
     var op: AssignOp
     var value: ^Expr
+    var nid: int   # see ExprBinary.nid
+    # The operator AS WRITTEN when AstBuilder desugared it ("/=", "%=", and every compound
+    # operator on an index target, BUG-320: `x op= y` arrives as `x = x op y`); "" otherwise.
+    # A user type's `a /= b` must call `cue divAssign`, never `div` and a rebind (rule 5), and
+    # `a[i] += v` is at / the element's += / set (rule 6), so the checker reads it here.
+    var orig_op: str
 
-    cue init(span: Span, target: ^Expr, op: AssignOp, value: ^Expr)
+    cue init(span: Span, target: ^Expr, op: AssignOp, value: ^Expr, nid: int = 0, orig_op: str = "")
         .span = span
         .target = target
         .op = op
         .value = value
+        .nid = nid
+        .orig_op = orig_op
 
 struct StmtWith
     var span: Span
@@ -946,23 +954,27 @@ struct ExprCall
     var span: Span
     var callee: Expr
     var args: List(Arg)
+    var nid: int   # see ExprBinary.nid -- a cue called by name, `a.plus(b)`, is resolved too
 
-    cue init(span: Span, callee: Expr, args: List(Arg))
+    cue init(span: Span, callee: Expr, args: List(Arg), nid: int = 0)
         .span = span
         .callee = callee
         .args = args
+        .nid = nid
 
 # index: object[index]
 
 struct ExprIndex
     var span: Span
     var object: ^Expr
-    var index: ^Expr
+    var index: ^Expr   # `a[i, j]` arrives as a tuple_lit index (Parser: a multi-index)
+    var nid: int       # see ExprBinary.nid
 
-    cue init(span: Span, object: ^Expr, index: ^Expr)
+    cue init(span: Span, object: ^Expr, index: ^Expr, nid: int = 0)
         .span = span
         .object = object
         .index = index
+        .nid = nid
 
 # slice: object[start:stop]
 
@@ -1018,12 +1030,18 @@ struct ExprBinary
     var op: BinaryOp
     var left: ^Expr
     var right: ^Expr
+    # operator cues (2026-11-28): a per-module id AstBuilder gives every node built from source,
+    # 0 for one the compiler synthesizes. The type checker keys an operator / index cue it resolved
+    # here by it, and TypeChecker.lowerCues rewrites the node to the cue's call. A span is not unique
+    # (`a + b + c` -- both binaries start at `a`), so it cannot be the key.
+    var nid: int
 
-    cue init(span: Span, op: BinaryOp, left: ^Expr, right: ^Expr)
+    cue init(span: Span, op: BinaryOp, left: ^Expr, right: ^Expr, nid: int = 0)
         .span = span
         .op = op
         .left = left
         .right = right
+        .nid = nid
 
 # unary operators
 
@@ -1036,11 +1054,13 @@ struct ExprUnary
     var span: Span
     var op: UnaryOp
     var operand: ^Expr
+    var nid: int   # see ExprBinary.nid
 
-    cue init(span: Span, op: UnaryOp, operand: ^Expr)
+    cue init(span: Span, op: UnaryOp, operand: ^Expr, nid: int = 0)
         .span = span
         .op = op
         .operand = operand
+        .nid = nid
 
 # old expr — pre-call snapshot value used in `ensure` contracts
 

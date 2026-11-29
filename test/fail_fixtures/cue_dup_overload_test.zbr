@@ -1,0 +1,17 @@
+# Operator cues: two overloads with the same parameter types -- here two spellings of one type
+# name that differ only in case -- are one member, refused at the second.
+class NDArray
+    var n: int = 0
+
+class Ndarray
+    var n: int = 0
+
+class M
+    cue plus(o: NDArray): M
+        return M()
+
+    cue plus(o: Ndarray): M
+        return M()
+
+def main()
+    print(M() != nil)

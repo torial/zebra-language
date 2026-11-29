@@ -1,0 +1,157 @@
+# Operator and index cues (2026-11-28): `cue plus` gives `a + b` a meaning on a user type,
+# `cue rtimes` gives `2.0 * a`, `cue plusAssign` gives `a += b`, `cue at` / `cue set` give
+# `a[i, j]` and `a[i, j] = v`. Overloads are told apart by parameter types. Every expected
+# value below is worked out by hand from the fields; nothing here is recorded from a run.
+class Vec
+    var x: float
+    var y: float
+
+    cue init(x: float, y: float)
+        .x = x
+        .y = y
+
+    cue plus(o: Vec): Vec
+        return Vec(.x + o.x, .y + o.y)
+
+    cue plus(k: float): Vec
+        return Vec(.x + k, .y + k)
+
+    cue minus(o: Vec): Vec
+        return Vec(.x - o.x, .y - o.y)
+
+    cue times(k: float): Vec
+        return Vec(.x * k, .y * k)
+
+    cue rtimes(k: float): Vec
+        return Vec(.x * k, .y * k)
+
+    cue rminus(k: float): Vec
+        return Vec(k - .x, k - .y)
+
+    cue div(k: float): Vec
+        return Vec(.x / k, .y / k)
+
+    cue negate(): Vec
+        return Vec(0.0 - .x, 0.0 - .y)
+
+    cue plusAssign(o: Vec)
+        .x = .x + o.x
+        .y = .y + o.y
+
+    cue timesAssign(k: float)
+        .x = .x * k
+        .y = .y * k
+
+    cue toString(): str
+        return "(" + .x.toString() + ", " + .y.toString() + ")"
+
+class Grid
+    var w: int
+    var cells: List(float)
+
+    cue init(w: int, h: int)
+        .w = w
+        .cells = List(float)()
+        var i: int = 0
+        while i < w * h
+            .cells.add(0.0)
+            i = i + 1
+
+    cue at(i: int): float
+        return .cells.at(i)
+
+    cue at(r: int, c: int): float
+        return .cells.at(r * .w + c)
+
+    cue set(i: int, v: float)
+        .cells.set(i, v)
+
+    cue set(r: int, c: int, v: float)
+        .cells.set(r * .w + c, v)
+
+struct Pt
+    var a: int
+    var b: int
+
+    cue plus(o: Pt): Pt
+        return Pt(.a + o.a, .b + o.b)
+
+    cue plusAssign(o: Pt)
+        .a = .a + o.a
+        .b = .b + o.b
+
+def main()
+    var u = Vec(1.0, 2.0)
+    var v = Vec(3.0, 5.0)
+    print("plus ${u + v}")                  # (4.0, 7.0)
+    print("plus-float ${u + 10.0}")         # (11.0, 12.0)
+    print("chain ${u + v + u}")             # (5.0, 9.0)
+    print("minus ${v - u}")                 # (2.0, 3.0)
+    print("times ${u * 3.0}")               # (3.0, 6.0)
+    print("rtimes ${2.0 * v}")              # (6.0, 10.0)
+    var n: int = 4
+    print("rtimes-int ${n * u}")            # an int variable widens to float: (4.0, 8.0)
+    print("rminus ${10.0 - u}")             # (9.0, 8.0)
+    print("div ${v / 2.0}")                 # (1.5, 2.5)
+    print("negate ${-u}")                   # (-1.0, -2.0)
+    var w = u + v
+    print("var ${w.x} ${w.y}")              # 4.0 7.0
+    w += u
+    print("plusAssign ${w}")                # (5.0, 9.0)
+    w *= 2.0
+    print("timesAssign ${w}")               # (10.0, 18.0)
+    print("byname ${u.plus(v)} ${u.times(2.0)}")   # (4.0, 7.0) (2.0, 4.0)
+
+    var g = Grid(3, 2)
+    g[1, 2] = 7.5
+    g[0] = 1.5
+    print("at ${g[1, 2]} ${g[0]} ${g[5]}")  # 7.5 1.5 7.5  (row 1 col 2 is cell 5)
+    g[1, 2] += 1.0
+    g[0] *= 4.0
+    print("icompound ${g[1, 2]} ${g[0]}")   # 8.5 6.0
+
+    var p = Pt(1, 2)
+    var q = Pt(10, 20)
+    var r = p + q
+    print("struct ${r.a} ${r.b}")           # 11 22
+
+    # a struct's Assign cue changes the variable it is called on
+    var pa = Pt(1, 1)
+    pa += Pt(2, 3)
+    print("struct-assign ${pa.a} ${pa.b}")  # 3 4
+
+    # `a[i] op= v` evaluates the index ONCE on a user type (a List evaluates it twice,
+    # QUICKSTART 3.1c: `xs[i] op= v` is `xs[i] = xs[i] op v` there)
+    var calls = Counter()
+    var g2 = Grid(2, 1)
+    g2[calls.next()] += 2.0
+    print("once ${calls.n} ${g2[0]}")        # 1 2.0
+
+    # a str beside a user type is concatenation, through toString
+    print("str " + u.toString())             # (1.0, 2.0)
+
+    var ww = W()
+    var x32: f32 = 1.5
+    var y16: i16 = 3
+    print("sized ${(ww + x32).n} ${(ww + y16).n}")   # 32 16
+
+# sized numbers are told apart by kind and width
+class W
+    var n: int = 0
+
+    cue plus(k: f32): W
+        var r = W()
+        r.n = 32
+        return r
+
+    cue plus(k: i16): W
+        var r = W()
+        r.n = 16
+        return r
+
+class Counter
+    var n: int = 0
+    def next(): int
+        .n = .n + 1
+        return 0
+
