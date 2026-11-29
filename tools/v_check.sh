@@ -183,9 +183,24 @@ echo "── v -prod accepts what the route emits (2026-11-28) ──"
 # a temporary bound and never read -- V's "unused variable" -- was the trace of an operand
 # rendered more than once, which is the render-once row's bug), must pass. Its control is a file that carries such a read: -prod must refuse it, or the
 # row cannot see.
+# UNDER BOTH COLLECTORS (2026-11-29, Fable's request): V checks code inside `$if gcboehm ?`
+# only under `-gc boehm` and its `$else` only without it, so a check under one collector
+# leaves the other branch unchecked -- the engine's own build gate caught a `usize` in its
+# host file that way. Every program and the control are checked under `-gc none` and
+# `-gc boehm`. A SECOND control makes the two legs prove they differ: a bare read guarded
+# by `$if gcboehm` must pass under none and be refused under boehm, or the boehm leg is
+# not seeing what only it can.
 rows=$((rows + 1))
 printf 'fn main() {\n\tmut m := map[u64][]voidptr{}\n\tm[1] = []voidptr{}\n\tprintln(m[1].len)\n}\n' > "$OUT/scratch/prod_control.v"
-(cd "$OUT/scratch" && "$V" -prod -check prod_control.v > "$OUT/prod_control_check.txt" 2>&1); prod_ctl=$?
+printf 'fn main() {\n\t$if gcboehm ? {\n\t\tmut m := map[u64][]voidptr{}\n\t\tm[1] = []voidptr{}\n\t\tprintln(m[1].len)\n\t} $else {\n\t\tprintln(0)\n\t}\n}\n' > "$OUT/scratch/prod_gc_control.v"
+prod_ctl_bad=""
+for gc in none boehm; do
+  (cd "$OUT/scratch" && "$V" -prod -gc $gc -check prod_control.v > "$OUT/prod_control_${gc}_check.txt" 2>&1); rc=$?
+  { [ "$rc" != 0 ] && grep -qF 'or {}' "$OUT/prod_control_${gc}_check.txt"; } || prod_ctl_bad="$prod_ctl_bad -gc $gc accepted the bare read (exit $rc);"
+done
+(cd "$OUT/scratch" && "$V" -prod -gc none -check prod_gc_control.v > "$OUT/prod_gc_control_none_check.txt" 2>&1) || prod_ctl_bad="$prod_ctl_bad -gc none refused the read inside \$if gcboehm, so the two legs check the same code;"
+(cd "$OUT/scratch" && "$V" -prod -gc boehm -check prod_gc_control.v > "$OUT/prod_gc_control_boehm_check.txt" 2>&1); rc=$?
+{ [ "$rc" != 0 ] && grep -qF 'or {}' "$OUT/prod_gc_control_boehm_check.txt"; } || prod_ctl_bad="$prod_ctl_bad -gc boehm accepted the read inside \$if gcboehm (exit $rc);"
 prod_bad=""; prod_n=0
 # One program of the list is compared by a row BELOW this one (eq_rule), so nothing above
 # has written its emitted file: the row emits it itself, afresh. Until 2026-11-29 it read
@@ -197,12 +212,14 @@ rm -f "$WT/test/bug788_iface_eq_test_prog.v"
 for f in "$WT"/examples/v_poc*.v "$WT/test/v_module_names_test_prog.v" "$WT/test/v_timer_resolution_test_prog.v" "$WT/test/cue_ops_test_prog.v" "$WT/test/v_own_method_names_test_prog.v" "$WT/test/bug788_iface_eq_test_prog.v" "$WT/test/v_render_once_test_prog.v" "$WT/test/v_import_names_test_prog.v" "$WT/test/v_crypto_test_prog.v"; do
   [ -f "$f" ] || { prod_bad="$prod_bad$(basename "$f"):not-emitted "; continue; }
   b=$(basename "$f" .v); prod_n=$((prod_n + 1))
-  (cd "$OUT/scratch" && "$V" -prod -enable-globals -check "$f" > "$OUT/${b}_prod_check.txt" 2>&1) || prod_bad="$prod_bad$b "
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -prod -gc $gc -enable-globals -check "$f" > "$OUT/${b}_prod_${gc}_check.txt" 2>&1) || prod_bad="$prod_bad$b@$gc "
+  done
 done
-if [ "$prod_ctl" = 0 ] || ! grep -qF 'or {}' "$OUT/prod_control_check.txt"; then echo "prod: FAILED -- NO CONTROL: $("$V" version) -prod accepted a bare read of a map of pointer arrays (exit $prod_ctl), so the row cannot see the refusal it is for"; fail=1
+if [ -n "$prod_ctl_bad" ]; then echo "prod: FAILED -- NO CONTROL: $("$V" version):$prod_ctl_bad so the row cannot see the refusal it is for"; fail=1
 elif [ "$prod_n" -lt 10 ]; then echo "prod: FAILED -- only $prod_n emitted programs to check (the examples and eight tests are 20)"; fail=1
-elif [ -n "$prod_bad" ]; then echo "prod: FAILED -- v -prod refuses the emitted: $prod_bad"; for b in $prod_bad; do grep -m2 ': error:' "$OUT/${b}_prod_check.txt" | cut -c1-200; done; fail=1
-else echo "prod: ok -- v -prod -check accepts all $prod_n emitted programs (the examples and eight tests), and refuses the control's bare map read"; fi
+elif [ -n "$prod_bad" ]; then echo "prod: FAILED -- v -prod refuses the emitted (program@collector): $prod_bad"; for e in $prod_bad; do [ -f "$OUT/${e%@*}_prod_${e##*@}_check.txt" ] && grep -m2 ': error:' "$OUT/${e%@*}_prod_${e##*@}_check.txt" | cut -c1-200; done; fail=1
+else echo "prod: ok -- v -prod -check accepts all $prod_n emitted programs (the examples and eight tests) under -gc none and -gc boehm, refuses the control's bare map read under both, and sees a read inside \$if gcboehm only under boehm"; fi
 echo "── format specs in a hole, on both routes (2026-11-16) ──"
 # V's own interpolation knows no `>`, `<`, `^`, no fill character and no space sign, and it
 # DROPS a spec that carries one without a word (`'${n:>3}'` prints "1", vlang/v#32420): until
