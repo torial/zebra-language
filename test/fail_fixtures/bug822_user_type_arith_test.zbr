@@ -1,0 +1,33 @@
+# BUG-822: an arithmetic operator on a class or struct value passed the front end and
+# reached zig ("type 'usize' does not support field access", "negation of type '*V'",
+# "invalid pointer-pointer arithmetic operator", "expected type 'str', found '*V'").
+# Only `+` was refused. Each line below must be refused by the checker, at the user type.
+class V
+    var x: int = 1
+
+struct P
+    var x: int
+
+def main()
+    var a = V()
+    var b = V()
+    var c = a - b
+    var d = 2 * a
+    var e = -a
+    var f = ~a
+    a += b
+    var n: int = 1
+    n += a
+    var s = "x" + a
+    print("${(a % b).x}")
+    var p = P(1)
+    var q = P(2)
+    var r = p * q
+    p -= q
+    print(c.x)
+    print(d.x)
+    print(e.x)
+    print(f.x)
+    print(n)
+    print(r.x)
+    print(s)

@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`~` on an integer literal builds** (BUG-823): `~3` was emitted as Zig's `~3`, which Zig refuses on
+  an untyped integer; it is cast to `int` first.
+- **Arithmetic on a class or struct value is refused by the type checker** (BUG-822): `a - b`,
+  `2 * a`, `-a`, `~a`, `a += b`, `n += a`, `"x" + a` and the other forms on a user type passed
+  `-c` and failed inside zig with messages about generated code. They are now refused at the
+  operand, by `-c`, `zebra diagnostics` and `--target v` alike. Arithmetic on a user type's fields
+  is unchanged; `"x" + a` says to convert with `.toString()` or interpolate. Operator cues, which
+  will give these operators a meaning on a type that declares them, are planned
+  (`docs/NEXT_STEPS_to_1.0.md`).
 - **"cannot infer the type of `x`" is reported by the editor and the V route** (BUG-778, fifth
   rule; BUG-017 / BUG-758 / BUG-805): an untyped name used as an operand of `+`, with `.len`,
   indexed, or as the receiver of a list method is refused by the type checker, so

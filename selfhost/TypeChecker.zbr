@@ -6816,6 +6816,16 @@ def walkStmt(s: Stmt, ctx: InferCtx)
                                    "'" + olt.name + "' holds a lambda whose type cannot be named, so it cannot be reassigned -- give the lambda its parameter and return types (`def(x: int): int = ...`) or declare the variable with a function type (`var " + olt.name + ": def(int): int = ...`)")
             if is_compound
                 var lhs_t: Type_ = inferExpr(sasn.target, ctx)
+                # BUG-822: `v += w` with a class or struct on either side reached zig
+                # ("invalid pointer-pointer arithmetic operator"); so did `s += v` on a str.
+                var cc_e: Expr = sasn.target
+                var cc_c: str? = userClassOperand(lhs_t, ctx)
+                if cc_c == nil
+                    cc_e = sasn.value
+                    cc_c = userClassOperand(inferExpr(sasn.value, ctx), ctx)
+                if cc_c as cc_cn
+                    ctx.addErr(ctx.file, anchorLine(cc_e, sasn.span.line), anchorCol(cc_e, sasn.span.col),
+                               "`" + compoundOpText(sasn.op) + "` has no meaning for `" + cc_cn + "`: a class or struct has no arithmetic operator -- give it a method and call that (or assign: `v = v.plus(w)`)")
                 # BUG-412: `s += "x"` on a str is concatenation (codegen lowers it to
                 # `s = _str_concat(s, x)`); only the other compound ops are refused.
                 var str_plus_eq: bool = false
@@ -9081,7 +9091,16 @@ def checkAddOperands(b: ExprBinary, file: str, ctx: InferCtx)
     var ao_l: Type_ = inferExpr(b.left, ctx)
     var ao_r: Type_ = inferExpr(b.right, ctx)
     if ao_l is Type_.string_ or ao_r is Type_.string_ or ao_l is Type_.str_slice or ao_r is Type_.str_slice
-        return     # string concatenation
+        # string concatenation -- BUG-822: with a class or struct on the other side it
+        # reached zig ("expected type 'str', found '*V'"), even with a `cue toString`.
+        var as_e: Expr = b.right
+        var as_c: str? = userClassOperand(ao_r, ctx)
+        if as_c == nil
+            as_e = b.left
+            as_c = userClassOperand(ao_l, ctx)
+        if as_c as as_cn
+            ctx.addErr(file, exprSpanLine(as_e), exprSpanCol(as_e), "`+` joins two strs, and this is a `" + as_cn + "` -- convert it first: `x.toString()`, or interpolate it (`\"...\${x}\"`)")
+        return
     if tcPrimOperand(ao_l) and tcPrimOperand(ao_r)
         return
     var ao_e: Expr = b.right
@@ -9097,6 +9116,43 @@ def checkAddOperands(b: ExprBinary, file: str, ctx: InferCtx)
         ao_cn = userClassOperand(ao_r, ctx)
     if ao_cn as ao_c
         ctx.addErr(file, exprSpanLine(ao_side), exprSpanCol(ao_side), "`+` has no meaning for `" + ao_c + "`: it joins strings and adds numbers, and a class or struct has no `+` operator -- give it a method and call that")
+
+# BUG-822: `- * / %` and the wrapping / saturating forms on a class or struct value passed the
+# front end and reached zig ("type 'usize' does not support field access", "invalid
+# pointer-pointer arithmetic operator"); only `+` was refused (checkAddOperands, above).
+# A user type has no arithmetic operator, on either side of one. The bitwise operators are
+# refused already ("requires integer operands"), and `//` / `**` do not parse.
+def arithClassOp(op: BinaryOp): bool
+    return op == BinaryOp.sub or op == BinaryOp.mul or op == BinaryOp.div or op == BinaryOp.mod or isWrapSatOp(op)
+
+def checkClassArith(b: ExprBinary, file: str, ctx: InferCtx)
+    var ca_side: Expr = b.left
+    var ca_cn: str? = userClassOperand(inferExpr(b.left, ctx), ctx)
+    if ca_cn == nil
+        ca_side = b.right
+        ca_cn = userClassOperand(inferExpr(b.right, ctx), ctx)
+    if ca_cn as ca_c
+        var ca_op: str = plainOpText(b.op)
+        if isWrapSatOp(b.op)
+            ca_op = wrapSatOpText(b.op)
+        ctx.addErr(file, exprSpanLine(ca_side), exprSpanCol(ca_side), "`" + ca_op + "` has no meaning for `" + ca_c + "`: a class or struct has no arithmetic operator -- give it a method and call that")
+
+# BUG-822: the compound assignments, spelled as written, for the refusal below.
+def compoundOpText(op: AssignOp): str
+    branch op
+        on AssignOp.plus_eq         return "+="
+        on AssignOp.minus_eq        return "-="
+        on AssignOp.star_eq         return "*="
+        on AssignOp.slash_eq        return "/="
+        on AssignOp.percent_eq      return "%="
+        on AssignOp.ampersand_eq    return "&="
+        on AssignOp.vertical_bar_eq return "|="
+        on AssignOp.caret_eq        return "^="
+        on AssignOp.double_lt_eq    return "<<="
+        on AssignOp.double_gt_eq    return ">>="
+        on AssignOp.slashslash_eq   return "//="
+        on AssignOp.starstar_eq     return "**="
+        on AssignOp.assign          return "="
 
 # The hints codegen's genTrioLambdaArg gives a lambda argument (§28a group A): for argument
 # 0 of `.map` / `.filter` the receiver's element type, for argument 1 of a two-argument
@@ -9251,6 +9307,8 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
             checkCallsInExpr(b.right, file, line, ctx)
             if b.op == BinaryOp.add
                 checkAddOperands(b, file, ctx)             # BUG-778 / §28a
+            if arithClassOp(b.op)
+                checkClassArith(b, file, ctx)              # BUG-822
             # An arithmetic or ordering operator on an OPTIONAL value reached Zig as
             # "invalid operands to binary expression: 'optional'" (found 2026-09-29 in
             # the book: `var a = s.tryInt()` ... `return a + b`). Refused, naming the
@@ -9315,6 +9373,17 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
                 checkBareFnOperand(b.right, file, ctx)
         on Expr.unary as u
             checkCallsInExpr(u.operand, file, line, ctx)
+            # BUG-822: `-v` / `~v` on a class or struct reached zig ("negation of type '*V'").
+            # A literal operand is never a class, and inferring one bare range-checks it
+            # UN-negated: `-128_i8` was refused as "128_i8 does not fit" (boundary
+            # int_suffix_probe caught it). So a literal is skipped, not inferred.
+            var un_lit: bool = u.operand is Expr.int_lit or u.operand is Expr.float_lit
+            if (u.op == UnaryOp.neg or u.op == UnaryOp.bit_not) and not un_lit
+                if userClassOperand(inferExpr(u.operand, ctx), ctx) as un_c
+                    var un_op: str = "-"
+                    if u.op == UnaryOp.bit_not
+                        un_op = "~"
+                    ctx.addErr(file, exprSpanLine(u.operand), exprSpanCol(u.operand), "unary `" + un_op + "` has no meaning for `" + un_c + "`: a class or struct has no arithmetic operator -- give it a method and call that")
         on Expr.to_non_nil as t
             checkCallsInExpr(t.expr, file, line, ctx)
         on Expr.try_ as tr

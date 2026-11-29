@@ -1627,6 +1627,20 @@ smoke_tc_fail test/fail_fixtures/bug670_opt_int_tostring_test.zbr "bug670_opt_in
 smoke_tc_fail test/fail_fixtures/bug670_opt_field_read_test.zbr "bug670_opt_field_read_test.zbr:12:11: error: 'f' may be nil here, so \`.n\` cannot be read from it"
 smoke_run test/bug670_opt_receiver_unwrapped_test.zbr "bug670: [3,3][3][3][3][2][a]"
 smoke_tc_fail test/fail_fixtures/bug555_index_user_type_test.zbr "bug555_index_user_type_test.zbr:12:11: error: 'V' has no index operator"
+# BUG-822: arithmetic on a class or struct VALUE is refused by the checker, every form
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:14:13: error: \`-\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:15:17: error: \`*\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:16:14: error: unary \`-\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:17:14: error: unary \`~\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:18:5: error: \`+=\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:20:10: error: \`+=\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:21:19: error: \`+\` joins two strs, and this is a \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:22:15: error: \`%\` has no meaning for \`V\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:25:13: error: \`*\` has no meaning for \`P\`"
+smoke_tc_fail test/fail_fixtures/bug822_user_type_arith_test.zbr "bug822_user_type_arith_test.zbr:26:5: error: \`-=\` has no meaning for \`P\`"
+smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
+# BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
+smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"
 # BUG-781: a tuple indexed with brackets went to zig through _zbr_at; refused at -c, literal and computed index.
 smoke_tc_fail test/fail_fixtures/bug781_tuple_bracket_index_fail_test.zbr "bug781_tuple_bracket_index_fail_test.zbr:10:11: error: a tuple's elements are read with a dot"
 smoke_tc_fail test/fail_fixtures/bug781_tuple_bracket_index_fail_test.zbr "bug781_tuple_bracket_index_fail_test.zbr:12:11: error: a tuple cannot be indexed with"

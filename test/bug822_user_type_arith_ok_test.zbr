@@ -1,0 +1,33 @@
+# BUG-822 control: the refusal of arithmetic on a class or struct VALUE must not touch
+# arithmetic on its fields, a str built from it, or numeric and str compound assignment.
+class V
+    var x: int = 5
+    cue toString(): str
+        return "V(${.x})"
+
+struct P
+    var x: int
+
+def main()
+    var a = V()
+    var b = V()
+    b.x = 2
+    print(a.x - b.x * 3 % 4)
+    a.x += 1
+    a.x -= b.x
+    print(-a.x)
+    var p = P(7)
+    p.x *= 2
+    print(p.x / 2)
+    print("x" + a.toString())
+    print("y${a}")
+    var s = "a"
+    s += "b"
+    var n = 9
+    n %= 4
+    print(s + n.toString())
+    # A negated literal is not a class operand, and must not be range-checked un-negated.
+    var lo = -128_i8
+    var nf = -2.5
+    var bn = ~3
+    print("bug822 ok: ${a.x - b.x * 3 % 4} ${-a.x} ${p.x / 2} ${"x" + a.toString()} ${s}${n} ${lo} ${nf} ${bn}")

@@ -17348,6 +17348,15 @@ struct Generator
             w.emit(")")
             return
         if u.op == UnaryOp.bit_not
+            # BUG-823: `~3` emitted `(~3)`, and Zig refuses `~` on a comptime_int. An
+            # unsuffixed literal is an `int`, so it is cast first (a suffixed one already is).
+            var bn_opd: Expr = u.operand
+            if bn_opd is Expr.int_lit as bn_il
+                if intLitSuffix(bn_il.text) == ""
+                    w.emit("(~@as(i64, ")
+                    genExpr(u.operand)
+                    w.emit("))")
+                    return
             w.emit("(~")
             genExpr(u.operand)
             w.emit(")")

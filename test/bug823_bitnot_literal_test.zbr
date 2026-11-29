@@ -1,0 +1,8 @@
+# BUG-823: `~` on an int literal passed -c and failed inside zig ("bitwise not operation on
+# type 'comptime_int'"). An unsuffixed literal is an int; a suffixed one keeps its type.
+def main()
+    var a = ~3
+    var b: int = ~0xff
+    var c = ~3_i8
+    var d = ~3 & 7
+    print("bug823 ok: ${a} ${b} ${c} ${d} ${~0}")

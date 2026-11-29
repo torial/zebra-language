@@ -6,6 +6,48 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-823: `~` on an int literal passes `-c` and fails inside zig -- FIXED 2026-11-28
+- **Status:** FIXED 2026-11-28 (found the same day, extending BUG-822's control fixture).
+- **Repro:** `var bn = ~3` (or `var bn: int = ~3`, or `print(~3)`). `-c` exits 0; zig: "bitwise not
+  operation on type 'comptime_int'". Codegen emitted `(~3)`, and Zig has no `~` on an untyped
+  integer. `~n` on a variable and `~3_i8` (emitted through `@as`) were fine.
+- **Fix:** CodeGen `genUnary` -- an unsuffixed int literal under `~` is emitted `(~@as(i64, 3))`,
+  since an unsuffixed literal is an `int`. Not checked on the V route.
+- **Fixture:** `test/bug823_bitnot_literal_test.zbr` (`~3`, `~0xff` annotated, `~3_i8`, `~3 & 7`,
+  `~0` in `${...}`; prints `-4 -256 -4 4 -1`), red on the previous compiler inside zig.
+
+---
+
+### BUG-822: arithmetic on a class or struct value passes `-c` and fails inside zig -- FIXED 2026-11-28
+- **Status:** FIXED 2026-11-28 (filed the same day; found probing the operator-cues design, step 0
+  of that plan). The type checker refuses every arithmetic use of a user type, so `-c`,
+  `zebra diagnostics` (the LSP) and `--target v` all report it at the operand.
+- **Repro:** `class V` / `var x: int = 1`; `var c = a - b`. `-c` exited 0; zig: "type 'usize' does
+  not support field access". Only `+` had a refusal (BUG-778 step 4's `checkAddOperands`). The
+  same for `* / %`, the wrapping / saturating forms, a number on the left (`2 * a`), unary `-`
+  ("negation of type '*V'") and `~`, the compound assignments ("invalid pointer-pointer arithmetic
+  operator", and `n += a` / `s += a` with the user type on the right), inside `${...}`, on a
+  struct as on a class, and `"x" + a` ("expected type 'str', found '*V'"), which failed even with
+  a `cue toString`.
+- **Fix:** TypeChecker -- `checkClassArith` for the binary operators, the unary arm of
+  `checkCallsInExpr`, the compound branch of `walkStmt`, and the str case in `checkAddOperands`
+  ("`+` joins two strs, and this is a `V` -- convert it first: `x.toString()`, or interpolate
+  it"). The bitwise operators were already refused ("requires integer operands"). Six compound
+  operators are desugared by the parser (`a /= b` is `a = a / b`), so they are refused with the
+  binary operator's message, at the same column.
+- **Measured first:** `-c` over 3,316 files (this repo, zebra-ide, the GameEngine, zebra-sci):
+  the new messages reach NO file outside BUG-822's own fixtures. The same sweep found a defect in
+  the first version of the fix: the unary check inferred its operand bare, so `-128_i8` was
+  range-checked un-negated and refused ("128_i8 does not fit") -- in `int_suffix_probe`,
+  `int_suffix_bounds_test` and `int_suffix_const_fail`; boundary and smoke went red on it in the
+  FULL tier. A literal operand is skipped now (a literal is never a class), pinned by `-128_i8`,
+  `-2.5` and `~3` in the control fixture.
+- **Fixtures:** `test/fail_fixtures/bug822_user_type_arith_test.zbr` (ten refusals at their
+  line:col, red on the previous compiler: `-c` exit 0); `test/bug822_user_type_arith_ok_test.zbr`
+  (field arithmetic, `.toString()`, interpolation, numeric and str compound assignment unchanged).
+
+---
+
 ### BUG-792: a `Dog?` value into an interface-OPTIONAL slot (`Namer?`) fails inside zig -- FIXED 2026-11-25
 - **Status:** FIXED 2026-11-25 (filed 2026-11-18; found widening BUG-784's probes). An OPTIONAL
   concrete class reaching an optional interface is unwrapped, boxed and rewrapped:
