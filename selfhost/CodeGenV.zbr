@@ -237,6 +237,7 @@ class VGen
     var captured: List(str)           # the body's lines while capturing
     var all_field_types: HashMap(str, str)  # `Name.field` -> the V type, every class and struct
     var local_names: List(str)        # the params and locals declared so far in the enclosing def (they shadow a field)
+    var fn_locals: List(str)          # the locals of the enclosing def declared with a lambda: a bare call of one calls IT
     var matchN: int               # the temporaries bound for `branch`
     var current_class: str        # "" outside a class
     var needs_math: bool
@@ -320,6 +321,7 @@ class VGen
         .renames = HashMap(str, str)()
         .all_field_types = HashMap(str, str)()
         .local_names = List(str)()
+        .fn_locals = List(str)()
         .matchN = 0
         .current_class = ""
         .needs_math = false
@@ -846,6 +848,16 @@ class VGen
             else
                 return false
 
+    # the used module a `Mod.x` stands on, by its name; "" when the object is no module
+    def moduleIdentName(obj: Expr): str
+        branch obj
+            on Expr.ident as id
+                if .isModuleRef(id.name)
+                    return id.name
+                return ""
+            else
+                return ""
+
     # ── the module ─────────────────────────────────────────────────────────
     # every module in one V file: the used modules first (their declarations
     # the root's depend on), the root last; the passes see all of them
@@ -1220,6 +1232,32 @@ class VGen
                 return snakeCase(mods.at(0)) + "_" + vSafe(name)
         return vSafe(name)
 
+    # the V name of a free function reached THROUGH a module (`Mod.name`): that
+    # module's own when two modules declare the name and it is one of them. The
+    # bare-name rule above prefers the CURRENT module's def, which is right for a
+    # bare name and wrong here: `m.solve(n)` in a root with its own `solve` was
+    # emitted as the root's (V's "expected 2 arguments, but got 1" -- and with
+    # matching signatures, the wrong function called without a word).
+    def freeFnNameIn(stem: str, name: str): str
+        var plain: str = .freeFnName(name)
+        if plain == vSafe(name) + "_fn"
+            return plain   # the constructor-name rule, which comes first there too
+        if .def_modules.get(name) as mods
+            if mods.count() > 1
+                for s in mods
+                    if s == stem
+                        return snakeCase(stem) + "_" + vSafe(name)
+        return plain
+
+    # the V name of a module-level var reached through a module (as freeFnNameIn)
+    def globalNameIn(stem: str, name: str): str
+        if .global_modules.get(name) as mods
+            if mods.count() > 1
+                for s in mods
+                    if s == stem
+                        return snakeCase(stem) + "_" + .gspell(name)
+        return .globalName(name)
+
     # the V name of a module-level var: bare, unless two modules declare the
     # name -- then the current module's own (`<stem>_<name>`) when it declares
     # it, else the first used module's that does (as freeFnName)
@@ -1287,6 +1325,7 @@ class VGen
         g.current_exposed = .current_exposed
         g.all_field_types = .all_field_types
         g.local_names = .local_names
+        g.fn_locals = .fn_locals
         g.matchN = .matchN + 1000
         g.current_class = .current_class
         g.tmpN = .tmpN + 1000
@@ -1413,6 +1452,10 @@ class VGen
                     if .rets.get(owner + "." + m.member) as r
                         return r
                     return ""
+                var rstem: str = .moduleIdentName(m.object)
+                if rstem != ""
+                    if .rets.get(.freeFnNameIn(rstem, m.member)) as mr2
+                        return mr2   # `Mod.name(...)`: the module's own, by its emitted name
                 if .rets.get(m.member) as r
                     return r
                 return ""
@@ -1768,7 +1811,13 @@ class VGen
             var fdt: str = .vType(f.type_)
             if .isIfaceSlot(fdt) and .isClassValue(ie)
                 return " = " + fdt + "(" + .exprStr(ie) + ")"
-            return " = " + .exprStr(ie)
+            # a default that is the type's own zero is left out: V calls it an "unnecessary
+            # default value", a warning that -prod makes an error, and no default at all is
+            # the same value. (An optional field keeps it: its zero is none, not 0.)
+            var dflt: str = .exprStr(ie)
+            if not fdt.startsWith("?") and (dflt == "0" or dflt == "false" or dflt == "''")
+                return ""
+            return " = " + dflt
         # a container field without an initializer: the empty container, as
         # Zebra's zero value (V wants every reference field initialized; the
         # IDE's GateSpec.argv, 2026-10-15)
@@ -2108,6 +2157,7 @@ class VGen
 
     def resetLocals(params: List(Param))
         .local_names = List(str)()
+        .fn_locals = List(str)()
         .local_types = HashMap(str, str)()
         .renames = HashMap(str, str)()   # a def's renames start empty; a param's (genParams) is re-made here
         for p in params
@@ -2636,6 +2686,24 @@ class VGen
             if n == name
                 return true
         return false
+
+    # a local declared with a lambda (`var f = def(...) ...`): `f(...)` calls it, also
+    # when a free function is named `f` -- the local is renamed `f_v` then, and the
+    # bare-name rule wrote the FUNCTION's name: the wrong callee without a word
+    def isFnLocal(name: str): bool
+        for n in .fn_locals
+            if n == name
+                return true
+        return false
+
+    def dropFnLocal(name: str)
+        if not .isFnLocal(name)
+            return
+        var kept = List(str)()
+        for n in .fn_locals
+            if n != name
+                kept.add(n)
+        .fn_locals = kept
 
     def isCurrentField(name: str): bool
         for f in .current_fields
@@ -3295,6 +3363,7 @@ class VGen
         # its own; every read of it goes through the rename.
         var held: bool = .isLocalName(v.name)
         .local_names.add(v.name)
+        .dropFnLocal(v.name)
         var name = vSafe(v.name)
         if .isFnName(name)
             name = name + "_v"   # V refuses a call ambiguous between a function and a local of its name
@@ -3326,6 +3395,8 @@ class VGen
                 rhs = .exprStr(ie)
                 if decl_iface
                     .iface_target = false
+                if isLambdaExpr(ie)
+                    .fn_locals.add(v.name)
                 var un: str = .unionOfExpr(ie)
                 if un != ""
                     # a variant is a value of its union: V would type the variable
@@ -4899,7 +4970,14 @@ class VGen
             # (the libui PoC, 2026-10-14); everywhere else the wrap is a no-op
             return owner + "(" + owner + "_" + m.member + "{})"
         if .isModuleIdent(m.object)
-            return vSafe(m.member)   # `Mod.name`: the used module's declaration, in this file
+            # `Mod.name`: the used module's declaration, in this file -- by the name it was
+            # emitted under when another module declares the same one
+            var vstem: str = .moduleIdentName(m.object)
+            if .isGlobalName(m.member)
+                return .globalNameIn(vstem, m.member)
+            if .def_modules.get(m.member) != nil
+                return .freeFnNameIn(vstem, m.member)
+            return vSafe(m.member)
         var obj = .exprStr(m.object)
         var ot: str = .vTypeOf(m.object)
         if isDigits(m.member)
@@ -5121,7 +5199,7 @@ class VGen
         branch c.callee
             on Expr.member as m
                 if .isModuleIdent(m.object) and not .isModuleClassStatic(m)
-                    return .identCallStr(m.member, c.args)   # `Mod.Name(args)`: the used module's declaration
+                    return .moduleCallStr(.moduleIdentName(m.object), m.member, c.args)   # `Mod.Name(args)`: the used module's declaration
                 return .methodCallStr(m, c.args, c.span)
             on Expr.ident as id
                 return .identCallStr(id.name, c.args)
@@ -5161,6 +5239,19 @@ class VGen
             else
                 return false
 
+    # `Mod.name(args)`: a class or a struct of the module constructed, else the
+    # module's free function. It does NOT go through identCallStr: the module was
+    # named, so the call is never a method of the enclosing class, a static of it, or
+    # a function-typed local that happens to share the name -- each of which
+    # identCallStr rightly tries first for a BARE name.
+    def moduleCallStr(stem: str, name: str, args: List(Arg)): str
+        if .isClassName(name) or .isStructName(name)
+            return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
+        var fname: str = .freeFnNameIn(stem, name)
+        if startsUpper(name) and not .isFnName(fname) and not .isEnumName(name) and not .isUnionName(name) and not .isIfaceName(name) and .rt_types.get(name) == nil
+            .refused.add(name + "(...) (a type neither the program nor the V runtime declares: " + .current_file + ")")
+        return fname + "(" + .argsStr(args, fname) + ")"
+
     # a call on a bare name: a class or a struct constructed (Name(args) ->
     # new_name(args)), else a free function
     def identCallStr(name: str, args: List(Arg)): str
@@ -5183,6 +5274,8 @@ class VGen
         if .local_types.get(name) as lt
             if .sigs.get("sig:" + lt) != nil
                 return .localName(name) + "(" + .argsStr(args, "sig:" + lt) + ")"   # a call through a function-typed value
+        if .isFnLocal(name)
+            return .localName(name) + "(" + .argsStr(args) + ")"   # a local declared with a lambda, whatever function shares its name
         var fname: str = .freeFnName(name)
         if startsUpper(name) and not .isFnName(fname) and not .isEnumName(name) and not .isUnionName(name) and not .isIfaceName(name) and .rt_types.get(name) == nil
             .refused.add(name + "(...) (a type neither the program nor the V runtime declares: " + .current_file + ")")
@@ -5932,9 +6025,17 @@ class VGen
             if isIntLit(b.left) and isIntLit(b.right)
                 return ""   # a constant: V folds it at compile time
             return fn_ + "(" + .exprStr(b.left) + ", " + .exprStr(b.right) + ")"
-        var sized: str = intArithStr(fn_, lt, rt, .exprStr(b.left), .exprStr(b.right), isIntLit(b.left), isIntLit(b.right))
-        if sized != ""
-            return sized   # BUG-761: two integers of any mapped width, in their join
+        # Asked BEFORE an operand is rendered. Rendering binds temporaries, and a temporary
+        # may hold a call's result: the operands were rendered here for every pair, an
+        # integer pair or not, and when it was not (a str `+`) the caller rendered them
+        # again -- `"n=" + countOf(make()).toString() + "!"` called make() once per
+        # rendering, five times in a chain of four, where the Zig route calls it once.
+        var l_lit: bool = isIntLit(b.left)
+        var r_lit: bool = isIntLit(b.right)
+        if vIntJoin(lt, rt, l_lit, r_lit) != ""
+            var sized: str = intArithStr(fn_, lt, rt, .exprStr(b.left), .exprStr(b.right), l_lit, r_lit)
+            if sized != ""
+                return sized   # BUG-761: two integers of any mapped width, in their join
         if lt == "" or rt == ""
             if not vIsFloat(lt) and not vIsFloat(rt) and lt != "string" and rt != "string"
                 .arith_unchecked = .arith_unchecked + 1

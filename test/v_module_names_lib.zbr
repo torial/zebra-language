@@ -1,0 +1,16 @@
+# The used module of v_module_names_test.zbr: every name here is declared by the root too.
+
+var level: int = 10
+
+def solve(n: int): int
+    return n * 2
+
+def twice(n: int): int
+    return n + n
+
+def describe(): str
+    return "lib"
+
+def lift(by: int): int
+    level = level + by
+    return level

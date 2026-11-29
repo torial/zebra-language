@@ -1,0 +1,43 @@
+# An operand of `+` is evaluated ONCE on the V route.
+# The emitter rendered both operands of every `+`, `-`, `*`, `/`, `%` to ask whether the
+# pair was a pair of integers, and when it was not (a str `+`) its caller rendered them
+# again. Rendering binds temporaries, and a temporary may hold a call's result: a call
+# inside a concatenation ran once per rendering -- five times for `make()` in the first
+# line of main below, where the Zig route runs it once. Nothing was refused and nothing
+# was said; only a side effect told. (Found by `v -prod -check`, which calls the unused
+# temporaries errors: examples/v_poc_utf8.zbr bound one list literal three times.)
+# Run on both routes and diffed (tools/v_check.sh).
+
+var made: int = 0
+
+def make(): List(int)
+    made = made + 1
+    var xs = List(int)()
+    xs.add(made)
+    return xs
+
+def countOf(xs: List(int)): int
+    return xs.count()
+
+def first(xs: List(int)): int
+    return xs[0]
+
+def main()
+    # a call's result handed to a list parameter, inside a concatenation of four
+    var line: str = "n=" + countOf(make()).toString() + " made=" + made.toString() + "!"
+    print(line)
+    assert made == 1, "make() ran ${made} times in one concatenation"
+
+    # a list literal handed to a list parameter, in a concatenation of two
+    print("lit=" + countOf([4, 5, 6]).toString() + ".")
+
+    # the value a second call sees is the second, not the sixth
+    print("first=" + first(make()).toString())
+    assert made == 2, "make() has run ${made} times after two calls"
+
+    # in a longer chain, and beside a number
+    var total: int = countOf(make()) + countOf(make()) + 1
+    print("total=" + total.toString() + " after " + made.toString())
+    assert made == 4 and total == 3, "made ${made}, total ${total}"
+
+    print("v_render_once: OK")

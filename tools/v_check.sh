@@ -1,4 +1,9 @@
 #!/bin/bash
+# pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
+# pins: BUG-833 on the V route a bare call of a local declared with a lambda calls the local, also when a free function has its name (the module names row prints "local lib")
+# pins: BUG-830 `v -prod` accepts what the V route emits: the runtime's printer reads its map with `or {}`, a field default that is the type's zero is left out, and an operand of `+` binds its temporary once (the prod row: `v -prod -check` over the emitted examples and tests, with a planted bare map read as its control)
+# pins: BUG-836 on the V route an operand of `+` is evaluated once: a call inside a concatenation runs as often as the source calls it (the render once row: test/v_render_once_test.zbr, make() counted in the emitted main; found by the prod row, whose unused temporaries were its trace)
+# pins: BUG-831 Timer on the V route reads the monotonic clock: a short timing is no whole number of milliseconds (the timer row: test/v_timer_resolution_test.zbr)
 # pins: BUG-777 `--target v` runs the type check: a program -c refuses is refused there in the compile's words with no .v written, its well-typed twin is written, partial files are merged and a `use` is found by its exact name (the typecheck row)
 # pins: BUG-773 x.hash() on a str, an integer, a bool and a char, and Hash.fnv64, answer the Zig route's FNV-1a 64 on the V route, held to values computed outside both; a derived or untyped hash() is refused by name (the hash row)
 # pins: BUG-795 a class value into an interface-typed field default (plain or optional, class or struct) or a declared plain interface local is cast to the interface on the V route: the field compiles, the local takes another implementing class, and the cast shares the object (the iface_slot row)
@@ -111,6 +116,70 @@ echo "── import names a program may use, and Crypto / Hash.hmac256, on both 
 for t in v_import_names_test v_crypto_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── a name reached through a module is the module's (2026-11-28) ──"
+# v_module_names: `lib.solve(n)` in a root with its own `solve`, inside a class with a
+# method of the name, beside a function-typed local of the name, and a module-level var
+# two modules declare. The route emitted the CURRENT scope's declaration for each: V refused
+# the call when the signatures differed and called the wrong function when they did not
+# (`twice`: 14 from the module, 700 from the root). Compared with the Zig route, and the
+# emitted text must name the module's own function at the silent case.
+compare v_module_names_test "$WT" test/v_module_names_test.zbr "$OUT/control_v_module_names_test.txt" "$WT/test/v_module_names_test_prog.v"
+rows=$((rows + 1))
+if ! grep -qxF 'twice 700 14' "$OUT/control_v_module_names_test.txt" || ! grep -qxF 'v_module_names: OK' "$OUT/control_v_module_names_test.txt"; then echo "module names: FAILED -- NO CONTROL: the Zig run did not print the root's 700 beside the module's 14"; fail=1
+elif ! grep -qF 'v_module_names_lib_twice(7)' "$WT/test/v_module_names_test_prog.v"; then echo "module names: FAILED -- the emitted V does not call the module's own twice (v_module_names_lib_twice)"; fail=1
+elif grep -qF 'theirs := i64(v_module_names_test_twice(7))' "$WT/test/v_module_names_test_prog.v"; then echo "module names: FAILED -- lib.twice(7) is emitted as the root's twice"; fail=1
+else echo "module names: ok -- lib.twice(7) is v_module_names_lib_twice(7), and the run printed the module's 14 beside the root's 700"; fi
+echo "── operator and index cues on both routes (2026-11-28) ──"
+# cue_ops: `a + b`, `2.0 * a`, `a += b`, `a[i, j]`, `a[i, j] = v` on a user type, overloads
+# told apart by parameter types. The cues landed with no row here: the V route printed the
+# Zig route's 21 lines when asked by hand, and this row is what asks from now on. Its
+# control is the test's own hand-derived .expected file: the Zig run must be that text.
+compare cue_ops_test "$WT" test/cue_ops_test.zbr "$OUT/control_cue_ops_test.txt" "$WT/test/cue_ops_test_prog.v"
+rows=$((rows + 1))
+if diff -q "$OUT/control_cue_ops_test.txt" "$WT/test/cue_ops_test.expected" > /dev/null 2>&1; then echo "cues: ok -- the Zig control is the hand-derived cue_ops_test.expected ($(wc -l < "$WT/test/cue_ops_test.expected") lines), and the row above holds the V route to it"
+else echo "cues: FAILED -- NO CONTROL: the Zig run of test/cue_ops_test.zbr is not its .expected text"; fail=1; fi
+echo "── an operand of + is evaluated once (2026-11-29) ──"
+# v_render_once: a call inside a concatenation. The emitter rendered the operands of
+# every arithmetic operator to ask whether they were integers, and a str `+` rendered
+# them again: each rendering bound the call to a temporary, so `make()` ran five times
+# in a chain of four where the Zig route runs it once. Compared with the Zig route, and
+# the emitted file must call make() exactly as often as the source does.
+compare v_render_once_test "$WT" test/v_render_once_test.zbr "$OUT/control_v_render_once_test.txt" "$WT/test/v_render_once_test_prog.v"
+rows=$((rows + 1))
+# (counted inside main, comment lines left out)
+ro_src=$(awk '/^def main/{on=1} on' "$WT/test/v_render_once_test.zbr" | grep -v '^ *#' | grep -o 'make()' | wc -l); ro_v=$(awk '/^fn main/{on=1} on' "$WT/test/v_render_once_test_prog.v" 2>/dev/null | grep -o 'make()' | wc -l)
+if ! grep -qxF 'n=1 made=1!' "$OUT/control_v_render_once_test.txt"; then echo "render once: FAILED -- NO CONTROL: the Zig run did not print n=1 made=1!"; fail=1
+elif [ "$ro_src" -lt 4 ] || [ "$ro_v" != "$ro_src" ]; then echo "render once: FAILED -- main calls make() $ro_src times in the source and $ro_v times in the emitted V"; fail=1
+else echo "render once: ok -- make() is called $ro_v times in the emitted main, as in the source, and the run printed made=1 after the first concatenation"; fi
+echo "── Timer reads a clock finer than a millisecond (2026-11-28) ──"
+# v_timer_resolution: 300 short timings, of which at least one must be no whole number of
+# milliseconds, and none may run backwards. The runtime kept time.now(), the wall clock,
+# which on Windows moves in whole milliseconds: every reading was a multiple of 1000.
+compare v_timer_resolution_test "$WT" test/v_timer_resolution_test.zbr "$OUT/control_v_timer_resolution_test.txt" "$WT/test/v_timer_resolution_test_prog.v"
+echo "── v -prod accepts what the route emits (2026-11-28) ──"
+# V refuses under -prod what it only warns of otherwise (an index into a map whose values
+# hold pointers, without `or {}`: five of them in the runtime's printer left EVERY emitted
+# program without an optimised build from BUG-743 until this row, and nothing asked, since
+# every other row builds without -prod). `-check` stops before the C compiler, so the row
+# needs none: each example's emitted file, as the examples row left it, and the emitted
+# file of each program the rows above compared (a class field with a default of 0 -- V's
+# "unnecessary default value" -- was in none of the examples and in the cues' own test;
+# a temporary bound and never read -- V's "unused variable" -- was the trace of an operand
+# rendered more than once, which is the render-once row's bug), must pass. Its control is a file that carries such a read: -prod must refuse it, or the
+# row cannot see.
+rows=$((rows + 1))
+printf 'fn main() {\n\tmut m := map[u64][]voidptr{}\n\tm[1] = []voidptr{}\n\tprintln(m[1].len)\n}\n' > "$OUT/scratch/prod_control.v"
+(cd "$OUT/scratch" && "$V" -prod -check prod_control.v > "$OUT/prod_control_check.txt" 2>&1); prod_ctl=$?
+prod_bad=""; prod_n=0
+for f in "$WT"/examples/v_poc*.v "$WT/test/v_module_names_test_prog.v" "$WT/test/v_timer_resolution_test_prog.v" "$WT/test/cue_ops_test_prog.v" "$WT/test/v_render_once_test_prog.v" "$WT/test/v_import_names_test_prog.v" "$WT/test/v_crypto_test_prog.v"; do
+  [ -f "$f" ] || { prod_bad="$prod_bad$(basename "$f"):not-emitted "; continue; }
+  b=$(basename "$f" .v); prod_n=$((prod_n + 1))
+  (cd "$OUT/scratch" && "$V" -prod -enable-globals -check "$f" > "$OUT/${b}_prod_check.txt" 2>&1) || prod_bad="$prod_bad$b "
+done
+if [ "$prod_ctl" = 0 ] || ! grep -qF 'or {}' "$OUT/prod_control_check.txt"; then echo "prod: FAILED -- NO CONTROL: $("$V" version) -prod accepted a bare read of a map of pointer arrays (exit $prod_ctl), so the row cannot see the refusal it is for"; fail=1
+elif [ "$prod_n" -lt 10 ]; then echo "prod: FAILED -- only $prod_n emitted programs to check (the examples and six tests are 18)"; fail=1
+elif [ -n "$prod_bad" ]; then echo "prod: FAILED -- v -prod refuses the emitted: $prod_bad"; for b in $prod_bad; do grep -m2 ': error:' "$OUT/${b}_prod_check.txt" | cut -c1-200; done; fail=1
+else echo "prod: ok -- v -prod -check accepts all $prod_n emitted programs (the examples and six tests), and refuses the control's bare map read"; fi
 echo "── format specs in a hole, on both routes (2026-11-16) ──"
 # V's own interpolation knows no `>`, `<`, `^`, no fill character and no space sign, and it
 # DROPS a spec that carries one without a word (`'${n:>3}'` prints "1", vlang/v#32420): until

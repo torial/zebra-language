@@ -1,0 +1,47 @@
+# Timer reads a clock finer than a millisecond, and one that does not run backwards.
+# The V route's runtime kept time.now(), the wall clock: on Windows that moves in whole
+# milliseconds, so elapsedMicros() answered a multiple of 1000 (and 0 for anything
+# shorter), where the Zig route reads a monotonic clock in nanoseconds. A program that
+# timed a short piece of work got 0 or 1000 and nothing between.
+# Prints nothing that depends on the machine: run on both routes and diffed
+# (tools/v_check.sh).
+
+def work(n: int): int
+    var s: int = 0
+    for i in 0..n
+        s = s + i % 7
+    return s
+
+def main()
+    var between: int = 0        # readings that are no whole number of milliseconds
+    var backwards: int = 0
+    var keep: int = 0
+    for round in 0..300
+        var t = Timer.start()
+        keep = keep + work(2000 + round)
+        var us: int = t.elapsedMicros()
+        var again: int = t.elapsedMicros()
+        if us % 1000 != 0
+            between = between + 1
+        if again < us or us < 0
+            backwards = backwards + 1
+    assert keep > 0, "the work was done"
+    assert backwards == 0, "${backwards} of 300 readings ran backwards"
+    assert between > 0, "every one of 300 short timings was a whole number of milliseconds: the clock is a millisecond clock"
+
+    # elapsed() is milliseconds as a float, the same clock
+    var t2 = Timer.start()
+    keep = keep + work(200000)
+    var ms: float = t2.elapsed()
+    var us2: int = t2.elapsedMicros()
+    assert ms >= 0.0 and us2.toFloat() >= ms * 1000.0 - 1.0, "elapsed ${ms} ms then ${us2} us"
+
+    # reset() starts it again
+    var t3 = Timer.start()
+    keep = keep + work(400000)
+    var before: int = t3.elapsedMicros()
+    t3.reset()
+    var after: int = t3.elapsedMicros()
+    assert after <= before, "after reset() ${after} us, before it ${before} us"
+
+    print("v_timer_resolution: OK")

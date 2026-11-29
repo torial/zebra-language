@@ -1,0 +1,78 @@
+# A name reached THROUGH a module is that module's, whatever the current scope declares.
+# On the V route `lib.solve(n)` in a root with its own `solve` was emitted as the root's
+# function: V refused the call when the two signatures differed, and with the same
+# signature the root's function was called without a word (`twice` below is that case:
+# 14 from the module, 700 from the root). The same held inside a class with a method of
+# the name, beside a function-typed local of the name, and for a module-level var two
+# modules declare. And a bare call of a local declared with a lambda, when a free function
+# has its name, called the FUNCTION ("root" where the Zig route prints "local").
+# Run on both routes and diffed (tools/v_check.sh).
+use v_module_names_lib
+
+var level: int = 1
+
+# the module's takes one argument
+def solve(n: int, reps: int): int
+    return n + reps + v_module_names_lib.solve(n)
+
+# the module's has this very signature
+def twice(n: int): int
+    return n * 100
+
+def describe(): str
+    return "root"
+
+class Box
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+    # methods named like the module's functions
+    def describe(): str
+        return "box ${.n} over ${v_module_names_lib.describe()}"
+
+    def twice(k: int): int
+        return v_module_names_lib.twice(k) + .n
+
+    def solve(k: int): int
+        return v_module_names_lib.solve(k) - .n
+
+def main()
+    # a different signature
+    var a: int = solve(3, 4)
+    print("solve ${a}")
+    assert a == 13, "the root's solve adds the module's: ${a}"
+
+    # the same signature: the silent one
+    var mine: int = twice(7)
+    var theirs: int = v_module_names_lib.twice(7)
+    print("twice ${mine} ${theirs}")
+    assert mine == 700 and theirs == 14, "twice: the root's ${mine}, the module's ${theirs}"
+
+    # inside a class with methods of those names
+    var b = Box(5)
+    print(b.describe())
+    assert b.describe() == "box 5 over lib", b.describe()
+    print("box ${b.twice(7)} ${b.solve(7)}")
+    assert b.twice(7) == 19 and b.solve(7) == 9, "the box's twice and solve: ${b.twice(7)} ${b.solve(7)}"
+
+    # beside a function-typed local of the name
+    var describe = def(): str = "local"
+    print("${describe()} ${v_module_names_lib.describe()}")
+    assert describe() == "local" and v_module_names_lib.describe() == "lib", "the local and the module's"
+
+    # a module-level var both modules declare
+    print("level ${level} ${v_module_names_lib.level}")
+    assert level == 1 and v_module_names_lib.level == 10, "level: the root's ${level}, the module's ${v_module_names_lib.level}"
+    var raised: int = v_module_names_lib.lift(5)
+    level = level + 1
+    print("level ${level} ${v_module_names_lib.level} ${raised}")
+    assert level == 2 and v_module_names_lib.level == 15 and raised == 15, "level after: ${level} ${v_module_names_lib.level}"
+
+    # the result's type is the module function's (a str method on it)
+    var shout: str = v_module_names_lib.describe().upper()
+    print(shout)
+    assert shout == "LIB", shout
+
+    print("v_module_names: OK")

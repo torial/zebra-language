@@ -148,17 +148,20 @@ pub fn zshow_enter(zr_p voidptr) bool {
 	defer {
 		zr_show_mu.unlock()
 	}
-	if zr_t in zr_show_paths {
-		if zr_show_paths[zr_t].len >= zshow_max_depth {
+	// One read of the map, with `or {}`: its values hold pointers, and V refuses an
+	// index without one under -prod (a warning otherwise), which left every emitted
+	// program without an optimised build.
+	mut zr_path := zr_show_paths[zr_t] or { []voidptr{} }
+	if zr_path.len >= zshow_max_depth {
+		return false
+	}
+	for zr_a in zr_path {
+		if zr_a == zr_p {
 			return false
 		}
-		for zr_a in zr_show_paths[zr_t] {
-			if zr_a == zr_p {
-				return false
-			}
-		}
 	}
-	zr_show_paths[zr_t] << zr_p
+	zr_path << zr_p
+	zr_show_paths[zr_t] = zr_path
 	return true
 }
 
@@ -168,10 +171,12 @@ pub fn zshow_leave() {
 	defer {
 		zr_show_mu.unlock()
 	}
-	if zr_show_paths[zr_t].len <= 1 {
+	mut zr_path := zr_show_paths[zr_t] or { return }
+	if zr_path.len <= 1 {
 		zr_show_paths.delete(zr_t)
 	} else {
-		zr_show_paths[zr_t].delete_last()
+		zr_path.delete_last()
+		zr_show_paths[zr_t] = zr_path
 	}
 }
 
@@ -1813,26 +1818,30 @@ pub fn zdir_walk(zr_root string) &ZList[string] {
 
 // ── Timer: the Zig preamble's TimerHandle (Timer.start(), elapsed ms as f64,
 // elapsedMicros, reset) ──────────────────────────────────────────────────────
+// The MONOTONIC clock, in nanoseconds, as the Zig preamble's is. It was time.now(),
+// the wall clock: on Windows that moves in whole milliseconds (elapsedMicros answered
+// a multiple of 1000, and 0 for anything shorter), and a clock set back mid-run would
+// have answered a negative time.
 pub struct ZTimer {
 pub mut:
-	started time.Time
+	started u64
 }
 
 pub fn ztimer_start() ZTimer {
-	return ZTimer{ started: time.now() }
+	return ZTimer{ started: time.sys_mono_now() }
 }
 
 // milliseconds, as the Zig preamble's elapsed()
 pub fn (zr_t ZTimer) elapsed() f64 {
-	return f64(time.since(zr_t.started).microseconds()) / 1000.0
+	return f64(time.sys_mono_now() - zr_t.started) / 1000000.0
 }
 
 pub fn (zr_t ZTimer) elapsed_micros() i64 {
-	return time.since(zr_t.started).microseconds()
+	return i64((time.sys_mono_now() - zr_t.started) / 1000)
 }
 
 pub fn (mut zr_t ZTimer) reset() {
-	zr_t.started = time.now()
+	zr_t.started = time.sys_mono_now()
 }
 
 // ── Json: Zebra's Json / JsonValue is a SHARED HANDLE, &ZJson (BUG-751) ─────
