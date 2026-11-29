@@ -184,6 +184,13 @@ rows=$((rows + 1))
 printf 'fn main() {\n\tmut m := map[u64][]voidptr{}\n\tm[1] = []voidptr{}\n\tprintln(m[1].len)\n}\n' > "$OUT/scratch/prod_control.v"
 (cd "$OUT/scratch" && "$V" -prod -check prod_control.v > "$OUT/prod_control_check.txt" 2>&1); prod_ctl=$?
 prod_bad=""; prod_n=0
+# One program of the list is compared by a row BELOW this one (eq_rule), so nothing above
+# has written its emitted file: the row emits it itself, afresh. Until 2026-11-29 it read
+# whatever an earlier run of this script had left in the checkout -- green in a tree that
+# had been checked before, `not-emitted` in a fresh one, and in the first case the file
+# judged was an older compiler's.
+rm -f "$WT/test/bug788_iface_eq_test_prog.v"
+(cd "$WT" && "$ZEBRA" --target v test/bug788_iface_eq_test.zbr > "$OUT/bug788_iface_eq_test_prod_emit.txt" 2>&1)
 for f in "$WT"/examples/v_poc*.v "$WT/test/v_module_names_test_prog.v" "$WT/test/v_timer_resolution_test_prog.v" "$WT/test/cue_ops_test_prog.v" "$WT/test/v_own_method_names_test_prog.v" "$WT/test/bug788_iface_eq_test_prog.v" "$WT/test/v_render_once_test_prog.v" "$WT/test/v_import_names_test_prog.v" "$WT/test/v_crypto_test_prog.v"; do
   [ -f "$f" ] || { prod_bad="$prod_bad$(basename "$f"):not-emitted "; continue; }
   b=$(basename "$f" .v); prod_n=$((prod_n + 1))
