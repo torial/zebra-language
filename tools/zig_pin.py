@@ -72,8 +72,31 @@ def pinned_zig():
     return exe
 
 
+def temp_root():
+    """The gates' TEMP: <parent of the checkout>/.zebra-tmp/<checkout name> -- the Python half of
+    tools/temp_root.sh (same rule, no hash). ZBR_TMP_ROOT overrides. None if not writable."""
+    d = os.environ.get("ZBR_TMP_ROOT") or str(REPO.parent / ".zebra-tmp" / REPO.name)
+    try:
+        os.makedirs(d, exist_ok=True)
+    except OSError:
+        return None
+    return d if os.access(d, os.W_OK) else None
+
+
 def apply():
-    """Resolve the pin and export it into this process's environment (children inherit)."""
+    """Resolve the pin and export it into this process's environment (children inherit).
+    Also points TEMP/TMP/TMPDIR at temp_root() (Sean 2026-11-28: not the user temp, where the
+    antivirus scans every executable a gate builds), unless the shell half already did."""
+    if not os.environ.get("ZBR_TMP"):
+        d = temp_root()
+        if d is None:
+            print("zig_pin: cannot write the repo-local temp -- using the system temp", file=sys.stderr)
+        else:
+            d = d.replace("\\", "/")
+            for k in ("ZBR_TMP", "TEMP", "TMP", "TMPDIR"):
+                os.environ[k] = d
+            import tempfile
+            tempfile.tempdir = None   # tempfile caches its directory; re-read the environment
     exe = pinned_zig()
     os.environ["PATH"] = os.path.dirname(exe) + os.pathsep + os.environ.get("PATH", "")
     os.environ["ZEBRA_ZIG"] = exe

@@ -553,9 +553,7 @@ class MultiCompiler
                         zig_src = generateNodeAddon(module, zbr_path, preamble_path, runtimeFilePath("napi_preamble.zig"), strip_contracts)?
                         var stem_na: str = zbr_path
                         if stem_na.endsWith(".zbr")
-                            for s in zbr_path.split(".zbr")
-                                stem_na = s
-                                break
+                            stem_na = zbr_path.substring(0, zbr_path.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
                         var base_na: str = stem_na
                         for seg in stem_na.split("/")
                             base_na = seg
@@ -987,9 +985,7 @@ class MultiCompiler
         # If output_dir is set, write to output_dir/basename.zig
         var stem: str = zbr_path
         if zbr_path.endsWith(".zbr")
-            for s in zbr_path.split(".zbr")
-                stem = s
-                break
+            stem = zbr_path.substring(0, zbr_path.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
         # Extract just the filename part (after the last path separator).
         # Handle both '/' and Windows '\' so a backslash source path
         # (e.g. C:\dir\file.zbr) doesn't leave the whole path as the
@@ -1097,9 +1093,7 @@ class MultiCompiler
                 parts.add(p)
             base = parts.at(parts.len - 1)
         if base.endsWith(".zbr")
-            for s in base.split(".zbr")
-                base = s
-                break
+            base = base.substring(0, base.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
         return base
 
     def dirOf(path_in: str): str
@@ -1154,11 +1148,7 @@ class MultiCompiler
             base = parts.at(parts.len - 1)
         if not base.endsWith(".zbr")
             return pm
-        # Get stem via split (avoids str.len arithmetic, which returns uint)
-        var stem: str = base
-        for s in base.split(".zbr")
-            stem = s
-            break
+        var stem: str = base.substring(0, base.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
         if stem.contains(".")
             return pm
         var list_dir: str = .dirOf(zbr_path)
@@ -5526,9 +5516,7 @@ def main()
         # Output .node next to the SOURCE (matching the .js/.d.ts written above).
         var na_stem: str = path
         if na_stem.endsWith(".zbr")
-            for s in path.split(".zbr")
-                na_stem = s
-                break
+            na_stem = path.substring(0, path.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
         if resolveNodeApi() as api
             # Zig 0.17 removed @cImport: napi_preamble imports _zbr_c_napi.zig.
             var nt_argv = List(str)()

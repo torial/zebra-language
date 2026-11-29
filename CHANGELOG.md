@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A source under a directory whose name contains `.zbr` compiles** (BUG-824): the output file's
+  name was taken from the text before the first `.zbr` in the whole path, so
+  `x.zbr-dir/hello.zbr` emitted `x.zig` (and `--output-dir` wrote `<out>/.zig` for a
+  `.zbr-tmp/` path). The extension is stripped as a suffix now.
+
 - **`~` on an integer literal builds** (BUG-823): `~3` was emitted as Zig's `~3`, which Zig refuses on
   an untyped integer; it is cast to `int` first.
 - **Arithmetic on a class or struct value is refused by the type checker** (BUG-822): `a - b`,

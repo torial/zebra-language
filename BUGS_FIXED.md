@@ -6,6 +6,25 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-824: a source under a directory whose name contains `.zbr` emits `<out>/.zig` -- FIXED 2026-11-28
+- **Status:** FIXED 2026-11-28 (filed and fixed the same day).
+- **Repro:** `zebra --emit-zig --output-dir o C:/Projects/.zbr-tmp/x/hello.zbr` wrote `o/.zig`;
+  any path with `.zbr` before the extension (`a.zbr-dir/h.zbr`) took the stem from the wrong place.
+  Found when the gates' temp moved to a `.zbr-tmp` directory: `str-ownership` and `runtime-module`
+  went red, the first with "emit produced no ownprobe.zig".
+- **Cause:** `zbrToZig` removed the extension with `for s in path.split(".zbr") ... break`, which
+  keeps the text before the FIRST `.zbr` in the whole path. Four more sites had the same idiom
+  (the node-addon `.js` stem, its `.node` stem, `moduleNameOf`, the `--list` stem in main.zbr, the
+  test runner's stem in CodeGen.zbr); the basename ones could only break on a name like
+  `a.zbr.zbr`.
+- **Fix:** every site strips the four-character suffix it has just checked for with `endsWith`.
+- **Fixture:** `tools/cli_check.sh` (`# pins: BUG-824`) -- `--output-dir` for a source under
+  `d824.zbr-dir/` must write `h824.zig`, with a plain-dir control; red on the previous compiler
+  (`d824.zig`). The gates' temp is `.zebra-tmp`, not `.zbr-tmp`, so older compilers (the N-1 anchor,
+  0.9) never meet it.
+
+---
+
 ### BUG-823: `~` on an int literal passes `-c` and fails inside zig -- FIXED 2026-11-28
 - **Status:** FIXED 2026-11-28 (found the same day, extending BUG-822's control fixture).
 - **Repro:** `var bn = ~3` (or `var bn: int = ~3`, or `print(~3)`). `-c` exits 0; zig: "bitwise not

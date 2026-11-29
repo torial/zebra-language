@@ -3824,9 +3824,7 @@ def generateFullWithDepsTest(m: Module, file: str, preamble_path: str, extra_cla
     for seg in file.split("/")
         file_stem = seg
     if file_stem.endsWith(".zbr")
-        for ext in file_stem.split(".zbr")
-            file_stem = ext
-            break
+        file_stem = file_stem.substring(0, file_stem.len - 4)   # BUG-824: strip the SUFFIX; split(".zbr") cut at the first ".zbr" anywhere in the path (a `.zbr-tmp` dir)
     # Filter out top-level `def main()` — the test runner provides its own pub fn main().
     var filtered_decls: List(Decl) = List(Decl)()
     for d in m.decls

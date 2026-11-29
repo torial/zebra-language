@@ -6,6 +6,7 @@
 # pins: BUG-653 `zebra diagnostics` (the LSP's view) knows a `use`d module's types; a real mismatch through one is still reported
 # pins: BUG-543 the runtime is found from the binary (its checkout, then beside it), not from the cwd
 # pins: BUG-815 a zebra with no runtime anywhere refuses naming the file and where it looked, never a panic
+# pins: BUG-824 a source under a directory whose name contains `.zbr` emits <stem>.zig and runs
 # pins: BUG-547 --source-root makes emitted source paths machine-independent (two cwds, one output)
 # pins: BUG-516 a --module-path dep that is not emitted is named in a note, silent under --library-mode
 # pins: BUG-321 --help/-h/--version stream and exit code are asserted here, plus the
@@ -934,6 +935,26 @@ fi
 # Control: the pinned ZEBRA_ZIG this gate runs under still builds and runs a program.
 ( cd "$W" && timeout "$TMO" "$ZEBRA" hello.zbr >"$O" 2>"$E" </dev/null ); RC=$?
 chk "...control: a ZEBRA_ZIG that exists ($(basename "${ZEBRA_ZIG:-unset}")) still runs a program" \
+    "$([ "$RC" = 0 ] && [ "$(tr -d '\r' < "$O")" = "hi" ] && echo 0 || echo 1)" "exit=$RC out=[$(tr -d '\r' < "$O")]"
+
+# ---- a directory whose name contains `.zbr` (BUG-824, 2026-11-28) -----------------------
+# zbrToZig stripped the extension with split(".zbr"), which cuts at the FIRST ".zbr" in the
+# whole path: a source under `x.zbr-tmp/` emitted `<out>/.zig` and nothing ran. Found when
+# the gates' temp moved to a `.zbr-tmp` directory. Control: the same file in a plain dir.
+mkdir -p "$W/d824.zbr-dir" "$W/d824plain"
+cp "$W/hello.zbr" "$W/d824.zbr-dir/h824.zbr"; cp "$W/hello.zbr" "$W/d824plain/h824.zbr"
+for d in d824plain d824.zbr-dir; do
+    ( cd "$W" && timeout "$TMO" "$ZEBRA" --emit-zig --output-dir "$d/out" "$d/h824.zbr" >"$O" 2>"$E" </dev/null ); RC=$?
+    if [ "$d" = d824plain ]; then
+        chk "BUG-824 control: --output-dir emits <stem>.zig for a source in a plain dir" \
+            "$([ "$RC" = 0 ] && [ -f "$W/$d/out/h824.zig" ] && echo 0 || echo 1)" "exit=$RC files=[$(ls "$W/$d/out" 2>/dev/null | tr '\n' ' ')]"
+    else
+        chk "...and for a source under a directory whose name contains .zbr (BUG-824)" \
+            "$([ "$RC" = 0 ] && [ -f "$W/$d/out/h824.zig" ] && echo 0 || echo 1)" "exit=$RC files=[$(ls -a "$W/$d/out" 2>/dev/null | tr '\n' ' ')]"
+    fi
+done
+( cd "$W" && timeout "$TMO" "$ZEBRA" "d824.zbr-dir/h824.zbr" >"$O" 2>"$E" </dev/null ); RC=$?
+chk "...and runs it from a path through that directory (BUG-824)" \
     "$([ "$RC" = 0 ] && [ "$(tr -d '\r' < "$O")" = "hi" ] && echo 0 || echo 1)" "exit=$RC out=[$(tr -d '\r' < "$O")]"
 
 echo

@@ -149,12 +149,29 @@ called an active grep in another session an orphan. Red-checked with a planted o
 `/tmp/bs-pre`, `/tmp/bs-A`... were one set for every checkout, so a `rebuild.sh` in the main
 tree cleared a worktree's regen mid-run, and the worktree's failure path RESTORED its
 `selfhost/*.zig` and runtime from the main tree's snapshot -- silently. They are now
-`${ZBR_BS}-zig` etc., `ZBR_BS=/tmp/bs-<hash of the checkout path>` (`tools/scratch_paths.sh`);
+`${ZBR_BS}-zig` etc., `ZBR_BS=$ZBR_TMP/bs` (`tools/scratch_paths.sh`; `/tmp/bs-<hash of the
+checkout path>` until 2026-11-28, and still the fallback);
 two rebuilds in two checkouts at once were run deliberately afterwards and each kept its own.
 The same class was in `rebuild.sh`'s build log and probe, in `gates.sh` (whose start-up
 `rm` cleared ANOTHER checkout's failure logs -- `GATES_LOG_DIR` now defaults to
 `${ZBR_BS}-gates-logs`), `node_addon_test.sh` and `doc_example_check.py`; `hazard_lint` H12
 now refuses a fixed `/tmp` path in `tools/`.
+
+**The gates' TEMP is `<parent of the checkout>/.zebra-tmp/<checkout name>` (2026-11-28, Sean:
+"we should not be using C:\Temp, it should be something in the C:\Projects folder").**
+`tools/temp_root.sh`, sourced by `zig_toolchain.sh` and `scratch_paths.sh` (so by nearly every
+tool), exports `ZBR_TMP` and points `TMPDIR` (POSIX spelling: tools put `$TMPDIR/bin` on PATH for
+a stub zig, and a drive colon splits PATH) and `TEMP`/`TMP` (Windows spelling, for the compiler
+and zig) at it; `tools/zig_pin.py`'s `apply()` does the same for Python tools run standalone.
+Every `mktemp`, every `${TMPDIR:-/tmp}/zbr-*` sweep directory and the compiler's temp mode land
+there instead of the user temp, where the antivirus scans each fresh executable. A SIBLING of
+the checkout on purpose: `cli_check` and `libui_pin_build_check` refuse a scratch dir inside the
+repo (BUG-322). Entries untouched for a day are pruned at most hourly, never the `bs-*` set
+(doctor, tidy and `--resume` own those). `ZBR_TMP_ROOT=<dir>` overrides; an unwritable parent
+keeps the system temp and says so. Not `.zbr-tmp`: a directory with `.zbr` in its name broke
+every compiler before BUG-824's fix, the N-1 anchor and 0.9 included. The N-1 anchor cache is
+`<parent>/zebra-n1-cache`, unaffected. Leaving the old `/tmp/bs-<hash>-*` sets behind is
+harmless; nothing reads them, and `--resume` records written before the move are gone.
 
 `doctor.sh` checks the failure modes this environment actually produces, every one of
 which has bitten us: **stale generated `.zig`** (you would be testing the OLD compiler —
@@ -2756,7 +2773,7 @@ than "what do we know":
 | **a bug number resolves to exactly one bug** | `lint_bug_numbers` (+ allocator line) | 199 slots, 2 ledgers |
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
-| **our own tools are not lying** | `hazard_lint` (+ its controls) | 126 scripts | <!-- doc-gen: 126 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
+| **our own tools are not lying** | `hazard_lint` (+ its controls) | 127 scripts | <!-- doc-gen: 127 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
 | docs' checkable claims still resolve | `doc_lint` | 47 tracked documents <!-- doc-gen: 47 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |

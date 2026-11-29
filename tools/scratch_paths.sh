@@ -17,4 +17,9 @@ if [ -z "${REPO:-}" ]; then
     echo "scratch_paths.sh: REPO is not set -- source this after REPO=..." >&2
     exit 2
 fi
+source "$(dirname "${BASH_SOURCE[0]}")/temp_root.sh"
+if [ -n "${ZBR_TMP:-}" ]; then
+    ZBR_BS="$ZBR_TMP/bs"   # per-checkout already: ZBR_TMP is <parent>/.zebra-tmp/<checkout>
+else
 ZBR_BS="/tmp/bs-$(cd "$REPO" && pwd -P | md5sum | cut -c1-8)"   # hazard-ok:H12 the per-checkout prefix itself
+fi

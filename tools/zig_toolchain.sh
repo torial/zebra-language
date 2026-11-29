@@ -20,6 +20,7 @@
 # (whatever the shared default happened to be) that would have kept every tool on 0.16
 # after the pin moved, silently.
 _zt_root="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+source "$_zt_root/tools/temp_root.sh"   # TEMP/TMP/TMPDIR -> <parent>/.zebra-tmp/<checkout> (Sean 2026-11-28)
 if [ -n "${ZEBRA_ZIG_VERSION:-}" ]; then
     ZIG_PIN="$ZEBRA_ZIG_VERSION"
 elif [ -f "$_zt_root/.zig-version" ]; then
