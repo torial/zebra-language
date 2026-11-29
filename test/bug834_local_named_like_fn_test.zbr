@@ -1,0 +1,44 @@
+# BUG-834: a local named like a free function (or a module var) of the same file is the
+# local only from its declaration on. Before it -- and in its own initialiser -- the name
+# is the outer thing. The emitter's pre-walk bound every local for the whole body, so the
+# call before `var twice = 5` emitted the bare `twice`, which Zig had not declared there.
+# Shapes from zebra-sci .out/repro/f8 (r8, r8b), plus a nested block, a loop and a module var.
+
+var total: int = 10
+
+def twice(n: int): int
+    return n * 2
+
+def before_decl()
+    var a: int = twice(3)
+    print(a)
+    var twice = 5
+    print(twice)
+
+def in_own_init()
+    var twice = twice(4)
+    print(twice)
+
+def inner_block(c: bool)
+    if c
+        var twice = 1
+        print(twice)
+    print(twice(5))
+
+def in_loop()
+    for i in 1..3
+        var twice = twice(i)
+        print(twice)
+
+def module_var()
+    print(total)
+    var total = total + 1
+    print(total)
+
+def main()
+    before_decl()
+    in_own_init()
+    inner_block(true)
+    in_loop()
+    module_var()
+    print("bug834: OK")

@@ -1,0 +1,10 @@
+# BUG-837: calling a local that holds a number, a bool or a str passed -c and reached zig
+# as "type 'i64' not a function". The front end refuses it at the callee.
+
+def main()
+    var count = 5
+    var ok = true
+    var name = "x"
+    print(count(1))
+    print(ok())
+    print(name())

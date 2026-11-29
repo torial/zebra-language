@@ -10780,6 +10780,23 @@ def optionalSlotPayload(class_name: str, method_name: str, idx: int, v: Expr, ct
     return nil
 
 def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
+    # BUG-837: calling a local that holds a number, a bool or a str passed -c and reached
+    # zig as "type 'i64' not a function". Only a scalar is refused: a local of unknown,
+    # function, closure or class type may be callable and is left alone. So is a name that
+    # ALSO names a free function or a class: this scope is the function's, not the block's
+    # (a local declared inside an `if` is still bound after it), so the call may be the
+    # outer function's once the local is out of scope -- codegen calls that (BUG-834).
+    if call.callee is Expr.ident as nci
+        if ctx.hasLocal(nci.name) and ctx.fnParamListAny("", nci.name) == nil and not ctx.hasClassAny(nci.name)
+            var nct: Type_ = ctx.localType(nci.name)
+            if isNumeric(nct) or nct is Type_.bool_ or isString(nct)
+                var ncl: int = line
+                var ncc: int = 0
+                if nci.span.line > 0
+                    ncl = nci.span.line
+                    ncc = nci.span.col
+                ctx.addErr(file, ncl, ncc, "`" + nci.name + "` is a local holding " + numTypeName(nct) + ", not a function: it cannot be called")
+                return
     # Bail if any arg is named — reordering complicates positional indexing.
     for arg in call.args
         if arg.name != nil

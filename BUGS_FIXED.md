@@ -6,6 +6,52 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-837: calling a local that holds a scalar passed `-c` and failed inside zig -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed and fixed the same day: BUG-834's control).
+- **Repro:** `var count = 5` then `print(count(1))`. `-c` exited 0; zig: "type 'i64' not a function".
+  The same for a bool, a float or a str local.
+- **Cause:** nothing in the checker asked whether a callee is callable.
+- **Fix:** `checkCallExpr` refuses a call whose callee is a local of numeric, bool or str type, at the
+  callee: "`count` is a local holding int, not a function: it cannot be called". A local of unknown,
+  function, closure or class type is left alone.
+- **Not refused, deliberately:** a local whose name is ALSO a free function or a class. The checker's
+  scope is the function's, not the block's -- a local declared inside an `if` is still bound after it --
+  so the call may be to the outer function once the local is out of scope (BUG-834's fixture has that
+  shape, and the first version of this refusal fired on it). So `var twice = 5; twice(1)` beside
+  `def twice` still reaches zig, which names the .zbr line. Closing that needs block-scoped checker
+  locals (`InferCtx.unbind` rebinds to unknown rather than removing).
+- **Fixture:** `test/fail_fixtures/bug837_call_scalar_local_test.zbr` (`smoke_tc_fail` x2: int, str;
+  the bool line is the third diagnostic).
+- **Measured before landing:** `-c` over this repo, zebra-ide, the GameEngine and zebra-sci (3,383
+  files), 286a22a against the new compiler: 2,742 -> 2,745 errors, the three new ones all in this
+  fixture; no other file's diagnostics changed. Control both directions (286a22a accepts the fixture,
+  the new compiler refuses it).
+
+---
+
+### BUG-834: a local named like a free function of the same file passes `-c` and fails inside zig -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28; found by Fable writing BUG-829's fixtures, its F8).
+- **Repro (two shapes):** `def twice(n: int): int`; in `main`, `var a: int = twice(3)`, `print(a)`, then
+  LATER `var twice = 5`. And `var twice = twice(4)`. `-c` exited 0 on both; zig: "use of undeclared
+  identifier 'twice'" at the call. Evidence: zebra-sci `.out/repro/f8/`.
+- **Cause:** codegen's pre-walk of a method (`walkStmts` into the method's InferCtx) binds every local
+  for the WHOLE body, and `isLocalOrParamName` -- the shadow guard every outer-name spelling asks
+  (free function `_zbr_fn_`, module var `_zbr_mv_`, exposed module var) -- answered yes before the
+  declaration and in its own initialiser. The same held for a module var (`var total = total + 1`).
+  The V route was already right (it renames the local `twice_v`).
+- **Fix:** `Generator.decl_pending` / `decl_live`. `genStmts` marks each name the block declares with
+  `var` that would hide a free function or a module var (`declShadowsOuter`) PENDING until its
+  declaration has been emitted, LIVE until the block ends, then pending again for the rest of the
+  enclosing block; the function's top block clears what its blocks left. A pending name is not a
+  local to `isLocalOrParamName`, so all 28 of its callers read it as the outer name there.
+- **Fixture:** `test/bug834_local_named_like_fn_test.zbr` (`smoke_run`): both repro shapes, a local
+  inside an `if` with the function called after the block, a loop body's `var twice = twice(i)`, and a
+  module var read before and in its shadow's initialiser.
+- **The ledger's control did not hold:** "a call after `var twice = 5` that tries `twice(1)` is refused
+  by the checker" -- it was not; zig refused it ("type 'i64' not a function"). Filed as BUG-837.
+
+---
+
 ### BUG-836: on the V route, an operand of `+` is evaluated more than once -- FIXED 2026-11-29
 - **Status:** FIXED 2026-11-29 on the V route (Fable; merged and gated by the Zig seat).
 - **Repro:** a counter `made` incremented in `make()`;

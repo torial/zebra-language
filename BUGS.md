@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-836. Next new bug: BUG-837.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-837. Next new bug: BUG-838.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -43,21 +43,6 @@
 > `--release`; BUG-228 shipped Debug binaries from `--release` for four days under 19
 > green gates. If an entry claims a safety property, it must say which mode it was
 > measured in.
-
----
-
-### BUG-834: a local named like a free function of the same file passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-28; found by Fable writing BUG-829's fixtures, its F8; reproduced on b3cf0b6)
-- **Repro (two shapes):** `def twice(n: int): int` / `return n * 2`; in `main`, `var a: int = twice(3)`,
-  `print(a)`, then LATER `var twice = 5`. And `var twice = twice(4)`. `-c` exits 0 on both; zig: "use of
-  undeclared identifier 'twice'" at the CALL -- in the first shape on the line BEFORE the local exists.
-  Evidence: zebra-sci `.out/repro/f8/`.
-- **Suspected cause:** the emitter renames the free function's call site by asking whether a LOCAL of
-  that name exists anywhere in the function, not whether one is in scope at the call.
-- **Fix shape:** a call before the local is declared (and the initialiser of the local itself) calls
-  the function; or refuse the shadowing by name. The first is better: Python accepts both shapes.
-- **Control when fixing:** r8 prints 6 then 5, r8b prints 8; a call AFTER `var twice = 5` that tries
-  `twice(1)` is refused by the checker (an int is not callable).
 
 ---
 

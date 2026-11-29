@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Calling a local that holds an int, a float, a bool or a str is refused** (BUG-837):
+  `var count = 5` then `count(1)` reports "`count` is a local holding int, not a function" at the
+  callee; it used to pass `-c` and fail inside zig. A local whose name is also a free function or
+  a class is not refused, since the call may be to that function or class.
+- **Fixed:** a call to a free function written before a same-named local is declared, or in that
+  local's own initialiser (`var twice = twice(4)`), failed inside zig with "use of undeclared
+  identifier"; the same applied to a module variable (`var total = total + 1`) (BUG-834). The
+  local's name means the outer thing until its declaration, and again after its block ends.
 - **V route (Fable):** `v -prod` builds the emitted program (BUG-830: the runtime's printer, a
   zero field default, unused temporaries); an operand of `+` is evaluated once (BUG-836, a silent
   wrong answer since 2026-11-17); a module-qualified call, function value or global keeps its

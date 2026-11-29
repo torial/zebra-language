@@ -4542,6 +4542,8 @@ struct Generator
     var lp_prefix            : str      # the prefix they were renamed with (uid-unique)
     var closure_vars         : StrSet   # local vars holding capture-lambdas → .call() dispatch
     var sig_lambda_locals    : StrSet   # BUG-629: unannotated lambda locals declared as a sig value
+    var decl_pending         : StrSet   # BUG-834: a local not yet declared here, named like a free fn / module var
+    var decl_live            : StrSet   # BUG-834: such a local, declared and in scope
     # Phase 16c additions — ModuleTypes for this module and merged deps.
     # Plumbed now, consumed incrementally: heuristics retire (16c..17).
     var module_types         : ModuleTypes
@@ -4675,6 +4677,8 @@ struct Generator
         .lp_prefix             = ""
         .closure_vars          = StrSet()
         .sig_lambda_locals     = StrSet()
+        .decl_pending          = StrSet()
+        .decl_live             = StrSet()
         .module_types          = module_types
         .dep_types             = dep_types
         .infer_ctx             = nil
@@ -8866,6 +8870,21 @@ struct Generator
         var saved_fb: StrSet? = fn_boxed
         if fn_boxed == nil
             fn_boxed = .boxedFor(stmts, .infer_ctx)
+        # BUG-834: the method's pre-walk binds every local for the whole body, so a call to a
+        # free function (or a read of a module var) written BEFORE a same-named `var`, or in
+        # that var's own initialiser, read as the local -- which Zig has not declared there.
+        # A name this block declares is PENDING until its declaration has been emitted, then
+        # LIVE until the block ends; a pending name is not a local (isLocalOrParamName).
+        var dp_pend = List(str)()
+        var dp_live = List(str)()
+        var dp_saved = List(str)()   # a copy: StrSet.add appends to the list items() returns
+        for dpi in decl_pending.items()
+            dp_saved.add(dpi)
+        for dps in stmts
+            if dps is Stmt.var_ as dpv
+                if declShadowsOuter(dpv.name) and not decl_live.contains_(dpv.name) and not decl_pending.contains_(dpv.name)
+                    decl_pending.add(dpv.name)
+                    dp_pend.add(dpv.name)
         # EARLY-EXIT NARROWING (Sean, 2026-09-30): after `if a == nil` whose body always
         # leaves, `a` emits `a.?` for the rest of this block (unless the block reassigns
         # it). Set on this generator and restored below -- a copy would drop the state the
@@ -8882,6 +8901,11 @@ struct Generator
         for s in stmts
             ee_idx += 1
             genStmt(s)
+            if s is Stmt.var_ as dpd
+                if decl_pending.contains_(dpd.name)
+                    decl_pending.removeOne(dpd.name)
+                    decl_live.add(dpd.name)
+                    dp_live.add(dpd.name)
             for ee_nm in earlyExitNilNames(s)
                 if not nameReassignedAfter(ee_nm, stmts, ee_idx)
                     var ee_fresh = StrSet()
@@ -8925,6 +8949,16 @@ struct Generator
             .infer_ctx!.bind(ee_names.at(eei), ee_saveds.at(eei))
             eei -= 1
         mut_set = saved_ms
+        # BUG-834: out of scope again -- the rest of the enclosing block means the outer name.
+        for dpl in dp_live
+            decl_live.removeOne(dpl)
+            decl_pending.add(dpl)
+        # The function's top block clears what its blocks left pending.
+        if saved_fma == nil
+            var dp_now: List(str) = decl_pending.items()
+            for dpn in dp_now
+                if not dp_saved.contains(dpn)
+                    decl_pending.removeOne(dpn)
         fn_mut_all = saved_fma
         sig_lambda_locals = saved_sll
         fn_boxed = saved_fb
@@ -16559,10 +16593,22 @@ struct Generator
         if param_names != nil
             if param_names!.contains_(name)
                 return true
+        if decl_pending.contains_(name)   # BUG-834: declared later in this block, not yet
+            return false
         if .infer_ctx as ic
             if ic.hasLocal(name)
                 return true
         return false
+
+    # BUG-834: a local of this name would hide something outside the function -- a free
+    # function, a module var -- and so must not be the local before it is declared.
+    def declShadowsOuter(name: str): bool
+        if name == "_"
+            return false
+        if param_names != nil
+            if param_names!.contains_(name)
+                return false
+        return toplevel_fns.contains_(name) or isModuleVarName(name) or .exposed_module_vars.contains(name)
 
     # BUG-137: register a binding name (for-loop variable, `if/branch … as`
     # capture, …) as a local in infer_ctx so the genIdent module-var shadow
