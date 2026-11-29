@@ -3126,6 +3126,86 @@ else
 fi
 if [ -n "$rsv_bad" ]; then echo "reserve: FAILED --$rsv_bad"; fail=1
 else echo "reserve: ok -- $(wc -l < "$OUT/rsv_zig_out.txt") lines alike under -gc none and -gc boehm, a negative n stops both backends after $(wc -l < "$OUT/rsv_neg_zig_out.txt") with the Zig route's trap, and the capacity is exactly what was reserved on both collectors"; fi
+echo "── a list index past either end is refused on the V route, read and written, every element kind, both collectors ──"
+rows=$((rows + 1))
+# ZList.at / set check the bounds THEMSELVES since 2026-11-29 (Fable, 1b29dd4): one unsigned
+# compare, then the element under @[direct_array_access], where V's own checked access had
+# reloaded pointer and length and multiplied every time (zebra-sci's loops took 0.33-0.65 of
+# their time). A guard written by hand is a guard that can be dropped, so the attacker is run
+# here: one past the end and one before the start, read and written, on float, int, str and
+# class lists. Each must exit non-zero, print NOTHING (a read past the end under direct access
+# prints whatever is there -- the red), and say the operation, the index and the length in V's
+# words. The in-range run must match a fresh Zig run, and the Zig route must refuse the same
+# six (the control that each really is out of range).
+cat > "$OUT/oob.zbr" <<'ZBR'
+class P
+    var x: int
+    cue init(x: int)
+        .x = x
+
+def main()
+    var mode = "ok"
+    var args = sys.args()
+    if args.count() > 0
+        mode = args.at(args.count() - 1)
+    var xs: List(float) = [1.5, 2.5, 3.5]
+    var ns: List(int) = [10, 20, 30]
+    var ss: List(str) = ["a", "b", "c"]
+    var ps: List(P) = [P(7), P(8)]
+    var n = xs.count()
+    var neg = 0 - 1
+    if mode == "ok"
+        xs[2] = 9.5
+        ns[0] = 11
+        ss[1] = "z"
+        print("ok ${xs[0]} ${xs[2]} ${ns[0]} ${ns[2]} " + ss[1] + " ${ps[1].x}")
+        print("oob: OK")
+    else if mode == "rend"
+        print("read ${xs[n]}")
+    else if mode == "rbeg"
+        print("read ${xs[neg]}")
+    else if mode == "wend"
+        xs[n] = 1.0
+        print("wrote")
+    else if mode == "wbeg"
+        ns[neg] = 1
+        print("wrote")
+    else if mode == "rstr"
+        print("read " + ss[n])
+    else if mode == "robj"
+        print("read ${ps[2].x}")
+    print("SURVIVED " + mode)
+ZBR
+oob_bad=""
+oob_cases="rend:get:3:3 rbeg:get:-1:3 wend:set:3:3 wbeg:set:-1:3 rstr:get:3:3 robj:get:2:2"
+rm -f "$OUT/oob.v"
+(cd "$OUT" && "$ZEBRA" oob.zbr -- ok > "$OUT/oob_zig_out.txt" 2> "$OUT/oob_zig_err.txt"); zrc=$?   # the mode always named: with no argument sys.args() holds the program path
+(cd "$OUT" && "$ZEBRA" --target v oob.zbr > "$OUT/oob_emit.txt" 2>&1)
+if [ "$zrc" != 0 ] || ! grep -qx 'oob: OK' "$OUT/oob_zig_out.txt"; then oob_bad="$oob_bad (NO CONTROL: the Zig run exited $zrc)"
+elif [ ! -f "$OUT/oob.v" ]; then oob_bad="$oob_bad (the emit wrote no oob.v: $(tail -1 "$OUT/oob_emit.txt" | cut -c1-140))"
+elif [ "$(refusal_lines "$OUT/oob_emit.txt" | wc -l)" != 0 ]; then oob_bad="$oob_bad (REFUSED: $(refusal_lines "$OUT/oob_emit.txt" | head -1 | cut -c1-140))"
+else
+  for c in $oob_cases; do
+    m=${c%%:*}
+    (cd "$OUT" && "$ZEBRA" oob.zbr -- $m > "$OUT/oob_${m}_zig_out.txt" 2> "$OUT/oob_${m}_zig_err.txt"); r=$?
+    if [ "$r" = 0 ] || ! grep -qF 'index out of range' "$OUT/oob_${m}_zig_err.txt"; then oob_bad="$oob_bad zig-$m(NO CONTROL: the Zig route did not refuse it, exit $r)"; fi
+  done
+  for gc in none boehm; do
+    rm -f "$OUT/scratch/oob_$gc.exe"
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals -o "oob_$gc.exe" "$OUT/oob.v" > "$OUT/oob_${gc}_build.txt" 2>&1)
+    if [ ! -f "$OUT/scratch/oob_$gc.exe" ]; then oob_bad="$oob_bad $gc(no build: $(grep -m1 error "$OUT/oob_${gc}_build.txt" | cut -c1-160))"; continue; fi
+    "$OUT/scratch/oob_$gc.exe" ok > "$OUT/oob_ok_${gc}_v_out.txt" 2> "$OUT/oob_ok_${gc}_v_err.txt"; vrc=$?
+    if [ "$vrc" != 0 ] || ! diff -q "$OUT/oob_ok_${gc}_v_out.txt" "$OUT/oob_zig_out.txt" > /dev/null; then oob_bad="$oob_bad $gc-ok(exit $vrc, or stdout differs from Zig: $(diff "$OUT/oob_ok_${gc}_v_out.txt" "$OUT/oob_zig_out.txt" | head -3 | cut -c1-120 | tr '\n' ' '))"; fi
+    for c in $oob_cases; do
+      m=${c%%:*}; rest=${c#*:}; op=${rest%%:*}; rest=${rest#*:}; ix=${rest%%:*}; ln=${rest#*:}
+      "$OUT/scratch/oob_$gc.exe" $m > "$OUT/oob_${m}_${gc}_v_out.txt" 2> "$OUT/oob_${m}_${gc}_v_err.txt"; vrc=$?
+      if [ "$vrc" = 0 ] || [ -s "$OUT/oob_${m}_${gc}_v_out.txt" ]; then oob_bad="$oob_bad $gc-$m(GOT THROUGH: exit $vrc, stdout $(tr '\n' '|' < "$OUT/oob_${m}_${gc}_v_out.txt" | cut -c1-80))"
+      elif ! grep -qF "array.$op: index out of range (i,a.len):$ix, $ln" "$OUT/oob_${m}_${gc}_v_err.txt"; then oob_bad="$oob_bad $gc-$m(refused, but not as array.$op $ix of $ln: $(grep -m1 -i 'panic' "$OUT/oob_${m}_${gc}_v_err.txt" | cut -c1-140))"; fi
+    done
+  done
+fi
+if [ -n "$oob_bad" ]; then echo "index-bounds: FAILED --$oob_bad"; fail=1
+else echo "index-bounds: ok -- 6 out-of-range reads and writes (float, int, str, class) refused in V's words under -gc none and -gc boehm with nothing printed, the Zig route refusing the same 6, and the in-range run identical to Zig"; fi
 echo "── struct S implements I is refused on the V route, at the emit and at the run, until it converts a copy ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the
