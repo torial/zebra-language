@@ -5082,7 +5082,7 @@ class VGen
     # or a mutating struct's any method, a container's writers
     def mutatesReceiver(rtype: str, name: str): bool
         if rtype.startsWith("&ZList[") or rtype.startsWith("&ZMap[") or rtype.startsWith("&ZSet[") or rtype == "&ZStringBuilder" or rtype == ""
-            return name == "add" or name == "set" or name == "put" or name == "clear" or name == "remove" or name == "removeAt" or name == "insert" or name == "append" or name == "appendChar" or name == "sort" or name == "sortBy" or name == "reverse" or name == "pop"
+            return name == "add" or name == "set" or name == "put" or name == "clear" or name == "reserve" or name == "remove" or name == "removeAt" or name == "insert" or name == "append" or name == "appendChar" or name == "sort" or name == "sortBy" or name == "reverse" or name == "pop"
         if rtype.startsWith("&")
             return true
         return .isMutStruct(rtype)

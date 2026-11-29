@@ -78,6 +78,23 @@ pub fn (mut zr_l ZList[T]) clear() {
 	zr_l.items.clear()
 }
 
+// `xs.reserve(n)`: capacity for n items up front, count unchanged (BUG-435 on the Zig route;
+// the V route refused it until 2026-11-29, Fable's measurement: under `-gc none` a list grown
+// by `add` keeps every block it outgrew, so it holds twice its final size for good). A
+// negative n traps in the Zig route's words (its `@intCast` to usize); V's array capacity is a
+// 32-bit int, so an n past it is refused by name rather than truncated to some other size.
+pub fn (mut zr_l ZList[T]) reserve(zr_n i64) {
+	if zr_n < 0 {
+		zbr_panic('integer does not fit in destination type')
+	}
+	if zr_n > max_i32 {
+		zbr_panic('reserve(${zr_n}): past the V backend\'s array capacity (${max_i32} items)')
+	}
+	if zr_n > zr_l.items.cap {
+		unsafe { zr_l.items.grow_cap(int(zr_n) - zr_l.items.cap) }
+	}
+}
+
 pub fn (zr_l &ZList[T]) last() T {
 	return zr_l.items.last()
 }

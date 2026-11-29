@@ -3009,6 +3009,91 @@ else
   elif diff -q "$OUT/poll_v_out.txt" "$OUT/poll_zig_out.txt" > /dev/null; then echo "poll_in: ok -- both say: $(cat "$OUT/poll_zig_out.txt")"
   else echo "poll_in: DIFFERS"; diff "$OUT/poll_v_out.txt" "$OUT/poll_zig_out.txt" | head -4 | cut -c1-160; fail=1; fi
 fi
+echo "── List.reserve on the V route: every element kind, both collectors, a negative n traps in the Zig route's words ──"
+rows=$((rows + 1))
+# The V route refused `reserve` until 2026-11-29 (zebra_rt.v declared no such method; Fable
+# measured what it cost: under -gc none a list grown by `add` keeps every block it outgrew).
+# One program through both backends: reserve on a float list inside a function and alone in
+# another, on a call's result, and on int, str, class and struct lists, with n below, at
+# and past the count. (The emitter counts reserve as a writer, as it does add and clear, so a
+# call's result is bound to a `mut` local first; V took `fresh().reserve(3)` unbound too,
+# measured 2026-11-29, so this row cannot tell that entry from its absence.) Its stdout is
+# compared whole under both collectors. Run with eight arguments it reserves a NEGATIVE n,
+# which must stop both backends with the Zig route's `@intCast` words. CANNOT SEE: whether
+# the capacity was really taken (nothing in Zebra reads a capacity; Fable's bench/reserve in
+# zebra-sci measures it), or an n past V's 32-bit capacity (refused by name, not exercised).
+cat > "$OUT/rsv.zbr" <<'ZBR'
+class P
+    var x: int
+    cue init(x: int)
+        .x = x
+
+struct Q
+    var a: int
+
+def fill(xs: List(float), n: int)
+    xs.reserve(n)
+    for i in 0 : n
+        xs.add(i * 0.5)
+
+def prep(xs: List(int), n: int)
+    xs.reserve(n)
+
+def fresh(): List(int)
+    return [5]
+
+def main()
+    var fs: List(float) = []
+    fill(fs, 1000)
+    print("floats ${fs.count()} ${fs.at(999)}")
+    var ns: List(int) = [1, 2, 3]
+    prep(ns, 8)
+    fresh().reserve(3)   # no name: V takes a writer on an lvalue only, so the emitter binds one
+    ns.reserve(2)
+    ns.reserve(0)
+    ns.reserve(50)
+    ns.add(4)
+    print("ints ${ns.count()} " + ns.join(","))
+    var ss: List(str) = []
+    ss.reserve(10)
+    ss.add("a")
+    print("strs ${ss.count()} " + ss.join(","))
+    var ps: List(P) = []
+    ps.reserve(4)
+    ps.add(P(7))
+    print("objs ${ps.count()} ${ps.at(0).x}")
+    var qs: List(Q) = []
+    qs.reserve(3)
+    qs.add(Q(a: 9))
+    print("structs ${qs.count()} ${qs.at(0).a}")
+    var neg: int = 0 - sys.args().count() - 1
+    if sys.args().count() > 5
+        ns.reserve(neg)
+    print("rsv: OK")
+ZBR
+rsv_bad=""
+rsv_neg="a b c d e f g h"
+(cd "$OUT" && "$ZEBRA" rsv.zbr > "$OUT/rsv_zig_out.txt" 2> "$OUT/rsv_zig_err.txt"); zrc=$?
+(cd "$OUT" && "$ZEBRA" rsv.zbr -- $rsv_neg > "$OUT/rsv_neg_zig_out.txt" 2> "$OUT/rsv_neg_zig_err.txt"); znrc=$?
+rm -f "$OUT/rsv.v"   # this run's emit or none: an earlier run's file would be judged in its place
+(cd "$OUT" && "$ZEBRA" --target v rsv.zbr > "$OUT/rsv_emit.txt" 2>&1)
+if [ "$zrc" != 0 ] || ! tail -1 "$OUT/rsv_zig_out.txt" | grep -q '^rsv: OK$'; then rsv_bad="$rsv_bad (NO CONTROL: the Zig run exited $zrc: $(tail -c 160 "$OUT/rsv_zig_err.txt" | tr '\n' ' '))"
+elif [ "$znrc" = 0 ] || ! grep -qF 'integer does not fit in destination type' "$OUT/rsv_neg_zig_err.txt" || grep -q '^rsv: OK$' "$OUT/rsv_neg_zig_out.txt"; then rsv_bad="$rsv_bad (NO CONTROL: the Zig run with a negative n exited $znrc without its trap: $(tail -c 160 "$OUT/rsv_neg_zig_err.txt" | tr '\n' ' '))"
+elif [ ! -f "$OUT/rsv.v" ]; then rsv_bad="$rsv_bad (the emit wrote no rsv.v: $(tail -2 "$OUT/rsv_emit.txt" | cut -c1-140 | tr '\n' ' '))"
+elif [ "$(refusal_lines "$OUT/rsv_emit.txt" | wc -l)" != 0 ]; then rsv_bad="$rsv_bad (REFUSED: $(refusal_lines "$OUT/rsv_emit.txt" | head -1 | cut -c1-140))"
+elif [ "$(grep -c '\.reserve(' "$OUT/rsv.v")" -lt 10 ]; then rsv_bad="$rsv_bad (the emitted V calls reserve $(grep -c '.reserve(' "$OUT/rsv.v") times, not the program's 10)"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/rsv.v" > "$OUT/rsv_${gc}_v_out.txt" 2> "$OUT/rsv_${gc}_v_err.txt"); vrc=$?
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/rsv.v" $rsv_neg > "$OUT/rsv_neg_${gc}_v_out.txt" 2> "$OUT/rsv_neg_${gc}_v_err.txt"); vnrc=$?
+    if [ "$vrc" != 0 ]; then rsv_bad="$rsv_bad $gc(v exit $vrc: $(grep -m2 -E 'error|panic' "$OUT/rsv_${gc}_v_err.txt" | cut -c1-200 | tr '\n' ' '))"
+    elif ! diff -q "$OUT/rsv_${gc}_v_out.txt" "$OUT/rsv_zig_out.txt" > /dev/null; then rsv_bad="$rsv_bad $gc(stdout differs, V then Zig: $(diff "$OUT/rsv_${gc}_v_out.txt" "$OUT/rsv_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"
+    elif [ "$vnrc" = 0 ] || ! grep -qF 'integer does not fit in destination type' "$OUT/rsv_neg_${gc}_v_err.txt"; then rsv_bad="$rsv_bad $gc(a negative n: v exit $vnrc, without the trap: $(grep -m1 -E 'panic|error' "$OUT/rsv_neg_${gc}_v_err.txt" | cut -c1-160))"
+    elif ! diff -q "$OUT/rsv_neg_${gc}_v_out.txt" "$OUT/rsv_neg_zig_out.txt" > /dev/null; then rsv_bad="$rsv_bad $gc(a negative n: stdout before the trap differs, V then Zig: $(diff "$OUT/rsv_neg_${gc}_v_out.txt" "$OUT/rsv_neg_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
+  done
+fi
+if [ -n "$rsv_bad" ]; then echo "reserve: FAILED --$rsv_bad"; fail=1
+else echo "reserve: ok -- $(wc -l < "$OUT/rsv_zig_out.txt") lines alike under -gc none and -gc boehm, and a negative n stops both backends after $(wc -l < "$OUT/rsv_neg_zig_out.txt") with the Zig route's trap"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed

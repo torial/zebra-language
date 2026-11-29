@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V route:** `List.reserve(n)` works (it was refused: the runtime had no such method). Under
+  `-gc none` a list grown by `add` keeps every block it outgrew, so Fable's zebra-sci
+  measurement of a million-float list peaked at 1,572 MB growing against 770 MB reserved. A
+  negative n traps with the Zig route's words; an n past V's 32-bit array capacity is refused
+  by name. `v-check` gains a `reserve` row.
 - **Calling a local that holds an int, a float, a bool or a str is refused** (BUG-837):
   `var count = 5` then `count(1)` reports "`count` is a local holding int, not a function" at the
   callee; it used to pass `-c` and fail inside zig. A local whose name is also a free function or
