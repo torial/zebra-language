@@ -42,11 +42,33 @@ pub fn (mut zr_l ZList[T]) append(zr_x T) {
 	zr_l.items << zr_x
 }
 
+// `xs[i]` and `xs[i] = v`. The bounds are checked HERE and the element is reached directly
+// (2026-11-29, Fable's measurement in zebra-sci, docs/SPEED.md "What the list index cost"):
+// V's own checked access reloaded the data pointer and the length and multiplied the index by
+// the element size on every access, and a store went through the stack; with this the loops
+// of the benchmark (`a @ b`, `solve`) take 0.33 to 0.65 of their time and nothing is slower.
+// The refusal is V's own text, word for word, and lives in a function of its own that is
+// never inlined: with the panic's string built inside `at`, clang left `at` out of line where
+// a function indexes at many sites, two calls an element, and whole-array arithmetic was 1.4
+// to 1.7 times SLOWER. One unsigned compare covers a negative index and one past the end.
+@[noinline; noreturn]
+fn zr_index_fail(zr_what string, zr_i i64, zr_n int) {
+	panic('array.${zr_what}: index out of range (i,a.len):${zr_i}, ${zr_n}')
+}
+
+@[direct_array_access; inline]
 pub fn (zr_l &ZList[T]) at(zr_i i64) T {
+	if u64(zr_i) >= u64(zr_l.items.len) {
+		zr_index_fail('get', zr_i, zr_l.items.len)
+	}
 	return zr_l.items[zr_i]
 }
 
+@[direct_array_access; inline]
 pub fn (mut zr_l ZList[T]) set(zr_i i64, zr_x T) {
+	if u64(zr_i) >= u64(zr_l.items.len) {
+		zr_index_fail('set', zr_i, zr_l.items.len)
+	}
 	zr_l.items[zr_i] = zr_x
 }
 
