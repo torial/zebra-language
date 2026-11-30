@@ -1,0 +1,60 @@
+# struct S implements I: `this` handed on as an interface from inside the struct's own method
+# is a COPY too -- passed to a callee that grows it (bumpSelf) and returned as one (asShape).
+# The Zig route stored the receiver's own pointer (aliasing the caller's variable) until
+# 2026-11-29; the V route copied. Fable's attacker, the Zig run is the control (v-check
+# struct-implements); expected by the rule: "self rect 2x3" and "r rect 2x3".
+
+interface Shape
+    def name(): str
+    def grow()
+    def absorb(other: Shape)
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+    def absorb(other: Shape)
+        other.grow()
+        .h = .h + 100
+
+    # the receiver handed on as an interface, to a callee that grows it, and returned as one
+    def bumpSelf(): str
+        return bump(this) + " / self " + .name()
+
+    def asShape(): Shape
+        return this
+
+struct Pair
+    var a: Rect
+    var b: Rect
+
+class Circle implements Shape
+    var r: int
+    cue init(r: int)
+        .r = r
+    def name(): str
+        return "circle ${.r}"
+    def grow()
+        .r = .r + 1
+    def absorb(other: Shape)
+        other.grow()
+        .r = .r + 100
+
+def bump(s: Shape): str
+    s.grow()
+    return s.name()
+
+def main()
+    var r = Rect(2, 3)
+    # 8. the receiver, and a struct returned from its own method as an interface
+    print("8 self: " + r.bumpSelf())
+    var rs2 = r.asShape()
+    rs2.grow()
+    print("8 return this: " + rs2.name() + " / r " + r.name())
+    print("v_struct_implements_this: OK")

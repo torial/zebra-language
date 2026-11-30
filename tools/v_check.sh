@@ -3230,12 +3230,14 @@ rows=$((rows + 1))
 # Red-checked 2026-11-29 with the emitter rebuilt to return the text uncopied: the probe
 # differed in the seat's 3 lines, the attacker (less its parameter section, which then no
 # longer builds) in 15 of 17, under both collectors.
+#   - the receiver handed on as an interface (`bump(this)`, `return this`), the fourth program:
+#     the Zig route aliased it until 2026-11-29 (the runtime now copies a struct's own `self`),
+#     the V route copied; the two agree since.
 # CANNOT SEE: `xs[i] = r`, `xs.set(i, r)`, `m[k] = r` into a container of an interface and a
-# lambda whose parameter is an interface (the Zig route fails inside zig on all four, for a
-# class too, so there is no control; the V route coerces the first three and refuses to build
-# the fourth); the receiver handed on as an interface (`bump(this)`, `return this`: the Zig
-# route ALIASES it, the V route copies -- the routes differ there, reported); a struct whose
-# type the emitter cannot infer at the site (none found: the types attacker is the search).
+# lambda whose parameter is an interface (the Zig route converts all four since BUG-839, so a
+# control exists now; not yet compared here -- the V route coerces the first three and refuses
+# to build the fourth); a struct whose type the emitter cannot infer at the site (none found:
+# the types attacker is the search).
 cat > "$OUT/sif_ref.zbr" <<'ZBR'
 interface Shape
     def area(): int
@@ -3276,7 +3278,7 @@ def main()
 ZBR
 sif_bad=""
 sif_why='struct Rect implements an interface and is taken by reference (^Rect), which the V route does not convert yet'
-for p in v_struct_implements_probe_test v_struct_implements_test v_struct_implements_types_test; do
+for p in v_struct_implements_probe_test v_struct_implements_test v_struct_implements_types_test v_struct_implements_this_test; do
   ok_line="${p%_test}: OK"   # (a *_test.zbr is emitted as <name>_prog.v: V reads a _test.v as a test file)
   cp "$WT/test/$p.zbr" "$OUT/$p.zbr"; rm -f "$OUT/${p}_prog.v"
   (cd "$OUT" && "$ZEBRA" $p.zbr > "$OUT/${p}_zig_out.txt" 2> "$OUT/${p}_zig_err.txt"); pzrc=$?
@@ -3309,7 +3311,7 @@ else
   done
 fi
 if [ -n "$sif_bad" ]; then echo "struct-implements: FAILED --$sif_bad"; fail=1
-else echo "struct-implements: ok -- the probe, the attacker and the types attacker (18 + 18 + 12 lines) identical to their fresh Zig runs under -gc none and -gc boehm, each emit writing the copy and refusing nothing; a struct taken by reference refused by name with the run stopping on the reason; a struct with no implements clean"; fi
+else echo "struct-implements: ok -- the probe, the attacker, the types attacker and the receiver attacker (18 + 18 + 12 + 3 lines) identical to their fresh Zig runs under -gc none and -gc boehm, each emit writing the copy and refusing nothing; a struct taken by reference refused by name with the run stopping on the reason; a struct with no implements clean"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed

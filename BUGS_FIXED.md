@@ -6,6 +6,47 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-839: an interface-typed element store, and a lambda's interface parameter, did not convert the value -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed and fixed the same day; found by Fable's struct-implements
+  attacker on the V route). For a class from the start, not only for a struct.
+- **Repro:** `var xs: List(Shape)`, then `xs[0] = Circle(1)`, `xs.set(0, Circle(1))`; a
+  `HashMap(str, Shape)` and `m["a"] = Circle(1)`; a local lambda `def(s: Shape)` called with a
+  `Circle`. `-c` passed; zig: "expected type 'Shape', found '*Circle'" (a struct: 'found Rect').
+- **Fix:** CodeGen.genIfaceElemValue -- the container's element (or map value) type from the
+  checker, an interface or an optional one taking the shared coercion -- called from
+  genStoredValue (`.set`, map stores, the `add` fallback) and the index-assignment store. A call
+  through a function value (`_zbr_invoke`) converts each argument whose parameter the checker's
+  fn type gives as an interface (genInvokeArgs), TYPED with `@as(I, ...)`: the argument tuple
+  gives the fat-pointer literal no result type, so it stayed an anonymous struct.
+- **Fixture:** `test/bug839_iface_elem_store_test.zbr` (`smoke_run`): the four forms, a class and
+  a struct, an optional element, and a `List(int)` control. Red on the pre-fix compiler.
+- **V route:** coerces the three stores; a lambda with an interface parameter does not build there
+  (V: "parameter 1 is `mut`"), class or struct -- Fable's, with BUG-840.
+
+---
+
+### BUG-817: `implements` checked no members -- a class or struct missing an interface method passed `-c` -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28, from Fable's operator-cues probe).
+- **Repro:** `interface Named` / `def name(): str`; `class P implements Named` with no `name`. `-c`
+  exited 0 and `zebra diagnostics` answered `[]`; a build failed inside zig ("type P does not
+  implement Named.name", or "no field or member function named 'name'" for a struct), and with no
+  conversion anywhere it was not reported at all. The same for a cue (`interface Eq(T)` /
+  `cue equals`), and for a struct since `struct S implements I` parses (2026-11-29).
+- **Fix:** `TypeChecker.checkImplementsMembers`, run by checkModule: for each `implements I` on a
+  class or struct, every method of I and of its super-interfaces (transitively, through either
+  module's tables) must be a method of the type, of a mixin it `adds`, or a cue `@derive` writes,
+  taking as many parameters. Refused at the `implements` entry, naming the member and, for a
+  super-interface's, the path (`Named.name, which Shape requires through Named`). An interface
+  or mixin the tables do not know is skipped, never guessed. Parameter TYPES are not compared
+  (zig still is the check there).
+- **Fixture:** `test/fail_fixtures/bug817_implements_missing_member_test.zbr` (`smoke_tc_fail`
+  x3: a super-interface's member missing on a class, a struct's arity, a cue on a generic
+  interface), with controls in the same file that are not refused: a type providing every member,
+  and one providing a member through a mixin.
+- **Measured before landing:** `-c` over this repo, zebra-ide, the GameEngine and zebra-sci (3,391 files), 5e5f77b against the new compiler: 2,745 -> 2,746 errors, the one new error in the control; no corpus file changed. Control both directions (the old compiler accepts the control, the new refuses it).
+
+---
+
 ### BUG-826: `.set(i, v)` on a List of a union, reached through a member, interned `v` as a str -- FIXED 2026-11-29
 - **Status:** FIXED 2026-11-29 (filed 2026-11-28, found writing the operator-cue lowering).
 - **Repro:** in a function that also declares `var parts: List(str)`, `it.parts.set(1, Part.num(9))`

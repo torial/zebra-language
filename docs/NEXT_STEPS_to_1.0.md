@@ -635,11 +635,12 @@ index cues". How it is put together, so the next change lands in the right place
   never filled. The conversion copies the struct into a runtime box (`_ZbrStructBox`, tag first so
   `is` reads it as a class's tag) and goes through the interface's own `from`; QUICKSTART §16 has the
   semantics. Pinned by `test/boundary/struct_implements_probe.zbr` (written before the first run)
-  and `test/struct_implements_xmod_test.zbr`. Not in it: `is S as s` (BUG-838, classes too) and a
-  front-end check for a missing member (BUG-817, classes too). The V route holds the same rule
-  since the same day (Fable: `ifaceBox` in CodeGenV.zbr writes the conversion of a fresh copy
-  wherever a value struct meets an interface; a struct also taken by `^S` is still refused by
-  name), pinned by v-check's `struct-implements` row over `test/v_struct_implements*_test.zbr`.
+  and `test/struct_implements_xmod_test.zbr`. Not in it: `is S as s` (BUG-838, classes too). A
+  missing member is refused at `-c` since BUG-817 (classes and structs alike). The V route holds
+  the same rule since the same day (Fable: `ifaceBox` in CodeGenV.zbr writes the conversion of a
+  fresh copy wherever a value struct meets an interface; a struct also taken by `^S` is still
+  refused by name), pinned by v-check's `struct-implements` row over
+  `test/v_struct_implements*_test.zbr`.
 - **Speed, for the runtime / stdlib queue rather than this one** (Fable's measurements, 2026-11-28):
   a 400x400 matmul in zebra-sci is ~30x NumPy. On the V route, VSL's dgemm took 10.8 ms single-
   threaded against OpenBLAS's 3.7 ms, so a way to CALL a V library from Zebra would gain more

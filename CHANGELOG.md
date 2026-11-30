@@ -23,6 +23,16 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`implements` is checked at the declaration** (BUG-817): a class or struct that does not
+  provide a method of its interface or of a super-interface -- through itself, a mixin it `adds`,
+  or a cue `@derive` writes -- or provides it with another parameter count, is refused by `-c`
+  at the `implements` entry, naming the member. It passed `-c` and failed inside zig, or, with no
+  conversion anywhere, was never reported. Measured over 3,391 files of four repositories: no
+  existing file is refused.
+- **Fixed:** `xs[i] = v`, `xs.set(i, v)` and `m[k] = v` into a container of an interface, and a
+  lambda with an interface parameter called with a class or struct value, failed inside zig
+  ("expected type 'Shape', found '*Circle'"); the value is converted as at every other interface
+  slot (BUG-839).
 - **Fixed:** a `^T?` field read into a `T?` slot -- an argument, a typed local, a return, an
   assignment, `List(T?).add` -- and a `T?` into a `^T?` slot failed inside zig ("expected type
   '?Node', found '?*Node'"); the value is now dereferenced or boxed through the optional, as the
@@ -34,12 +44,12 @@ confirmed via `tools/bootstrap_check.sh`.
   `List(I).add`, an optional interface, a super-interface, a generic interface, an interface of a
   `use`d module. The interface holds a COPY of the struct in a box: a method called through it
   changes the box, not the original; copies of the interface value share the box; `==` compares
-  the structs by value; `iface is S` works. A struct missing a method is reported by zig, as for a
-  class (BUG-817). On the V route (Fable) a value struct meets an interface as the conversion of
-  a fresh copy, `I(S{...(e)})`, at an argument, a declared local, an assignment, a return, a
-  field default and `List(I).add` / `set`: V itself copies a struct it converts, except that one
-  passed `mut` to an interface parameter is moved to the heap and aliased from then on, so the
-  struct is never what is passed. A struct that is also taken by reference (`^S`) is still
+  the structs by value; `iface is S` works, and so does `this` handed on from inside one of the
+  struct's methods (a copy too). On the V route (Fable) a value struct meets an interface as the
+  conversion of a fresh copy, `I(S{...(e)})`, at an argument, a declared local, an assignment, a
+  return, a field default and `List(I).add` / `set`: V itself copies a struct it converts, except
+  that one passed `mut` to an interface parameter is moved to the heap and aliased from then on,
+  so the struct is never what is passed. A struct that is also taken by reference (`^S`) is still
   refused there by name, its methods panicking with the reason (`v-check` row
   `struct-implements`: three programs against the Zig route under both collectors).
 - **V route, faster list indexing (Fable):** `xs[i]` and `xs[i] = v` check the bounds once and

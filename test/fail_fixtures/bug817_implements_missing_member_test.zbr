@@ -1,0 +1,44 @@
+# BUG-817: `implements` checked no members. A class or struct missing a method of its
+# interface (or of a super-interface), or declaring it with another parameter count, passed
+# `-c` and failed inside zig -- or, with no conversion anywhere, was never reported.
+
+interface Named
+    def name(): str
+
+interface Shape implements Named
+    def area(): int
+
+interface Eq(T)
+    cue equals(other: T): bool
+
+class C implements Shape
+    var w: int = 1
+    def area(): int
+        return .w
+
+struct R implements Named
+    var w: int
+    def name(n: int): str
+        return "r"
+
+class P implements Eq(P)
+    var v: int = 0
+
+# the controls: a type that provides every member, one through a mixin, are not refused
+mixin Naming
+    def name(): str
+        return "m"
+
+class Ok implements Shape adds Naming
+    def area(): int
+        return 2
+
+struct Fine implements Shape
+    var w: int
+    def area(): int
+        return .w
+    def name(): str
+        return "fine"
+
+def main()
+    print(Ok().area())

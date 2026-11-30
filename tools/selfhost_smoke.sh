@@ -1681,6 +1681,10 @@ smoke_run test/bug834_local_named_like_fn_test.zbr "bug834: OK"
 smoke_run test/struct_implements_xmod_test.zbr "struct_implements_xmod: OK"
 smoke_run test/bug825_opt_ptr_into_opt_test.zbr "bug825: OK"
 smoke_run test/bug826_set_through_member_test.zbr "bug826: OK"
+smoke_tc_fail test/fail_fixtures/bug817_implements_missing_member_test.zbr 'bug817_implements_missing_member_test.zbr:14:6: error: class C implements Shape but has no method `name` (Named.name, which Shape requires through Named)'
+smoke_tc_fail test/fail_fixtures/bug817_implements_missing_member_test.zbr 'name` takes 1 parameter(s); Named.name takes 0'
+smoke_tc_fail test/fail_fixtures/bug817_implements_missing_member_test.zbr 'bug817_implements_missing_member_test.zbr:24:6: error: class P implements Eq but has no method `equals` (Eq.equals)'
+smoke_run test/bug839_iface_elem_store_test.zbr "bug839: OK"
 smoke_tc_fail test/fail_fixtures/bug837_call_scalar_local_test.zbr 'bug837_call_scalar_local_test.zbr:8:11: error: `count` is a local holding int, not a function: it cannot be called'
 smoke_tc_fail test/fail_fixtures/bug837_call_scalar_local_test.zbr 'bug837_call_scalar_local_test.zbr:10:11: error: `name` is a local holding str, not a function: it cannot be called'
 # V-route fixes (Fable, 2026-11-29): BUG-829 / 833 module and local names, BUG-836 an operand
@@ -1695,6 +1699,7 @@ smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 smoke_run test/v_struct_implements_probe_test.zbr "v_struct_implements_probe: OK"
 smoke_run test/v_struct_implements_test.zbr "v_struct_implements: OK"
 smoke_run test/v_struct_implements_types_test.zbr "v_struct_implements_types: OK"
+smoke_run test/v_struct_implements_this_test.zbr "v_struct_implements_this: OK"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

@@ -635,13 +635,26 @@ pub fn _ZbrStructBox(comptime S: type) type {
         }
     };
 }
+// A pointer to a STRUCT that implements (it declares `_zbr_tag`; a class and a box carry a
+// `_type_tag` field instead) is the struct's own `self` -- `this` handed on from inside one
+// of its methods. It is copied like a value: storing the pointer aliased the caller's
+// variable, and outlived it (Fable's attacker, 2026-11-29).
+fn _zbr_is_struct_self_ptr(comptime T: type) bool {
+    const ti = @typeInfo(T);
+    if (ti != .pointer or ti.pointer.size != .one) return false;
+    const C = ti.pointer.child;
+    return @typeInfo(C) == .@"struct" and @hasDecl(C, "_zbr_tag") and !@hasField(C, "_type_tag");
+}
 fn _ZbrIfaceObj(comptime T: type) type {
+    if (_zbr_is_struct_self_ptr(T)) return *_ZbrStructBox(@typeInfo(T).pointer.child);
     return if (@typeInfo(T) == .pointer) T else *_ZbrStructBox(T);
 }
 // What an interface's `from` stores behind `.ptr`: a class pointer as it is, a struct
-// value boxed. Anything else is not a Zebra type that can implement an interface.
+// value (or a struct's own `self`) boxed as a copy. Anything else is not a Zebra type that
+// can implement an interface.
 pub fn _zbr_iface_obj(v: anytype) _ZbrIfaceObj(@TypeOf(v)) {
     const T = @TypeOf(v);
+    if (comptime _zbr_is_struct_self_ptr(T)) return _zbr_iface_obj(v.*);
     if (comptime @typeInfo(T) == .pointer) return v;
     if (comptime !(@typeInfo(T) == .@"struct" and @hasDecl(T, "_zbr_tag"))) @compileError(@typeName(T) ++ " is neither a class nor a struct that implements an interface");
     const b = _allocator.create(_ZbrStructBox(T)) catch @panic("OOM");

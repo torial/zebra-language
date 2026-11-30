@@ -2230,9 +2230,11 @@ if obj is Printable
     print(obj.show())
 ```
 
-- `implements` declares interface conformance — the compiler verifies all
-  required methods exist via `comptime { Iface.check(@This()); }`. (That check runs inside zig,
-  so a missing method is reported there, not by `-c` -- BUG-817.)
+- `implements` declares interface conformance, checked at the declaration (BUG-817): every
+  method of the interface and of its super-interfaces must be a method of the type, of a mixin
+  it `adds`, or a cue `@derive` writes, with as many parameters, or `-c` refuses it at the
+  `implements` entry, naming the member and the interface that requires it. Parameter TYPES
+  are still checked only by zig.
 - **A struct implements an interface the same way** (`struct Rect implements Shape, Named`),
   and converts at every site a class does. A struct is a value, so the conversion **copies** it
   into a box the interface holds: a method called through the interface changes that box, never

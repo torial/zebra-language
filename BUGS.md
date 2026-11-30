@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-838. Next new bug: BUG-839.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-840. Next new bug: BUG-841.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -104,6 +104,20 @@
 
 ---
 
+### BUG-840: V route: any method called on a struct parameter whose struct has a field-assigning method is refused by V
+- **Status:** OPEN (filed 2026-11-29; found by Fable writing the V route's struct-implements attacker, on 5e5f77b)
+- **Repro:** a struct one of whose methods assigns a field (`def grow()` / `.w = .w + 1`), taken as a
+  plain parameter (`def f(p: Rect)`), and ANY method called on `p` -- `p.name()` included. `--target v`
+  reports "nothing refused"; V: "`p` is immutable, declare it with `mut`". Repro:
+  `C:/Projects/.zebra-tmp/sifv/param_ctl.zbr` (19 lines). No interface involved.
+- **Cause (Fable's reading):** every method of such a struct is emitted `mut self`, and the parameter
+  is a plain `p Rect`, so even a read-only method needs a `mut` receiver V will not take from it.
+- **Owner:** the V route (CodeGenV.zbr, Fable's). Filed here so it is in the ledger.
+- **Control when fixing:** the repro builds and matches its Zig run on both collectors; a method that
+  does assign through the parameter is still refused or copied as the Zig route's semantics say.
+
+---
+
 ### BUG-838: `if iface is C as c` and `branch iface` / `on C as c` pass `-c` and fail inside zig
 - **Status:** OPEN (filed 2026-11-29; found writing `struct S implements I`, but the shape is a class's)
 - **Repro:** `interface Shape` / `def area(): float`; `class Circle implements Shape`;
@@ -116,29 +130,6 @@
   is a language decision -- ask Sean which.
 - **Control when fixing:** both repros either run or are refused by `-c` and `zebra diagnostics`;
   `s is Circle` stays a bool.
-
----
-
-### BUG-817: `implements` checks no members -- a class missing an interface method passes `-c`
-- **Status:** OPEN (filed 2026-11-28; found from Fable's operator-cues probe, broader than cues)
-- **Repro (def):** `interface Named` / `def name(): str`; `class P implements Named` with no `name`;
-  `var n: Named = P()`. `-c` exits 0 and `zebra diagnostics` answers `[]`; a build fails inside zig
-  with a `@compileError` "type P does not implement Named.name" -- the generated vtable's message.
-- **Repro (cue):** `interface Eq(T)` / `cue equals(other: T): bool`; `class P implements Eq(P)`
-  with no `equals`; `var e: Eq(P) = a` and `e.equals(P(1))`: the same.
-- **Cause:** the checker refuses "which does not implement" only for a coercion of a class that does
-  NOT declare `implements` (TypeChecker's coercion checks); a declaration `implements I` is taken on
-  trust, and nothing compares the class's members to I's. Without a coercion zig never builds the
-  vtable, so the missing member is not reported at all.
-- **Fix shape:** at the class declaration, for each `implements I`, refuse each member of I the class
-  (or a mixin it includes) does not provide with a matching signature, at the `implements` clause,
-  naming the member. Measure over the corpus, zebra-ide and the GameEngine first.
-- **Control when fixing:** both repros refused at the class by `-c` and `zebra diagnostics`; a class
-  that implements every member builds; a generic interface instance is checked against its
-  substituted signatures.
-- **A struct too (2026-11-29):** since `struct S implements I` parses, a struct missing a member is
-  the same leak -- zig's "no field or member function named 'name' in '_zbr_ty_R'". The fix covers
-  both declarations.
 
 ---
 

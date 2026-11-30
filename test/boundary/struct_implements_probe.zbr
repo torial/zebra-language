@@ -31,6 +31,16 @@ struct Rect implements Shape
     def grow()
         .w = .w + 1
 
+    # `this` handed on as an interface is a COPY too (added 2026-11-29 from Fable's
+    # attacker: the receiver's own pointer was stored, aliasing the caller's variable)
+    def asShape(): Shape
+        return this
+
+    def bumpSelf(): str
+        var s: Shape = this
+        s.grow()
+        return s.name() + " / self " + .name()
+
 struct Score implements Comparable(Score)
     var v: int
 
@@ -128,4 +138,10 @@ def main()
     var e3: Shape = Rect(2, 3)
     var c1: Shape = Circle(2)
     print("eq ${e1 == e2}, ne ${e1 == e3}, struct vs class ${e1 == c1}")
+    # `this` from inside the struct's own method
+    var tr = Rect(2, 3)
+    var ts = tr.asShape()
+    ts.grow()
+    print("this returned: " + ts.name() + ", tr " + tr.name())
+    print("this local: " + tr.bumpSelf())
     print("struct_implements: OK")

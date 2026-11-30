@@ -1,0 +1,60 @@
+# BUG-839: a value stored into a container whose element is an interface -- `xs[i] = v`,
+# `xs.set(i, v)`, `m[k] = v` -- and an argument to a lambda whose parameter is one, were not
+# converted (zig: "expected type 'Shape', found '*Circle'"; a struct value: 'found Rect').
+# `List(I).add` and every other interface slot already converted.
+
+interface Shape
+    def name(): str
+    def grow()
+
+struct Rect implements Shape
+    var w: int
+
+    def name(): str
+        return "rect ${.w}"
+
+    def grow()
+        .w = .w + 1
+
+class Circle implements Shape
+    var r: int
+    cue init(r: int)
+        .r = r
+    def name(): str
+        return "circle ${.r}"
+    def grow()
+        .r = .r + 1
+
+def names(xs: List(Shape)): str
+    var out = ""
+    for x in xs
+        out = out + x.name() + " "
+    return out
+
+def main()
+    var xs: List(Shape) = [Rect(1), Rect(2)]
+    var c = Circle(5)
+    xs[0] = c
+    var r = Rect(7)
+    xs.set(1, r)
+    xs[1].grow()                         # the list holds a COPY of r
+    print("list: " + names(xs) + "/ r " + r.name())
+    var m: HashMap(str, Shape) = HashMap(str, Shape)()
+    m["a"] = Circle(3)
+    m["b"] = r
+    print("map: " + m["a"].name() + " " + m["b"].name())
+    var o: List(Shape?) = [nil]
+    o[0] = Rect(4)
+    if o[0] as o0
+        print("optional: " + o0.name())
+    var grower = def(s: Shape): str
+        s.grow()
+        return s.name()
+    print("lambda class: " + grower(c) + " / c " + c.name())
+    print("lambda struct: " + grower(r) + " / r " + r.name())
+    # the control: a List(int) element store is unchanged
+    var ns: List(int) = [1, 2]
+    ns[0] = 9
+    ns.set(1, 8)
+    print("ints ${ns[0]} ${ns[1]}")
+    print("bug839: OK")

@@ -18,4 +18,6 @@ generic: 7
 is Rect true, is Circle false, assigned a is Rect true
 is Named true
 eq true, ne false, struct vs class false
+this returned: rect 3x3, tr rect 2x3
+this local: rect 3x3 / self rect 2x3
 struct_implements: OK

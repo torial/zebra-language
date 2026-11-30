@@ -13477,9 +13477,135 @@ def checkDeclShapes(m: Module, file: str, ctx: InferCtx)
                     if iface_names.contains(mrn.name)
                         ctx.addErr(file, c.span.line, c.span.col, "'" + mrn.name + "' is an interface: declare it with `implements " + mrn.name + "`, not `adds`")
 
+# BUG-817: `implements I` was taken on trust: nothing compared the type's members to I's, so
+# a class or struct missing one passed `-c` and failed inside zig (the vtable's
+# @compileError, or "no field or member function named ...") -- or, with no conversion
+# anywhere, was not reported at all. Every member of I and of its super-interfaces must be
+# a method of the type, of a mixin it adds, or a cue @derive writes, taking as many
+# parameters. Refused at the `implements` entry, naming the member. An interface or mixin
+# the tables do not know is skipped, never guessed.
+# where an `implements` entry is written (a named or generic interface carries its span);
+# the declaration's own position otherwise, never 0:0
+def typeRefSpanLine(tr: TypeRef, fallback: Span): int
+    if tr is TypeRef.named as n
+        if n.span.line > 0
+            return n.span.line
+    if tr is TypeRef.generic as g
+        if g.span.line > 0
+            return g.span.line
+    return fallback.line
+
+def typeRefSpanCol(tr: TypeRef, fallback: Span): int
+    if tr is TypeRef.named as n
+        if n.span.line > 0
+            return n.span.col
+    if tr is TypeRef.generic as g
+        if g.span.line > 0
+            return g.span.col
+    return fallback.col
+
+def ctOfAny(ctx: InferCtx, name: str): ClassTypes?
+    if ctx.module_types.classOf(name) as a
+        return a
+    return ctx.dep_types.classOf(name)
+
+def implSuperKeys(ctx: InferCtx, iface: str): str
+    var out: str = ""
+    if ctx.module_types.class_interfaces.contains(iface)
+        out = ctx.module_types.class_interfaces.fetch(iface)
+    if ctx.dep_types.class_interfaces.contains(iface)
+        out = out + "|" + ctx.dep_types.class_interfaces.fetch(iface)
+    return out
+
+def checkImplementsMembers(m: Module, file: str, ctx: InferCtx)
+    for decl in m.decls
+        var tname: str = ""
+        var kind: str = ""
+        var ifaces: List(TypeRef) = List(TypeRef)()
+        var mixins: List(TypeRef) = List(TypeRef)()
+        var dspan: Span = Span(0, 0, 0, 0)
+        branch decl
+            on Decl.class_ as c
+                tname = c.name
+                kind = "class"
+                ifaces = c.ifaces
+                mixins = c.mixins
+                dspan = c.span
+            on Decl.struct_ as s
+                tname = s.name
+                kind = "struct"
+                ifaces = s.ifaces
+                dspan = s.span
+            else
+                pass
+        if ifaces.len == 0
+            continue
+        var own: ClassTypes? = ctx.module_types.classOf(tname)
+        if own == nil
+            continue
+        var provided: HashMap(str, int) = HashMap(str, int)()   # name -> parameter count, -1 unknown
+        var sources = List(ClassTypes)()
+        sources.add(own!)
+        var mixins_known: bool = true
+        for mref in mixins
+            if mref is TypeRef.named as mrn
+                if ctOfAny(ctx, mrn.name) as mct
+                    sources.add(mct)
+                else
+                    mixins_known = false
+            else
+                mixins_known = false
+        if not mixins_known
+            continue
+        for src in sources
+            for mk, mv in src.method_returns
+                var pc: int = 0 - 1
+                if src.fnParamList(mk) as pl
+                    pc = pl.count()
+                if not provided.contains(mk) or provided.fetch(mk) < 0
+                    provided.put(mk, pc)
+        for itr in ifaces
+            var seen: HashMap(str, bool) = HashMap(str, bool)()
+            var work = List(str)()
+            work.add(ifaceKeyBase(ifaceKey(itr)))
+            var wi: int = 0
+            while wi < work.count()
+                var ib: str = work.at(wi)
+                wi += 1
+                if ib == "" or seen.contains(ib)
+                    continue
+                seen.put(ib, true)
+                var ict: ClassTypes? = ctOfAny(ctx, ib)
+                if ict == nil
+                    continue
+                if not (ict!).is_interface
+                    continue
+                var names = List(str)()
+                for ik, iv in (ict!).method_returns
+                    names.add(ik)
+                names.sort()
+                var root: str = ifaceKeyBase(ifaceKey(itr))
+                var via: str = ""
+                if ib != root
+                    via = ", which " + root + " requires through " + ib   # a super-interface's member
+                for nm in names
+                    if not provided.contains(nm)
+                        ctx.addErr(file, typeRefSpanLine(itr, dspan), typeRefSpanCol(itr, dspan), kind + " " + tname + " implements " + root + " but has no method `" + nm + "` (" + ib + "." + nm + via + ")")
+                    else
+                        var want: int = 0 - 1
+                        if (ict!).fnParamList(nm) as ipl
+                            want = ipl.count()
+                        var have: int = provided.fetch(nm)
+                        if want >= 0 and have >= 0 and want != have
+                            ctx.addErr(file, typeRefSpanLine(itr, dspan), typeRefSpanCol(itr, dspan), kind + " " + tname + "'s `" + nm + "` takes " + have.toString() + " parameter(s); " + ib + "." + nm + " takes " + want.toString())
+                for sk in implSuperKeys(ctx, ib).split("|")
+                    if sk != ""
+                        work.add(ifaceKeyBase(sk))
+
 def checkModule(m: Module, file: str, ctx: InferCtx): TcResult
     ctx.withFile(file)
     checkDeclShapes(m, file, ctx)
+    checkImplementsMembers(m, file, ctx)
     for hdecl in m.decls
         checkHatClassDecl(hdecl, file, ctx)
     var tc_result: TcResult = TcResult()

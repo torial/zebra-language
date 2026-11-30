@@ -10530,11 +10530,32 @@ struct Generator
             else
                 return nil
 
+    # BUG-839: a value stored into a container whose element (List) or value (HashMap) is an
+    # interface, or an optional one, takes the same conversion as every other interface slot
+    # -- `xs[i] = Circle(1)`, `xs.set(i, ...)`, `m[k] = ...` reached zig as "expected type
+    # 'Shape', found '*Circle'" (a struct: 'Rect'); `List(I).add` already converted.
+    def genIfaceElemValue(recv: Expr, v: Expr): bool
+        if storedElemType(recv) as et0
+            var et: Type_ = et0
+            var opt: bool = false
+            if et is Type_.optional as eo
+                et = eo
+                opt = true
+            if et is Type_.named as en
+                if findInterfaceDecl(en) != nil or isIfaceName(en)
+                    var tr: TypeRef = TypeRef.named(NamedTypeRef(Span(0, 0, 0, 0), en))
+                    if opt
+                        tr = TypeRef.nilable(tr)
+                    return genInterfaceArgCoercion(v, tr)
+        return false
+
     # Emit a value in store position (List elem / HashMap value). A BARE
     # `List()` / `HashMap()` / `Set()` in that position takes its type from the slot
     # (`ms.add(HashMap())` on a `List(HashMap(str, int))`), the way a `var m: HashMap(..)
     # = HashMap()` takes it from the annotation.
     def genStoredValue(recv: Expr, v: Expr)
+        if genIfaceElemValue(recv, v)
+            return   # BUG-839
         # BUG-692: `ll.add(s.split(" "))` / a HashMap value -- a split stored into a
         # List(str) element is collected, as everywhere else a List(str) is wanted.
         if isSplitIter(v) and not isNamedRecvCall(v)
@@ -10820,7 +10841,8 @@ struct Generator
                     w.emit(", ")
                     genExpr(_ixa.index)
                     w.emit(", ")
-                    genExpr(a.value)
+                    if not genIfaceElemValue(_ixa.object, a.value)   # BUG-839
+                        genExpr(a.value)
                     w.emit(");\n")
                     return
 
@@ -17941,7 +17963,7 @@ struct Generator
                 w.emit("_zbr_invoke(&")
                 genCalleeExpr(c.callee)
                 w.emit(", .{")
-                genArgList(c.args)
+                genInvokeArgs(c.callee, c.args)
                 w.emit("})")
                 return
         # A callable RESULT -- `handlers.at(0)(x)`, `fs[i](x)`: the same, when the
@@ -17952,7 +17974,7 @@ struct Generator
                 w.emit("_zbr_invoke(&(")
                 genCalleeExpr(c.callee)
                 w.emit("), .{")
-                genArgList(c.args)
+                genInvokeArgs(c.callee, c.args)
                 w.emit("})")
                 return
         # CodeEditor bare constructor: CodeEditor() → _code_editor_new().
@@ -22328,6 +22350,48 @@ struct Generator
                 w.emit(", ")
             first = false
             genExpr(a.value)
+
+    # BUG-839: the arguments of a call through a function VALUE (`_zbr_invoke`): one whose
+    # parameter is an interface (or an optional one) takes the interface conversion, as at a
+    # def's parameter -- `grower(Circle(2))` on a `def(s: Shape)` lambda reached zig as
+    # "expected type 'Shape', found '*Circle'". Positional, from the checker's fn type.
+    def genInvokeArgs(callee: Expr, args: List(Arg))
+        var pts: List(Type_)? = nil
+        if .infer_ctx != nil
+            if inferExpr(callee, .infer_ctx!) is Type_.fn_type_ as ft
+                if ft.params.count() == args.count()
+                    pts = ft.params
+        if pts == nil
+            genArgList(args)
+            return
+        var first = true
+        var ai: int = 0
+        for a in args
+            if not first
+                w.emit(", ")
+            first = false
+            var done: bool = false
+            var pt: Type_ = (pts!).at(ai)
+            var popt: bool = false
+            if pt is Type_.optional as po
+                pt = po
+                popt = true
+            if pt is Type_.named as pn
+                if findInterfaceDecl(pn) != nil or isIfaceName(pn)
+                    var ptr: TypeRef = TypeRef.named(NamedTypeRef(Span(0, 0, 0, 0), pn))
+                    if popt
+                        ptr = TypeRef.nilable(ptr)
+                    if ifaceCoerces(a.value, ptr)
+                        # typed: the argument tuple of `_zbr_invoke` gives the fat-pointer
+                        # literal no result type, so it stayed an anonymous struct
+                        w.emit("@as(")
+                        genType(ptr)
+                        w.emit(", ")
+                        done = genInterfaceArgCoercion(a.value, ptr)
+                        w.emit(")")
+            if not done
+                genExpr(a.value)
+            ai += 1
 
     # BUG-493: a method called on a HOISTED receiver (`_mc_N.connect(closure)`) -- its
     # arguments were emitted with no parameter types, so a closure never became the sig
