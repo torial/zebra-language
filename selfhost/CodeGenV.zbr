@@ -148,6 +148,19 @@ def vBuiltinPrivateNames(): str
 def isVBuiltinPrivate(s: str): bool
     return s.len > 3 and vBuiltinPrivateNames().contains(" " + s + " ")
 
+# The PUBLIC free functions of V's builtin module (`pub fn name(` in vlib/builtin/*.v, read
+# from the pinned V; the names row of tools/v_check.sh compares this list with the V in
+# use). A program def of one of these names is V's "cannot redefine builtin public function"
+# -- `def copy(n: int)`, `def error(...)`, `def free(...)`, `def malloc(...)`, `intMax`,
+# `atExit` -- under "nothing refused": freeFnName moves it aside. Only a FREE function
+# collides (a method, a field and a local of such a name are V's own business and build),
+# so this is not in vSafe, which would also rename the runtime's `.copy()`.
+def vBuiltinPublicNames(): str
+    return " arguments at_exit c_error_number_str compare_strings copy cstring_to_vstring drop_owned eprint eprintln error error_with_code exit f32_abs f32_max f32_min f64_abs f64_max f64_min flush_stderr flush_stdout free gc_check_leaks gc_collect gc_disable gc_enable gc_get_warn_proc gc_heap_usage gc_is_enabled gc_memory_use gc_set_warn_proc get_str_intp_u32_format get_str_intp_u64_format input_character input_rune input_rune_iterator int_max int_min isnil malloc malloc_noscan malloc_uncollectable map_clone_sharing_keys memdup memdup_align memdup_noscan memdup_uncollectable panic panic_error_number panic_lasterr panic_n panic_n2 panic_option_not_set panic_result_not_set prealloc_discard_pages prealloc_keep_freed_memory prealloc_keep_memory_at_exit prealloc_scope_abandon prealloc_scope_address_range prealloc_scope_allocated_size prealloc_scope_begin prealloc_scope_checkpoint prealloc_scope_end prealloc_scope_free_after prealloc_scope_leave prealloc_scope_owns prealloc_scope_reenter prealloc_scope_release prealloc_scope_resume prealloc_scope_retain_current prealloc_scope_suspend prealloc_scope_unowned_interval prealloc_stats_snapshot prealloc_thread_cleanup print print_backtrace print_backtrace_skipping_top_frames print_character println ptr_str raceacquire raceacquireio racedisable raceenable raceread racereadrange racerelease racereleaseio racewrite racewriterange realloc_data recover reuse_data_as_string reuse_string_as_data str_intp str_intp_g32 str_intp_g64 str_intp_rune str_intp_sq str_intp_sub string_from_wide string_from_wide2 string_to_ansi_not_null_terminated tos tos2 tos3 tos4 tos5 tos_clone unbuffer_stdout utf32_decode_to_buffer utf32_to_str utf32_to_str_no_malloc utf8_char_len utf8_str_len utf8_str_visible_length v_arena_current v_arena_free v_arena_new v_arena_owns v_arena_pop v_arena_push v_arena_reset v_arena_stats v_getpid v_gettid v_realloc vcalloc vcalloc_noscan vcurrent_hash vgc_init vmemcmp vmemcpy vmemmove vmemset vstrlen vstrlen_char wide_to_ansi winapi_lasterr_str "
+
+def isVBuiltinPublic(s: str): bool
+    return vBuiltinPublicNames().contains(" " + s + " ")
+
 # a class's or a struct's constructor: `new_<name>`, moved off a builtin's private name
 def ctorName(name: str): str
     var n: str = "new_" + snakeCase(name)
@@ -1446,7 +1459,10 @@ class VGen
                         if s2 == u
                             return snakeCase(u) + "_" + vSafe(name)
                 return snakeCase(mods.at(0)) + "_" + vSafe(name)
-        return vSafe(name)
+        var plain: str = vSafe(name)
+        if isVBuiltinPublic(plain) and .def_modules.get(name) != nil
+            return plain + "_"   # a program def named like a public builtin function (see vBuiltinPublicNames)
+        return plain
 
     # the V name of a free function reached THROUGH a module (`Mod.name`): that
     # module's own when two modules declare the name and it is one of them. The
@@ -4576,6 +4592,8 @@ class VGen
                     return .globalName(id.name)   # a module-level var, prefixed when two modules declare the name
                 if .isCurrentField(id.name) and not .isLocalName(id.name)
                     return "self." + vSafe(id.name)   # a bare field name inside its class (Zebra allows it)
+                if not .isLocalName(id.name) and .def_modules.get(id.name) != nil
+                    return .freeFnName(id.name)   # a def as a value (`var f = copy`): under the name it was emitted with
                 return vSafe(id.name)
             on Expr.member as m
                 return .memberStr(m)

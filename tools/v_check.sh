@@ -2704,6 +2704,73 @@ rows=$((rows + 1))
 # its V names the moved constructor (a program that met no such name would diff clean);
 # and the emitter's list still covers the private names of the V in use, read from the
 # vlib beside it -- a pin move that adds one fails here, by name, before it bites.
+# The PUBLIC half (2026-11-30, Fable): a top-level def named like a public function of
+# builtin -- `def copy`, `error`, `free`, `malloc`, `intMax`, `atExit` -- was V's "cannot
+# redefine builtin public function" under "nothing refused". CodeGenV.freeFnName moves such a
+# def aside (`copy_`), and a def used as a value follows it. Its legs are the private half's:
+# names_pub.zbr alike on both routes, its V naming the moved defs, and the emitter's public
+# list (vBuiltinPublicNames) covering every `pub fn name(` of the V in use. Only a free
+# function collides: the program also has a method, a field and a local of such names, which
+# must stay as written. Red-checked with the emitter rebuilt not to move the def: the V
+# build fails on `copy`.
+# CANNOT SEE: a public builtin function the pinned V declares only for another OS or under
+# a compile-time flag in a file this glob does not read (vlib/builtin/*/).
+cat > "$OUT/names_pub.zbr" <<'ZBR'
+# Names V's builtin module declares PUBLIC: a program def of one is "cannot redefine builtin
+# public function" in V. Each def is called, one is used as a value, and a method, a field
+# and a local of such names stand beside them.
+
+class Pool
+    var free: int = 3
+    def copy(): int
+        return .free + 1
+    def malloc(n: int): int
+        return n + .free
+
+def copy(n: int): int
+    return n + 1
+
+def error(n: int): int
+    return n + 2
+
+def free(n: int): int
+    return n + 3
+
+def recover(n: int): int
+    return n + 5
+
+def arguments(n: int): int
+    return n + 6
+
+def intMax(a: int, b: int): int
+    if a > b
+        return a
+    return b
+
+def atExit(n: int): int
+    return n + 7
+
+def compareStrings(a: str, b: str): bool
+    return a == b
+
+def isnil(n: int): bool
+    return n == 0
+
+def malloc(n: int): int
+    return n * 2
+
+def main()
+    var k = sys.args().len
+    print("copy ${copy(k)} error ${error(k)} free ${free(k)}")
+    print("recover ${recover(k)} arguments ${arguments(k)} intMax ${intMax(k, 9)} atExit ${atExit(k)}")
+    print("compareStrings ${compareStrings("a", "a")} isnil ${isnil(k)} malloc ${malloc(k)}")
+    var f = copy
+    print("as a value ${f(10)}")
+    var p = Pool()
+    var exit: int = p.copy()
+    print("method ${p.copy()} ${p.malloc(2)} field ${p.free} local ${exit}")
+    print("names_pub: OK")
+ZBR
 cat > "$OUT/names.zbr" <<'ZBR'
 # Names V's builtin module keeps privately (vlang/v#32404): a class Node's constructor is
 # `new_node`, which V master silently swaps for its sorted map's. Each shape a program can
@@ -2754,6 +2821,12 @@ names_root=$(dirname "$V")
 ls "$names_root"/vlib/builtin/*.v 2>/dev/null | grep -v '_test\.v$' | xargs -r grep -hoE '^fn [a-z_0-9]+\(' 2>/dev/null | sed -E 's/^fn //; s/\($//' | grep -vxE 'main|init' | LC_ALL=C sort -u > "$OUT/names_v_private.txt"
 grep -A3 '^def vBuiltinPrivateNames' "$WT/selfhost/CodeGenV.zbr" | grep -oE 'return " [^"]*"' | tr ' ' '\n' | grep -E '^[a-z_0-9]+$' | LC_ALL=C sort -u > "$OUT/names_emitter.txt"
 names_missing=$(LC_ALL=C comm -23 "$OUT/names_v_private.txt" "$OUT/names_emitter.txt" | tr '\n' ' ')
+(cd "$OUT" && "$ZEBRA" names_pub.zbr > "$OUT/names_pub_zig_out.txt" 2> "$OUT/names_pub_zig_err.txt"); pzrc=$?
+(cd "$OUT" && "$ZEBRA" --target v names_pub.zbr > "$OUT/names_pub_emit.txt" 2>&1)
+(cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/names_pub.v" > "$OUT/names_pub_v_out.txt" 2> "$OUT/names_pub_v_err.txt"); pvrc=$?
+ls "$names_root"/vlib/builtin/*.v 2>/dev/null | grep -v '_test\.v$' | xargs -r grep -hoE '^pub fn [a-z_0-9]+(\[[^]]*\])?\(' 2>/dev/null | sed -E 's/^pub fn ([a-z_0-9]+).*/\1/' | LC_ALL=C sort -u > "$OUT/names_v_public.txt"
+grep -A1 '^def vBuiltinPublicNames' "$WT/selfhost/CodeGenV.zbr" | grep -oE 'return " [^"]*"' | tr ' ' '\n' | grep -E '^[a-z_0-9]+$' | LC_ALL=C sort -u > "$OUT/names_emitter_public.txt"
+names_pub_missing=$(LC_ALL=C comm -23 "$OUT/names_v_public.txt" "$OUT/names_emitter_public.txt" | tr '\n' ' ')
 if [ "$zrc" != 0 ] || ! tail -1 "$OUT/names_zig_out.txt" | grep -qx 'names: OK'; then echo "names: FAILED -- NO CONTROL: the Zig run exited $zrc and ended '$(tail -1 "$OUT/names_zig_out.txt" | cut -c1-80)'"; fail=1
 elif [ "$(refusal_lines "$OUT/names_emit.txt" | wc -l)" != 0 ]; then echo "names: FAILED -- REFUSED: $(refusal_lines "$OUT/names_emit.txt" | head -1 | cut -c1-140)"; fail=1
 elif [ "$vrc" != 0 ]; then echo "names: FAILED -- v exit $vrc: $(grep -m2 -E 'error|panic|Unhandled' "$OUT/names_v_err.txt" | cut -c1-200 | tr '\n' ' ')"; fail=1
@@ -2761,7 +2834,15 @@ elif ! diff -q "$OUT/names_v_out.txt" "$OUT/names_zig_out.txt" > /dev/null; then
 elif ! grep -q '^fn new_node_() &Node' "$OUT/names.v" || ! grep -q '^fn is_terminal_() bool' "$OUT/names.v"; then echo "names: FAILED -- the emitted V does not move new_node / is_terminal aside: the program met no private name and compared nothing"; fail=1
 elif ! grep -qx 'new_node' "$OUT/names_v_private.txt" || [ "$(wc -l < "$OUT/names_v_private.txt")" -lt 100 ]; then echo "names: FAILED -- cannot read builtin's private functions beside this V ($names_root/vlib/builtin: $(wc -l < "$OUT/names_v_private.txt") names, new_node not among them or too few): the emitter's list cannot be checked against it"; fail=1
 elif [ -n "$names_missing" ]; then echo "names: FAILED -- this V's builtin has private functions the emitter's list (vBuiltinPrivateNames in CodeGenV.zbr) lacks: $(echo "$names_missing" | cut -c1-200)"; fail=1
-else echo "names: ok -- a class Node, a struct, a function, a field and a local named like builtin's private functions are alike on both backends ($(wc -l < "$OUT/names_zig_out.txt") lines); the emitter's list covers all $(wc -l < "$OUT/names_v_private.txt") private names of $names_root/vlib/builtin"; fi
+elif [ "$pzrc" != 0 ] || ! tail -1 "$OUT/names_pub_zig_out.txt" | grep -qx 'names_pub: OK'; then echo "names: FAILED -- NO CONTROL for the public half: the Zig run exited $pzrc and ended '$(tail -1 "$OUT/names_pub_zig_out.txt" | cut -c1-80)'"; fail=1
+elif [ "$(refusal_lines "$OUT/names_pub_emit.txt" | wc -l)" != 0 ]; then echo "names: FAILED -- the public half REFUSED: $(refusal_lines "$OUT/names_pub_emit.txt" | head -1 | cut -c1-140)"; fail=1
+elif [ "$pvrc" != 0 ]; then echo "names: FAILED -- the public half: v exit $pvrc: $(grep -m2 -E 'error|panic|Unhandled' "$OUT/names_pub_v_err.txt" | cut -c1-200 | tr '\n' ' ')"; fail=1
+elif ! diff -q "$OUT/names_pub_v_out.txt" "$OUT/names_pub_zig_out.txt" > /dev/null; then echo "names: FAILED -- the public half's stdout differs, V then Zig: $(diff "$OUT/names_pub_v_out.txt" "$OUT/names_pub_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' ')"; fail=1
+elif ! grep -q '^fn copy_(n i64) i64' "$OUT/names_pub.v" || ! grep -q '^fn malloc_(n i64) i64' "$OUT/names_pub.v" || ! grep -q 'mut f := copy_$' "$OUT/names_pub.v"; then echo "names: FAILED -- the emitted V does not move the defs copy / malloc aside, or the def used as a value does not follow: the program met no public name and compared nothing"; fail=1
+elif ! grep -q ') copy() i64' "$OUT/names_pub.v"; then echo "names: FAILED -- the METHOD copy was renamed too: only a free function collides with builtin"; fail=1
+elif ! grep -qx 'malloc' "$OUT/names_v_public.txt" || [ "$(wc -l < "$OUT/names_v_public.txt")" -lt 60 ]; then echo "names: FAILED -- cannot read builtin's public functions beside this V ($names_root/vlib/builtin: $(wc -l < "$OUT/names_v_public.txt") names, malloc not among them or too few): the emitter's public list cannot be checked"; fail=1
+elif [ -n "$names_pub_missing" ]; then echo "names: FAILED -- this V's builtin has public functions the emitter's list (vBuiltinPublicNames in CodeGenV.zbr) lacks: $(echo "$names_pub_missing" | cut -c1-200)"; fail=1
+else echo "names: ok -- a class Node, a struct, a function, a field and a local named like builtin's private functions are alike on both backends ($(wc -l < "$OUT/names_zig_out.txt") lines); the emitter's list covers all $(wc -l < "$OUT/names_v_private.txt") private names of $names_root/vlib/builtin; defs named like its public functions are moved aside and alike on both backends ($(wc -l < "$OUT/names_pub_zig_out.txt") lines), the public list covering all $(wc -l < "$OUT/names_v_public.txt")"; fi
 echo "── a JsonValue is a shared handle (BUG-751); put / append store a snapshot and refuse a wrong kind or a 257th level (BUG-722) ──"
 rows=$((rows + 1))
 # Until 2026-11-16 a JsonValue was x.json2's Any BY VALUE on this route and `j.put(k, v)` was
