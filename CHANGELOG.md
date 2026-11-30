@@ -77,6 +77,24 @@ confirmed via `tools/bootstrap_check.sh`.
   change its struct called on a parameter, and a field of a parameter assigned, are refused by
   name with the fix (`var p2 = p`): a struct parameter is a constant on both routes (`v-check`
   row `struct-param`).
+- **V route, a local shared with a lambda (Fable; BUG-841, BUG-843):** a `var` local that a
+  lambda captures and something writes is one variable to both, as on the Zig route. A V
+  closure copies what it captures, so `var n = 1` / `var f = def(): int = n + 100` / `n = 2`
+  printed 101 there, with nothing refused; the local now lives in a heap cell the closure
+  shares. `this` read in a lambda in a class method builds (it was V's "`self` must be
+  explicitly listed as inherited variable"). `capture var n = n` of a local another lambda
+  shares is refused by name with the fix (`capture var n2 = n`) (`v-check` row
+  `shared-capture`).
+- **V route, a bare throwing call (Fable; BUG-842):** in a def with a method-level `catch`, a
+  throwing call that stands bare inside an expression -- an initialiser, a receiver, an
+  argument, a condition, a hole -- was written without V's `!` and did not build, with nothing
+  refused. Only the statement form was marked.
+- **V route (Fable):** a struct method that changes nothing can be called on a struct parameter
+  wherever the Zig route allows it since BUG-845 (`p + q`, a method that raises: both routes
+  read one table). `print(mk())` and a `${}` hole of a struct call result build when the
+  struct has a field-assigning method (V's "cannot pass expression as `mut`"). A lambda held
+  in a local and called with a struct or class value for an interface parameter builds, and
+  the struct is copied as at a def's call (the V side of BUG-839).
 - **V route, faster list indexing (Fable):** `xs[i]` and `xs[i] = v` check the bounds once and
   reach the element directly, where V's checked access reloaded and multiplied on every access.
   zebra-sci's loops (`a @ b`, `solve`) take 0.33 to 0.65 of their former time, nothing slower;

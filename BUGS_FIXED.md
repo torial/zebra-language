@@ -143,6 +143,75 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-843: V route: a `var` local of a struct whose methods change it, read inside a lambda, was "`r` is immutable" in V -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed the same day; found by Fable on BUG-840). The V route's own.
+- **Fix:** BUG-841's. The local is captured, so it lives in a cell and the lambda reads it as
+  `r.v.name()`: the receiver is the cell's field, which V takes as mutable.
+- **Fixture:** `structRead` in `test/bug841_v_shared_capture_test.zbr`.
+
+---
+
+### BUG-842: V route: a bare throwing call under a method-level catch was written without `!` -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed the same day; found by Fable). The V route's own.
+- **Repro:** in a def whose method-level `catch` handles it, a throwing call may stand bare (no
+  `?`; BUG-467/729). Filed for a `var` initialiser; it was every EXPRESSION position -- a `var`
+  initialiser with or without a type, a receiver (`risky(k).toString()`), an argument, a
+  condition, a `\${}` hole, an assignment, a method's call, a nilable-and-throws callee. Only the
+  STATEMENT form was written with V's `!`. `--target v` said "nothing refused"; V: "should have
+  either an `or {}` block, or `!` at the end".
+- **Fix:** CodeGenV's call arm marks a throwing call (`!`, or `zopt_of(..!)` when the callee is
+  also nilable) unless the site around it opens the result itself and says so
+  (`ownedStr` / `throw_owned`: `?`, `catch`, `orelse`, a JSON index chain, the statement path).
+- **Fixture:** `test/bug842_v_bare_throwing_call_test.zbr` (`smoke_run`; 25 lines: every position,
+  each def called where the call succeeds and where it raises, beside the forms that open the
+  result themselves) and `v-check` row `shared-capture` (the emit must write
+  `risky(k)!.str()`, which only the bare path writes). Red twice with a rebuilt emitter: the
+  bare call unmarked, and an owner not owning (the call marked twice).
+
+---
+
+### BUG-841: V route: a lambda held a COPY of every local it read, where the Zig route shares a written local -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed the same day; found by Fable on the way to BUG-840). The V
+  route's own; nothing changed on the Zig route.
+- **Repro:** `var n = 1` / `var f = def(): int = n + 100` / `n = 2` / `print(f())` printed 102 on
+  the Zig route (BUG-569 step 4: a captured local something writes is shared through a heap cell)
+  and 101 on `--target v`, with nothing refused. Surveyed with the Zig route's own tests through
+  `--target v` before the fix: three of the `bug569_shared_*` tests printed a stale value with
+  nothing said; `bug569_shared_written` and `bv_closure_capture_shared` did not build (V's "the
+  closure copy of `counter` is immutable").
+- **Cause:** a V closure copies what it captures where the closure is written.
+- **Fix:** cells, decided by the Zig route's own scan (`CodeGen.boxInfoStmts`, shared on purpose:
+  the names a lambda at any depth captures implicitly, the names anything writes, the names
+  anything rebinds). The runtime gained `ZCell[T]` / `zcell()`; a shared local is declared
+  `mut k := zcell(<init>)`, read and written as `k.v`, captured `[mut k]` (the closure copies the
+  pointer). What gets a cell (`CodeGenV.cellWanted`): a rebound local; a value STRUCT whenever it
+  is captured (the scan runs here without types and does not see `h.inner.bump()`; a cell nothing
+  changes reads as the copy would); anything else when written. A class instance or a container
+  never rebound gets none: the copy of the reference shares it, as on the Zig route. A lambda's
+  own parameter, a loop variable, an arm or `as` binding of a cell's name is that binding, not
+  the cell.
+- **Refused by name, with the fix:** `capture var n = n` of a local another lambda shares -- the
+  explicit capture is a snapshot of its own (BUG-607) and this route would hand it the shared
+  cell. `capture var n2 = n` is the fix it names, and the fixture uses it.
+- **Fixed with it:** `this` read in a lambda in a CLASS method (a bare `.field`, a method call):
+  the implicit `_zbr_this` capture was declared as a local the body never named, and the body's
+  `self.base` was V's "`self` must be explicitly listed as inherited variable" under "nothing
+  refused". The receiver is captured `[mut self]`.
+- **Fixture:** `test/bug841_v_shared_capture_test.zbr` (`smoke_run`; 15 lines) and `v-check` row
+  `shared-capture` (that file, `test/boundary/bv_closure_capture_shared.zbr` and BUG-842's
+  through both backends under both collectors, the emit refusing nothing and writing `zcell(`).
+  Red five times with a rebuilt emitter: no cell declared; the value-struct rule off ("nested
+  struct 1" for 3, with nothing said -- the silent one); a lambda's parameter left as the cell;
+  `this` not captured; the explicit capture not refused.
+- **Cannot see** (said in the row): a local written only inside a `zig"..."` escape; a
+  destructured name shared with a lambda. Still refused on this route for older reasons:
+  `bug569_capture_refs_test` and `bv_closure_capture_read` (a function type in a signature),
+  `bug569_this_capture_test` (`.map`).
+- **Zig route, seen on the way:** a local named `call` in scope where a lambda is declared fails
+  inside zig (BUG-846, the seat's).
+
+---
+
 ### BUG-840: V route: any method called on a struct parameter whose struct has a field-assigning method was refused by V -- FIXED 2026-11-30
 - **Status:** FIXED 2026-11-30 (filed 2026-11-29; found by Fable writing the V route's
   struct-implements attacker). The V route's own; nothing changed on the Zig route.
@@ -176,6 +245,25 @@ Open bugs live in `BUGS.md`.
   `p.w = 9`) passes `-c` and fails inside zig; and the receiver rule is coarse enough that
   `p + q` on two struct parameters (a `cue plus` that builds a value) and a method that raises
   fail the same way with nothing assigned.
+- **Follow-up, 2026-11-30 (after BUG-841..845):** the local is a cell now (BUG-841/843), the Zig
+  route's two became BUG-844 and BUG-845, and this route's "may change" reads BUG-845's table
+  (`AstWalk.structRecvTable(decls, false)`, the checker's own call; `bodyAssignsField` stays under
+  it as the floor), so the methods the coarse rule refused on a parameter go through the helper:
+  `p + q`, a toString through a field's toString, a method that raises, one that assigns a LOCAL,
+  one that calls a read-only sibling (the fixture's `Vec`; 34 lines now). The checker refuses a
+  def's own parameter at `-c` since BUG-844; the emitter still refuses, in the checker's words,
+  what the checker lets by: an enclosing def's parameter changed inside a lambda's body (a
+  field, a method that assigns, a method that changes only through a sibling -- the table's
+  answer), and the text of a parameter whose toString changes its struct. Two more V build
+  errors under "nothing refused", met widening the fixtures and fixed:
+  the TEXT of such a struct when the value is no variable (`print(mk())`, a hole,
+  `print(p + q)`: V's "cannot pass expression as `mut`") goes through the by-value helper
+  wherever the value stands; and a call through a local declared with a lambda took its
+  arguments as written, so `lam(r)` with an interface parameter was V's "function `lam`
+  parameter 1 is `mut`" (BUG-839's fourth form on this route; `CodeGenV.noteLamSig` keeps the
+  lambda's parameters for the call). BUG-839's four forms are lines 15 to 19 of
+  `test/v_struct_implements_test.zbr`. Red six times with a rebuilt emitter (the rows' comments
+  name each).
 
 ---
 

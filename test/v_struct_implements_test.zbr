@@ -8,11 +8,13 @@
 # changes the interface's copy and the line prints the source, which must not have moved.
 # With the copy taken out of the emitter (CodeGenV.zbr ifaceBox), 15 of these lines are wrong.
 #
-# NOT here, because the Zig route cannot run them and so there is no control: `xs[i] = r`,
-# `xs.set(i, r)` and `m[k] = r` into a container of an interface, and a lambda whose parameter
-# is an interface (all four fail inside zig, for a class value too); and the receiver handed
-# on (`bump(this)`, `return this` as the interface), where the Zig route aliases the receiver
-# and the V route copies it (reported to the Zebra seat 2026-11-29).
+# Lines 15 to 18 are BUG-839's four forms -- `xs[i] = r`, `xs.set(i, r)` and `m[k] = r` into a
+# container of an interface, and a lambda whose parameter is an interface. They failed inside
+# zig until 2026-11-29, so there was no control; the Zig route converts them now, and the
+# fourth did not build on this route until 2026-11-30 (a call through a lambda local took its
+# arguments as written: no `mut`, no conversion; CodeGenV.zbr noteLamSig).
+# The receiver handed on (`bump(this)`, `return this` as the interface) is its own program,
+# v_struct_implements_this_test.zbr.
 
 interface Shape
     def name(): str
@@ -96,7 +98,7 @@ def mk(): Rect
 def viaParam(p: Rect): str
     var s: Shape = p
     s.grow()
-    return bump(p) + " / " + s.name() + " / p.w ${p.w}"   # (p.name() on a struct parameter does not build on V whatever the interface: param_ctl.zbr)
+    return bump(p) + " / " + s.name() + " / p.w ${p.w}"   # (written when p.name() on a struct parameter did not build on V; it does since BUG-840, whose own fixture has it)
 
 def main()
     var r = Rect(2, 3)
@@ -167,4 +169,31 @@ def main()
     # 14. and r itself still changes alone
     r.grow()
     print("14 r alone: r " + r.name() + ", s " + s.name() + ", h.t " + h.t.name())
+    # 15-18. BUG-839's forms. Each store and each call is a COPY: what was stored or handed
+    # over changes, r2 does not; a class value handed to the same lambda IS the object.
+    var r2 = Rect(2, 3)
+    var c2 = Circle(1)
+    var ys = List(Shape)()
+    ys.add(Circle(7))
+    ys.add(Circle(7))
+    ys[0] = r2
+    ys[0].grow()
+    print("15 index store: ys[0] " + ys[0].name() + " / r2 " + r2.name())
+    ys.set(1, r2)
+    ys[1].grow()
+    ys[1].grow()
+    print("16 set: ys[1] " + ys[1].name() + " / r2 " + r2.name())
+    var byKey = HashMap(str, Shape)()
+    byKey["a"] = r2
+    if byKey.get("a") as got
+        got.grow()
+        got.grow()
+        got.grow()
+        print("17 map store: got " + got.name() + " / r2 " + r2.name())
+    var lam = def(q: Shape): str
+        q.grow()
+        return q.name()
+    print("18 lambda param: " + lam(r2) + ", a class: " + lam(c2) + " / r2 " + r2.name() + ", c2 " + c2.name())
+    r2.grow()
+    print("19 r2 alone: r2 " + r2.name() + ", ys " + ys[0].name() + " " + ys[1].name())
     print("v_struct_implements: OK")

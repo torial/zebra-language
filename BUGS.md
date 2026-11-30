@@ -166,35 +166,6 @@
 
 ---
 
-### BUG-841: V route: a lambda holds a COPY of every local it reads, where the Zig route shares a written local
-- **Status:** OPEN (filed 2026-11-30; found by Fable on the way to BUG-840). V route; Fable's.
-- **Repro:** `var n = 1` / `var f = def(): int = n + 100` / `n = 2` / `print(f())` prints 102 on the
-  Zig route (BUG-569 step 4: a captured local something writes is shared through a heap cell) and
-  101 on `--target v`, with nothing refused. A struct local changed by a field or rebound: the same.
-  Silent: wrong output, exit 0.
-- **Fix shape (Fable):** first a refusal by name for a captured local in CodeGen.computeBoxCandidates'
-  set (measured over the corpus before it lands), then cells.
-- **Attackers ready-made:** `test/bug569_shared_*_test.zbr` and `test/boundary/bv_closure_capture_shared.zbr`
-  (intent-authored) run under `--target v`.
-- **Control when fixing:** the Zig route's output for those files, unchanged.
-
----
-
-### BUG-842: V route: a bare throwing call in a `var` initialiser under a method-level catch is written without `!`
-- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's.
-- **Repro:** a def with a method-level catch and `var n = risky(1)` (no `?`, legal since
-  BUG-467/729). The Zig route builds it; V refuses the emitted file with nothing refused by Zebra.
-- **Control when fixing:** the same def with `risky(1)?` and with no method-level catch.
-
----
-
-### BUG-843: V route: a `var` local of a struct whose methods change it, read inside a lambda, is "`r` is immutable" in V
-- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's. Left loud on purpose:
-  making it build without BUG-841 would read a stale copy.
-- **Control when fixing:** the Zig route's output.
-
----
-
 ### BUG-838: `if iface is C as c` and `branch iface` / `on C as c` pass `-c` and fail inside zig
 - **Status:** OPEN (filed 2026-11-29; found writing `struct S implements I`, but the shape is a class's)
 - **Repro:** `interface Shape` / `def area(): float`; `class Circle implements Shape`;

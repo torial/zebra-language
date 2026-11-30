@@ -3,6 +3,12 @@
 # struct was "`p` is immutable" under "nothing refused". Every place a struct parameter can
 # stand as a receiver is below; each line prints what it read, and the caller's own struct is
 # printed at the end (nothing may have changed it). The Zig run is the control.
+#
+# Vec, below Rect: the methods the route's first rule (the coarse CgHelpers.methodMutatesSelf)
+# took for changing ones and refused on a parameter, and that change nothing -- a cue that
+# builds a value, a toString through a field's toString, a method that raises, one that
+# assigns a LOCAL, one that calls a read-only sibling. The route reads the Zig route's own
+# table now (AstWalk.structRecvTable, BUG-845), so each goes through its by-value helper.
 struct Rect
     var w: int
     var h: int
@@ -32,6 +38,35 @@ struct Rect
 
     def grow()
         .w = .w + 1
+
+struct Vec
+    var x: int
+    var y: int
+
+    cue plus(o: Vec): Vec
+        return Vec(.x + o.x, .y + o.y)
+
+    cue toString(): str
+        return "<" + .x.toString() + "," + .y.toString() + ">"
+
+    def checked(limit: int): int throws
+        if .x > limit
+            raise "x past ${limit}"
+        return .x
+
+    def tag(): str
+        var t: str = "v"
+        t = t + .x.toString()
+        return t
+
+    def sum(): int
+        return .x + .y
+
+    def doubled(): int
+        return .sum() + .sum()
+
+    def shift()
+        .x = .x + 1
 
 class Scale
     var n: int
@@ -126,6 +161,31 @@ def copied(p: Rect): str
     c.grow()
     return "copied " + c.name() + " from " + p.name()
 
+def lamCopy(p: Rect): str
+    var c = p
+    var f = def(): int
+        c.grow()
+        return c.w
+    return "lam copy ${f()} " + c.name() + " from " + p.name()
+
+def vecAdd(p: Vec, q: Vec): Vec
+    return p + q
+
+def vecText(p: Vec): str
+    return "vec text ${p} " + p.toString()
+
+def vecShown(p: Vec)
+    print(p)
+
+def vecChecked(p: Vec, limit: int): str
+    var n = p.checked(limit)
+    return "vec checked ${n}"
+catch |e|
+    return "vec raised ${e}"
+
+def vecTagged(p: Vec): str
+    return "vec tag " + p.tag() + " doubled " + p.doubled().toString()
+
 def nilable(o: Rect?): str
     if o as got
         return "nilable " + got.name()
@@ -165,5 +225,16 @@ def main()
     print(h.label)
     print(h.take(r, big))
     print(Holder.make(r))
+    print(lamCopy(r))
+    var a = Vec(1, 2)
+    var b = Vec(10, 20)
+    a.shift()
+    print(vecAdd(a, b))
+    print(vecText(a))
+    vecShown(b)
+    print(vecChecked(a, 5))
+    print(vecChecked(a, 1))
+    print(vecTagged(b))
+    print("vec still ${a} ${b}")
     print("caller still " + r.name())
     print("bug840_v_struct_param: OK")
