@@ -1524,6 +1524,21 @@ pub fn zdatetime_now() ZDateTime {
 	return ZDateTime{epoch_ms: time.now().unix_milli()}
 }
 
+// BUG-841: a local its function shares with a lambda (QUICKSTART §19). A V closure holds a
+// copy of what it captures, so the local is a heap cell and the closure copies the pointer:
+// `mut k := zcell(i64(1))`, read and written as `k.v`, captured `[mut k]`.
+@[heap]
+pub struct ZCell[T] {
+pub mut:
+	v T
+}
+
+pub fn zcell[T](v T) &ZCell[T] {
+	return &ZCell[T]{
+		v: v
+	}
+}
+
 // Zebra's tuples: (A, B) is ZTuple2[A, B], its elements f0 and f1 (`t.0` is `t.f0`)
 pub struct ZTuple2[A, B] {
 pub mut:

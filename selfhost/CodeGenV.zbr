@@ -21,8 +21,8 @@
 
 use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName
-use CodeGen exposing parseFmtSpec
-use CgHelpers exposing methodMutatesSelf
+use CodeGen exposing parseFmtSpec, boxInfoStmts
+use CgHelpers exposing methodMutatesSelf, StrSet
 use Ast exposing Module, Decl, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
 
 # a callee's parameters, for named arguments and defaults at the call
@@ -251,6 +251,11 @@ class VGen
     var struct_decls: HashMap(str, DeclStruct)   # BUG-840: every struct by name (its methods, for structHelper)
     var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
     var frozen: List(str)                # BUG-840: the V names of the enclosing def's and lambdas' parameters (V holds a parameter immutable)
+    var cell_caps: StrSet                # BUG-841: the current def's names a lambda captures implicitly (CodeGen.boxInfoStmts)
+    var cell_writes: StrSet              # BUG-841: ...the names something writes (rebinds or changes in place), in a lambda or out
+    var cell_rebound: StrSet             # BUG-841: ...the names something rebinds
+    var throw_owned: bool                # BUG-842: the expression about to be rendered is a throwing call its site opens itself
+    var cells: List(str)                 # BUG-841: the locals in scope that live in a cell (`&ZCell[T]`, read and written as `x.v`)
     var show_fields: HashMap(str, List(str))   # BUG-746: a class's / struct's fields in declared order, for its printed text
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
@@ -341,6 +346,11 @@ class VGen
         .struct_decls = HashMap(str, DeclStruct)()
         .zsm_names = HashMap(str, str)()
         .frozen = List(str)()
+        .cell_caps = StrSet()
+        .cell_writes = StrSet()
+        .cell_rebound = StrSet()
+        .cells = List(str)()
+        .throw_owned = false
         .show_fields = HashMap(str, List(str))()
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
@@ -482,6 +492,7 @@ class VGen
             .refused.add(.body_refusal)   # stubbed whatever the body holds: the run says why
         .capturing = true
         .captured = List(str)()
+        .noteCells(stmts)   # BUG-841: before any of the body is written
         .genStmts(stmts)
         .capturing = false
         if .refused.count() > mark
@@ -1539,6 +1550,10 @@ class VGen
         g.struct_decls = .struct_decls
         g.zsm_names = .zsm_names
         g.frozen = .frozen
+        g.cell_caps = .cell_caps
+        g.cell_writes = .cell_writes
+        g.cell_rebound = .cell_rebound
+        g.cells = .cells
         g.sig_names = .sig_names
         g.sig_canon = .sig_canon
         g.emitted_globals = .emitted_globals
@@ -2215,6 +2230,7 @@ class VGen
                     .resetLocals(ini.params)
                     .line("mut self := " + .structLit(st.name, st.members, heap))
                     if ini.stmts as body
+                        .noteCells(body)
                         .genStmts(body)
                     .line("return self")
                     .depth = .depth - 1
@@ -3055,6 +3071,80 @@ class VGen
             return rn
         return vSafe(zname)
 
+    # ── BUG-841: a local a lambda shares lives in a cell ─────────────────────────
+    # Zebra shares a `var` local between its function and every lambda that captures it
+    # implicitly, when something writes it (QUICKSTART §19, BUG-569 step 4): the Zig route
+    # declares it as a heap cell. A V closure holds a COPY of what it captures, made where
+    # the closure is written, so `var k = 1` / `var f = def(): int = k` / `k = 5` printed 1
+    # here and 5 there, under "nothing refused". Such a local is declared
+    # `mut k := zcell(<init>)` (the runtime's `&ZCell[T]`), read and written as `k.v`, and
+    # captured `[mut k]`: the closure's copy is of the POINTER.
+    #
+    # WHICH locals: the Zig route's own scan, shared on purpose (CodeGen.boxInfoStmts), run
+    # once per def before any of it is written -- the names a lambda at any depth captures
+    # implicitly, the names anything writes, the names anything rebinds. It runs here with
+    # no types (this emitter has no InferCtx), where its write scan is by method NAME and
+    # does not see a change made through a field (`h.inner.bump()`), so the decision at the
+    # declaration is: rebound -> a cell; a class instance or a container never rebound -> no
+    # cell (a copy of the reference shares it, as on the Zig route); a value STRUCT -> a
+    # cell whenever it is captured (a cell nothing changes reads as the copy would); anything
+    # else -> a cell when the scan saw a write.
+    def noteCells(stmts: List(Stmt))
+        .cell_caps = StrSet()
+        .cell_writes = StrSet()
+        .cell_rebound = StrSet()
+        .cells = List(str)()
+        var decls = StrSet()
+        boxInfoStmts(stmts, .cell_caps, .cell_writes, decls, .cell_rebound, nil)
+
+    # asked at the declaration, after the local's type is in the table
+    def cellWanted(zname: str): bool
+        if not .cell_caps.contains_(zname)
+            return false
+        if .cell_rebound.contains_(zname)
+            return true
+        var t: str = ""
+        if .local_types.get(zname) as lt
+            t = lt
+        if t.startsWith("?")
+            t = t.substring(1, t.len)
+        if t.startsWith("&")
+            return false
+        if t != "" and .isStructName(t)
+            return true
+        return .cell_writes.contains_(zname)
+
+    def isCell(zname: str): bool
+        for c in .cells
+            if c == zname
+                return true
+        return false
+
+    # a name bound again by something that is no `var` (a lambda's parameter, a loop
+    # variable, an `as` binding): not the cell while that binding stands
+    def uncell(zname: str)
+        if not .isCell(zname)
+            return
+        var keep = List(str)()
+        for c in .cells
+            if c != zname
+                keep.add(c)
+        .cells = keep
+
+    # BUG-842: `e` rendered for a site that opens a throwing call's result itself (`?`,
+    # `catch`, `orelse`, a statement): the call arm leaves the `!` to that site
+    def ownedStr(e: Expr): str
+        .throw_owned = true
+        var s: str = .exprStr(e)
+        .throw_owned = false
+        return s
+
+    # the local as a VALUE: through its cell when it lives in one
+    def cellName(zname: str): str
+        if .isCell(zname)
+            return .localName(zname) + ".v"
+        return .localName(zname)
+
     def genStmt(s: Stmt)
         branch s
             on Stmt.var_ as v
@@ -3172,6 +3262,7 @@ class VGen
             on Stmt.for_num as fnum
                 var v = vSafe(fnum.var_)
                 .local_names.add(fnum.var_)
+                .uncell(fnum.var_)
                 var step: str = "++"
                 if fnum.step != nil
                     step = " += " + .exprStr(fnum.step!)
@@ -3288,7 +3379,7 @@ class VGen
                 # 0` while this was a constant).
                 var fas: str = freeAtSweepArg(zl.text)
                 if fas != ""
-                    .line("zsweep_queue(voidptr(" + .localName(fas) + "))")
+                    .line("zsweep_queue(voidptr(" + .cellName(fas) + "))")
                     return
                 if zl.text == "_zbr_sweep()"
                     .line("zsweep()")
@@ -3309,7 +3400,7 @@ class VGen
                         pass
             else
                 pass
-        var est: str = .exprStr(e)
+        var est: str = .ownedStr(e)
         if .vTypeOf(e).startsWith("!")
             est = est + "!"   # a throwing call as a statement stands in a try body or a throwing def: propagated
         .line(est)
@@ -3491,6 +3582,7 @@ class VGen
             if arm.binding as bnd
                 if bnd != "_"   # (a discarded binding is not bound: V's unused variable)
                     .local_names.add(bnd)
+                    .uncell(bnd)
                     var lead: str = ""
                     var vk: str = ""   # the variant key, for the payload type and the box
                     if arm.values.count() == 1
@@ -3703,11 +3795,21 @@ class VGen
                 # did not compile. A DECLARED interface local is made its type. (The optional
                 # `var p: Namer? = Dog("a")` is the arm above: BUG-783.)
                 rhs = tname + "(" + rhs + ")"
-            .line("mut " + name + " := " + rhs)
+            if .cellWanted(v.name)
+                .cells.add(v.name)   # BUG-841: shared with a lambda -- a cell, read and written as `name.v`
+                .line("mut " + name + " := zcell(" + rhs + ")")
+            else
+                .uncell(v.name)      # (a second `var` of a name whose first was a cell, of another type)
+                .line("mut " + name + " := " + rhs)
         else
             if v.type_ as t
                 .local_types.set(v.name, .vType(t))
-                .line("mut " + name + " := " + .zeroOf(.vType(t)))
+                if .cellWanted(v.name)
+                    .cells.add(v.name)
+                    .line("mut " + name + " := zcell(" + .zeroOf(.vType(t)) + ")")
+                else
+                    .uncell(v.name)
+                    .line("mut " + name + " := " + .zeroOf(.vType(t)))
             else
                 .refuse("var " + v.name + " without a type or a value", v.span)
 
@@ -3839,6 +3941,7 @@ class VGen
                         subj = zs
                     .line("if " + subj + " is " + tc.type_name + "_" + vn + " {")
                     .local_names.add(cap)
+                    .uncell(cap)
                     var lead: str = ""
                     if .union_payloads.get(tc.type_name + "_" + vn) as pt
                         .local_types.set(cap, pt)
@@ -3857,6 +3960,7 @@ class VGen
                     if .needsMut(inner)
                         lead = "mut "   # V refuses `mut y.field` through an immutable binding
                 .local_names.add(cap)
+                .uncell(cap)
                 .line("if " + lead + vSafe(cap) + " := " + .exprStr(cond) + " {")
                 return ""
 
@@ -3898,7 +4002,9 @@ class VGen
             var kname: str = fi.vars.at(0)
             var vname: str = fi.vars.at(1)
             .local_names.add(kname)
+            .uncell(kname)
             .local_names.add(vname)
+            .uncell(vname)
             var mt: str = .vTypeOf(fi.iter)
             if mt.startsWith("&ZMap[")
                 var inner: str = mt.substring(6, mt.len - 1)
@@ -3923,6 +4029,7 @@ class VGen
             return
         var v = vSafe(fi.vars.at(0))
         .local_names.add(fi.vars.at(0))
+        .uncell(fi.vars.at(0))
         # `for i in a..b`: a numeric range
         branch fi.iter
             on Expr.binary as rb
@@ -4370,6 +4477,8 @@ class VGen
 
     # ── expressions ────────────────────────────────────────────────────────
     def exprStr(e: Expr): str
+        if not (e is Expr.call)
+            .throw_owned = false   # BUG-842: an owner's claim is on the expression it handed in
         branch e
             on Expr.int_lit as il
                 if intLitSuffix(il.text) != ""
@@ -4406,7 +4515,9 @@ class VGen
             on Expr.ident as id
                 if .isNarrowed(id.name)
                     if .local_types.get(id.name) as nlt
-                        return .narrowedRead(.localName(id.name), id.name, nlt, .current_file + ":" + id.span.line.toString())   # Zebra reads it narrowed; V never narrows here
+                        return .narrowedRead(.cellName(id.name), id.name, nlt, .current_file + ":" + id.span.line.toString())   # Zebra reads it narrowed; V never narrows here
+                if .isCell(id.name)
+                    return .cellName(id.name)   # BUG-841: a local a lambda shares, through its cell
                 if .renames.get(id.name) as rn
                     if .isLocalName(id.name)
                         return rn
@@ -4418,13 +4529,30 @@ class VGen
             on Expr.member as m
                 return .memberStr(m)
             on Expr.call as c
-                return .callStr(c)
+                # BUG-842: a throwing call nothing around it opens -- `var n = risky(k)`,
+                # `risky(k).toString()`, an argument -- in a def whose method-level catch
+                # handles it (the only place the checker lets one stand bare). It was
+                # written without V's `!`: "risky() returns `!i64`, so it should have
+                # either an `or {}` block, or `!` at the end" under "nothing refused";
+                # only the STATEMENT form was marked. `?`, `catch`, `orelse` and the
+                # statement path open the result themselves and say so (ownedStr).
+                var c_owned: bool = .throw_owned
+                .throw_owned = false
+                var c_vt: str = ""
+                if not c_owned
+                    c_vt = .vTypeOf(e)
+                var c_str: str = .callStr(c)
+                if c_vt.startsWith("!?")
+                    return "zopt_of(" + c_str + "!)"
+                if c_vt.startsWith("!")
+                    return c_str + "!"
+                return c_str
             on Expr.index as ix
                 var ixt: str = .vTypeOf(ix.object)
                 if ixt == "&ZJson" or ixt == "!&ZJson"
                     # a chained index (`j["a"]["b"]`): the inner is a result, propagated
                     # with `!` -- the chain is one throwing expression under its one `?`
-                    var jobj: str = .exprStr(ix.object)
+                    var jobj: str = .ownedStr(ix.object)
                     if ixt == "!&ZJson"
                         jobj = jobj + "!"
                     var kt: str = .vTypeOf(ix.index)
@@ -4463,7 +4591,7 @@ class VGen
             on Expr.nil_
                 return "none"
             on Expr.orelse_ as oe
-                return "(" + .exprStr(oe.expr) + " or { " + .exprStr(oe.fallback) + " })"
+                return "(" + .ownedStr(oe.expr) + " or { " + .exprStr(oe.fallback) + " })"
             on Expr.to_non_nil as tnn
                 # a helper: V smart-casts a name after a nil check and refuses `or`
                 # on it; and a smart-cast sum type passed to the helper's `?T`
@@ -4487,8 +4615,8 @@ class VGen
                 return "map[string]i64{}"
             on Expr.try_ as t
                 if .vTypeOf(t.expr).startsWith("!?")
-                    return "zopt_of(" + .exprStr(t.expr) + "!)"   # a nilable-and-throws callee: the wrapper opened
-                return .exprStr(t.expr) + "!"
+                    return "zopt_of(" + .ownedStr(t.expr) + "!)"   # a nilable-and-throws callee: the wrapper opened
+                return .ownedStr(t.expr) + "!"
             on Expr.char_lit as cl
                 return .charLitStr(cl.text)
             on Expr.slice as sl
@@ -4656,13 +4784,13 @@ class VGen
                         .catch_bindings.add(vSafe(ev2))
                         bind = vSafe(ev2) + " := err\n_ = " + vSafe(ev2) + "\n"
                         bound = true
-                    var wrapped = "zopt_of(" + .exprStr(c.expr) + " or {\n" + bind + "zopt_from[" + inner + "](" + .exprStr(c.fallback) + ")\n})"
+                    var wrapped = "zopt_of(" + .ownedStr(c.expr) + " or {\n" + bind + "zopt_from[" + inner + "](" + .exprStr(c.fallback) + ")\n})"
                     if bound
                         .catch_bindings = dropLast(.catch_bindings)
                     return wrapped
                 if c.err_var as ev
                     .catch_bindings.add(vSafe(ev))
-                    var out = "(" + .exprStr(c.expr) + " or {\n" + vSafe(ev) + " := err\n_ = " + vSafe(ev) + "\n" + .exprStr(c.fallback) + "\n})"
+                    var out = "(" + .ownedStr(c.expr) + " or {\n" + vSafe(ev) + " := err\n_ = " + vSafe(ev) + "\n" + .exprStr(c.fallback) + "\n})"
                     .catch_bindings = dropLast(.catch_bindings)
                     return out
                 if isNilLit(c.fallback)
@@ -4688,14 +4816,14 @@ class VGen
                         .line("mut " + zr + " := " + cot + "(none)")
                         .local_names.add(zr)
                         .local_types.set(zr, cot)
-                        .line("if " + zr + "v := " + .exprStr(c.expr) + " {")
+                        .line("if " + zr + "v := " + .ownedStr(c.expr) + " {")
                         .line("\t" + zr + " = " + opened)
                         .line("}")
                         return zr
                     if nilable
-                        return "(if " + zr + "v := " + .exprStr(c.expr) + " { zopt_of(" + zr + "v) } else { none })"
-                    return "(if " + zr + " := " + .exprStr(c.expr) + " { " + zr + " } else { none })"
-                return "(" + .exprStr(c.expr) + " or { " + .exprStr(c.fallback) + " })"
+                        return "(if " + zr + "v := " + .ownedStr(c.expr) + " { zopt_of(" + zr + "v) } else { none })"
+                    return "(if " + zr + " := " + .ownedStr(c.expr) + " { " + zr + " } else { none })"
+                return "(" + .ownedStr(c.expr) + " or { " + .exprStr(c.fallback) + " })"
             else
                 .refused.add("an expression kind the subset does not spell")
                 return "0"
@@ -4742,6 +4870,18 @@ class VGen
             # `capture var rc: T = this`: V captures a variable of the enclosing
             # scope, so the capture is declared there first (a line before the
             # statement holding the lambda)
+            if cv.name == "_zbr_this" and cv.mods.is_implicit_capture
+                # BUG-569 on this route: a lambda in a method that reads `this` (a bare
+                # `.field`, `this.x`, a method call). The body is written with `self`, so the
+                # receiver itself is captured -- a class instance is a reference, the closure
+                # copies the pointer (what a catch body's closure does). It was declared as a
+                # local the body never named: V's "`self` must be explicitly listed as
+                # inherited variable" under "nothing refused". (A STRUCT's `this` is a value;
+                # a lambda that reads it is refused before either route is reached.)
+                if caps != ""
+                    caps = caps + ", "
+                caps = caps + "mut self"
+                continue
             var cname: str = vSafe(cv.name)   # the captured variable's V name
             if cv.init_expr as cie
                 var same: bool = false
@@ -4773,7 +4913,14 @@ class VGen
                 .local_types.set(cv.name, cvt)
             if caps != ""
                 caps = caps + ", "
-            if .isRefType(cv.type_)
+            if .isCell(cv.name)
+                # BUG-841: the cell's POINTER is what the closure copies; `mut`, so the body
+                # may write through it. An explicit `capture var k = k` asks for a snapshot
+                # of its own (BUG-607), which a copy of the pointer is not.
+                if not cv.mods.is_implicit_capture
+                    .refuse("`capture var " + cv.name + " = " + cv.name + "`: an explicit capture of a local another lambda shares (the capture is a snapshot of its own, and this route would hand it the shared cell). Capture it under another name: `capture var " + cv.name + "2 = " + cv.name + "`", cv.span)
+                caps = caps + "mut " + cname
+            else if .isRefType(cv.type_)
                 caps = caps + "mut " + cname
             else
                 caps = caps + cname
@@ -4791,7 +4938,10 @@ class VGen
         .local_types = outer_types.copy()
         var outer_frozen = .frozen               # BUG-840: the lambda's own parameters are V-immutable too
         .frozen = outer_frozen.copy()
+        var outer_cells = .cells                 # BUG-841: a parameter of a cell's name is the parameter; a cell
+        .cells = outer_cells.copy()              # declared in the body is the body's
         for p in lam.params
+            .uncell(p.name)
             var fpn: str = vSafe(p.name)
             if .isEmittedGlobal(fpn)
                 fpn = fpn + "_v"                 # (genParams' rename, made below)
@@ -4828,6 +4978,7 @@ class VGen
         .local_names = saved_locals
         .local_types = outer_types
         .frozen = outer_frozen
+        .cells = outer_cells
         return head + " {" + body + "}"
 
     # "text" -> 'text' with V's escapes: a $ or a ' inside is escaped
@@ -5561,9 +5712,9 @@ class VGen
             return skey + "(" + .argsStr(args, skey) + ")"
         if .local_types.get(name) as lt
             if .sigs.get("sig:" + lt) != nil
-                return .localName(name) + "(" + .argsStr(args, "sig:" + lt) + ")"   # a call through a function-typed value
+                return .cellName(name) + "(" + .argsStr(args, "sig:" + lt) + ")"   # a call through a function-typed value
         if .isFnLocal(name)
-            return .localName(name) + "(" + .argsStr(args) + ")"   # a local declared with a lambda, whatever function shares its name
+            return .cellName(name) + "(" + .argsStr(args) + ")"   # a local declared with a lambda, whatever function shares its name
         var fname: str = .freeFnName(name)
         if startsUpper(name) and not .isFnName(fname) and not .isEnumName(name) and not .isUnionName(name) and not .isIfaceName(name) and .rt_types.get(name) == nil
             .refused.add(name + "(...) (a type neither the program nor the V runtime declares: " + .current_file + ")")
@@ -6364,7 +6515,7 @@ class VGen
         branch e
             on Expr.ident as id
                 if .isNarrowed(id.name)
-                    return .localName(id.name)
+                    return .cellName(id.name)
                 return rendered
             on Expr.member as m
                 if exprRootIsThis(m.object) and .isNarrowed("self." + vSafe(m.member))

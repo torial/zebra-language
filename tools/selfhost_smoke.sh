@@ -1701,6 +1701,8 @@ smoke_run test/v_struct_implements_test.zbr "v_struct_implements: OK"
 smoke_run test/v_struct_implements_types_test.zbr "v_struct_implements_types: OK"
 smoke_run test/v_struct_implements_this_test.zbr "v_struct_implements_this: OK"
 smoke_run test/bug840_v_struct_param_test.zbr "bug840_v_struct_param: OK"
+smoke_run test/bug841_v_shared_capture_test.zbr "bug841_v_shared_capture: OK"
+smoke_run test/bug842_v_bare_throwing_call_test.zbr "bug842_v_bare_throwing_call: OK"
 smoke_run test/bug845_struct_readonly_param_test.zbr "bug845: OK"
 smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:24:5: error: a field of the parameter `p` assigned (`p.w`): a struct parameter is a constant. Copy the parameter to a local first: `var p2 = p`'
 smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:28:7: error: `growTwice` called on the parameter `p`: a struct parameter is a constant, and Rect.growTwice may change its struct.'

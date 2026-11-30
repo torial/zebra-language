@@ -1,0 +1,141 @@
+# BUG-842: in a def whose method-level catch handles it, a throwing call may stand bare, with
+# no `?`. On the V route only the STATEMENT form was written with V's `!`; anywhere else --
+# a `var` initialiser, a receiver, an argument, a condition, a hole, a returned value -- the
+# call was written bare and V said "risky() returns `!i64`, so it should have either an
+# `or {}` block, or `!` at the end", under "nothing refused". Every position is below, each
+# def called once where the call succeeds and once where it raises; the forms that open the
+# result themselves (`?`, `catch`, `orelse`, a statement) stand beside them, since they must
+# not be marked twice. The Zig run is the control.
+
+class Gauge
+    var limit: int
+
+    cue init(limit: int)
+        .limit = limit
+
+    def read(k: int): int throws
+        if k > .limit
+            raise "over ${.limit}"
+        return k + 1
+
+    # a throwing method of `this`, bare, under the method's own catch
+    def twice(k: int): str
+        var a = .read(k)
+        return "twice ${a + .read(k)}"
+    catch |e|
+        return "twice caught ${e.message}"
+
+def risky(k: int): int throws
+    if k > 100
+        raise "too big"
+    return k * 2
+
+def maybe(k: int): int? throws
+    if k > 100
+        raise "no maybe"
+    if k == 0
+        return nil
+    return k
+
+def add(a: int, b: int): int
+    return a + b
+
+def viaVar(k: int): str
+    var n = risky(k)
+    return "var ${n}"
+catch |e|
+    return "var caught ${e.message}"
+
+def viaTypedVar(k: int): str
+    var n: int = risky(k)
+    return "typed var ${n}"
+catch |e|
+    return "typed var caught ${e.message}"
+
+def viaReceiver(k: int): str
+    return "receiver " + risky(k).toString()
+catch |e|
+    return "receiver caught ${e.message}"
+
+def viaArgument(k: int): str
+    return "argument ${add(risky(k), add(1, risky(k)))}"
+catch |e|
+    return "argument caught ${e.message}"
+
+def viaCondition(k: int): str
+    if risky(k) > 3
+        return "condition big"
+    var i = 0
+    while i < risky(k)
+        i += 1
+    return "condition small ${i}"
+catch |e|
+    return "condition caught ${e.message}"
+
+def viaHole(k: int): str
+    return "hole ${risky(k)} and ${risky(k) + 1}"
+catch |e|
+    return "hole caught ${e.message}"
+
+def viaAssign(k: int): str
+    var n = 0
+    n = risky(k)
+    n += risky(k)
+    return "assign ${n}"
+catch |e|
+    return "assign caught ${e.message}"
+
+def viaMethod(g: Gauge, k: int): str
+    var n = g.read(k)
+    return "method ${n} ${g.read(k) * 10}"
+catch |e|
+    return "method caught ${e.message}"
+
+def viaNilable(k: int): str
+    var m = maybe(k)
+    if m as v
+        return "nilable ${v}"
+    return "nilable nil"
+catch |e|
+    return "nilable caught ${e.message}"
+
+# the forms that open the result themselves: marked once, by their own arm
+def viaOwners(k: int): str
+    var a = risky(k)?
+    var b = risky(k * 200) catch -1
+    var c = maybe(0) catch 7
+    risky(k)
+    var d = c orelse 9
+    return "owners ${a} ${b} ${d}"
+catch |e|
+    return "owners caught ${e.message}"
+
+def main()
+    var k = sys.args().len
+    var big = k * 500
+    print(viaVar(k))
+    print(viaVar(big))
+    print(viaTypedVar(k))
+    print(viaTypedVar(big))
+    print(viaReceiver(k))
+    print(viaReceiver(big))
+    print(viaArgument(k))
+    print(viaArgument(big))
+    print(viaCondition(k))
+    print(viaCondition(k + 4))
+    print(viaCondition(big))
+    print(viaHole(k))
+    print(viaHole(big))
+    print(viaAssign(k))
+    print(viaAssign(big))
+    var g = Gauge(50)
+    print(viaMethod(g, k))
+    print(viaMethod(g, 60))
+    print(g.twice(k))
+    print(g.twice(60))
+    print(viaNilable(k))
+    print(viaNilable(0))
+    print(viaNilable(big))
+    print(viaOwners(k))
+    print(viaOwners(big))
+    print("bug842_v_bare_throwing_call: OK")

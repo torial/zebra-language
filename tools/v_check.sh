@@ -3312,6 +3312,92 @@ else
 fi
 if [ -n "$sif_bad" ]; then echo "struct-implements: FAILED --$sif_bad"; fail=1
 else echo "struct-implements: ok -- the probe, the attacker, the types attacker and the receiver attacker (18 + 18 + 12 + 3 lines) identical to their fresh Zig runs under -gc none and -gc boehm, each emit writing the copy and refusing nothing; a struct taken by reference refused by name with the run stopping on the reason; a struct with no implements clean"; fi
+echo "── a local shared with a lambda, and a bare throwing call under a method-level catch, on the V route (BUG-841, BUG-842) ──"
+rows=$((rows + 1))
+# BUG-841. Zebra shares a `var` local between its function and every lambda that captures it
+# implicitly when something writes it (QUICKSTART §19; the Zig route's heap cell, BUG-569
+# step 4). A V closure holds a COPY of what it captures, made where the closure is written:
+# `var k = 1` / `var f = def(): int = k` / `k = 5` printed 1 on this route and 5 on that one,
+# under "nothing refused" (three of the Zig route's own bug569_shared_* tests printed a stale
+# value here; two more did not build: V's "the closure copy of `counter` is immutable").
+# Such a local is now a cell on this route too (zebra_rt.v ZCell, `mut k := zcell(..)`, read
+# and written as `k.v`, captured `[mut k]`), chosen by the Zig route's own scan
+# (CodeGen.boxInfoStmts, shared on purpose) with the decision made at the declaration.
+#   - test/boundary/bv_closure_capture_shared.zbr: every WRITE CHANNEL of §19, in both
+#     directions (`=`, `+=`, `<<-`, a struct's field and mutating method, a nested lambda, two
+#     closures over one variable, a returned closure, a local declared in a loop's body and
+#     one declared outside it).
+#   - test/bug841_v_shared_capture_test.zbr: what DECIDES a cell (a class instance and a list
+#     changed through their reference need none -- the emit must write `mut b := new_box(k)`
+#     -- and need one once something rebinds them; a value struct changed through a FIELD's
+#     method, which the scan does not see, needs one), and the places a cell's name is
+#     written (a narrowed read, a call through a function-typed local, a method's body with
+#     `this` read and written through the closure, a body under a method-level catch, a
+#     lambda's own parameter of the same name, an explicit capture under another name).
+#   - `capture var n = n` of a local another lambda shares: refused by name with the fix (the
+#     capture is a snapshot of its own, and this route would hand it the shared cell).
+# BUG-842. In a def whose method-level catch handles it a throwing call may stand bare. Only
+# the STATEMENT form was written with V's `!`; a `var` initialiser, a receiver, an argument,
+# a condition, a hole were V's "should have either an `or {}` block, or `!` at the end" under
+# "nothing refused".
+#   - test/bug842_v_bare_throwing_call_test.zbr: every position, each def called where the
+#     call succeeds and where it raises, beside the forms that open the result themselves
+#     (`?`, `catch`, `orelse`, a statement), which must not be marked twice.
+# Each program through both backends, stdout compared whole under -gc none and boehm; the
+# emit must refuse nothing, and the two fixtures must WRITE what is under test (a `zcell(`;
+# `risky(k)!.str()`, the receiver form, which only the bare path writes).
+# CANNOT SEE: a local written only inside an escape (`zig"..."`); a struct PARAMETER changed
+# inside a lambda (the Zig route refuses that in its own emitter, BUG-569, and this route
+# leaves it to V's "the closure copy of `p` is immutable"); a destructured name
+# (`var (a, b) = ...`) shared with a lambda, which this route does not declare as a cell.
+cat > "$OUT/sc_explicit.zbr" <<'ZBR'
+def main()
+    var n = sys.args().len
+    var bump = def()
+        n = n + 1
+    var snap = def(): int
+        capture
+            var n: int = n
+        return n
+    bump()
+    print("explicit ${snap()} ${n}")
+ZBR
+sc_bad=""
+sc_why='`capture var n = n`: an explicit capture of a local another lambda shares'
+for sc in "boundary/bv_closure_capture_shared||" "bug841_v_shared_capture_test|bug841_v_shared_capture: OK|zcell(" "bug842_v_bare_throwing_call_test|bug842_v_bare_throwing_call: OK|risky(k)!.str()"; do
+  sc_path="${sc%%|*}"; sc_rest="${sc#*|}"; sc_ok="${sc_rest%%|*}"; sc_must="${sc_rest#*|}"
+  p=$(basename "$sc_path")
+  cp "$WT/test/$sc_path.zbr" "$OUT/$p.zbr"; rm -f "$OUT/$p.v" "$OUT/${p}_prog.v"
+  (cd "$OUT" && "$ZEBRA" $p.zbr > "$OUT/${p}_zig_out.txt" 2> "$OUT/${p}_zig_err.txt"); pzrc=$?
+  (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1)
+  pv="$OUT/$p.v"; if [ ! -f "$pv" ]; then pv="$OUT/${p}_prog.v"; fi
+  if [ "$pzrc" != 0 ] || [ ! -s "$OUT/${p}_zig_out.txt" ]; then sc_bad="$sc_bad $p(NO CONTROL: the Zig run exited $pzrc: $(tail -c 160 "$OUT/${p}_zig_err.txt" | tr '\n' ' '))"
+  elif [ -n "$sc_ok" ] && [ "$(tail -1 "$OUT/${p}_zig_out.txt")" != "$sc_ok" ]; then sc_bad="$sc_bad $p(NO CONTROL: the Zig run did not end with '$sc_ok')"
+  elif [ ! -f "$pv" ]; then sc_bad="$sc_bad $p(the emit wrote no .v: $(tail -1 "$OUT/${p}_emit.txt" | cut -c1-140))"
+  elif [ "$(refusal_lines "$OUT/${p}_emit.txt" | wc -l)" != 0 ]; then sc_bad="$sc_bad $p(REFUSED: $(refusal_lines "$OUT/${p}_emit.txt" | head -1 | cut -c1-140))"
+  elif [ -n "$sc_must" ] && ! grep -qF "$sc_must" "$pv"; then sc_bad="$sc_bad $p(the emitted V writes no '$sc_must': the code under test was not reached)"
+  elif [ "$p" = bug841_v_shared_capture_test ] && ! grep -qF 'mut b := new_box(k)' "$pv"; then sc_bad="$sc_bad $p(a class instance nothing rebinds is no longer declared plain, 'mut b := new_box(k)')"
+  else
+    for gc in none boehm; do
+      (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$pv" > "$OUT/${p}_${gc}_v_out.txt" 2> "$OUT/${p}_${gc}_v_err.txt"); pvrc=$?
+      if [ "$pvrc" != 0 ]; then sc_bad="$sc_bad $p-$gc(v exit $pvrc: $(grep -m1 -E 'error|panic' "$OUT/${p}_${gc}_v_err.txt" | cut -c1-160))"
+      elif ! diff -q "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" > /dev/null; then sc_bad="$sc_bad $p-$gc(stdout differs, V then Zig: $(diff "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
+    done
+  fi
+done
+q=sc_explicit
+rm -f "$OUT/$q.v"; (cd "$OUT" && "$ZEBRA" --target v $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
+if [ ! -f "$OUT/$q.v" ]; then sc_bad="$sc_bad $q(the emit wrote no .v: $(tail -1 "$OUT/${q}_emit.txt" | cut -c1-140))"
+elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF "$sc_why"; then sc_bad="$sc_bad $q(the emit did not refuse it by name: $(refusal_lines "$OUT/${q}_emit.txt" | head -1 | cut -c1-140)$(grep -m1 'nothing refused' "$OUT/${q}_emit.txt" | cut -c1-60))"
+elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF 'Capture it under another name: `capture var n2 = n`'; then sc_bad="$sc_bad $q(the refusal does not name the fix)"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/$q.v" > "$OUT/${q}_${gc}_v_out.txt" 2> "$OUT/${q}_${gc}_v_err.txt"); qvrc=$?
+    if [ "$qvrc" = 0 ] || ! grep -qF "$sc_why" "$OUT/${q}_${gc}_v_err.txt" || [ -s "$OUT/${q}_${gc}_v_out.txt" ]; then sc_bad="$sc_bad $q-$gc(the run did not stop with the reason before printing: exit $qvrc, stdout $(wc -c < "$OUT/${q}_${gc}_v_out.txt") bytes: $(head -1 "$OUT/${q}_${gc}_v_out.txt" | cut -c1-60) $(grep -m1 -E 'panic|error' "$OUT/${q}_${gc}_v_err.txt" | cut -c1-120))"; fi
+  done
+fi
+if [ -n "$sc_bad" ]; then echo "shared-capture: FAILED --$sc_bad"; fail=1
+else echo "shared-capture: ok -- every write channel of a shared local ($(wc -l < "$OUT/bv_closure_capture_shared_zig_out.txt") lines), what decides a cell and where its name is written ($(wc -l < "$OUT/bug841_v_shared_capture_test_zig_out.txt") lines) and a bare throwing call in every position under a method-level catch ($(wc -l < "$OUT/bug842_v_bare_throwing_call_test_zig_out.txt") lines), each identical to its fresh Zig run under -gc none and -gc boehm with nothing refused; an explicit same-name capture of a shared local refused by name with the fix, the run stopping on the reason"; fi
 echo "── a method on a struct PARAMETER on the V route (BUG-840): through a by-value copy when the method cannot change the struct, refused by name when it may ──"
 rows=$((rows + 1))
 # A struct one of whose methods assigns a field has EVERY method `mut self` on this route, and

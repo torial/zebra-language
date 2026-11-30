@@ -1,0 +1,224 @@
+# BUG-841: a `var` local its function shares with a lambda (QUICKSTART §19). On the V route a
+# closure held a COPY of what it captured, made where the closure was written, so a write
+# after that -- by the function or by another closure -- was not seen: `var k = 1` /
+# `var f = def(): int = k` / `k = 5` printed 1 there and 5 on the Zig route, under "nothing
+# refused". Such a local now lives in a cell on that route too.
+#
+# test/boundary/bv_closure_capture_shared.zbr has every WRITE CHANNEL (it runs on both routes
+# as the v_check row's first leg). The lines here are what that test does not reach: what
+# decides a cell (a class instance and a container share by their reference and need none
+# until something REBINDS them; a value struct needs one whenever it is captured), and the
+# places a cell's name is written (a narrowed read, a call through a function-typed local, a
+# method's body, a body under a method-level catch, a lambda's own parameter of the same
+# name). Every line prints what it read; the Zig run is the control.
+
+sig IntFn(): int
+
+class Box
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+struct Inner
+    var n: int
+
+    def bump()
+        .n = .n + 1
+
+struct Outer
+    var inner: Inner
+    var tag: str
+
+struct Rect
+    var w: int
+    var h: int
+
+    cue toString(): str
+        return "<${.w}x${.h}>"
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+class Meter
+    var base: int
+    var calls: int
+
+    cue init(base: int)
+        .base = base
+        .calls = 0
+
+    # a shared local inside a METHOD, beside `this` read and written through the closure
+    def run(): str
+        var total = .base
+        var add = def(n: int)
+            total = total + n + .base
+            .calls += 1
+        add(1)
+        add(2)
+        return "method ${total} ${.calls}"
+
+def risky(k: int): int throws
+    if k > 100
+        raise "too big"
+    return k * 2
+
+def apply0(f: IntFn): int
+    return f()
+
+# a class instance never rebound: no cell, the reference is what both hold
+def classShared(k: int): str
+    var b = Box(k)
+    var get = def(): int = b.n
+    b.n = 50
+    return "class shared ${get()}"
+
+# a class instance REBOUND after the closure exists: the variable is shared
+def classRebound(k: int): str
+    var b = Box(k)
+    var get = def(): int = b.n
+    b = Box(60)
+    return "class rebound ${get()}"
+
+# a list changed through its reference, then rebound
+def listShared(k: int): str
+    var xs = [k, 2]
+    var count = def(): int = xs.count()
+    xs.add(3)
+    var before: int = count()
+    xs = [9]
+    return "list ${before} ${count()}"
+
+# an optional: nil when the closure is written, a value after; read narrowed inside
+def optionalLater(k: int): str
+    var o: int? = nil
+    var read = def(): str
+        if o as v
+            return "has ${v}"
+        return "nil"
+    var first: str = read()
+    o = k + 6
+    return "optional ${first} then ${read()}"
+
+# ...and a narrowed read of a cell in the function itself, after a closure wrote it
+def optionalNarrowed(k: int): str
+    var o: int? = nil
+    var fill = def()
+        o = k + 10
+    fill()
+    if o != nil
+        return "narrowed ${o + 1}"
+    return "narrowed nil"
+
+# a value struct changed THROUGH A FIELD's method: no write the name scan sees
+def nestedStruct(k: int): str
+    var h = Outer(Inner(k), "t")
+    var get = def(): int = h.inner.n
+    h.inner.bump()
+    h.inner.bump()
+    return "nested struct ${get()}"
+
+# a struct with a field-assigning method, read in a lambda and printed (BUG-843's shape:
+# it was V's "`r` is immutable")
+def structRead(k: int): str
+    var r = Rect(k, 3)
+    var nm = def(): str = r.name()
+    var shown = def(): str = "${r}"
+    r.grow()
+    return "struct read " + nm() + " " + shown()
+
+# a function-typed local rebound after another closure calls it
+def fnRebound(k: int): str
+    var f: IntFn = def(): int = k
+    var viaF = def(): int = f() + 1
+    var a: int = viaF()
+    f = def(): int = k + 40
+    return "fn rebound ${a} ${viaF()}"
+
+# a lambda's own PARAMETER of a cell's name is the parameter
+def shadowParam(k: int): str
+    var n = k
+    var bump = def()
+        n = n + 1
+    var twice = def(n: int): int = n * 2
+    bump()
+    return "shadow ${twice(10)} ${n}"
+
+# the shared local handed on: an argument, a loop's iterable, a comparison, a `while`
+def handedOn(k: int): str
+    var limit = k
+    var raise1 = def()
+        limit = limit + 2
+    raise1()
+    var out = ""
+    var i = 0
+    while i < limit
+        out = out + i.toString()
+        i += 1
+    var words = ["a"]
+    var more = def()
+        words = ["x", "y"]
+    more()
+    for w in words
+        out = out + w
+    return "handed on ${out} ${risky(limit) catch 0}"
+
+# a float, a bool and a str, each written by one closure and read by another
+def kinds(k: int): str
+    var f = 1.5
+    var ok = false
+    var s = "a"
+    var w = def()
+        f = f * 2.0
+        ok = not ok
+        s = s + "b"
+    var r = def(): str = "${f} ${ok} ${s}"
+    w()
+    w()
+    w()
+    return "kinds " + r()
+
+# an explicit capture under another name is a snapshot of a shared local
+def snapshot(k: int): str
+    var n = k
+    var bump = def()
+        n = n + 1
+    var snap = def(): int
+        capture
+            var n0: int = n
+        return n0
+    bump()
+    bump()
+    return "snapshot ${snap()} ${n}"
+
+# under a method-level catch: the body is written inside a closure of the route's own
+def guarded(k: int): str
+    var n = 0
+    var add = def(d: int)
+        n = n + d
+    add(risky(k)?)
+    add(risky(k * 300)?)
+    return "guarded ${n}"
+catch |e|
+    return "guarded caught ${e.message}"
+
+def main()
+    var k = sys.args().len
+    print(classShared(k))
+    print(classRebound(k))
+    print(listShared(k))
+    print(optionalLater(k))
+    print(optionalNarrowed(k))
+    print(nestedStruct(k))
+    print(structRead(k))
+    print(fnRebound(k))
+    print(shadowParam(k))
+    print(handedOn(k))
+    print(kinds(k))
+    print(snapshot(k))
+    print(guarded(k))
+    print(Meter(k).run())
+    print("bug841_v_shared_capture: OK")
