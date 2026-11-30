@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-845. Next new bug: BUG-846.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-846. Next new bug: BUG-847.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -101,6 +101,31 @@
   `pm.linalg` in the checker naming `exposing linalg`. Emitting is the one a Python port wants
   (`np.linalg.norm`).
 - **Control when fixing:** the repro prints 6; `pm.nope.norm(3)` is refused by name.
+
+---
+
+### BUG-846: a local or parameter named `call` breaks every lambda declared in its scope, inside zig
+- **Status:** OPEN (filed 2026-11-30; found by Fable as "a captured `call` is a duplicate struct
+  member"; measured wider here).
+- **Why:** a lambda is emitted as a struct whose method is `pub fn call(cself: @This(), ...)`. Zig
+  refuses a declaration that shadows a local or parameter in an enclosing scope, so the closure's own
+  `call` collides with the user's whether or not the body reads it.
+- **Repro (all pass `-c`, all fail inside zig):**
+  - `var call = sys.args().len` / `var f = def(): int = 1` -> "declaration 'call' shadows local
+    constant from outer scope". The lambda captures nothing.
+  - `def g(call: int): int` / `var f = def(): int = 2` -> "... shadows function parameter".
+  - `var call = def(): int = k + 1` / `var twice = def(): int = call() + call()` (capturing it) ->
+    "duplicate struct member name 'call'" -- Fable's original shape.
+  - A `capture` block declaring `var call: int = counter` -> the same duplicate member.
+- **Fix shape:** give a user local, parameter or capture named `call` a reserved spelling at its
+  declaration, capture field, capture init and every read, so the closure's `pub fn call` (which host
+  code and the V route both name) stays put. A missed site is a loud zig error, not a wrong answer.
+  The alternative -- refusing `call` as a local name -- reserves a word, and is Sean's to decide.
+- **Fixture ready:** `test/bug846_capture_named_call_test.zbr` is drafted (in a scratch worktree; lands
+  with the fix): an implicit capture read and called, a `call2` control, a `capture`-block `call` the
+  body changes, and a `call` local in a class method.
+- **Control when fixing:** a local named `call2` / `caller` and a method named `call` on a class, both
+  unchanged in the emit.
 
 ---
 
