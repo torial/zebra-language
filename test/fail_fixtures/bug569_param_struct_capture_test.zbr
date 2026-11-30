@@ -1,13 +1,17 @@
-# BUG-569 step 4: a struct PARAMETER changed in place after a closure read it. Only a `var`
+# BUG-569 step 4: a struct PARAMETER changed in place where a closure reads it. Only a `var`
 # local is shared; a parameter is the caller's value, so the closure's copy would be stale.
 # Type-dependent, so codegen's mutation scan refuses it, in Zebra's words, at build.
+# The change sits INSIDE the lambda: since BUG-844 the checker refuses `p.x = 5` in g's own
+# body at -c, so that shape no longer reaches codegen; a lambda body is checked with its own
+# parameters, so this one still does, and this refusal is what stops it.
 
 struct P
     var x: int
 
 def g(p: P): int
-    var f = def(): int = p.x
-    p.x = 5
+    var f = def(): int
+        p.x = 5
+        return p.x
     return f()
 
 def main()

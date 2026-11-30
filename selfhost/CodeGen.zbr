@@ -24,7 +24,7 @@
 
 use Ast exposing StmtYield, Decl, DeclUse, TypeParam, DeclEnum, DeclUnion, DeclStruct, DeclClass, DeclVar, DeclMethod, DeclInit, DeclSig, DeclTypeAlias, EnumMember, UnionVariant, TypeRef, NamedTypeRef, GenericTypeRef, TupleTypeRef, AliasAppliedTypeRef, Module, Param, Modifiers, Span, Stmt, StmtAssign, StmtReturn, StmtIf, ElseIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, BranchOn, StructPat, StructFieldPat, StmtPrint, StmtRaise, StmtTryCatch, CatchClause, StmtAssert, StmtWith, StmtIn, StmtAllocate, StmtCopyOut, StmtDestruct, StmtContract, ContractKind, AssignOp, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprUnary, ExprIndex, ExprStringLit, ExprStringInterp, Arg, StringPart, StringKind, BinaryOp, UnaryOp, LambdaBody, ExprLambda, DeclNamespace, DeclInterface, DeclExtend, ExprOld, ExprOptChain
 use CgHelpers exposing intLitZig, setStructReceivers, setExtReceivers, StrSet, scanMutations, scanMutationsInto, scanMutationsInExpr, analyzeEscapes, assignOpStr, binaryOpStr, receiverNeedsVar, isStructValueType, nameUsedInStmts, isZigPrimitiveName, isStdlibNs, zigSafeName, nameEscapes, bodyHasAssert, isContainerTypeRef, methodMutatesSelf, isBuiltinTypeName
-use AstWalk exposing bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter, zigStmtNeedsSemicolon
+use AstWalk exposing structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter, zigStmtNeedsSemicolon
 use TypeChecker exposing isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, ModuleTypes, ifaceKeyBase, buildModuleTypes, Type_, HashMapType_, InferCtx, TcResult, inferExpr, walkStmts, typeFromRef, bindDestructNames, jsonWantMode, jsonIdxTry, isString, numericJoin, numKind, numWidth, isNumLit, isWrapSatOp, intConvTarget, numTypeName, lambdaSigNameable, moduleStemOf, numLitZig, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, suffixZigType, sqliteOpenParamName, serveHostArgIndex, serveRestartArgIndex, listShapedMethodName
 
 
@@ -1734,26 +1734,22 @@ def extReceiverTable(decls: List(Decl)): str
     return sb.build()
 
 def structReceiverTable(decls: List(Decl), strip_contracts: bool): str
-    var sb: StringBuilder = StringBuilder()
-    sb.append(" ")
-    for d in decls
-        if d is Decl.struct_ as sd
-            for mem in sd.members
-                if mem is Decl.method as md
-                    if md.mods.is_static
-                        continue
-                    var use_const: bool = md.mods.is_pure
-                    var will_inject_invariant: bool = not md.mods.is_private and sd.invariants.len > 0 and not strip_contracts
-                    if not use_const and not will_inject_invariant
-                        if md.stmts as mb
-                            if not methodMutatesSelf(mb)
-                                use_const = true
-                    sb.append(sd.name + "." + md.name)
-                    if use_const
-                        sb.append("- ")
-                    else
-                        sb.append("+ ")
-    return sb.build()
+    # BUG-845: decided by AstWalk.structRecvTable with the module's declarations in hand,
+    # and READ BACK by genMethod and genInvariantCheckFn (_own_struct_recv), so the table
+    # and the emitted receivers cannot disagree.
+    return structRecvTable(decls, strip_contracts)
+
+# BUG-845: this module's own struct receivers, set by generateModuleWith before any decl is
+# emitted: 1 = `*const`, 2 = `*`, 0 = not a struct method (a class, an extend, a mixin's).
+var _own_struct_recv: str = " "
+
+def ownStructRecv(owner: str, name: str): int
+    var key: str = " " + owner + "." + name
+    if _own_struct_recv.contains(key + "- ")
+        return 1
+    if _own_struct_recv.contains(key + "+ ")
+        return 2
+    return 0
 
 def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_mt: ModuleTypes, strip_contracts: bool, tc_result: TcResult?, library_mode: bool): str
     var w = Writer()
@@ -1823,7 +1819,8 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
     if tc_result as tcr
         g = g.withTcResult(tcr)
     g.library_mode = library_mode
-    setStructReceivers(structReceiverTable(m.decls, strip_contracts) + deps_mt.dep_struct_recv)   # BUG-455, BUG-586
+    _own_struct_recv = structReceiverTable(m.decls, strip_contracts)      # BUG-845
+    setStructReceivers(_own_struct_recv + deps_mt.dep_struct_recv)   # BUG-455, BUG-586
     setExtReceivers(extReceiverTable(m.decls))                           # BUG-573
     # BUG-294: register THIS module's `^T` / `^T?` fields BEFORE any decl is emitted.
     #
@@ -7801,7 +7798,13 @@ struct Generator
             # (takes *self), so it must stay `*` even when the body is non-mutating.
             var will_inject_invariant = not m.mods.is_private and owner_invariants.len > 0 and not strip_contracts
             var use_const = m.mods.is_pure
-            if not use_const and not will_inject_invariant
+            # BUG-845: a struct method's receiver is the module table's answer (structRecvTable:
+            # the invariant check counts only when it is itself `*`); anything else, the
+            # coarse rule as before.
+            var own_recv: int = ownStructRecv(owner, m.name)
+            if own_recv == 1
+                use_const = true
+            else if own_recv == 0 and not use_const and not will_inject_invariant
                 if m.stmts as mc_body
                     if not methodMutatesSelf(mc_body)
                         use_const = true
@@ -14584,6 +14587,8 @@ struct Generator
     def genInvariantCheckFn()
         writeIndent()
         w.emit("fn _check_invariant(self: *")
+        if ownStructRecv(owner, "$inv") == 1                 # BUG-845
+            w.emit("const ")
         if is_generic
             w.emit("@This()")
         else

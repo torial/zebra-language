@@ -1701,6 +1701,11 @@ smoke_run test/v_struct_implements_test.zbr "v_struct_implements: OK"
 smoke_run test/v_struct_implements_types_test.zbr "v_struct_implements_types: OK"
 smoke_run test/v_struct_implements_this_test.zbr "v_struct_implements_this: OK"
 smoke_run test/bug840_v_struct_param_test.zbr "bug840_v_struct_param: OK"
+smoke_run test/bug845_struct_readonly_param_test.zbr "bug845: OK"
+smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:24:5: error: a field of the parameter `p` assigned (`p.w`): a struct parameter is a constant. Copy the parameter to a local first: `var p2 = p`'
+smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:28:7: error: `growTwice` called on the parameter `p`: a struct parameter is a constant, and Rect.growTwice may change its struct.'
+smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:32:5: error: a field of the parameter `f` assigned (`f.r.h`)'
+smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:38:11: error: `grow` called on the loop variable `r`: a `for ... in` variable is a constant (a copy of the element)'
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

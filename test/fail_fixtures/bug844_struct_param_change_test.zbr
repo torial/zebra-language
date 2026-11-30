@@ -1,0 +1,50 @@
+# BUG-844: changing a struct PARAMETER or a `for ... in` variable -- a field assigned, or a
+# method that may change its struct called -- passed -c and failed inside zig ("cannot
+# assign to constant", "expected '*Rect', found '*const Rect'"). Refused at -c now, naming
+# the copy. The controls below it are NOT refused: a read-only method on the parameter,
+# a local copy changed, a struct field reached through a `^T`.
+struct Rect
+    var w: int
+    var h: int
+
+    def area(): int
+        return .w * .h
+
+    def grow()
+        .w = .w + 1
+
+    def growTwice()
+        grow()
+        grow()
+
+struct Frame
+    var r: Rect
+
+def widen(p: Rect): int
+    p.w = 9
+    return p.area()
+
+def bump(p: Rect): int
+    p.growTwice()
+    return p.area()
+
+def nested(f: Frame): int
+    f.r.h += 1
+    return f.r.area()
+
+def loops(rs: List(Rect)): int
+    var total = 0
+    for r in rs
+        r.grow()
+        total += r.area()
+    return total
+
+def controls(p: Rect, q: ^Rect): int
+    var p2 = p
+    p2.grow()
+    p2.w = 4
+    q.grow()
+    return p.area() + p2.area()
+
+def main()
+    print(widen(Rect(1, 2)))

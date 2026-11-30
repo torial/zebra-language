@@ -13,7 +13,7 @@
 
 use Ast exposing Span, ExprStringInterp, ExprUnary, ExprSlice, ExprIsNil, ExprTypeCheck, ExceptField, ExprOptChain, DictEntry, StmtAllocate, StmtCopyOut, Modifiers, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
 use Parser exposing isOpCueName
-use AstWalk exposing bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
+use AstWalk exposing structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
 
 # ── internString — storage-boundary copy ─────────────────────────────────────
 # Every string stored in Type_ / ClassTypes / ModuleTypes / CrossModuleType
@@ -1637,6 +1637,9 @@ class InferCtx
     # to a numeric loop whose variable is assignable). Each is a Zig `const` capture, so
     # assigning one leaked "cannot assign to constant". Same shape as params_here.
     var loop_consts: str
+    # BUG-844: the module's struct receivers (AstWalk.structRecvTable: " S.m+ " when S.m may
+    # change its struct) plus the dependencies' (dep_struct_recv), set by checkModule.
+    var struct_recv: str
     # BUG-596: the names declared with `var` (or destructured) in the function being checked,
     # lambda bodies included -- the locals CodeGen can keep in a heap cell. A struct method
     # read as a value binds THAT variable by reference, so only these receivers are accepted.
@@ -1699,6 +1702,7 @@ class InferCtx
         .params_here = " "
         .copy_locals = " "
         .loop_consts = " "
+        .struct_recv = " "
         .var_locals = " "
         .opaque_lambdas = " "
         .walk_in_lambda = false
@@ -10198,6 +10202,75 @@ def trioLambdaHints(c: ExprCall, arg_i: int, ctx: InferCtx): List(Type_)
             th.add(tel)
     return th
 
+# BUG-844: a struct PARAMETER and a `for ... in` variable are constants (a Zig `const` and a
+# const capture), and so is a struct-valued field reached through one. Changing one passed
+# -c and failed inside zig ("cannot assign to constant", "expected '*T', found '*const T'").
+# Returns the name it was bound to, "" when `e` is not such a place.
+def constStructRoot(e: Expr, ctx: InferCtx): str
+    var cst: Type_ = inferExpr(e, ctx)
+    var cstn: str = ""
+    if cst is Type_.named as cstn0
+        cstn = cstn0
+    if cstn == ""
+        return ""
+    var is_st: bool = false
+    if ctx.module_types.classOf(cstn) as cct
+        is_st = cct.is_struct
+    else if ctx.dep_types.classOf(cstn) as cdt
+        is_st = cdt.is_struct
+    if not is_st
+        return ""
+    branch e
+        on Expr.ident as cid
+            if ctx.isParamHere(cid.name) or ctx.isLoopConst(cid.name)
+                return cid.name
+            return ""
+        on Expr.member as cmm
+            return constStructRoot(cmm.object, ctx)
+        else
+            return ""
+
+def constStructWhat(name: str, ctx: InferCtx): str
+    if ctx.isParamHere(name)
+        return "the parameter `" + name + "`"
+    return "the loop variable `" + name + "`"
+
+def constStructWhy(name: str, ctx: InferCtx): str
+    if ctx.isParamHere(name)
+        return "a struct parameter is a constant"
+    return "a `for ... in` variable is a constant (a copy of the element)"
+
+def constStructFix(name: str, ctx: InferCtx): str
+    if ctx.isParamHere(name)
+        return "Copy the parameter to a local first: `var " + name + "2 = " + name + "`"
+    return "Copy it to a local first (`var " + name + "2 = " + name + "`), or change the list with `.set(i, ...)`"
+
+# The place as written: `p.pos.x`.
+def constStructPath(e: Expr): str
+    if e is Expr.member as cpm
+        return constStructPath(cpm.object) + "." + cpm.member
+    if e is Expr.ident as cpi
+        return cpi.name
+    return "..."
+
+# `p.w = v` (or through a struct-valued field, `p.pos.x = v`) on a constant struct.
+def refuseConstStructWrite(target: Expr, file: str, line: int, col: int, ctx: InferCtx)
+    if target is Expr.member as twm
+        var twr: str = constStructRoot(twm.object, ctx)
+        if twr != ""
+            ctx.addErr(file, line, col, "a field of " + constStructWhat(twr, ctx) + " assigned (`" + constStructPath(target) + "`): " + constStructWhy(twr, ctx) + ". " + constStructFix(twr, ctx))
+
+# `p.grow()` where Rect.grow may change its struct (AstWalk.structRecvTable says `*`).
+def refuseConstStructCall(c: ExprCall, file: str, ctx: InferCtx)
+    if c.callee is Expr.member as ccm
+        var ccr: str = constStructRoot(ccm.object, ctx)
+        if ccr == ""
+            return
+        var cct: Type_ = inferExpr(ccm.object, ctx)
+        if cct is Type_.named as cctn
+            if ctx.struct_recv.contains(" " + cctn + "." + ccm.member + "+ ")
+                ctx.addErr(file, ccm.span.line, ccm.span.col, "`" + ccm.member + "` called on " + constStructWhat(ccr, ctx) + ": " + constStructWhy(ccr, ctx) + ", and " + cctn + "." + ccm.member + " may change its struct. " + constStructFix(ccr, ctx))
+
 # expr-walker: exhaustive
 # expr-walker-ok: ident a leaf here -- this walker checks CALLS, not name uses
 # expr-walker-ok: zig_lit raw Zig text; nothing in it is a Zebra call
@@ -10206,6 +10279,7 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
         on Expr.lambda as clam
             checkLambdaBody(clam, file, line, ctx)
         on Expr.call as c
+            refuseConstStructCall(c, file, ctx)       # BUG-844
             # operator cues: `a.plus(b)` by name resolves like the operator (recorded, or
             # refused naming the overloads); the general method-call checks would look for a
             # member called `plus`, which the overloads are not
@@ -11675,6 +11749,7 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 # the idiom. A local that SHADOWS the param (`var p = ...` in the body)
                 # rebinds the name in scope but this set is by name; the shadow case is
                 # itself refused elsewhere (a param cannot be redeclared), so no false red.
+                refuseConstStructWrite(sasn.target, file, sasn.span.line, sasn.span.col, ctx)   # BUG-844
                 if sasn.target is Expr.ident as sa_id
                     if ctx.isParamHere(sa_id.name)
                         ctx.addErr(file, sasn.span.line, sasn.span.col,
@@ -13604,6 +13679,9 @@ def checkImplementsMembers(m: Module, file: str, ctx: InferCtx)
 
 def checkModule(m: Module, file: str, ctx: InferCtx): TcResult
     ctx.withFile(file)
+    # BUG-844: what each struct method does to its struct, judged as codegen will judge it.
+    # Contracts counted as kept: a refusal at -c must not depend on --turbo.
+    ctx.struct_recv = structRecvTable(m.decls, false) + ctx.dep_types.dep_struct_recv
     checkDeclShapes(m, file, ctx)
     checkImplementsMembers(m, file, ctx)
     for hdecl in m.decls

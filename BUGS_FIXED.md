@@ -6,6 +6,68 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-845: the struct receiver rule took read-only methods for mutating ones, so they could not be called on a struct parameter -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed and fixed the same day; found by Fable on the V route's BUG-840).
+- **Repro:** on a struct PARAMETER, a for-in element or anything constant, each failed inside zig
+  with "expected type '*T', found '*const T'", and nothing in any of them assigned: a
+  `cue toString` calling `.x.toString()`; `p + q` where `cue plus` returns `Vec(...)`
+  (`def add(p: Vec, q: Vec) = p + q` did not build); a method that raises; a read-only method of a
+  struct with an `invariant` (outside `--turbo`: the injected `_check_invariant` took `*self`).
+- **Cause:** CgHelpers.methodMutatesSelf judged a method by its statements alone, so ANY call kept
+  it `*Owner`, `raise` / `try` reached the catch-all, and any assignment (a local's too) counted.
+- **Fix:** the rule moved to AstWalk (`methodMutatesSelfWith(stmts, rr)`, `exprHasSelfCallWith`)
+  with an optional `RecvRule` built from a STRUCT's declarations: an assignment counts only through
+  a place rooted at `this` -- `.f`, `this.f`, or a BARE field name `f` (the RecvRule's `fields`;
+  the first cut missed the bare form, and its FULL tier caught four corpus files that assign one,
+  BUG-027's and BUG-079's fixtures and `contract_invariant` / `contract_require`, failing inside
+  zig with "cannot assign to constant"); a call to a constructor, top-level def or static method counts only
+  through its arguments (an argument that IS `this` counts); a call on a primitive, `str`,
+  container, StringBuilder, `^T` or class field does not count, one on a STRUCT field does; a
+  sibling call counts when that sibling's receiver is `*`; `raise` and `try`/`catch` count through
+  what they hold; a lambda keeps the coarse rule. `AstWalk.structRecvTable(decls, strip_contracts)`
+  computes every struct method's receiver as a least fixed point (" S.m- " / " S.m+ ", and
+  " S.$inv-/+ " for `_check_invariant`, now `*const` when the invariant reads only), and genMethod
+  and genInvariantCheckFn READ IT BACK (`_own_struct_recv`), so the table receiverNeedsVar uses and
+  the emitted receivers cannot disagree. A class method, an extend and a mixin method keep the old
+  rule (CgHelpers.methodMutatesSelf, now a wrapper with no RecvRule).
+- **Fixture:** `test/bug845_struct_readonly_param_test.zbr` (`smoke_run`, self-checking with
+  asserts): the four shapes on parameters and loop elements, plus the control that a method calling
+  a changing sibling (bare and `.bump()`) still changes its struct, and that a bare field assigned
+  (`n = n + 1`) or a bare struct field's changing method called (`inner.bump()`) does too. Red on
+  the pre-fix compiler (fails inside zig at its first use); the bare-field lines red on the rule's
+  first cut (line 47, "cannot assign to constant").
+- **V route lags (Fable's):** CodeGenV imports the coarse CgHelpers.methodMutatesSelf, so it still
+  REFUSES `p + q`, a raising method and the `toString` shape on a parameter of a struct that has a
+  field-assigning method, by name. Loud, not silent; it switches to structRecvTable next.
+
+---
+
+### BUG-844: changing a struct PARAMETER or a `for ... in` variable passed `-c` and failed inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed and fixed the same day; found by Fable on the V route's BUG-840).
+- **Repro:** `def widen(p: Rect)` / `p.w = 9` -- zig "cannot assign to constant"; `p.grow()` where
+  `grow` assigns `.w` -- zig "expected type '*Rect', found '*const Rect'". `for r in rs` / `r.w = 9`
+  or `r.grow()`: the same (a for-in variable is a const capture of a copy).
+- **Fix:** TypeChecker.refuseConstStructWrite / refuseConstStructCall, beside BUG-354's
+  parameter-assignment refusal: a field assigned through a struct parameter or loop variable (also
+  through struct-valued fields, `f.r.h += 1`), and a call to a method `structRecvTable` marks `*`
+  (BUG-845's rule, so a read-only call stays legal). The message names the fix
+  (`var p2 = p`; in a loop, `.set(i, ...)`). The table is computed in checkModule with contracts
+  counted as kept, so the refusal does not depend on `--turbo`. QUICKSTART §6 states the rule
+  (§13's "a parameter cannot change between entry and exit" already did, for the name).
+- **Measured** before landing: 3,400 files of this repository, zebra-ide, zebra-sci and the GameEngine, plus the control: 2,745 -> 2,754 -c errors, every new one accounted for: the control (2), BUG-817's fixture (3; the reference compiler predates that commit) and this bug's own fixture (4). No program in the four repositories changed. Re-measured after BUG-845's bare-field correction, which makes more methods "may change" and so could have widened this refusal; it did not. An earlier pass also found test/fail_fixtures/bug569_param_struct_capture_test.zbr refused here first -- it assigned a parameter's field in the function's own body; its change moved inside the lambda, where the checker cannot see it, so BUG-569's parameter arm stays covered.
+- **Fixture:** `test/fail_fixtures/bug844_struct_param_change_test.zbr` (`smoke_tc_fail` x4:
+  field, a changing method through a sibling, a nested field, a loop variable), with controls in
+  the same file that are NOT refused: a read-only method on the parameter, a local copy changed, a
+  `^Rect` parameter. Red on the pre-fix compiler (0 errors at -c). v-check's `struct-param` row
+  legs 2-3 now assert this refusal at -c and no .v from `--target v` (Fable's OK).
+- **Across modules:** a parameter of a `use`d module's struct is refused the same way by `-c` and
+  by `zebra diagnostics` (both reach the dep's table through noteDepCodegenFacts; tried by hand).
+- **CANNOT SEE:** a changing call on a parameter INSIDE a lambda that captures it -- the lambda
+  body is checked with its own parameters -- so `-c` passes it; codegen refuses it at build by
+  name (BUG-569: "'p' is changed in place, and a closure reads it"), never inside zig.
+
+---
+
 ### BUG-840: V route: any method called on a struct parameter whose struct has a field-assigning method was refused by V -- FIXED 2026-11-30
 - **Status:** FIXED 2026-11-30 (filed 2026-11-29; found by Fable writing the V route's
   struct-implements attacker). The V route's own; nothing changed on the Zig route.

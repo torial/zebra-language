@@ -1001,7 +1001,8 @@ class Config
 
 ## 6. Structs (value types)
 
-Structs are copied on assignment.  Methods take `self: *StructType` in Zig.
+Structs are copied on assignment.  Methods take `self: *StructType` in Zig, or
+`*const StructType` when the method cannot change the struct.
 
 ```zebra
 struct Point
@@ -1045,6 +1046,14 @@ var p3 = Point(3, 4)              # positional — x=3, y=4
   manual temp — see §27.
 - **A struct may implement an interface** (`struct Rect implements Shape`); converting it
   copies the value into a box the interface holds -- §16.
+- **A struct parameter is a constant, and so is a `for ... in` variable** (a copy of the
+  element). Assigning a field of one (`p.w = 9`, also through a struct-valued field), or
+  calling a method that may change its struct (`p.grow()`), is refused at `-c` with the fix:
+  copy it to a local first (`var p2 = p`), or, in a loop, change the list with `.set(i, ...)`.
+  A method that changes nothing -- it reads fields, builds a new value (`cue plus` returning
+  `Vec(...)`), calls a method on a number or string field, or raises -- can be called on
+  either. "May change" is judged from the method's body: it assigns a field, calls a
+  sibling method that does, or calls a method on a struct-valued field (BUG-844, BUG-845).
 - **Empty / marker types are legal.** A body-less `struct` or `class` is a valid
   instantiable marker type (type tags, phantom types):
   ```zebra

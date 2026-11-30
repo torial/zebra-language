@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A struct parameter and a `for ... in` variable are refused as constants** (BUG-844):
+  assigning a field of one, or calling a method that may change its struct, is refused by
+  `-c` naming the fix (`var p2 = p`; in a loop, `.set(i, ...)`). Both passed `-c` and failed
+  inside zig ("cannot assign to constant", "expected type '*Rect', found '*const Rect'").
+- **Fixed:** a struct method that changes nothing could not be called on a struct parameter
+  or a loop element when it built a value (`cue plus` returning `Vec(...)`, so
+  `def add(p: Vec, q: Vec) = p + q` did not build), called a method on a number or string
+  field (`.x.toString()`), raised, or belonged to a struct with an `invariant` (outside
+  `--turbo`). The receiver rule now judges a struct method with the struct's declarations in
+  hand: a constructor or top-level call, a call on a primitive, string, container or class
+  field, and a raise count only through what they contain, and a call to a sibling method
+  only when that sibling changes the struct (BUG-845).
+
 - **`implements` is checked at the declaration** (BUG-817): a class or struct that does not
   provide a method of its interface or of a super-interface -- through itself, a mixin it `adds`,
   or a cue `@derive` writes -- or provides it with another parameter count, is refused by `-c`

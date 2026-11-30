@@ -1,0 +1,93 @@
+# BUG-845: a struct method that changes nothing takes `*const`, so it can be called on a
+# struct PARAMETER, a `for ... in` element and a constant -- even when it calls a
+# constructor, calls a method on a primitive field, raises, or sits in a struct with an
+# invariant. Each line below failed inside zig ("expected '*T', found '*const T'") before.
+# The control: a method that calls a sibling which changes the struct still changes it.
+# And a field named BARE -- `n = n + 1`, `inner.bump()` -- is self's field, as `.n` is: the
+# rule's first cut missed it, gave those methods `*const`, and they failed inside zig
+# ("cannot assign to constant"), caught by BUG-027's and BUG-079's fixtures.
+
+struct Vec
+    var x: int
+    var y: int
+
+    cue plus(o: Vec): Vec
+        return Vec(.x + o.x, .y + o.y)
+
+    cue toString(): str
+        return "<" + .x.toString() + "," + .y.toString() + ">"
+
+    cue at(i: int): int
+        if i == 0
+            return .x
+        return .y
+
+    def under(limit: int): int throws
+        if .x > limit
+            raise "too wide"
+        return .x
+
+    def scaledBy(k: int): Vec
+        var t = 0
+        t = .x * k
+        return Vec(t, .y * k)
+
+    def bump()
+        .x = .x + 1
+
+    def bumpTwice()
+        bump()
+        .bump()
+
+struct Counter
+    var n: int
+    var inner: Vec
+
+    def bareBump()
+        n = n + 1
+
+    def bareInner()
+        inner.bump()
+
+struct Pos
+    var n: int
+    invariant
+        .n >= 0
+
+    def get(): int
+        return .n
+
+def add(p: Vec, q: Vec): Vec
+    return p + q
+
+def show(p: Vec): str
+    return "show " + p.toString() + " " + p[0].toString() + " " + p.scaledBy(3).toString()
+
+def guarded(p: Vec, limit: int): int
+    return p.under(limit) catch -1
+
+def posGet(p: Pos): int
+    return p.get()
+
+def main()
+    var s = add(Vec(1, 2), Vec(3, 4))
+    assert s.x == 4 and s.y == 6
+    assert show(Vec(1, 2)) == "show <1,2> 1 <3,6>"
+    assert guarded(Vec(2, 3), 5) == 2
+    assert guarded(Vec(2, 3), 1) == -1
+    assert posGet(Pos(3)) == 3
+    var vs = List(Vec)()
+    vs.add(Vec(5, 6))
+    vs.add(Vec(7, 8))
+    var seen = ""
+    for v in vs
+        seen = seen + v.toString() + v.scaledBy(2).toString()
+    assert seen == "<5,6><10,12><7,8><14,16>"
+    var m = Vec(1, 1)
+    m.bumpTwice()
+    assert m.x == 3
+    var c = Counter(1, Vec(1, 1))
+    c.bareBump()
+    c.bareInner()
+    assert c.n == 2 and c.inner.x == 2
+    print("bug845: OK")

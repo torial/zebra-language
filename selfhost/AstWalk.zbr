@@ -24,7 +24,7 @@
 #
 # Keep it that way — a dependency added here can re-create the cycle from a distance.
 
-use Ast exposing Expr, ExprOld, Arg, DictEntry, StringPart, LambdaBody, Stmt, StmtIf, BinaryOp
+use Ast exposing Expr, ExprOld, Arg, DictEntry, StringPart, LambdaBody, Stmt, StmtIf, BinaryOp, Decl, TypeRef
 
 # ── collectOldNodes ───────────────────────────────────────────────────────────
 # TWO functions on purpose, and the split is forced by a compiler bug rather than
@@ -1125,3 +1125,506 @@ def bodyHasRaise(stmts: List(Stmt)): bool
             else
                 pass
     return false
+
+# ── Receiver-mutability analysis (method_chain) ───────────────────────────────
+# True if a method body mutates the receiver `this`, deciding `*Owner` vs
+# `*const Owner`. CONSERVATIVE: any assignment / copy-out / destruct / `return this`
+# / ANY call keeps the method `*` (a callee may take *self). Only call-free,
+# assignment-free methods relax to `*const`. Mirrors src/CodeGen.zig.
+def isThisReturn(e: Expr): bool
+    branch e
+        on Expr.this_
+            return true
+        else
+            return false
+
+# BUG-453: an expression whose value is a fresh temporary -- arithmetic, a negation, a
+# literal. A method called on one cannot reach `self`. Deliberately NOT a member or a
+# call: `.items.clear()` mutates self through a field, and a call may return self.
+def isRvalueReceiver(e: Expr): bool
+    branch e
+        on Expr.binary
+            return true
+        on Expr.unary
+            return true
+        on Expr.int_lit
+            return true
+        on Expr.float_lit
+            return true
+        on Expr.string_lit
+            return true
+        else
+            return false
+
+# BUG-845: the rule above judges a method with nothing but its statements, so ANY call
+# keeps it `*Owner` -- `Vec(.x + o.x, ...)` in a `cue plus`, `.x.toString()` in a
+# `cue toString`, a `raise` -- and a read-only method then cannot be called on a struct
+# PARAMETER, a for-in element or anything else constant ("expected '*T', found
+# '*const T'", inside zig). A RecvRule carries what a STRUCT's own declarations say:
+#   methods     -- each instance method -> "its emitted receiver is `*`", the fixed point
+#                  under way (structRecvTable); a sibling call counts only when its
+#                  callee's does
+#   free_fields -- " f " per field a call on which cannot reach self: a primitive, `str`,
+#                  a container or StringBuilder (references since BUG-501 1d), a `^T`, a
+#                  class of the module (a reference). A STRUCT field is a value inside
+#                  self, so a call on one still counts.
+#   callables   -- " N " per type and top-level def of the module and static method of
+#                  the struct: a call to one reaches self only through an argument
+#   fields      -- " f " per instance field: a BARE field name (`value = value + 1`,
+#                  `inner.bump()`) is self's field, as `.value` is (the smoke's BUG-027 /
+#                  BUG-079 fixtures assign one; the first cut of the rule missed it)
+# Anything the rule does not refine falls back to the coarse answer above, which is why
+# a lambda keeps it. Only a struct gets a RecvRule: a class method is judged as before.
+class RecvRule
+    var methods: HashMap(str, bool)
+    var free_fields: str
+    var callables: str
+    var fields: str
+
+    cue init(callables: str)
+        .methods = HashMap(str, bool)()
+        .free_fields = " "
+        .callables = callables
+        .fields = " "
+
+# An expression that names `self` or a place inside it: `this`, `.f`, `.f.g`, `.xs[i]`,
+# and a bare field name `f` (fields: " f " per instance field). A local or parameter that
+# shadows a field reads as the field -- the coarse answer, so never a missed mutation.
+def rootedAtThis(e: Expr, fields: str): bool
+    branch e
+        on Expr.this_
+            return true
+        on Expr.ident as id
+            return fields.contains(" " + id.name + " ")
+        on Expr.member as m
+            return rootedAtThis(m.object, fields)
+        on Expr.index as ix
+            return rootedAtThis(ix.object, fields)
+        on Expr.slice as sl
+            return rootedAtThis(sl.object, fields)
+        else
+            return false
+
+def isPrimitiveTypeName(n: str): bool
+    if n == "int" or n == "uint" or n == "float" or n == "bool" or n == "str" or n == "byte" or n == "char"
+        return true
+    if n == "f16" or n == "f32" or n == "f64" or n == "isize" or n == "usize"
+        return true
+    if n.len < 2 or n.len > 4
+        return false
+    if n[0] != c'i' and n[0] != c'u'
+        return false
+    var k = 1
+    while k < n.len
+        branch n[k]
+            on c'0'..c'9'
+                pass
+            else
+                return false
+        k += 1
+    return true
+
+# A field whose type makes a call on it unable to reach self (see RecvRule).
+def fieldCallIsFree(tr: TypeRef?, classes: str): bool
+    if tr == nil
+        return false
+    branch tr!
+        on TypeRef.named as n
+            if isPrimitiveTypeName(n.name) or n.name == "StringBuilder"
+                return true
+            return classes.contains(" " + n.name + " ")
+        on TypeRef.generic as g
+            return g.name == "List" or g.name == "HashMap" or g.name == "Set"
+        on TypeRef.ref_to
+            return true
+        else
+            return false
+
+# The call arm under a RecvRule. An argument that IS `this` keeps it (a callee may take
+# `^S`); every other argument is judged like any expression.
+def callMutatesWith(callee: Expr, args: List(Arg), rr: RecvRule): bool
+    for a in args
+        if a.value is Expr.this_
+            return true
+        if exprHasSelfCallWith(a.value, rr)
+            return true
+    branch callee
+        on Expr.ident as id
+            if rr.methods.contains(id.name)
+                return rr.methods.fetch(id.name)
+            return not rr.callables.contains(" " + id.name + " ")
+        on Expr.member as cm
+            if cm.object is Expr.this_
+                if rr.methods.contains(cm.member)
+                    return rr.methods.fetch(cm.member)
+                return true
+            if cm.object is Expr.member as fm
+                if fm.object is Expr.this_
+                    return not rr.free_fields.contains(" " + fm.member + " ")
+            if cm.object is Expr.ident as fo
+                if rr.fields.contains(" " + fo.name + " ")
+                    return not rr.free_fields.contains(" " + fo.name + " ")
+            if rootedAtThis(cm.object, rr.fields)
+                return true
+            # A local, a parameter, a namespace (`Math`, `sys`), a call's result: a
+            # struct method's local is never `self` (a struct is a value), so only what
+            # the receiver expression itself calls can count.
+            if cm.object is Expr.ident
+                return false
+            return exprHasSelfCallWith(cm.object, rr)
+        else
+            return true
+
+# The receivers of every struct method of a module, as CgHelpers._struct_recv encodes
+# them: " S.m- " for `*const`, " S.m+ " for `*`, and " S.$inv- " / " S.$inv+ " for the
+# struct's `_check_invariant`. A method is `*` when it is not @pure and its body mutates
+# self, or when an invariant check is injected into it (a public instance method, the
+# struct has invariants, contracts kept) and that check is `*`. Computed as a least fixed
+# point: everything starts `*const` and a method turns `*` only from a direct mutation
+# or a sibling already `*`, so mutual recursion cannot make a method mutate by itself.
+def structRecvTable(decls: List(Decl), strip_contracts: bool): str
+    var classes: str = " "
+    var callables: str = " StringBuilder "
+    for d in decls
+        if d is Decl.class_ as cd
+            classes = classes + cd.name + " "
+            callables = callables + cd.name + " "
+        else if d is Decl.struct_ as sd0
+            callables = callables + sd0.name + " "
+        else if d is Decl.enum_ as ed
+            callables = callables + ed.name + " "
+        else if d is Decl.union_ as ud
+            callables = callables + ud.name + " "
+        else if d is Decl.method as fd
+            callables = callables + fd.name + " "
+    var sb: StringBuilder = StringBuilder()
+    sb.append(" ")
+    for d in decls
+        if d is Decl.struct_ as sd
+            var own_callables: str = callables
+            for mem in sd.members
+                if mem is Decl.method as sm
+                    if sm.mods.is_static
+                        own_callables = own_callables + sm.name + " "
+            var rr = RecvRule(own_callables)
+            for mem in sd.members
+                if mem is Decl.var_ as fv
+                    if not fv.mods.is_static
+                        rr.fields = rr.fields + fv.name + " "
+                        if fieldCallIsFree(fv.type_, classes)
+                            rr.free_fields = rr.free_fields + fv.name + " "
+                else if mem is Decl.method as im
+                    if not im.mods.is_static
+                        rr.methods[im.name] = im.stmts == nil and not im.mods.is_pure
+            var has_inv: bool = sd.invariants.len > 0 and not strip_contracts
+            var inv_mut: bool = false
+            var changed: bool = true
+            while changed
+                changed = false
+                if has_inv and not inv_mut
+                    for ie in sd.invariants
+                        if exprHasSelfCallWith(ie, rr)
+                            inv_mut = true
+                            changed = true
+                for mem in sd.members
+                    if mem is Decl.method as mm
+                        if mm.mods.is_static or mm.mods.is_pure or rr.methods.fetch(mm.name)
+                            continue
+                        var turns: bool = false
+                        if has_inv and inv_mut and not mm.mods.is_private
+                            turns = true
+                        else if mm.stmts as mb
+                            turns = methodMutatesSelfWith(mb, rr)
+                        if turns
+                            rr.methods[mm.name] = true
+                            changed = true
+            for mem in sd.members
+                if mem is Decl.method as om
+                    if om.mods.is_static
+                        continue
+                    sb.append(sd.name + "." + om.name)
+                    if rr.methods.fetch(om.name)
+                        sb.append("+ ")
+                    else
+                        sb.append("- ")
+            sb.append(sd.name + ".$inv")
+            if inv_mut
+                sb.append("+ ")
+            else
+                sb.append("- ")
+    return sb.build()
+
+def methodMutatesSelfWith(stmts: List(Stmt), rr: RecvRule?): bool
+    for s in stmts
+        if stmtMutatesSelfWith(s, rr)
+            return true
+    return false
+
+def stmtMutatesSelfWith(s: Stmt, rr: RecvRule?): bool
+    if rr != nil
+        # BUG-845: an assignment changes self only through a place rooted at `this`; a
+        # local or a module var does not. A raise and a try/catch are judged by what they
+        # hold (the coarse rule's catch-all took them for mutations).
+        if s is Stmt.assign as ra
+            if rootedAtThis(ra.target, rr!.fields)
+                return true
+            return exprHasSelfCallWith(ra.target, rr) or exprHasSelfCallWith(ra.value, rr)
+        if s is Stmt.raise_ as rz
+            if rz.message != nil
+                if exprHasSelfCallWith(rz.message!, rr)
+                    return true
+            if rz.details != nil
+                if exprHasSelfCallWith(rz.details!, rr)
+                    return true
+            return false
+        if s is Stmt.try_catch as rt
+            if methodMutatesSelfWith(rt.stmts, rr)
+                return true
+            for rcl in rt.clauses
+                if methodMutatesSelfWith(rcl.stmts, rr)
+                    return true
+            return false
+    branch s
+        on Stmt.assign
+            return true
+        on Stmt.copy_out
+            return true
+        on Stmt.destruct
+            return true
+        on Stmt.var_ as n
+            if n.init_expr != nil
+                return exprHasSelfCallWith(n.init_expr!, rr)
+            return false
+        on Stmt.return_ as r
+            if r.value != nil
+                if isThisReturn(r.value!)
+                    return true
+                return exprHasSelfCallWith(r.value!, rr)
+            return false
+        on Stmt.expr as e
+            return exprHasSelfCallWith(e, rr)
+        on Stmt.print_ as p
+            var pi = 0
+            while pi < p.args.len
+                if exprHasSelfCallWith(p.args.at(pi), rr)
+                    return true
+                pi += 1
+            return false
+        on Stmt.if_ as si
+            if exprHasSelfCallWith(si.cond, rr)
+                return true
+            if methodMutatesSelfWith(si.then_stmts, rr)
+                return true
+            for ei in si.else_ifs
+                if exprHasSelfCallWith(ei.cond, rr)
+                    return true
+                if methodMutatesSelfWith(ei.stmts, rr)
+                    return true
+            if si.else_stmts as se
+                if methodMutatesSelfWith(se, rr)
+                    return true
+            return false
+        on Stmt.while_ as w
+            if exprHasSelfCallWith(w.cond, rr)
+                return true
+            return methodMutatesSelfWith(w.stmts, rr)
+        on Stmt.for_in as f
+            if exprHasSelfCallWith(f.iter, rr)
+                return true
+            if f.filter != nil
+                if exprHasSelfCallWith(f.filter!, rr)
+                    return true
+            if methodMutatesSelfWith(f.stmts, rr)
+                return true
+            if f.else_ as fe
+                if methodMutatesSelfWith(fe, rr)
+                    return true
+            return false
+        on Stmt.for_num as fnum
+            if exprHasSelfCallWith(fnum.start, rr)
+                return true
+            if exprHasSelfCallWith(fnum.stop_, rr)
+                return true
+            if fnum.step != nil
+                if exprHasSelfCallWith(fnum.step!, rr)
+                    return true
+            if methodMutatesSelfWith(fnum.stmts, rr)
+                return true
+            if fnum.else_ as fne
+                if methodMutatesSelfWith(fne, rr)
+                    return true
+            return false
+        on Stmt.branch_ as b
+            if exprHasSelfCallWith(b.expr, rr)
+                return true
+            for c in b.cases
+                for v in c.values
+                    if exprHasSelfCallWith(v, rr)
+                        return true
+                for g in c.guard_expr
+                    if exprHasSelfCallWith(g, rr)
+                        return true
+                if methodMutatesSelfWith(c.stmts, rr)
+                    return true
+            if b.else_ as be
+                if methodMutatesSelfWith(be, rr)
+                    return true
+            return false
+        on Stmt.with_ as w
+            if exprHasSelfCallWith(w.target, rr)
+                return true
+            return methodMutatesSelfWith(w.stmts, rr)
+        on Stmt.in_scope as si_m
+            return methodMutatesSelfWith(si_m.stmts, rr)
+        on Stmt.allocate_ as al
+            if exprHasSelfCallWith(al.source, rr)
+                return true
+            return methodMutatesSelfWith(al.stmts, rr)
+        on Stmt.assert_ as a
+            return exprHasSelfCallWith(a.cond, rr)
+        on Stmt.pass_
+            return false
+        on Stmt.break_
+            return false
+        on Stmt.continue_
+            return false
+        on Stmt.contract
+            return false
+        on Stmt.yield_ as yl
+            return exprHasSelfCallWith(yl.value, rr)
+        else
+            return true
+
+# True if `e` contains ANY call (a callee may take *self). Mirrors src/CodeGen.zig.
+# expr-walker: exhaustive
+# expr-walker-ok: ident — this hunts a node KIND (any call), and a bare identifier is
+#   not a call. `f` alone is an ident; `f()` is Expr.call, which IS handled.
+# expr-walker-ok: zig_lit — opaque text; a call inside it is Zig's, not Zebra's.
+def exprHasSelfCallWith(e: Expr, rr: RecvRule?): bool
+    branch e
+        on Expr.call as c
+            if rr as rrc
+                return callMutatesWith(c.callee, c.args, rrc)
+            # BUG-421: `Math.sqrt(this.x * this.x)` kept a struct method at `*Owner`, so
+            # calling it on a for-in element (`for p in pts: p.dist()`) failed in Zig
+            # with "expected '*Point', found '*const Point'". A `Math.*` function
+            # takes values and cannot reach self; only its arguments are scanned.
+            if c.callee is Expr.member as cm
+                if cm.object is Expr.ident as ci
+                    if ci.name == "Math"
+                        var ai = 0
+                        while ai < c.args.len
+                            if exprHasSelfCallWith(c.args.at(ai).value, rr)
+                                return true
+                            ai += 1
+                        return false
+                # BUG-453: a method called on an RVALUE -- `(.amount * 100.0).toInt()`, a
+                # literal, a negation -- runs on a temporary, which cannot be `self`. So
+                # `cue hash(): int` / `return (.a * 100.0).toInt()` no longer forces a
+                # mutable receiver (which then failed from a const local). Only the
+                # receiver expression and the arguments are scanned.
+                if isRvalueReceiver(cm.object)
+                    if exprHasSelfCallWith(cm.object, rr)
+                        return true
+                    var ri = 0
+                    while ri < c.args.len
+                        if exprHasSelfCallWith(c.args.at(ri).value, rr)
+                            return true
+                        ri += 1
+                    return false
+            return true
+        on Expr.opt_chain as x
+            if x.has_args
+                return true
+            return exprHasSelfCallWith(x.base, rr)
+        on Expr.member as m
+            return exprHasSelfCallWith(m.object, rr)
+        on Expr.binary as b
+            return exprHasSelfCallWith(b.left, rr) or exprHasSelfCallWith(b.right, rr)
+        on Expr.unary as u
+            return exprHasSelfCallWith(u.operand, rr)
+        on Expr.index as ix
+            return exprHasSelfCallWith(ix.object, rr) or exprHasSelfCallWith(ix.index, rr)
+        on Expr.slice as sl
+            if exprHasSelfCallWith(sl.object, rr)
+                return true
+            if sl.start != nil
+                if exprHasSelfCallWith(sl.start!, rr)
+                    return true
+            if sl.stop_ != nil
+                if exprHasSelfCallWith(sl.stop_!, rr)
+                    return true
+            return false
+        on Expr.cast as c
+            return exprHasSelfCallWith(c.expr, rr)
+        on Expr.to_non_nil as t
+            return exprHasSelfCallWith(t.expr, rr)
+        on Expr.is_nil as t
+            return exprHasSelfCallWith(t.expr, rr)
+        on Expr.try_ as t
+            return exprHasSelfCallWith(t.expr, rr)
+        on Expr.type_check as t
+            return exprHasSelfCallWith(t.expr, rr)
+        on Expr.old_ as o
+            return exprHasSelfCallWith(o.operand, rr)
+        on Expr.if_expr as i
+            return exprHasSelfCallWith(i.cond, rr) or exprHasSelfCallWith(i.then_expr, rr) or exprHasSelfCallWith(i.else_expr, rr)
+        on Expr.orelse_ as o
+            return exprHasSelfCallWith(o.expr, rr) or exprHasSelfCallWith(o.fallback, rr)
+        on Expr.catch_ as ca
+            return exprHasSelfCallWith(ca.expr, rr) or exprHasSelfCallWith(ca.fallback, rr)
+        on Expr.except_ as ex
+            if exprHasSelfCallWith(ex.base, rr)
+                return true
+            for fld in ex.fields
+                if exprHasSelfCallWith(fld.value, rr)
+                    return true
+            return false
+        on Expr.chained_cmp as cc
+            for op in cc.operands
+                if exprHasSelfCallWith(op, rr)
+                    return true
+            return false
+        on Expr.list_lit as l
+            for el in l.elems
+                if exprHasSelfCallWith(el, rr)
+                    return true
+            return false
+        on Expr.array_lit as l
+            for el in l.elems
+                if exprHasSelfCallWith(el, rr)
+                    return true
+            return false
+        on Expr.tuple_lit as l
+            for el in l.elems
+                if exprHasSelfCallWith(el, rr)
+                    return true
+            return false
+        on Expr.set_lit as sl
+            for se in sl.elems
+                if exprHasSelfCallWith(se, rr)
+                    return true
+            return false
+        on Expr.dict_lit as d
+            for entry in d.entries
+                if exprHasSelfCallWith(entry.key, rr)
+                    return true
+                if exprHasSelfCallWith(entry.value, rr)
+                    return true
+            return false
+        on Expr.string_interp as si
+            for part in si.parts
+                if part is StringPart.expr_ as pe
+                    if exprHasSelfCallWith(pe, rr)
+                        return true
+            return false
+        on Expr.lambda as lam
+            branch lam.body_
+                # A lambda keeps the coarse rule (BUG-845): what it captures of self is
+                # not refined, so a call inside one still counts.
+                on LambdaBody.expr_ as le
+                    return exprHasSelfCallWith(le, nil)
+                on LambdaBody.stmts as ls
+                    return methodMutatesSelfWith(ls, nil)
+        else
+            return false

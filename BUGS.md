@@ -133,31 +133,6 @@
 
 ---
 
-### BUG-844: changing a struct PARAMETER (`p.w = 9`, `p.grow()`) passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-30; found by Fable on the V route's BUG-840).
-- **Repro:** `def widen(p: Rect)` / `p.w = 9` -- zig: "cannot assign to constant";
-  `def bump(p: Rect)` / `p.grow()` where `grow` assigns `.w` -- zig: "expected type '*Rect', found
-  '*const Rect'". A struct parameter is a constant; the fix the user needs is `var p2 = p`.
-- **Fix shape:** a checker refusal beside BUG-354's (assigning to a parameter), keyed on the receiver
-  rule after BUG-845 makes it precise, so a read-only call stays legal.
-- **Control when fixing:** a read-only method on the same parameter builds; a local copy changed builds.
-
----
-
-### BUG-845: the struct receiver rule takes read-only methods for mutating ones, so they cannot be called on a struct parameter
-- **Status:** OPEN (filed 2026-11-30; found by Fable).
-- **Repro:** on a struct PARAMETER (or anything constant), each fails inside zig with "expected type
-  '*T', found '*const T'", and nothing in any of them assigns:
-  a `cue toString` that calls `.x.toString()`; `p + q` where `cue plus` returns `Vec(...)` (a
-  constructor call counts as a call that could reach self -- `def add(p: Vec, q: Vec) = p + q` does
-  not build); a method that raises (`raise` falls to the rule's catch-all).
-- **Cause:** CgHelpers.methodMutatesSelf -- ANY call keeps a method at `*Owner`, and `raise_` /
-  `try_catch` reach `else -> true`.
-- **Control when fixing:** a method that calls a mutating sibling stays `*`; `cue at` on a parameter
-  (already builds) unchanged.
-
----
-
 ### BUG-838: `if iface is C as c` and `branch iface` / `on C as c` pass `-c` and fail inside zig
 - **Status:** OPEN (filed 2026-11-29; found writing `struct S implements I`, but the shape is a class's)
 - **Repro:** `interface Shape` / `def area(): float`; `class Circle implements Shape`;
