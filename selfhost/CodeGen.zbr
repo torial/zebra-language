@@ -32,6 +32,19 @@ use TypeChecker exposing isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, Mod
 # Given a member-access Expr (self.field), return the field name.
 # Returns nil if the expr is not a member access.
 
+# BUG-846: the Zig spelling of a LOCAL binder -- a local, parameter, loop variable, `as`
+# binding, or a field that holds one (a closure's capture, a generator's parked local) -- and of
+# every read of it. A lambda is a struct whose method is `pub fn call`, and Zig refuses a
+# declaration that shadows a local or parameter of an enclosing scope, so a binder named `call`
+# broke every closure declared where it was visible. Only binders take the reserved spelling:
+# a field or method named `call` keeps its name (reflection reads field names as strings, and a
+# host calls methods by name), and the V route (CodeGenV) needs none. Every other name is
+# zigSafeName's.
+def localZigName(name: str): str
+    if name == "call"
+        return "_zbr_l_call"
+    return zigSafeName(name)
+
 def getMemberFieldName(e: Expr): str?
     branch e
         on Expr.member as m
@@ -4951,8 +4964,8 @@ struct Generator
     # field is initialised from: the function's cell, or the enclosing closure's own field.
     def boxPtrSpelling(name: str): str
         if capture_fields.contains_(name)
-            return capture_self + "." + zigSafeName(name)
-        return zigSafeName(name)
+            return capture_self + "." + localZigName(name)
+        return localZigName(name)
 
     def withSelfName(name: str): Generator
         var g = this except
@@ -7426,7 +7439,7 @@ struct Generator
 
     def emitGenField(name: str, zig_t: str, dflt: str)
         writeIndent()
-        emitName(name)
+        emitLocalName(name)
         w.emit(": ")
         if zig_t == ""
             w.emit("@compileError(\"generator local '" + name + "' needs a type annotation (var " + name + ": T = ...)\")")
@@ -7488,7 +7501,7 @@ struct Generator
         sg.w.emit("_state: i64 = " + entry.toString() + ",\n")
         for pp3 in m.params
             sg.writeIndent()
-            sg.emitName(pp3.name)
+            sg.emitLocalName(pp3.name)
             sg.w.emit(": ")
             if pp3.type_ != nil
                 sg.genType(pp3.type_!)
@@ -7498,7 +7511,7 @@ struct Generator
         for lname in local_names
             if local_ann.contains(lname)
                 sg.writeIndent()
-                sg.emitName(lname)
+                sg.emitLocalName(lname)
                 sg.w.emit(": ")
                 sg.genType(local_ann.fetch(lname))
                 sg.w.emit(" = undefined,\n")
@@ -7557,9 +7570,9 @@ struct Generator
                         bg.genStmt(st)
                         bg.writeIndent()
                         bg.w.emit("self.")
-                        bg.emitName(dv2.name)
+                        bg.emitLocalName(dv2.name)
                         bg.w.emit(" = ")
-                        bg.emitName(dv2.name)
+                        bg.emitLocalName(dv2.name)
                         bg.w.emit(";\n")
                 else
                     bg.genStmt(st)
@@ -7584,7 +7597,7 @@ struct Generator
         for pp4 in m.params
             if pi > 0
                 w.emit(", ")
-            emitName(pp4.name)
+            emitLocalName(pp4.name)
             w.emit(": ")
             if pp4.type_ != nil
                 genType(pp4.type_!)
@@ -7603,9 +7616,9 @@ struct Generator
             if pi2 > 0
                 sg.w.emit(",")
             sg.w.emit(" .")
-            sg.emitName(pp5.name)
+            sg.emitLocalName(pp5.name)
             sg.w.emit(" = ")
-            sg.emitName(pp5.name)
+            sg.emitLocalName(pp5.name)
             pi2 = pi2 + 1
         sg.w.emit(" };\n")
         sg.writeIndent()
@@ -7639,7 +7652,7 @@ struct Generator
         else if b.kind == GT_NUM_INIT or b.kind == GT_RANGE_INIT
             writeIndent()
             w.emit("self.")
-            emitName(b.var_name)
+            emitLocalName(b.var_name)
             w.emit(" = ")
             if b.kind == GT_RANGE_INIT
                 genExpr(b.expr!)
@@ -7659,12 +7672,12 @@ struct Generator
         else if b.kind == GT_NUM_HEAD
             writeIndent()
             w.emit("if (self.")
-            emitName(b.var_name)
+            emitLocalName(b.var_name)
             w.emit(" < self._stop_" + lid + ") { self._state = " + b.then_b.toString() + "; } else { self._state = " + b.else_b.toString() + "; } continue;\n")
         else if b.kind == GT_NUM_STEP
             writeIndent()
             w.emit("self.")
-            emitName(b.var_name)
+            emitLocalName(b.var_name)
             w.emit(" += self._step_" + lid + ";\n")
             genGenGoto(b.next_b)
         else if b.kind == GT_LIST_INIT
@@ -7679,7 +7692,7 @@ struct Generator
         else if b.kind == GT_LIST_HEAD
             writeIndent()
             w.emit("if (self._ix_" + lid + " < self._it_" + lid + ".items.len) { self.")
-            emitName(b.var_name)
+            emitLocalName(b.var_name)
             w.emit(" = self._it_" + lid + ".items[self._ix_" + lid + "]; self._ix_" + lid + " += 1; self._state = " + b.then_b.toString() + "; } else { self._state = " + b.else_b.toString() + "; } continue;\n")
         else if b.kind == GT_CUE_INIT
             writeIndent()
@@ -7694,7 +7707,7 @@ struct Generator
             w.emit("const _n_" + lid + " = self._it_" + lid + ".next();\n")
             writeIndent()
             w.emit("if (_n_" + lid + " == null) { self._state = " + b.else_b.toString() + "; } else { self.")
-            emitName(b.var_name)
+            emitLocalName(b.var_name)
             w.emit(" = _n_" + lid + ".?; self._state = " + b.then_b.toString() + "; } continue;\n")
 
     def genMethod(m: DeclMethod)
@@ -8113,7 +8126,7 @@ struct Generator
                 if not nameUsedInStmts(p.name, mstmts) and not p_in_contract
                     bg.writeIndent()
                     bg.w.emit("_ = ")
-                    bg.w.emit(zigSafeName(p.name))
+                    bg.w.emit(localZigName(p.name))
                     bg.w.emit(";\n")
             bg.genRequireChecks(m.require_, m.name)
             var ec = bg.genEnsureBlock(m.ensure_, m.name, m.return_type)
@@ -8425,7 +8438,7 @@ struct Generator
                 w.emit(": *const fn (ptr: *anyopaque")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(zigSafeName(p.name))
+                    w.emit(localZigName(p.name))
                     w.emit(": ")
                     if p.type_ != nil
                         genType(p.type_!)
@@ -8512,7 +8525,7 @@ struct Generator
                 w.emit(" = struct { fn _zbr_thunk(_zbr_ptr: *anyopaque")
                 for vp in vmth.params
                     w.emit(", ")
-                    w.emit(zigSafeName(vp.name))
+                    w.emit(localZigName(vp.name))
                     w.emit(": ")
                     if vp.type_ != nil
                         genType(vp.type_!)
@@ -8532,7 +8545,7 @@ struct Generator
                 for vp2 in vmth.params
                     if vpi > 0
                         w.emit(", ")
-                    w.emit(zigSafeName(vp2.name))
+                    w.emit(localZigName(vp2.name))
                     vpi = vpi + 1
                 w.emit("); } }._zbr_thunk,\n")
         var vsi = 0
@@ -8573,7 +8586,7 @@ struct Generator
                 w.emit("(self: @This()")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(zigSafeName(p.name))
+                    w.emit(localZigName(p.name))
                     w.emit(": ")
                     if p.type_ != nil
                         genType(p.type_!)
@@ -8598,7 +8611,7 @@ struct Generator
                 w.emit("(self.ptr")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(zigSafeName(p.name))
+                    w.emit(localZigName(p.name))
                 w.emit(");\n")
                 ig.writeIndent()
                 w.emit("}\n")
@@ -8631,7 +8644,7 @@ struct Generator
                             w.emit("(self: @This()")
                             for p in smth.params
                                 w.emit(", ")
-                                w.emit(zigSafeName(p.name))
+                                w.emit(localZigName(p.name))
                                 w.emit(": ")
                                 if p.type_ != nil
                                     genType(substTypeRef(p.type_!, s.type_params, sargs))
@@ -8658,7 +8671,7 @@ struct Generator
                             w.emit("(self.ptr")
                             for p in smth.params
                                 w.emit(", ")
-                                w.emit(zigSafeName(p.name))
+                                w.emit(localZigName(p.name))
                             w.emit(");\n")
                             ig.writeIndent()
                             w.emit("}\n")
@@ -8738,7 +8751,7 @@ struct Generator
             genType(target)
         for p in mth.params
             w.emit(", ")
-            w.emit(zigSafeName(p.name))
+            w.emit(localZigName(p.name))
             w.emit(": ")
             if p.type_ != nil
                 genType(p.type_!)
@@ -8801,7 +8814,7 @@ struct Generator
             if not first
                 w.emit(", ")
             first = false
-            w.emit(zigSafeName(p.name))
+            w.emit(localZigName(p.name))
             w.emit(": ")
             if p.type_ != nil
                 genType(p.type_!)
@@ -8820,6 +8833,10 @@ struct Generator
     def emitName(name: str)
         # F4: escape Zig primitives AND Zig keywords (fn, error, …) as @"name".
         w.emit(zigSafeName(name))
+
+    # BUG-846: emitName for a LOCAL binder and its reads (see localZigName).
+    def emitLocalName(name: str)
+        w.emit(localZigName(name))
 
     # BUG-281 B: is `name` a type DECLARED IN ZEBRA, as opposed to a stdlib type, a
     # primitive, or a name codegen invents?  Only the first kind takes the prefix —
@@ -9008,7 +9025,7 @@ struct Generator
                     if dn != "_" and not ms.contains_(dn) and not mightUseName(dn, stmts)
                         writeIndent()
                         w.emit("_ = ")
-                        emitName(dn)
+                        emitLocalName(dn)
                         w.emit(";\n")
             if s is Stmt.var_ as n
                 # Skip locals whose declared type is a constrained alias: the
@@ -9020,7 +9037,7 @@ struct Generator
                             if not mightUseName(n.name, stmts)
                                 writeIndent()
                                 w.emit("_ = ")
-                                emitName(n.name)
+                                emitLocalName(n.name)
                                 w.emit(";\n")
         nil_narrowed = saved_nn
         var eei: int = ee_names.len - 1
@@ -9062,7 +9079,7 @@ struct Generator
                     w.emit(");\n")
                     writeIndent()
                     w.emit("const ")
-                    emitName(n.name)
+                    emitLocalName(n.name)
                     w.emit(" = _zbr_cell(")
                     emitLambdaSigType(blam)
                     w.emit(", " + hid + ");\n")
@@ -9084,7 +9101,7 @@ struct Generator
         genLocalVar(hn)
         writeIndent()
         w.emit("const ")
-        emitName(n.name)
+        emitLocalName(n.name)
         w.emit(" = _zbr_cell(" + bt + ", " + hid + ");\n")
 
     # BUG-629: `_ZbrFn(fn(P...) R)` for a lambda lambdaSigNameable accepts -- the type an
@@ -9346,7 +9363,7 @@ struct Generator
                     w.emit("var ")
                 else
                     w.emit("const ")
-                emitName(n.name)
+                emitLocalName(n.name)
                 w.emit(": _ZbrList([]const u8) = ")
                 w.emit(lbl_sl)
                 w.emit(": { var ")
@@ -9463,7 +9480,7 @@ struct Generator
             if n.init_expr! is Expr.ident as fid
                 if isTopLevelMethod(fid.name) and not isLocalOrParamName(fid.name)   # BUG-427
                     writeIndent()
-                    var zn_fnref: str = zigSafeName(n.name)
+                    var zn_fnref: str = localZigName(n.name)
                     # BUG-220: this path writes the function's Zig name directly rather than
                     # going through genIdent, so it needs the prefix applied explicitly.
                     var zn_target: str = topLevelFnZigName(fid.name)
@@ -9477,7 +9494,7 @@ struct Generator
             if n.init_expr! is Expr.lambda as rlam
                 if lambdaSigNameable(rlam)
                     writeIndent()
-                    w.emit("var " + zigSafeName(n.name) + ": ")
+                    w.emit("var " + localZigName(n.name) + ": ")
                     emitLambdaSigType(rlam)
                     w.emit(" = .from(")
                     genExpr(n.init_expr!)
@@ -9496,7 +9513,7 @@ struct Generator
                         if is_mut
                             onkw = "var"
                         writeIndent()
-                        w.emit(onkw + " " + zigSafeName(n.name) + ": ")
+                        w.emit(onkw + " " + localZigName(n.name) + ": ")
                         genType(n.type_!)
                         w.emit(" = ")
                         genInterfaceArgCoercion(iinit, n.type_!)
@@ -9523,7 +9540,7 @@ struct Generator
                                 if is_mut
                                     ikw = "var"
                                 writeIndent()
-                                var zn_ifc: str = zigSafeName(n.name)
+                                var zn_ifc: str = localZigName(n.name)
                                 # `.ptr` = the ctor call WITH its args (genExpr emits
                                 # `Class.init(args)`); a non-default ctor needs the args.
                                 w.emit(ikw + " " + zn_ifc + ": " + itn_ir.zig + " = ")
@@ -9543,7 +9560,7 @@ struct Generator
                                     genFatPtr(iinit, iclass_name, irtn_ir)
                                     w.emit(";\n")
                                     writeIndent()
-                                    var zn_ifc2: str = zigSafeName(n.name)
+                                    var zn_ifc2: str = localZigName(n.name)
                                     w.emit(ikw2 + " " + zn_ifc2 + ": *" + irtn_ir.zig + " = _iface_" + iuid.toString() + ";\n")
                                     return
                 # BUG-574: the interface is declared in ANOTHER module -- no vtable
@@ -9564,7 +9581,7 @@ struct Generator
                         genExpr(iinit)
                         w.emit(");\n")
                         writeIndent()
-                        w.emit(dkw2 + " " + zigSafeName(n.name) + ": *")
+                        w.emit(dkw2 + " " + localZigName(n.name) + ": *")
                         genType(drto)
                         w.emit(" = _iface_" + duid + ";\n")
                         return
@@ -9573,7 +9590,7 @@ struct Generator
                     if is_mut
                         dkw = "var"
                     writeIndent()
-                    w.emit(dkw + " " + zigSafeName(n.name) + ": ")
+                    w.emit(dkw + " " + localZigName(n.name) + ": ")
                     genType(n.type_!)
                     w.emit(" = .from(")
                     genExpr(iinit)
@@ -9595,7 +9612,7 @@ struct Generator
                             # genFatPtr reads the instantiation off the value instead, so
                             # a generic instance coerces from an ident or a call too.)
                             writeIndent()
-                            var zn_ifc4: str = zigSafeName(n.name)
+                            var zn_ifc4: str = localZigName(n.name)
                             w.emit(ikw3 + " " + zn_ifc4 + ": " + itn2.zig + " = ")
                             genFatPtr(iinit, cc!, itn2)
                             w.emit(";\n")
@@ -9621,7 +9638,7 @@ struct Generator
                                             genExpr(iinit)
                                             w.emit(";\n")
                                             writeIndent()
-                                            var zn_ifc5: str = zigSafeName(n.name)
+                                            var zn_ifc5: str = localZigName(n.name)
                                             w.emit(ikw4 + " " + zn_ifc5 + ": " + itn2.zig + " = .{ .ptr = _ifsrc_" + iiuid.toString() + ".ptr, .vtable = _ifsrc_" + iiuid.toString() + ".vtable.__as_" + itn2.base + " };\n")
                                             return
         writeIndent()
@@ -9630,7 +9647,7 @@ struct Generator
             w.emit("var ")
         else
             w.emit("const ")
-        emitName(n.name)
+        emitLocalName(n.name)
         # Track local str/List-tuple/StrSet variables for type-aware codegen
         # Must happen BEFORE early-return paths (StringBuilder, generic stdlib ctor)
         if n.type_ != nil
@@ -10000,7 +10017,7 @@ struct Generator
             w.emit(";\n")
             pi += 1
         ig.writeIndent()
-        var zvn: str = zigSafeName(var_name)
+        var zvn: str = localZigName(var_name)
         w.emit("const value = " + zvn + ";\n")
         ig.writeIndent()
         w.emit("if (!(")
@@ -11957,7 +11974,7 @@ struct Generator
         # BUG-755: the binding as Zig spells it -- a name a Zig primitive owns (`u2`) or a Zig
         # keyword is @"..."-escaped, like every other binder; the private `_zbr_cap_` /
         # `_ptr` names built from `cap` need no escape.
-        var zc: str = zigSafeName(cap)
+        var zc: str = localZigName(cap)
         # Helper called from genIf when is_capture is set.
         # Takes Expr by value so callers with ^Expr get auto-deref at the call site.
         # BUG-137: the capture binding shadows any same-named module var.
@@ -12383,19 +12400,19 @@ struct Generator
             wg.writeIndent()
             wg.w.emit("while (_it_" + kname + ".next()) |_ent_" + kname + "| {\n")
             bg.writeIndent()
-            bg.w.emit("const " + zigSafeName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
+            bg.w.emit("const " + localZigName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
             if not nameUsedInStmts(kname, fi.stmts)
                 bg.writeIndent()
-                bg.w.emit("_ = " + zigSafeName(kname) + ";\n")
+                bg.w.emit("_ = " + localZigName(kname) + ";\n")
             # Mark key as string when iterating HashMap(str, V) — needed for print format.
             if fi.iter is Expr.ident as hm_iter_id
                 if bg.localIsHashMapStrKey(hm_iter_id.name)
                     bg.str_params.add(kname)
             bg.writeIndent()
-            bg.w.emit("const " + zigSafeName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
+            bg.w.emit("const " + localZigName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
             if not nameUsedInStmts(vname, fi.stmts)
                 bg.writeIndent()
-                bg.w.emit("_ = " + zigSafeName(vname) + ";\n")
+                bg.w.emit("_ = " + localZigName(vname) + ";\n")
             # Mark value as string when iterating HashMap(K, str).
             if fi.iter is Expr.ident as hm_iter_id2
                 if bg.localIsHashMapStrVal(hm_iter_id2.name)
@@ -12437,7 +12454,7 @@ struct Generator
                 writeIndent()
                 w.emit("{\n")
                 ig.writeIndent()
-                ig.w.emit("var " + zigSafeName(vname) + ": i64 = ")
+                ig.w.emit("var " + localZigName(vname) + ": i64 = ")
                 emitToRangeReceiver(fi.iter)
                 ig.w.emit(";\n")
                 ig.writeIndent()
@@ -12456,7 +12473,7 @@ struct Generator
                     bg_to = wg_to.indented()
                     bg_to.for_else_label = label_to!
                 wg_to.writeIndent()
-                wg_to.w.emit("while (" + zigSafeName(vname) + " < _stop_" + vname + ") : (" + zigSafeName(vname) + " += 1) {\n")
+                wg_to.w.emit("while (" + localZigName(vname) + " < _stop_" + vname + ") : (" + localZigName(vname) + " += 1) {\n")
                 bg_to.emitForGuard(fi)
                 bg_to.genStmts(fi.stmts)
                 wg_to.writeIndent()
@@ -12510,7 +12527,7 @@ struct Generator
                 bg_cu.writeIndent()
                 bg_cu.w.emit("if (_n_" + vname + " == null) break;\n")
                 bg_cu.writeIndent()
-                bg_cu.w.emit("const " + zigSafeName(vname) + " = _n_" + vname + ".?;\n")
+                bg_cu.w.emit("const " + localZigName(vname) + " = _n_" + vname + ".?;\n")
                 for_loop_vars.add(vname)
                 if cue_elem is Type_.string_
                     str_params.add(vname)
@@ -12519,7 +12536,7 @@ struct Generator
                         bg_cu.infer_ctx!.bind(vname, cue_elem)
                 if not nameUsedInStmts(vname, fi.stmts)
                     bg_cu.writeIndent()
-                    bg_cu.w.emit("_ = " + zigSafeName(vname) + ";\n")
+                    bg_cu.w.emit("_ = " + localZigName(vname) + ";\n")
                 bg_cu.emitForGuard(fi)
                 bg_cu.genStmts(fi.stmts)
                 wg_cu.writeIndent()
@@ -12569,7 +12586,7 @@ struct Generator
                     bg = wg.indented()
                     bg.for_else_label = label!
                 wg.writeIndent()
-                wg.w.emit("while (_it_" + vname + ".next()) |" + zigSafeName(vname) + "| {\n")
+                wg.w.emit("while (_it_" + vname + ".next()) |" + localZigName(vname) + "| {\n")
                 # split() elements are []const u8 — mark loop var as string for printFmtSpec
                 str_params.add(vname)
                 bg.discardUnusedLoopVars(fi)
@@ -12617,10 +12634,10 @@ struct Generator
                 wg.writeIndent()
                 wg.w.emit("while (_cp_i_" + vname + " < _cp_s_" + vname + ".len) {\n")
                 bg.writeIndent()
-                if zigSafeName(vname) == "_"
+                if localZigName(vname) == "_"
                     bg.w.emit("_ = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
                 else
-                    bg.w.emit("const " + zigSafeName(vname) + ": u21 = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
+                    bg.w.emit("const " + localZigName(vname) + ": u21 = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
                 bg.discardUnusedLoopVars(fi)
                 bg.emitForGuard(fi)
                 bg.genStmts(fi.stmts)
@@ -12643,7 +12660,7 @@ struct Generator
                 writeIndent()
                 w.emit("for (")
                 emitBytesIterObject(fi.iter)
-                w.emit(") |" + zigSafeName(vname) + "| {\n")
+                w.emit(") |" + localZigName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 ig.discardUnusedLoopVars(fi)
                 ig.emitForGuard(fi)
@@ -12659,7 +12676,7 @@ struct Generator
                 writeIndent()
                 w.emit("for (")
                 genExpr(fi.iter)
-                w.emit(") |" + zigSafeName(vname) + "| {\n")
+                w.emit(") |" + localZigName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 ig.discardUnusedLoopVars(fi)
                 ig.emitForGuard(fi)
@@ -12682,7 +12699,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + zigSafeName(vname) + "| {\n")
+                w.emit(".items) |" + localZigName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 str_params.add(vname)
                 ig.discardUnusedLoopVars(fi)
@@ -12708,7 +12725,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + zigSafeName(vname) + "| {\n")
+                w.emit(".items) |" + localZigName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 # The element is a JSON Value → bind the loop var so `tag.isNull()` etc.
                 # dispatch to the json_value method handlers.
@@ -12736,7 +12753,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(").items) |" + zigSafeName(vname) + "| {\n")
+                w.emit(").items) |" + localZigName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 # str elements → mark the loop var a string so `.len`/concat dispatch.
                 if set_elem_t is Type_.string_
@@ -12763,7 +12780,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + zigSafeName(vname) + "| {\n")
+                w.emit(".items) |" + localZigName(vname) + "| {\n")
                 # BUG-294: the loop variable's `^T` fields are DERIVED from the
                 # element struct type, below, beside the `^T?` derivation that was
                 # already there. This used to be a hardcoded special case:
@@ -12909,10 +12926,10 @@ struct Generator
         var i = 0
         for vname in fi.vars
             ig.writeIndent()
-            ig.w.emit("const " + zigSafeName(vname) + " = " + tup_name + ".@\"" + i.toString() + "\";\n")
+            ig.w.emit("const " + localZigName(vname) + " = " + tup_name + ".@\"" + i.toString() + "\";\n")
             if not nameUsedInStmts(vname, fi.stmts)
                 ig.writeIndent()
-                ig.w.emit("_ = " + zigSafeName(vname) + ";\n")
+                ig.w.emit("_ = " + localZigName(vname) + ";\n")
             # Mark string loop vars so print/interp uses {s} format specifier.
             if iter_name != "" and list_tuple_str_pos.contains_(iter_name + ":" + i.toString())
                 ig.str_params.add(vname)
@@ -12960,9 +12977,9 @@ struct Generator
         writeIndent()
         w.emit("for (")
         genExpr(fi.iter)
-        w.emit(".items, 0..) |" + zigSafeName(vname) + ", _zbr_i| {\n")
+        w.emit(".items, 0..) |" + localZigName(vname) + ", _zbr_i| {\n")
         ig.writeIndent()
-        ig.w.emit("const " + zigSafeName(iname) + " = @as(i64, @intCast(_zbr_i));\n")
+        ig.w.emit("const " + localZigName(iname) + " = @as(i64, @intCast(_zbr_i));\n")
         # Discard i / v if neither the body nor the where-clause reads them
         # (Zig rejects an unused capture / local constant).
         ig.discardUnusedLoopVars(fi)
@@ -12993,7 +13010,7 @@ struct Generator
         sqi.genExpr(fi.iter)
         sqi.w.emit(";\n")
         sqi.writeIndent()
-        sqi.w.emit("for (" + it_var + ".items) |" + zigSafeName(vname) + "| {\n")
+        sqi.w.emit("for (" + it_var + ".items) |" + localZigName(vname) + "| {\n")
         var sqb = sqi.indented()
         sqb.for_else_label = nil
         # Seed infer_ctx so row.asInt/asStr/asFloat resolve via sqlite_row dispatch
@@ -13015,13 +13032,13 @@ struct Generator
         # Generator copies carry the field into nested loops, which must not take it.
         if .for_index_ctr != "" and .for_index_at == fi.span.line.toString() + ":" + fi.span.col.toString()
             writeIndent()
-            w.emit("const " + zigSafeName(.for_index_name) + ": i64 = " + .for_index_ctr + "; " + .for_index_ctr + " += 1;\n")
+            w.emit("const " + localZigName(.for_index_name) + ": i64 = " + .for_index_ctr + "; " + .for_index_ctr + " += 1;\n")
             var ix_used = mightUseName(.for_index_name, fi.stmts)
             if not ix_used and fi.filter != nil
                 ix_used = mightUseNameInExpr(.for_index_name, fi.filter!)
             if not ix_used
                 writeIndent()
-                w.emit("_ = " + zigSafeName(.for_index_name) + ";\n")
+                w.emit("_ = " + localZigName(.for_index_name) + ";\n")
         if fi.filter == nil
             return
         writeIndent()
@@ -13044,7 +13061,7 @@ struct Generator
                     lv_used = mightUseNameInExpr(lv, fi.filter!)
                 if not lv_used
                     writeIndent()
-                    w.emit("_ = " + zigSafeName(lv) + ";\n")
+                    w.emit("_ = " + localZigName(lv) + ";\n")
 
     # Detect `str.bytes()`: a for-in iterator — emit `for (s) |b|` not `for (s.bytes().items) |b|`
     def isBytesIter(e: Expr): bool
@@ -13445,7 +13462,7 @@ struct Generator
         writeIndent()
         w.emit("{\n")
         ig.writeIndent()
-        ig.w.emit("var " + zigSafeName(fn_.var_) + ": i64 = ")
+        ig.w.emit("var " + localZigName(fn_.var_) + ": i64 = ")
         genExpr(fn_.start)
         ig.w.emit(";\n")
         ig.writeIndent()
@@ -13472,7 +13489,7 @@ struct Generator
             bg = wg.indented()
             bg.for_else_label = label!
         wg.writeIndent()
-        wg.w.emit("while (" + zigSafeName(fn_.var_) + " < _stop_" + fn_.var_ + ") : (" + zigSafeName(fn_.var_) + step_clause + ") {\n")
+        wg.w.emit("while (" + localZigName(fn_.var_) + " < _stop_" + fn_.var_ + ") : (" + localZigName(fn_.var_) + step_clause + ") {\n")
         bg.genStmts(fn_.stmts)
         wg.writeIndent()
         wg.w.emit("}\n")
@@ -13859,7 +13876,7 @@ struct Generator
                         # BUG-525: a binding named like a ZIG keyword (`pub`, `fn`) is escaped
                         # here too; its uses already were, so `|pub|` met `@"pub"`.
                         ig.w.emit("|")
-                        ig.w.emit(zigSafeName(bnd))
+                        ig.w.emit(localZigName(bnd))
                         ig.w.emit("| ")
                     # else bnd == "_": Zig 0.16 rejects |_|; omit capture entirely
                 # else nil binding: no capture
@@ -13868,7 +13885,7 @@ struct Generator
             if needs_deref and (cas.binding == nil or cas.binding! != "_")
                 iig.writeIndent()
                 iig.w.emit("const ")
-                iig.w.emit(zigSafeName(cas.binding!))   # BUG-525
+                iig.w.emit(localZigName(cas.binding!))   # BUG-525
                 iig.w.emit(" = _ptr_")
                 iig.w.emit(cas.binding!)
                 iig.w.emit(".*;\n")
@@ -15355,7 +15372,7 @@ struct Generator
                 w.emit("var ")
             else
                 w.emit("const ")
-            w.emit(zigSafeName(d.names.at(i)))   # BUG-755
+            w.emit(localZigName(d.names.at(i)))   # BUG-755
             # A `var` from a tuple of literals is comptime_int / comptime_float in Zig, which a
             # runtime `var` cannot hold -- annotate it with the element's inferred type.
             if ds_is_var and not d.is_struct and .infer_ctx != nil
@@ -15914,9 +15931,9 @@ struct Generator
                     # pointless when the fallback also reads `e` itself (`"${e}"`).
                     var ca2_lbl: str = "blk_ca_" + w.nextUid().toString()
                     w.emit("|")
-                    emitName(ca2.err_var!)   # BUG-525: `catch |pub|` met `@"pub"`
+                    emitLocalName(ca2.err_var!)   # BUG-525: `catch |pub|` met `@"pub"`
                     w.emit("| " + ca2_lbl + ": { _ = @errorName(")
-                    emitName(ca2.err_var!)
+                    emitLocalName(ca2.err_var!)
                     w.emit("); break :" + ca2_lbl + " ")
                     var ca2_saved_cv: str = catch_var
                     var ca2_saved_cvl: bool = catch_var_local
@@ -16631,14 +16648,14 @@ struct Generator
         # bare read here would disagree with its own declaration inside one struct.
         if capture_fields.contains_(id.name)
             w.emit(capture_self + ".")              # BUG-487
-            emitName(id.name)
+            emitLocalName(id.name)
             if capture_boxed.contains_(id.name)
                 w.emit(".*")                        # BUG-569 step 4: the shared cell
             return
         # BUG-569 step 4: a boxed local is read and written through its cell. `x.*` is a
         # postfix expression, so `x.* += 1`, `x.*.f = 5`, `&x.*` and `x.*.m()` are all Zig.
         if fnBoxedHas(id.name)
-            emitName(id.name)
+            emitLocalName(id.name)
             w.emit(".*")
             return
         # BUG-281 F: a bare field read inside a method. Distinct path from `.field`
@@ -16709,7 +16726,7 @@ struct Generator
         if import_aliases.contains_(id.name) and not unwrapped_imports.contains_(id.name) and not isLocalOrParamName(id.name)
             w.emit(modAliasSymbol(id.name))
             return
-        emitName(id.name)
+        emitLocalName(id.name)
 
     # True if `name` is a module-level var/const (registered under the ""
     # sentinel class by populateModuleTypes). Module vars emit as a prefixed
@@ -17955,7 +17972,14 @@ struct Generator
         # Closure vars: capture-lambda struct instances use .call()
         if c.callee is Expr.ident as cid
             if closure_vars.contains_(cid.name)
-                w.emit(cid.name)
+                # BUG-847: inside ANOTHER lambda the closure is a capture field (`cself.f`) or
+                # a shared cell (`.*`), and a renamed lambda parameter is BUG-233's -- genIdentRaw
+                # spells all three. Elsewhere it is the bare local (BUG-846's spelling), not
+                # genIdentRaw's field or module-var arms, which a local of that name shadows.
+                if lp_renamed.contains_(cid.name) or capture_fields.contains_(cid.name) or fnBoxedHas(cid.name)
+                    genIdentRaw(cid)
+                else
+                    w.emit(localZigName(cid.name))   # BUG-846
                 w.emit(".call(")
                 genArgList(c.args)
                 w.emit(")")
@@ -22856,7 +22880,7 @@ struct Generator
                 var fg = indented()
                 for cv in lam.captures
                     fg.writeIndent()
-                    fg.emitName(cv.name)                    # BUG-280
+                    fg.emitLocalName(cv.name)                    # BUG-280
                     fg.w.emit(": ")
                     var imp_zt: str = ""
                     if cv.mods.is_implicit_capture and cv.type_ == nil
@@ -22919,7 +22943,7 @@ struct Generator
                     w.emit(lp_pfx)
                     w.emit(p.name)
                 else
-                    w.emit(zigSafeName(p.name))
+                    w.emit(localZigName(p.name))
                 w.emit(": ")
                 if p.type_ != nil
                     genType(p.type_!)
@@ -23023,7 +23047,7 @@ struct Generator
                             if lp_names.contains_(ulp.name)
                                 w.emit(lp_pfx + ulp.name)
                             else
-                                w.emit(zigSafeName(ulp.name))
+                                w.emit(localZigName(ulp.name))
                             w.emit(";")
                     w.emit(" return ")
                     lg.genExpr(ex)
@@ -23043,7 +23067,7 @@ struct Generator
                             if lp_names.contains_(ulp2.name)
                                 ig.w.emit(lp_pfx + ulp2.name)
                             else
-                                ig.w.emit(zigSafeName(ulp2.name))
+                                ig.w.emit(localZigName(ulp2.name))
                             ig.w.emit(";\n")
                     ig.genStmts(ss)
                     lg.writeIndent()
@@ -23056,7 +23080,7 @@ struct Generator
                 w.emit("{ ")
                 for cv in lam.captures
                     w.emit(".")
-                    emitName(cv.name)                       # BUG-280
+                    emitLocalName(cv.name)                       # BUG-280
                     w.emit(" = ")
                     if cv.mods.is_implicit_capture and fnBoxedHas(cv.name)
                         w.emit(boxPtrSpelling(cv.name))      # BUG-569 step 4: share the cell

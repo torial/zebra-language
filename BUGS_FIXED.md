@@ -6,6 +6,81 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-848: in a class method, a lambda reading only `this`, called from another lambda, failed inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (found the same day, writing BUG-846's fixture).
+- **Repro:** in a class method, `var f = def(): int = .k + 1` / `var both = def(): int = f() + f()`
+  / `return both()` passed `-c`; zig: "'f' not accessible from inner function". With
+  `var j = .k` and `f` reading `j`, it built (once BUG-847 was fixed).
+- **Why:** the Resolver marks a local bound to a capture-free lambda FOLDABLE -- a comptime
+  function another lambda reads without capturing. It counted explicit and implicit captures but
+  not `this`, which finishCaptures adds as `_zbr_this` after the walk, so `f` was judged
+  capture-free and `both` did not capture it.
+- **Fix:** the count includes the `this` capture (Resolver.resolveExpr's lambda arm).
+- **Fixture:** `test/bug848_this_lambda_called_by_lambda_test.zbr` (`smoke_run`): the `this`
+  shape and the plain-local control. Red-checked against a compiler with BUG-847's fix and this
+  one reverted: "'f' not accessible from inner function" at the `this` shape.
+
+---
+
+### BUG-847: a lambda calling a capturing lambda held in a local failed inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (found the same day, writing BUG-846's fixture).
+- **Repro:** `var n = sys.args().len` / `var f = def(): int = n + 1` / `var g = def(): int =
+  f() + 1` / `print(g())` passed `-c`; zig: "unused function parameter". Any lambda calling
+  another lambda that captures something.
+- **Why:** a call on a closure local is emitted `f.call(...)` (CodeGen.genCall's closure-var
+  arm), spelled bare. Inside `g`, `f` is a capture FIELD (`cself.f`); the bare name read the
+  enclosing function's `f` directly, so `g`'s own `self` went unread and zig refused the
+  parameter. A reassigned closure local (a shared cell) read bare would also miss its `.*`.
+- **Fix:** that arm spells the closure through genIdentRaw when it is a capture field, a cell
+  (`fnBoxedHas`) or a BUG-233-renamed lambda parameter; elsewhere it stays the bare local
+  (genIdentRaw's field and module-var arms do not apply to a local).
+- **Fixture:** `test/bug847_closure_calls_captured_closure_test.zbr` (`smoke_run`): one level, two
+  levels, and a reassigned closure local called from another lambda (prints the new value). Red
+  on the pre-fix compiler ("unused function parameter" at the first).
+- **V route:** not affected by the fix (CodeGenV emits closures as `fn [caps]` literals). The
+  reassigned-local leg is BUG-841's shape there.
+
+---
+
+### BUG-846: a local or parameter named `call` broke every lambda declared in its scope, inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed and fixed the same day; found by Fable as "a captured
+  `call` is a duplicate struct member", measured wider).
+- **Repro:** each passed `-c` and failed inside zig. `var call = sys.args().len` /
+  `var f = def(): int = 1` -> "declaration 'call' shadows local constant from outer scope" (the
+  lambda captures nothing); `def g(call: int)` with any lambda -> "... shadows function
+  parameter"; `for call in xs` with a lambda in the body -> "... shadows capture"; a lambda
+  capturing a `call` local, or a `capture` block declaring `var call` -> "duplicate struct member
+  name 'call'"; a `call` local in a class that has a method `call` -> "local constant shadows
+  declaration of 'call'".
+- **Why:** a lambda is a struct whose method is `pub fn call`, and zig refuses a declaration that
+  shadows a local or parameter of an enclosing scope.
+- **Fix:** CodeGen.localZigName -- a LOCAL binder named `call` (a local, parameter, loop
+  variable, `as` / catch binding, destructured name, lambda parameter, and the fields that hold
+  one: a closure's capture, a generator's parked local) is spelled `_zbr_l_call` at its
+  declaration and every read; every other name is zigSafeName's. A field or method named `call`
+  keeps its name -- reflection reads field names as strings (`Rec(call=7)`), and a host calls a
+  method by name. The closure's own `pub fn call`, which host code and runtime helpers name, is
+  unchanged. The V route needs none (CodeGenV's closures are `fn [caps]` literals; Fable
+  checked the repro under `--target v`).
+- **The compiler's own source binds `call`** (`on Expr.call as call`, `call: ExprCall`
+  parameters) in AstBuilder, CodeGenV, Resolver and TypeChecker, so the regenerated compiler
+  carries the new spelling there; the round-trip is byte-identical and the second regeneration
+  a fixed point.
+- **Measured:** every tracked file in test/ and examples/ (1,174) emitted with the pre-fix and
+  the fixed compiler: 1,172 byte-identical, no emit status changed, and 2 differ -- this bug's
+  fixture (the control) and `examples/lisp.zbr`, whose local `call` is now `_zbr_l_call` at its
+  declaration and both reads. So no program without a `call` binder emits differently, and the
+  BUG-847/848 changes touched no corpus emit (each shape failed inside zig before).
+- **Fixture:** `test/bug846_capture_named_call_test.zbr` (`smoke_run`, self-checking): a `call`
+  local captured and called, an explicit `capture` variable the body changes, a lambda parameter,
+  a function parameter, `for ... in` and numeric-for variables, an `if ... as` binding, a
+  destructured name, a catch binding, a generator local and a local in a class that has a method
+  `call`, each in a scope with a lambda; controls: a `call2` local, a method `call` dispatched
+  (`Box(2).call()`), and a derived toString printing a field `call` (`Rec(call=7)`). Red on the
+  pre-fix compiler.
+
+---
+
 ### BUG-845: the struct receiver rule took read-only methods for mutating ones, so they could not be called on a struct parameter -- FIXED 2026-11-30
 - **Status:** FIXED 2026-11-30 (filed and fixed the same day; found by Fable on the V route's BUG-840).
 - **Repro:** on a struct PARAMETER, a for-in element or anything constant, each failed inside zig

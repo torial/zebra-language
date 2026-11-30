@@ -14016,13 +14016,13 @@ pub fn _zbr_fn_runtimeFactoryHint(name: []const u8) []const u8 {
 }
 
 // zbr:selfhost/TypeChecker.zbr:7801
-pub fn _zbr_fn_checkSqliteOpenArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkSqliteOpenArgs(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:7802
     var mem_opt: ?_zbr_ty_ExprMember = null;
 // zbr:selfhost/TypeChecker.zbr:7803
-    if (_zbr_val(call.callee) == .member) {
-        const m0_ptr = call.callee.member;
+    if (_zbr_val(_zbr_l_call.callee) == .member) {
+        const m0_ptr = _zbr_l_call.callee.member;
         const m0 = m0_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:7804
         mem_opt = m0;
@@ -14067,21 +14067,21 @@ pub fn _zbr_fn_checkSqliteOpenArgs(call: _zbr_ty_ExprCall, file: []const u8, lin
 // zbr:selfhost/TypeChecker.zbr:7820
     const usage: []const u8 = " -- it is `Sqlite.open(path)`, with `writeAhead: false` or `busyMs: 0` after the path if wanted";
 // zbr:selfhost/TypeChecker.zbr:7821
-    if ((@as(i64, @intCast(call.args.items.len)) == 0)) {
+    if ((@as(i64, @intCast(_zbr_l_call.args.items.len)) == 0)) {
 // zbr:selfhost/TypeChecker.zbr:7822
         ctx.addErr(file, cl, mem.span.col, _str_concat("Sqlite.open needs a path", usage, _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:7823
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:7824
-    if (_zebra_gt(@as(i64, @intCast(call.args.items.len)), 3)) {
+    if (_zebra_gt(@as(i64, @intCast(_zbr_l_call.args.items.len)), 3)) {
 // zbr:selfhost/TypeChecker.zbr:7825
-        ctx.addErr(file, cl, mem.span.col, _str_concat(_str_concat("Sqlite.open takes at most 3 arguments, got ", _zbr_show(@as(i64, @intCast(call.args.items.len))), _zbr_rt._allocator), usage, _zbr_rt._allocator));
+        ctx.addErr(file, cl, mem.span.col, _str_concat(_str_concat("Sqlite.open takes at most 3 arguments, got ", _zbr_show(@as(i64, @intCast(_zbr_l_call.args.items.len))), _zbr_rt._allocator), usage, _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:7826
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:7827
-    const a0: _zbr_ty_Arg = _zbr_at(call.args.items, 0);
+    const a0: _zbr_ty_Arg = _zbr_at(_zbr_l_call.args.items, 0);
 // zbr:selfhost/TypeChecker.zbr:7828
     if (((a0.name != null) and !std.mem.eql(u8, a0.name.?, "path"))) {
 // zbr:selfhost/TypeChecker.zbr:7829
@@ -14096,9 +14096,9 @@ pub fn _zbr_fn_checkSqliteOpenArgs(call: _zbr_ty_ExprCall, file: []const u8, lin
 // zbr:selfhost/TypeChecker.zbr:7833
     var i: i64 = 1;
 // zbr:selfhost/TypeChecker.zbr:7834
-    while (_zebra_lt(i, @as(i64, @intCast(call.args.items.len)))) {
+    while (_zebra_lt(i, @as(i64, @intCast(_zbr_l_call.args.items.len)))) {
 // zbr:selfhost/TypeChecker.zbr:7835
-        const a: _zbr_ty_Arg = _zbr_at(call.args.items, i);
+        const a: _zbr_ty_Arg = _zbr_at(_zbr_l_call.args.items, i);
 // zbr:selfhost/TypeChecker.zbr:7836
         const pname: []const u8 = _zbr_fn_sqliteOpenParamName(a, i);
 // zbr:selfhost/TypeChecker.zbr:7837
@@ -14304,13 +14304,13 @@ pub fn _zbr_fn_serveHostLiteralProblem(h: []const u8) []const u8 {
 }
 
 // zbr:selfhost/TypeChecker.zbr:7939
-pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkServeArgs(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:7940
     var mem_opt: ?_zbr_ty_ExprMember = null;
 // zbr:selfhost/TypeChecker.zbr:7941
-    if (_zbr_val(call.callee) == .member) {
-        const m0_ptr = call.callee.member;
+    if (_zbr_val(_zbr_l_call.callee) == .member) {
+        const m0_ptr = _zbr_l_call.callee.member;
         const m0 = m0_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:7942
         mem_opt = m0;
@@ -14362,9 +14362,9 @@ pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
         maxn = 4;
     }
 // zbr:selfhost/TypeChecker.zbr:7963
-    if (_zebra_gt(@as(i64, @intCast(call.args.items.len)), 4)) {
+    if (_zebra_gt(@as(i64, @intCast(_zbr_l_call.args.items.len)), 4)) {
 // zbr:selfhost/TypeChecker.zbr:7964
-        ctx.addErr(file, cl, mem.span.col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(ns, ".serve takes at most ", _zbr_rt._allocator), _zbr_show(maxn), _zbr_rt._allocator), " arguments, got ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(call.args.items.len))), _zbr_rt._allocator), usage, _zbr_rt._allocator));
+        ctx.addErr(file, cl, mem.span.col, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(ns, ".serve takes at most ", _zbr_rt._allocator), _zbr_show(maxn), _zbr_rt._allocator), " arguments, got ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(_zbr_l_call.args.items.len))), _zbr_rt._allocator), usage, _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:7965
         return;
     }
@@ -14373,9 +14373,9 @@ pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 // zbr:selfhost/TypeChecker.zbr:7967
     var i: i64 = 2;
 // zbr:selfhost/TypeChecker.zbr:7968
-    while (_zebra_lt(i, @as(i64, @intCast(call.args.items.len)))) {
+    while (_zebra_lt(i, @as(i64, @intCast(_zbr_l_call.args.items.len)))) {
 // zbr:selfhost/TypeChecker.zbr:7969
-        const ai: _zbr_ty_Arg = _zbr_at(call.args.items, i);
+        const ai: _zbr_ty_Arg = _zbr_at(_zbr_l_call.args.items, i);
 // zbr:selfhost/TypeChecker.zbr:7970
         const pname: []const u8 = _zbr_fn_serveParamName(ai, i);
 // zbr:selfhost/TypeChecker.zbr:7971
@@ -14392,7 +14392,7 @@ pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
             return;
         }
 // zbr:selfhost/TypeChecker.zbr:7977
-        if ((_zbr_fn_serveArgIndex(call.args, pname) != i)) {
+        if ((_zbr_fn_serveArgIndex(_zbr_l_call.args, pname) != i)) {
 // zbr:selfhost/TypeChecker.zbr:7978
             ctx.addErr(file, cl, mem.span.col, _str_concat(_str_concat(_str_concat(_str_concat(ns, ".serve's ", _zbr_rt._allocator), pname, _zbr_rt._allocator), " is given twice", _zbr_rt._allocator), usage, _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:7979
@@ -14429,7 +14429,7 @@ pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:7993
-    const a: _zbr_ty_Arg = _zbr_at(call.args.items, hi);
+    const a: _zbr_ty_Arg = _zbr_at(_zbr_l_call.args.items, hi);
 // zbr:selfhost/TypeChecker.zbr:7994
     const ht: _zbr_ty_Type_ = _zbr_fn_inferExpr(a.value, ctx);
 // zbr:selfhost/TypeChecker.zbr:7995
@@ -14453,13 +14453,13 @@ pub fn _zbr_fn_checkServeArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 }
 
 // zbr:selfhost/TypeChecker.zbr:8008
-pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkHttpRequestArgs(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8009
     var mem_opt: ?_zbr_ty_ExprMember = null;
 // zbr:selfhost/TypeChecker.zbr:8010
-    if (_zbr_val(call.callee) == .member) {
-        const m0_ptr = call.callee.member;
+    if (_zbr_val(_zbr_l_call.callee) == .member) {
+        const m0_ptr = _zbr_l_call.callee.member;
         const m0 = m0_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:8011
         mem_opt = m0;
@@ -14499,14 +14499,14 @@ pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, li
             return;
         }
 // zbr:selfhost/TypeChecker.zbr:8027
-        if (((@as(i64, @intCast(call.args.items.len)) != 1) or (_zbr_at(call.args.items, 0).name != null))) {
+        if (((@as(i64, @intCast(_zbr_l_call.args.items.len)) != 1) or (_zbr_at(_zbr_l_call.args.items, 0).name != null))) {
 // zbr:selfhost/TypeChecker.zbr:8028
             ctx.addErr(file, cl, mem.span.col, "req.header takes one argument, the header name -- `req.header(\"Authorization\")`");
 // zbr:selfhost/TypeChecker.zbr:8029
             return;
         }
 // zbr:selfhost/TypeChecker.zbr:8030
-        const ht: _zbr_ty_Type_ = _zbr_fn_inferExpr(_zbr_at(call.args.items, 0).value, ctx);
+        const ht: _zbr_ty_Type_ = _zbr_fn_inferExpr(_zbr_at(_zbr_l_call.args.items, 0).value, ctx);
 // zbr:selfhost/TypeChecker.zbr:8031
         if (((!_zbr_fn_isString(ht)) and (!(_zbr_val(ht) == .unknown_)))) {
 // zbr:selfhost/TypeChecker.zbr:8032
@@ -14536,7 +14536,7 @@ pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, li
 // zbr:selfhost/TypeChecker.zbr:8041
     const usage: []const u8 = " -- it is `Http.request(method, url)`, with optional `headers: {...}` and `body: s`";
 // zbr:selfhost/TypeChecker.zbr:8042
-    if (_zebra_lt(@as(i64, @intCast(call.args.items.len)), 2)) {
+    if (_zebra_lt(@as(i64, @intCast(_zbr_l_call.args.items.len)), 2)) {
 // zbr:selfhost/TypeChecker.zbr:8043
         ctx.addErr(file, cl, mem.span.col, _str_concat("Http.request needs a method and a URL", usage, _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:8044
@@ -14551,9 +14551,9 @@ pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, li
 // zbr:selfhost/TypeChecker.zbr:8048
     var body_i: i64 = (-1);
 // zbr:selfhost/TypeChecker.zbr:8049
-    while (_zebra_lt(i, @as(i64, @intCast(call.args.items.len)))) {
+    while (_zebra_lt(i, @as(i64, @intCast(_zbr_l_call.args.items.len)))) {
 // zbr:selfhost/TypeChecker.zbr:8050
-        const a: _zbr_ty_Arg = _zbr_at(call.args.items, i);
+        const a: _zbr_ty_Arg = _zbr_at(_zbr_l_call.args.items, i);
 // zbr:selfhost/TypeChecker.zbr:8051
         if (_zebra_lt(i, 2)) {
 // zbr:selfhost/TypeChecker.zbr:8052
@@ -14656,8 +14656,8 @@ pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, li
         i = (i + 1);
     }
 // zbr:selfhost/TypeChecker.zbr:8096
-    if (_zbr_val(_zbr_at(call.args.items, 0).value) == .string_lit) {
-        const ml = _zbr_at(call.args.items, 0).value.string_lit;
+    if (_zbr_val(_zbr_at(_zbr_l_call.args.items, 0).value) == .string_lit) {
+        const ml = _zbr_at(_zbr_l_call.args.items, 0).value.string_lit;
 // zbr:selfhost/TypeChecker.zbr:8097
         const mv: []const u8 = ml.text;
 // zbr:selfhost/TypeChecker.zbr:8098
@@ -14676,12 +14676,12 @@ pub fn _zbr_fn_checkHttpRequestArgs(call: _zbr_ty_ExprCall, file: []const u8, li
 }
 
 // zbr:selfhost/TypeChecker.zbr:8111
-pub fn _zbr_fn_checkNamedArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkNamedArgs(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8112
     var any_named: bool = false;
 // zbr:selfhost/TypeChecker.zbr:8113
-    for (call.args.items) |a0| {
+    for (_zbr_l_call.args.items) |a0| {
 // zbr:selfhost/TypeChecker.zbr:8114
         if ((a0.name != null)) {
 // zbr:selfhost/TypeChecker.zbr:8115
@@ -14702,7 +14702,7 @@ pub fn _zbr_fn_checkNamedArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 // zbr:selfhost/TypeChecker.zbr:8121
     var ccol: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:8122
-    switch (_zbr_val(call.callee)) {
+    switch (_zbr_val(_zbr_l_call.callee)) {
         .ident => |cid| {
 // zbr:selfhost/TypeChecker.zbr:8124
             ccol = cid.span.col;
@@ -14805,7 +14805,7 @@ pub fn _zbr_fn_checkNamedArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 // zbr:selfhost/TypeChecker.zbr:8164
     var positional: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:8165
-    for (call.args.items) |a1| {
+    for (_zbr_l_call.args.items) |a1| {
 // zbr:selfhost/TypeChecker.zbr:8166
         if ((a1.name == null)) {
 // zbr:selfhost/TypeChecker.zbr:8167
@@ -14846,7 +14846,7 @@ pub fn _zbr_fn_checkNamedArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 // zbr:selfhost/TypeChecker.zbr:8182
         var by_name: bool = false;
 // zbr:selfhost/TypeChecker.zbr:8183
-        for (call.args.items) |a2| {
+        for (_zbr_l_call.args.items) |a2| {
 // zbr:selfhost/TypeChecker.zbr:8184
             if ((a2.name != null)) {
 // zbr:selfhost/TypeChecker.zbr:8185
@@ -14875,18 +14875,18 @@ pub fn _zbr_fn_checkNamedArgs(call: _zbr_ty_ExprCall, file: []const u8, line: i6
 }
 
 // zbr:selfhost/TypeChecker.zbr:8201
-pub fn _zbr_fn_checkStructCtorFields(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkStructCtorFields(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8202
-    if (_zbr_val(call.callee) == .ident) {
-        const cid = call.callee.ident;
+    if (_zbr_val(_zbr_l_call.callee) == .ident) {
+        const cid = _zbr_l_call.callee.ident;
 // zbr:selfhost/TypeChecker.zbr:8203
-        _zbr_fn_checkStructCtorFieldsOf(cid.name, cid.span.line, cid.span.col, call, file, line, ctx);
+        _zbr_fn_checkStructCtorFieldsOf(cid.name, cid.span.line, cid.span.col, _zbr_l_call, file, line, ctx);
     }
 }
 
 // zbr:selfhost/TypeChecker.zbr:8205
-pub fn _zbr_fn_checkStructCtorFieldsOf(sname: []const u8, sline: i64, scol: i64, call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkStructCtorFieldsOf(sname: []const u8, sline: i64, scol: i64, _zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8206
     if (ctx.hasLocal(sname)) {
@@ -14941,7 +14941,7 @@ pub fn _zbr_fn_checkStructCtorFieldsOf(sname: []const u8, sline: i64, scol: i64,
 // zbr:selfhost/TypeChecker.zbr:8227
     var npos: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:8228
-    for (call.args.items) |a1| {
+    for (_zbr_l_call.args.items) |a1| {
 // zbr:selfhost/TypeChecker.zbr:8229
         if ((a1.name == null)) {
 // zbr:selfhost/TypeChecker.zbr:8230
@@ -14982,7 +14982,7 @@ pub fn _zbr_fn_checkStructCtorFieldsOf(sname: []const u8, sline: i64, scol: i64,
 // zbr:selfhost/TypeChecker.zbr:8245
         var given: bool = _zebra_lt(fi, npos);
 // zbr:selfhost/TypeChecker.zbr:8246
-        for (call.args.items) |a2| {
+        for (_zbr_l_call.args.items) |a2| {
 // zbr:selfhost/TypeChecker.zbr:8247
             if ((a2.name != null)) {
 // zbr:selfhost/TypeChecker.zbr:8248
@@ -15020,7 +15020,7 @@ pub fn _zbr_fn_namedArgsIsStruct(name: []const u8, ctx: *_zbr_ty_InferCtx) bool 
 }
 
 // zbr:selfhost/TypeChecker.zbr:8264
-pub fn _zbr_fn_isHttpRequestCtor(call: _zbr_ty_ExprCall, ctx: *_zbr_ty_InferCtx) bool {
+pub fn _zbr_fn_isHttpRequestCtor(_zbr_l_call: _zbr_ty_ExprCall, ctx: *_zbr_ty_InferCtx) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8265
     if ((ctx.hasLocal("HttpRequest") or ctx.hasClassAny("HttpRequest"))) {
@@ -15028,14 +15028,14 @@ pub fn _zbr_fn_isHttpRequestCtor(call: _zbr_ty_ExprCall, ctx: *_zbr_ty_InferCtx)
         return false;
     }
 // zbr:selfhost/TypeChecker.zbr:8267
-    if (_zbr_val(call.callee) == .ident) {
-        const hid = call.callee.ident;
+    if (_zbr_val(_zbr_l_call.callee) == .ident) {
+        const hid = _zbr_l_call.callee.ident;
 // zbr:selfhost/TypeChecker.zbr:8268
         return std.mem.eql(u8, hid.name, "HttpRequest");
     }
 // zbr:selfhost/TypeChecker.zbr:8269
-    if (_zbr_val(call.callee) == .member) {
-        const hmem_ptr = call.callee.member;
+    if (_zbr_val(_zbr_l_call.callee) == .member) {
+        const hmem_ptr = _zbr_l_call.callee.member;
         const hmem = hmem_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:8270
         if (_zbr_val(hmem.object.*) == .ident) {
@@ -15098,23 +15098,23 @@ pub fn _zbr_fn_httpRequestFieldName(slot: i64) []const u8 {
 }
 
 // zbr:selfhost/TypeChecker.zbr:8294
-pub fn _zbr_fn_checkHttpRequestCtor(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkHttpRequestCtor(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8295
     var cline: i64 = line;
 // zbr:selfhost/TypeChecker.zbr:8296
     var ccol: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:8297
-    if (_zbr_val(call.callee) == .ident) {
-        const hid = call.callee.ident;
+    if (_zbr_val(_zbr_l_call.callee) == .ident) {
+        const hid = _zbr_l_call.callee.ident;
 // zbr:selfhost/TypeChecker.zbr:8298
         cline = hid.span.line;
 // zbr:selfhost/TypeChecker.zbr:8299
         ccol = hid.span.col;
     } else {
 // zbr:selfhost/TypeChecker.zbr:8300
-        if (_zbr_val(call.callee) == .member) {
-            const hmem_ptr = call.callee.member;
+        if (_zbr_val(_zbr_l_call.callee) == .member) {
+            const hmem_ptr = _zbr_l_call.callee.member;
             const hmem = hmem_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:8301
             cline = hmem.span.line;
@@ -15137,7 +15137,7 @@ pub fn _zbr_fn_checkHttpRequestCtor(call: _zbr_ty_ExprCall, file: []const u8, li
 // zbr:selfhost/TypeChecker.zbr:8309
     var named_seen: bool = false;
 // zbr:selfhost/TypeChecker.zbr:8310
-    for (call.args.items) |arg| {
+    for (_zbr_l_call.args.items) |arg| {
 // zbr:selfhost/TypeChecker.zbr:8311
         var slot: i64 = pos;
 // zbr:selfhost/TypeChecker.zbr:8312
@@ -15164,7 +15164,7 @@ pub fn _zbr_fn_checkHttpRequestCtor(call: _zbr_ty_ExprCall, file: []const u8, li
 // zbr:selfhost/TypeChecker.zbr:8322
             if (_zebra_ge(pos, 4)) {
 // zbr:selfhost/TypeChecker.zbr:8323
-                ctx.addErr(file, cline, ccol, _str_concat("too many arguments to 'HttpRequest': expected at most 4 (method, path, content, query), found ", _zbr_show(@as(i64, @intCast(call.args.items.len))), _zbr_rt._allocator));
+                ctx.addErr(file, cline, ccol, _str_concat("too many arguments to 'HttpRequest': expected at most 4 (method, path, content, query), found ", _zbr_show(@as(i64, @intCast(_zbr_l_call.args.items.len))), _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:8324
                 return;
             }
@@ -15232,17 +15232,17 @@ pub fn _zbr_fn_moduleConstMsg(shown: []const u8, owner: []const u8) []const u8 {
 }
 
 // zbr:selfhost/TypeChecker.zbr:8354
-pub fn _zbr_fn_checkArgCount(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkArgCount(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:8355
-    if (_zbr_fn_isHttpRequestCtor(call, ctx)) {
+    if (_zbr_fn_isHttpRequestCtor(_zbr_l_call, ctx)) {
 // zbr:selfhost/TypeChecker.zbr:8356
-        _zbr_fn_checkHttpRequestCtor(call, file, line, ctx);
+        _zbr_fn_checkHttpRequestCtor(_zbr_l_call, file, line, ctx);
 // zbr:selfhost/TypeChecker.zbr:8357
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:8359
-    for (call.args.items) |arg| {
+    for (_zbr_l_call.args.items) |arg| {
 // zbr:selfhost/TypeChecker.zbr:8360
         if ((arg.name != null)) {
 // zbr:selfhost/TypeChecker.zbr:8361
@@ -15262,7 +15262,7 @@ pub fn _zbr_fn_checkArgCount(call: _zbr_ty_ExprCall, file: []const u8, line: i64
 // zbr:selfhost/TypeChecker.zbr:8367
     var ctor_name: []const u8 = "";
 // zbr:selfhost/TypeChecker.zbr:8368
-    switch (_zbr_val(call.callee)) {
+    switch (_zbr_val(_zbr_l_call.callee)) {
         .ident => |cid| {
 // zbr:selfhost/TypeChecker.zbr:8370
             is_ident = true;
@@ -15456,7 +15456,7 @@ pub fn _zbr_fn_checkArgCount(call: _zbr_ty_ExprCall, file: []const u8, line: i64
         }
     }
 // zbr:selfhost/TypeChecker.zbr:8470
-    const provided: i64 = @as(i64, @intCast(call.args.items.len));
+    const provided: i64 = @as(i64, @intCast(_zbr_l_call.args.items.len));
 // zbr:selfhost/TypeChecker.zbr:8486
     var callee_q: []const u8 = _str_concat(_str_concat("'", lookup_method, _zbr_rt._allocator), "'", _zbr_rt._allocator);
 // zbr:selfhost/TypeChecker.zbr:8487
@@ -20081,12 +20081,12 @@ pub fn _zbr_fn_containerArgExpected(recv: _zbr_ty_Type_, name: []const u8, idx: 
 }
 
 // zbr:selfhost/TypeChecker.zbr:10719
-pub fn _zbr_fn_checkContainerArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember, call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkContainerArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember, _zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:10720
     var idx: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:10721
-    for (call.args.items) |arg| {
+    for (_zbr_l_call.args.items) |arg| {
 // zbr:selfhost/TypeChecker.zbr:10722
         const expected: ?_zbr_ty_Type_ = _zbr_fn_containerArgExpected(recv, mem.member, idx);
 // zbr:selfhost/TypeChecker.zbr:10723
@@ -20138,7 +20138,7 @@ pub fn _zbr_fn_checkContainerArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember, 
 }
 
 // zbr:selfhost/TypeChecker.zbr:10747
-pub fn _zbr_fn_checkJsonBuilderArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember, call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkJsonBuilderArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember, _zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:10748
     if ((!(_zbr_val(recv) == .json_value))) {
@@ -20175,19 +20175,19 @@ pub fn _zbr_fn_checkJsonBuilderArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember
         want = 2;
     }
 // zbr:selfhost/TypeChecker.zbr:10763
-    if ((@as(i64, @intCast(call.args.items.len)) != want)) {
+    if ((@as(i64, @intCast(_zbr_l_call.args.items.len)) != want)) {
 // zbr:selfhost/TypeChecker.zbr:10764
-        ctx.addErr(file, eline, ecol, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat("JsonValue.", m, _zbr_rt._allocator), " takes ", _zbr_rt._allocator), _zbr_show(want), _zbr_rt._allocator), " argument(s), found ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(call.args.items.len))), _zbr_rt._allocator));
+        ctx.addErr(file, eline, ecol, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat("JsonValue.", m, _zbr_rt._allocator), " takes ", _zbr_rt._allocator), _zbr_show(want), _zbr_rt._allocator), " argument(s), found ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(_zbr_l_call.args.items.len))), _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:10765
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:10766
     if (is_put) {
 // zbr:selfhost/TypeChecker.zbr:10767
-        _ = _zbr_fn_checkExpr(_zbr_at(call.args.items, 0).value, _zbr_ty_Type_.string_, file, eline, ecol, ctx);
+        _ = _zbr_fn_checkExpr(_zbr_at(_zbr_l_call.args.items, 0).value, _zbr_ty_Type_.string_, file, eline, ecol, ctx);
     }
 // zbr:selfhost/TypeChecker.zbr:10768
-    const va: _zbr_ty_Expr = _zbr_at(call.args.items, (want - 1)).value;
+    const va: _zbr_ty_Expr = _zbr_at(_zbr_l_call.args.items, (want - 1)).value;
 // zbr:selfhost/TypeChecker.zbr:10769
     if ((std.mem.eql(u8, m, "put") or std.mem.eql(u8, m, "append"))) {
 // zbr:selfhost/TypeChecker.zbr:10770
@@ -20246,7 +20246,7 @@ pub fn _zbr_fn_checkJsonBuilderArgs(recv: _zbr_ty_Type_, mem: _zbr_ty_ExprMember
 }
 
 // zbr:selfhost/TypeChecker.zbr:10799
-pub fn _zbr_fn_checkSysArgv(mem: _zbr_ty_ExprMember, call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkSysArgv(mem: _zbr_ty_ExprMember, _zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:10800
     const m: []const u8 = mem.member;
@@ -20285,14 +20285,14 @@ pub fn _zbr_fn_checkSysArgv(mem: _zbr_ty_ExprMember, call: _zbr_ty_ExprCall, fil
         shape = _str_concat(_str_concat("sys.", m, _zbr_rt._allocator), "([\"git\", \"status\"], \"path/to/dir\")", _zbr_rt._allocator);
     }
 // zbr:selfhost/TypeChecker.zbr:10816
-    if ((@as(i64, @intCast(call.args.items.len)) != want)) {
+    if ((@as(i64, @intCast(_zbr_l_call.args.items.len)) != want)) {
 // zbr:selfhost/TypeChecker.zbr:10817
-        ctx.addErr(file, eline, ecol, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("sys.", m, _zbr_rt._allocator), " takes ", _zbr_rt._allocator), _zbr_show(want), _zbr_rt._allocator), " argument(s), found ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(call.args.items.len))), _zbr_rt._allocator), " -- `", _zbr_rt._allocator), shape, _zbr_rt._allocator), "`", _zbr_rt._allocator));
+        ctx.addErr(file, eline, ecol, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("sys.", m, _zbr_rt._allocator), " takes ", _zbr_rt._allocator), _zbr_show(want), _zbr_rt._allocator), " argument(s), found ", _zbr_rt._allocator), _zbr_show(@as(i64, @intCast(_zbr_l_call.args.items.len))), _zbr_rt._allocator), " -- `", _zbr_rt._allocator), shape, _zbr_rt._allocator), "`", _zbr_rt._allocator));
 // zbr:selfhost/TypeChecker.zbr:10818
         return;
     }
 // zbr:selfhost/TypeChecker.zbr:10819
-    const at: _zbr_ty_Type_ = _zbr_fn_inferExpr(_zbr_at(call.args.items, 0).value, ctx);
+    const at: _zbr_ty_Type_ = _zbr_fn_inferExpr(_zbr_at(_zbr_l_call.args.items, 0).value, ctx);
 // zbr:selfhost/TypeChecker.zbr:10820
     var wrong: bool = _zbr_fn_isPrimitive(at);
 // zbr:selfhost/TypeChecker.zbr:10821
@@ -20320,7 +20320,7 @@ pub fn _zbr_fn_checkSysArgv(mem: _zbr_ty_ExprMember, call: _zbr_ty_ExprCall, fil
 // zbr:selfhost/TypeChecker.zbr:10829
     if ((want == 2)) {
 // zbr:selfhost/TypeChecker.zbr:10830
-        _ = _zbr_fn_checkExpr(_zbr_at(call.args.items, 1).value, _zbr_ty_Type_.string_, file, eline, ecol, ctx);
+        _ = _zbr_fn_checkExpr(_zbr_at(_zbr_l_call.args.items, 1).value, _zbr_ty_Type_.string_, file, eline, ecol, ctx);
     }
 }
 
@@ -20381,11 +20381,11 @@ pub fn _zbr_fn_optionalSlotPayload(class_name: []const u8, method_name: []const 
 }
 
 // zbr:selfhost/TypeChecker.zbr:10858
-pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
+pub fn _zbr_fn_checkCallExpr(_zbr_l_call: _zbr_ty_ExprCall, file: []const u8, line: i64, ctx: *_zbr_ty_InferCtx) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:10865
-    if (_zbr_val(call.callee) == .ident) {
-        const nci = call.callee.ident;
+    if (_zbr_val(_zbr_l_call.callee) == .ident) {
+        const nci = _zbr_l_call.callee.ident;
 // zbr:selfhost/TypeChecker.zbr:10866
         if (((ctx.hasLocal(nci.name) and (ctx.fnParamListAny("", nci.name) == null)) and (!ctx.hasClassAny(nci.name)))) {
 // zbr:selfhost/TypeChecker.zbr:10867
@@ -20411,7 +20411,7 @@ pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64
         }
     }
 // zbr:selfhost/TypeChecker.zbr:10877
-    for (call.args.items) |arg| {
+    for (_zbr_l_call.args.items) |arg| {
 // zbr:selfhost/TypeChecker.zbr:10878
         if ((arg.name != null)) {
 // zbr:selfhost/TypeChecker.zbr:10879
@@ -20429,7 +20429,7 @@ pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64
 // zbr:selfhost/TypeChecker.zbr:10886
     var ctor_cls: []const u8 = "";
 // zbr:selfhost/TypeChecker.zbr:10887
-    switch (_zbr_val(call.callee)) {
+    switch (_zbr_val(_zbr_l_call.callee)) {
         .ident => |cid| {
 // zbr:selfhost/TypeChecker.zbr:10889
             lookup_class = ctx.current_class;
@@ -20459,7 +20459,7 @@ pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64
 // zbr:selfhost/TypeChecker.zbr:10903
                 if ((std.mem.eql(u8, nsid.name, "sys") and (!ctx.hasLocal("sys")))) {
 // zbr:selfhost/TypeChecker.zbr:10904
-                    _zbr_fn_checkSysArgv(mem, call, file, line, ctx);
+                    _zbr_fn_checkSysArgv(mem, _zbr_l_call, file, line, ctx);
                 }
 // zbr:selfhost/TypeChecker.zbr:10905
                 _zbr_fn_checkNamespaceMember(nsid.name, mem, ctx);
@@ -20520,13 +20520,13 @@ pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64
                     }
                 }
 // zbr:selfhost/TypeChecker.zbr:10937
-                _zbr_fn_checkContainerArgs(recv, mem, call, file, line, ctx);
+                _zbr_fn_checkContainerArgs(recv, mem, _zbr_l_call, file, line, ctx);
 // zbr:selfhost/TypeChecker.zbr:10938
-                _zbr_fn_checkJsonBuilderArgs(recv, mem, call, file, line, ctx);
+                _zbr_fn_checkJsonBuilderArgs(recv, mem, _zbr_l_call, file, line, ctx);
 // zbr:selfhost/TypeChecker.zbr:10939
                 if (!std.mem.eql(u8, sk, "")) {
 // zbr:selfhost/TypeChecker.zbr:10940
-                    const aerr: []const u8 = _zbr_fn_stdlibArityError(sk, mem.member, @as(i64, @intCast(call.args.items.len)));
+                    const aerr: []const u8 = _zbr_fn_stdlibArityError(sk, mem.member, @as(i64, @intCast(_zbr_l_call.args.items.len)));
 // zbr:selfhost/TypeChecker.zbr:10941
                     if (!std.mem.eql(u8, aerr, "")) {
 // zbr:selfhost/TypeChecker.zbr:10942
@@ -20556,7 +20556,7 @@ pub fn _zbr_fn_checkCallExpr(call: _zbr_ty_ExprCall, file: []const u8, line: i64
 // zbr:selfhost/TypeChecker.zbr:10952
     var idx: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:10953
-    for (call.args.items) |arg| {
+    for (_zbr_l_call.args.items) |arg| {
 // zbr:selfhost/TypeChecker.zbr:10954
         var expected: ?_zbr_ty_Type_ = null;
 // zbr:selfhost/TypeChecker.zbr:10955

@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a local, parameter or loop variable named `call` broke every lambda declared
+  where it was visible (zig: "shadows local constant", "duplicate struct member name 'call'")
+  (BUG-846); a lambda calling another capturing lambda held in a local failed inside zig with
+  "unused function parameter" (BUG-847); and in a class method, a lambda reading only `this`
+  could not be called from another lambda (BUG-848).
 - **A struct parameter and a `for ... in` variable are refused as constants** (BUG-844):
   assigning a field of one, or calling a method that may change its struct, is refused by
   `-c` naming the fix (`var p2 = p`; in a loop, `.set(i, ...)`). Both passed `-c` and failed

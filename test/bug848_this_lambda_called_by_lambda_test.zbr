@@ -1,0 +1,28 @@
+# BUG-848: in a class method, a lambda that reads only `this` -- `var f = def(): int = .k + 1`
+# -- was judged to capture nothing, so a second lambda calling it did not capture it either,
+# and zig refused: "'f' not accessible from inner function". Passed -c. The `this` capture
+# counts now. The control: a lambda that captures a plain local (it needed BUG-847's fix, as
+# any lambda calling a capturing lambda did).
+
+class Box
+    var k: int
+
+    cue init(k: int)
+        .k = k
+
+    def viaThis(): int
+        var f = def(): int = .k + 1
+        var both = def(): int = f() + f()
+        return both()
+
+    def viaLocal(): int
+        var j = .k
+        var f = def(): int = j + 1
+        var both = def(): int = f() + f()
+        return both()
+
+def main()
+    var b = Box(2)
+    assert b.viaThis() == 6
+    assert b.viaLocal() == 6
+    print("bug848: OK")

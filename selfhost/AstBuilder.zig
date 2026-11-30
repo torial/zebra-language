@@ -1478,14 +1478,14 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:698
                 switch (_zbr_val(se)) {
                     .call => |_ptr_call| {
-                        const call = _ptr_call.*;
+                        const _zbr_l_call = _ptr_call.*;
 // zbr:selfhost/AstBuilder.zbr:700
-                        switch (_zbr_val(call.callee)) {
+                        switch (_zbr_val(_zbr_l_call.callee)) {
                             .ident => |ei| {
 // zbr:selfhost/AstBuilder.zbr:702
                                 const new_callee: _zbr_ty_Expr = _zbr_ty_Expr{ .member = blk_box_22: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "member")) = _zbr_ty_ExprMember.init(_zbr_fn_zspan(), _bx0: { const _bv = target_expr; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }, ei.name); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_22 _bp; } };
 // zbr:selfhost/AstBuilder.zbr:703
-                                const call_copy: _zbr_ty_Expr = _zbr_ty_Expr{ .call = blk_box_23: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "call")) = _zbr_ty_ExprCall.init(_zbr_fn_zspan(), new_callee, call.args, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_23 _bp; } };
+                                const call_copy: _zbr_ty_Expr = _zbr_ty_Expr{ .call = blk_box_23: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "call")) = _zbr_ty_ExprCall.init(_zbr_fn_zspan(), new_callee, _zbr_l_call.args, 0); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_23 _bp; } };
 // zbr:selfhost/AstBuilder.zbr:704
                                 return _zbr_ty_Stmt{ .expr = blk_box_24: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Stmt, "expr")) = call_copy; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_24 _bp; } };
                             },
@@ -2003,11 +2003,11 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:1025
         switch (_zbr_val(e)) {
             .call => |_ptr_call| {
-                const call = _ptr_call.*;
+                const _zbr_l_call = _ptr_call.*;
 // zbr:selfhost/AstBuilder.zbr:1027
                 var tname: []const u8 = "";
 // zbr:selfhost/AstBuilder.zbr:1028
-                switch (_zbr_val(call.callee)) {
+                switch (_zbr_val(_zbr_l_call.callee)) {
                     .ident => |id| {
 // zbr:selfhost/AstBuilder.zbr:1030
                         tname = id.name;
@@ -2033,12 +2033,12 @@ pub const _zbr_ty_ASTBuilder = struct {
                     return null;
                 }
 // zbr:selfhost/AstBuilder.zbr:1039
-                if ((@as(i64, @intCast(call.args.items.len)) == 0)) {
+                if ((@as(i64, @intCast(_zbr_l_call.args.items.len)) == 0)) {
 // zbr:selfhost/AstBuilder.zbr:1040
                     return null;
                 }
 // zbr:selfhost/AstBuilder.zbr:1042
-                for (call.args.items) |a| {
+                for (_zbr_l_call.args.items) |a| {
 // zbr:selfhost/AstBuilder.zbr:1043
                     if ((a.name == null)) {
 // zbr:selfhost/AstBuilder.zbr:1044
@@ -2048,7 +2048,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:1045
                 var fields = _zbr_new(_ZbrList(_zbr_ty_StructFieldPat));
 // zbr:selfhost/AstBuilder.zbr:1046
-                for (call.args.items) |a| {
+                for (_zbr_l_call.args.items) |a| {
 // zbr:selfhost/AstBuilder.zbr:1047
                     fields.append(_zbr_rt._allocator, _zbr_ty_StructFieldPat.init(a.name.?, a.value)) catch @panic("OOM");
                 }

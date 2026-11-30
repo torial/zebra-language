@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-846. Next new bug: BUG-847.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-852. Next new bug: BUG-853.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -104,28 +104,65 @@
 
 ---
 
-### BUG-846: a local or parameter named `call` breaks every lambda declared in its scope, inside zig
-- **Status:** OPEN (filed 2026-11-30; found by Fable as "a captured `call` is a duplicate struct
-  member"; measured wider here).
-- **Why:** a lambda is emitted as a struct whose method is `pub fn call(cself: @This(), ...)`. Zig
-  refuses a declaration that shadows a local or parameter in an enclosing scope, so the closure's own
-  `call` collides with the user's whether or not the body reads it.
-- **Repro (all pass `-c`, all fail inside zig):**
-  - `var call = sys.args().len` / `var f = def(): int = 1` -> "declaration 'call' shadows local
-    constant from outer scope". The lambda captures nothing.
-  - `def g(call: int): int` / `var f = def(): int = 2` -> "... shadows function parameter".
-  - `var call = def(): int = k + 1` / `var twice = def(): int = call() + call()` (capturing it) ->
-    "duplicate struct member name 'call'" -- Fable's original shape.
-  - A `capture` block declaring `var call: int = counter` -> the same duplicate member.
-- **Fix shape:** give a user local, parameter or capture named `call` a reserved spelling at its
-  declaration, capture field, capture init and every read, so the closure's `pub fn call` (which host
-  code and the V route both name) stays put. A missed site is a loud zig error, not a wrong answer.
-  The alternative -- refusing `call` as a local name -- reserves a word, and is Sean's to decide.
-- **Fixture ready:** `test/bug846_capture_named_call_test.zbr` is drafted (in a scratch worktree; lands
-  with the fix): an implicit capture read and called, a `call2` control, a `capture`-block `call` the
-  body changes, and a `call` local in a class method.
-- **Control when fixing:** a local named `call2` / `caller` and a method named `call` on a class, both
-  unchanged in the emit.
+### BUG-852: a local or parameter named like a METHOD or STATIC of its enclosing class passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-30; found by Fable writing BUG-850's attacker).
+- **Repro:** in a class with `def step()`, a method's `var step = def(): int = j + 1` -- zig "local
+  constant shadows declaration of 'step'"; a parameter `step: IntFn` -- "function parameter shadows
+  declaration of 'step'"; a local `make` beside `static def make()` -- the same. Any name. A local
+  named like a top-level FREE function builds and runs (it is prefixed `_zbr_fn_`). Repros:
+  `.zebra-tmp/b841/z_lm.zbr`, `z_pm.zbr`, `z_ls.zbr`; `z_lf.zbr` is the free-function control.
+- **Why:** a class's methods are declarations of its Zig struct, and zig refuses a local or
+  parameter that shadows one. BUG-846 is the same rule met by the closure struct's `call`.
+- **Fix shape:** widen BUG-846's reserved spelling from `call` to "a binder named like a member of
+  the enclosing class" (CodeGen.localZigName becomes a Generator method that knows the owner), so
+  BUG-850's attacker runs as written on the Zig route. The alternative, refusing the name at `-c`,
+  would leave BUG-850 reachable only through `call`.
+- **Control when fixing:** the same names as locals in a function outside any class, and a method
+  calling the same-named method of its class (`.step()`) where no local shadows it.
+
+---
+
+### BUG-851: V route: a top-level def named like a PUBLIC function of V's builtin module fails in V under "nothing refused"
+- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's. The public half of BUG-752
+  (private builtin names are already moved aside).
+- **Repro:** `def copy`, `error`, `free`, `recover`, `arguments`, `intMax`, `atExit`,
+  `compareStrings`, `isnil`, `malloc` -- V: "cannot redefine builtin public function"; the Zig run
+  prints all of them. `.zebra-tmp/b841/p_vpub.zbr`.
+- **Fix shape (Fable, under way):** freeFnName moves such a def to `name_`, a def used as a value
+  follows it, and v_check's names row compares the list with the V in use.
+- **Control when fixing:** the Zig route's output for the repro.
+
+---
+
+### BUG-849: `print` or a `${}` hole of a struct whose `cue toString` changes the struct passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-30; found by Fable widening BUG-840's fixtures).
+- **Repro:** `struct Tally` / `var n: int` / `cue toString(): str` that assigns `.n`; then
+  `print(t)` for a `var t`, a parameter or a call's result, or `"x ${t}"` -- each passes `-c`, and
+  zig refuses "expected type '*Tally', found '*const Tally'" (for `print`, inside the runtime's
+  `_zbr_show`). Only an explicit `t.toString()` on a `var` builds. Repros:
+  `.zebra-tmp/b841/t_var.zbr`, `t_call.zbr`, `t_hole_var.zbr`, `t_hole_call.zbr`, `t_param.zbr`,
+  `t_param_hole.zbr`; `t_tostr_var.zbr` is the one that builds.
+- **V route:** prints a `var` of such a struct, refuses the parameter and the call result by name.
+- **Fix shape:** a front-end refusal. The default is at the DECLARATION: a struct `cue toString`
+  that `structRecvTable` marks as changing its struct is refused, naming the fix. That catches every
+  implicit use, including a List of them printed, and also refuses the explicit `t.toString()` on
+  a `var` that builds today. So it is measured over the four repositories first; if real code uses
+  that form, the refusal moves to `print` / `${}` instead.
+- **Control when fixing:** a read-only struct toString, and a CLASS toString that assigns a field
+  (a reference, so legal), both still print.
+
+---
+
+### BUG-850: V route: a bare call to a local holding a lambda is written as the enclosing class's same-named METHOD
+- **Status:** OPEN (filed 2026-11-30; found by Fable running BUG-846's fixture through `--target v`).
+  V route; Fable's.
+- **Repro:** a class with a METHOD `call`, and in another method a local `var call = def(): int =
+  ...` and a bare `call()`. CodeGenV.identCallStr tries "a method of the enclosing class" before "a
+  local declared with a lambda", so it writes `self.call()`. Once the capture builds, it is the wrong
+  callee, silently (40 where 6 is meant). Any name works the same way, not only `call`.
+- **Fix shape (Fable):** a function-typed local or parameter is checked before the class's methods.
+- **Control when fixing:** the Zig route's output for `test/bug846_capture_named_call_test.zbr`'s
+  `Box.twice`, and a bare call to the method itself where no local shadows it.
 
 ---
 

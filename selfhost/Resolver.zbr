@@ -735,7 +735,13 @@ class Resolver
                 .resolveStmts(plm.body_stmts)?
                 var _ = .lam_stack.pop()?
                 .method_scope = plm_saved
-                .last_lambda_captures = plm.captures.len + plm_frame.implicit.len
+                # BUG-848: a lambda that reads `this` captures it (finishCaptures adds
+                # `_zbr_this`), so it is not foldable: another lambda calling it must capture it,
+                # or zig says "'f' not accessible from inner function".
+                var plm_this: int = 0
+                if plm_frame.this_line > 0
+                    plm_this = 1
+                .last_lambda_captures = plm.captures.len + plm_frame.implicit.len + plm_this
             on PNode.expr_id as id
                 if not .isInScope(id.name)
                     .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "undefined name: '" + id.name + "'")))

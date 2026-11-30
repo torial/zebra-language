@@ -1,0 +1,96 @@
+# BUG-846 (Fable, 2026-11-30): a binder named `call` broke every lambda declared where it was
+# visible, inside zig -- a closure is a struct whose method is `pub fn call`, and zig refuses a
+# declaration that shadows a local or parameter ("shadows local constant from outer scope"), or
+# meets a capture field of the same name ("duplicate struct member name 'call'"). Passed -c.
+# A binder named `call` now has a reserved Zig spelling at its declaration and every read; each
+# kind of binder below sits in a scope with a lambda. The controls: a FIELD and a METHOD named
+# `call` keep their names -- the derived toString prints `call=`, and `b.call()` dispatches.
+
+@derive(Debug)
+struct Rec
+    var call: int = 0
+
+class Box
+    var k: int
+
+    cue init(k: int)
+        .k = k
+
+    # a local in a method; the lambda reads `this` (BUG-848's shape)
+    def twice(): int
+        var call = def(): int = .k + 1
+        var both = def(): int = call() + call()
+        return both()
+
+    # a METHOD named `call`, with a lambda inside it
+    def call(): int
+        var f = def(): int = .k * 10
+        return f()
+
+# a parameter
+def addOne(call: int): int
+    var f = def(): int = call + 1
+    return f()
+
+# a loop variable, an `as` binding, a destructured name and a catch binding
+def binders(xs: List(int), o: int?): int
+    var total = 0
+    for call in xs
+        var f = def(): int = call * 2
+        total = total + f()
+    for call in 0 : 2
+        var g = def(): int = call
+        total = total + g()
+    if o as call
+        var h = def(): int = call
+        total = total + h()
+    var (call, other) = (100, 1)
+    var k = def(): int = call + other
+    return total + k()
+
+def risky(): int throws
+    raise "boom"
+
+def caught(): str
+    return risky().toString()
+catch |call|
+    var m = def(): int = 3
+    return "caught " + m().toString()
+
+# a generator's parked local
+def gen(n: int): Iter(int)
+    var call = n
+    while call > 0
+        yield call
+        call = call - 1
+
+def main()
+    var k = sys.args().len
+    var call = def(): int = k + 1
+    var twice = def(): int = call() + call()
+    assert twice() == 4
+    var n = 10
+    var call2 = def(): int = n
+    var read = def(): int = call2() + 1
+    assert read() == 11
+    var counter = 0
+    var bump = def(): int
+        capture
+            var call: int = counter
+        call += 1
+        return call
+    assert bump() == 1
+    var dbl = def(call: int): int = call * 2
+    assert dbl(21) == 42
+    assert Box(2).twice() == 6
+    assert Box(2).call() == 20
+    assert addOne(4) == 5
+    var xs = [1, 2]
+    assert binders(xs, 5) == 6 + 1 + 5 + 101
+    assert caught() == "caught 3"
+    var seen = 0
+    for v in gen(3)
+        seen = seen + v
+    assert seen == 6
+    assert Rec(7).toString() == "Rec(call=7)"
+    print("bug846: OK")

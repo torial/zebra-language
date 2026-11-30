@@ -1706,6 +1706,9 @@ smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_str
 smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:28:7: error: `growTwice` called on the parameter `p`: a struct parameter is a constant, and Rect.growTwice may change its struct.'
 smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:32:5: error: a field of the parameter `f` assigned (`f.r.h`)'
 smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_struct_param_change_test.zbr:38:11: error: `grow` called on the loop variable `r`: a `for ... in` variable is a constant (a copy of the element)'
+smoke_run test/bug846_capture_named_call_test.zbr "bug846: OK"
+smoke_run test/bug847_closure_calls_captured_closure_test.zbr "bug847: OK"
+smoke_run test/bug848_this_lambda_called_by_lambda_test.zbr "bug848: OK"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

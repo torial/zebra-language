@@ -1,0 +1,19 @@
+# BUG-847: a lambda that calls a CAPTURING lambda held in a local -- `var g = def(): int =
+# f() + 1` -- passed -c and failed inside zig, "unused function parameter": the call was
+# emitted as the outer `f.call()` instead of through the closure's own capture field, so the
+# closure never read its `self`. Covered: one level, two levels, and a closure local that is
+# reassigned (shared through a cell) called from another lambda.
+
+def main()
+    var n = sys.args().len
+    var f = def(): int = n + 1
+    var g = def(): int = f() + 1
+    assert g() == 3
+    var h = def(): int = g() * 10
+    assert h() == 30
+    var step = def(): int = n + 100
+    var run = def(): int = step()
+    assert run() == 101
+    step = def(): int = n + 200
+    assert run() == 201
+    print("bug847: OK")
