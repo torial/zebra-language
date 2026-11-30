@@ -1,0 +1,169 @@
+# BUG-840: a struct one of whose methods assigns a field has every method `mut self` on the V
+# route, and V holds a parameter immutable -- so ANY method called on a parameter of such a
+# struct was "`p` is immutable" under "nothing refused". Every place a struct parameter can
+# stand as a receiver is below; each line prints what it read, and the caller's own struct is
+# printed at the end (nothing may have changed it). The Zig run is the control.
+struct Rect
+    var w: int
+    var h: int
+
+    cue toString(): str
+        return "<${.w}x${.h}>"
+
+    cue equals(o: Rect): bool
+        return .w == o.w and .h == o.h
+
+    cue at(i: int): int
+        if i == 0
+            return .w
+        return .h
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def area(): int
+        return .w * .h
+
+    def fits(o: Rect): bool
+        return .w <= o.w and .h <= o.h
+
+    def scaled(k: Scale): int
+        return .w * k.n
+
+    def grow()
+        .w = .w + 1
+
+class Scale
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+struct Frame
+    var pad: int
+
+    def around(p: Rect): str
+        return "frame ${.pad} around " + p.name()
+
+class Holder
+    var label: str
+
+    cue init(p: Rect)
+        .label = "held " + p.name()
+
+    def take(p: Rect, q: Rect): str
+        return "take " + p.name() + " " + q.area().toString()
+
+    static def make(p: Rect): str
+        return "static " + p.name()
+
+def risky(n: int): int throws
+    if n > 100
+        raise "too big"
+    return n
+
+def plain(p: Rect): str
+    return "plain " + p.name()
+
+def twice(p: Rect, q: Rect): str
+    return "twice " + p.name() + " " + q.name() + " " + p.fits(q).toString()
+
+def loopCond(p: Rect): str
+    var n = 0
+    while p.area() > n
+        n = n + 4
+    return "loop " + n.toString()
+
+def branches(p: Rect): str
+    if p.area() > 100
+        return "branches big"
+    else if p.area() == 6
+        return "branches six"
+    return "branches other"
+
+def shortCircuit(p: Rect, n: int): str
+    if n > 0 and p.area() == 6
+        return "short yes"
+    return "short no"
+
+def text(p: Rect): str
+    return "text ${p} " + p.toString()
+
+def shown(p: Rect)
+    print(p)
+
+def same(p: Rect, q: Rect): str
+    if p == q
+        return "same yes"
+    return "same no"
+
+def indexed(p: Rect): str
+    return "indexed " + p[0].toString() + " " + p[1].toString()
+
+def refArg(p: Rect, k: Scale): str
+    return "refarg " + p.scaled(k).toString()
+
+def lambdaParam(xs: List(Rect)): str
+    var f = def(q: Rect): str = "lambda param " + q.name()
+    return f(xs[0])
+
+def lambdaCapture(p: Rect): str
+    var f = def(): str = "lambda capture " + p.name()
+    return f()
+
+def guarded(p: Rect, k: int): str
+    var n = risky(k)?
+    return "guarded " + p.name() + " " + n.toString()
+catch |e|
+    return "guarded caught " + p.name()
+
+def handedOn(p: Rect): str
+    return plain(p) + " / " + p.name()
+
+def copied(p: Rect): str
+    var c = p
+    c.grow()
+    c.grow()
+    return "copied " + c.name() + " from " + p.name()
+
+def nilable(o: Rect?): str
+    if o as got
+        return "nilable " + got.name()
+    return "nilable nil"
+
+def main()
+    var r = Rect(2, 3)
+    r.grow()
+    r.w = 2
+    var big = Rect(9, 9)
+    var xs = List(Rect)()
+    xs.add(r)
+    var k = Scale(5)
+    var fr = Frame(1)
+    var h = Holder(r)
+    print(plain(r))
+    print(twice(r, big))
+    print(loopCond(r))
+    print(branches(r))
+    print(shortCircuit(r, 1))
+    print(shortCircuit(r, 0))
+    print(text(r))
+    shown(r)
+    print(same(r, big))
+    print(same(r, r))
+    print(indexed(r))
+    print(refArg(r, k))
+    print(lambdaParam(xs))
+    print(lambdaCapture(r))
+    print(guarded(r, 1))
+    print(guarded(r, 500))
+    print(handedOn(r))
+    print(copied(r))
+    print(nilable(r))
+    print(nilable(nil))
+    print(fr.around(r))
+    print(h.label)
+    print(h.take(r, big))
+    print(Holder.make(r))
+    print("caller still " + r.name())
+    print("bug840_v_struct_param: OK")

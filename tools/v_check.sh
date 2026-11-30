@@ -3312,6 +3312,109 @@ else
 fi
 if [ -n "$sif_bad" ]; then echo "struct-implements: FAILED --$sif_bad"; fail=1
 else echo "struct-implements: ok -- the probe, the attacker, the types attacker and the receiver attacker (18 + 18 + 12 + 3 lines) identical to their fresh Zig runs under -gc none and -gc boehm, each emit writing the copy and refusing nothing; a struct taken by reference refused by name with the run stopping on the reason; a struct with no implements clean"; fi
+echo "── a method on a struct PARAMETER on the V route (BUG-840): through a by-value copy when the method cannot change the struct, refused by name when it may ──"
+rows=$((rows + 1))
+# A struct one of whose methods assigns a field has EVERY method `mut self` on this route, and
+# V holds a parameter immutable: any method on a parameter of such a struct -- `p.name()`,
+# `print(p)`, `p[0]` through a cue -- was V's "`p` is immutable" under "nothing refused"
+# (found writing the struct-implements attacker, 2026-11-29). A parameter is a constant on the
+# Zig route too, so the call goes through a function that takes the struct by value and calls
+# the method on its own copy (CodeGenV.zbr structHelper, `zsm_<struct>_<method>`).
+#   - test/bug840_v_struct_param_test.zbr through both backends, stdout compared whole under -gc none
+#     and boehm: a def's, a method's, a static's, a constructor's and a lambda's parameter, a
+#     parameter a lambda captures, in a loop's condition, an else-if and a short circuit, as
+#     text (print, a hole, toString()), under `==` and an index cue, with a reference argument,
+#     inside a def with a method-level catch, handed on, copied to a local and changed there,
+#     and the caller's struct printed last. The emit must refuse nothing and must WRITE the
+#     helper call (a program that never reached the code under test would pass a comparison).
+#   - a method that MAY CHANGE its struct, called on a parameter: refused by name with the
+#     fix, the run stopping on the reason before it prints. The helper's copy would take the
+#     change and lose it; the Zig route turns the call away inside zig. "May change" is the
+#     Zig route's own receiver rule (CgHelpers.methodMutatesSelf), shared on purpose.
+#   - a field of a parameter assigned: refused by name (V said "`p` is immutable" under
+#     "nothing refused"; the Zig route turns it away inside zig).
+# Red-checked 2026-11-30 with the emitter rebuilt twice: the helper call turned off (the
+# attacker no longer builds: V's own "`p` is immutable") and the may-change test turned off
+# (the refused call is written through the helper and the run prints "inside rect 2x3": the
+# two grows lost, with nothing said).
+# CANNOT SEE: a `var` LOCAL of such a struct read inside a lambda (V's "`r` is immutable"
+# still: the lambda holds a copy where the Zig route shares the local, a wider difference of
+# this route's, reported 2026-11-30); a method the Zig route's rule calls changing that does
+# not change anything (`p + q` through a `cue plus` that builds a value, a method that
+# raises): the Zig route cannot build those on a parameter, so there is no control, and this
+# route refuses them with the same words.
+cat > "$OUT/sp_call.zbr" <<'ZBR'
+struct Rect
+    var w: int
+    var h: int
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+    def grow()
+        .w = .w + 1
+
+def bump(p: Rect): str
+    p.grow()
+    p.grow()
+    return "inside " + p.name()
+
+def main()
+    var r = Rect(2, 3)
+    print(bump(r))
+    print("after " + r.name())
+ZBR
+cat > "$OUT/sp_field.zbr" <<'ZBR'
+struct Rect
+    var w: int
+    var h: int
+
+    def name(): str
+        return "rect ${.w}x${.h}"
+
+def widen(p: Rect): str
+    p.w = 9
+    return "inside " + p.name()
+
+def main()
+    var r = Rect(2, 3)
+    print(widen(r))
+    print("after " + r.name())
+ZBR
+sp_bad=""
+sp_call_why='`grow` called on the parameter `p`: a struct parameter is a constant, and Rect.grow may change its struct'
+sp_field_why='a field of the parameter `p` assigned (`p.w`): a struct parameter is a constant'
+p=bug840_v_struct_param_test
+ok_line="${p%_test}: OK"
+cp "$WT/test/$p.zbr" "$OUT/$p.zbr"; rm -f "$OUT/${p}_prog.v"
+(cd "$OUT" && "$ZEBRA" $p.zbr > "$OUT/${p}_zig_out.txt" 2> "$OUT/${p}_zig_err.txt"); pzrc=$?
+(cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1)
+if [ "$pzrc" != 0 ] || [ "$(tail -1 "$OUT/${p}_zig_out.txt")" != "$ok_line" ]; then sp_bad="$sp_bad $p(NO CONTROL: the Zig run exited $pzrc without '$ok_line': $(tail -c 160 "$OUT/${p}_zig_err.txt" | tr '\n' ' '))"
+elif [ ! -f "$OUT/${p}_prog.v" ]; then sp_bad="$sp_bad $p(the emit wrote no .v: $(tail -1 "$OUT/${p}_emit.txt" | cut -c1-140))"
+elif [ "$(refusal_lines "$OUT/${p}_emit.txt" | wc -l)" != 0 ]; then sp_bad="$sp_bad $p(REFUSED: $(refusal_lines "$OUT/${p}_emit.txt" | head -1 | cut -c1-140))"
+elif ! grep -qF 'zsm_rect_name(p)' "$OUT/${p}_prog.v"; then sp_bad="$sp_bad $p(the emitted V writes no by-value call zsm_rect_name(p): the code under test was not reached)"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/${p}_prog.v" > "$OUT/${p}_${gc}_v_out.txt" 2> "$OUT/${p}_${gc}_v_err.txt"); pvrc=$?
+    if [ "$pvrc" != 0 ]; then sp_bad="$sp_bad $p-$gc(v exit $pvrc: $(grep -m1 -E 'error|panic' "$OUT/${p}_${gc}_v_err.txt" | cut -c1-160))"
+    elif ! diff -q "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" > /dev/null; then sp_bad="$sp_bad $p-$gc(stdout differs, V then Zig: $(diff "$OUT/${p}_${gc}_v_out.txt" "$OUT/${p}_zig_out.txt" | head -4 | cut -c1-160 | tr '\n' ' '))"; fi
+  done
+fi
+for q in sp_call sp_field; do
+  rm -f "$OUT/$q.v"; (cd "$OUT" && "$ZEBRA" --target v $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
+  why="$sp_call_why"; if [ "$q" = sp_field ]; then why="$sp_field_why"; fi
+  if [ ! -f "$OUT/$q.v" ]; then sp_bad="$sp_bad $q(the emit wrote no .v: $(tail -1 "$OUT/${q}_emit.txt" | cut -c1-140))"
+  elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF "$why"; then sp_bad="$sp_bad $q(the emit did not refuse it by name: $(refusal_lines "$OUT/${q}_emit.txt" | head -1 | cut -c1-140)$(grep -m1 'nothing refused' "$OUT/${q}_emit.txt" | cut -c1-60))"
+  elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF 'Copy the parameter to a local first: `var p2 = p`'; then sp_bad="$sp_bad $q(the refusal does not name the fix)"
+  else
+    for gc in none boehm; do
+      (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/$q.v" > "$OUT/${q}_${gc}_v_out.txt" 2> "$OUT/${q}_${gc}_v_err.txt"); qvrc=$?
+      if [ "$qvrc" = 0 ] || ! grep -qF "$why" "$OUT/${q}_${gc}_v_err.txt" || [ -s "$OUT/${q}_${gc}_v_out.txt" ]; then sp_bad="$sp_bad $q-$gc(the run did not stop with the reason before printing: exit $qvrc, stdout $(wc -c < "$OUT/${q}_${gc}_v_out.txt") bytes: $(head -1 "$OUT/${q}_${gc}_v_out.txt" | cut -c1-60) $(grep -m1 -E 'panic|error' "$OUT/${q}_${gc}_v_err.txt" | cut -c1-120))"; fi
+    done
+  fi
+done
+if [ -n "$sp_bad" ]; then echo "struct-param: FAILED --$sp_bad"; fail=1
+else echo "struct-param: ok -- the attacker ($(wc -l < "$OUT/${p}_zig_out.txt") lines) identical to its fresh Zig run under -gc none and -gc boehm, the emit writing the by-value call and refusing nothing; a method that may change its struct called on a parameter, and a field of a parameter assigned, each refused by name with the fix and the run stopping on the reason"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed

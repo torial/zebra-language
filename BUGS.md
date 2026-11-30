@@ -104,20 +104,6 @@
 
 ---
 
-### BUG-840: V route: any method called on a struct parameter whose struct has a field-assigning method is refused by V
-- **Status:** OPEN (filed 2026-11-29; found by Fable writing the V route's struct-implements attacker, on 5e5f77b)
-- **Repro:** a struct one of whose methods assigns a field (`def grow()` / `.w = .w + 1`), taken as a
-  plain parameter (`def f(p: Rect)`), and ANY method called on `p` -- `p.name()` included. `--target v`
-  reports "nothing refused"; V: "`p` is immutable, declare it with `mut`". Repro:
-  `C:/Projects/.zebra-tmp/sifv/param_ctl.zbr` (19 lines). No interface involved.
-- **Cause (Fable's reading):** every method of such a struct is emitted `mut self`, and the parameter
-  is a plain `p Rect`, so even a read-only method needs a `mut` receiver V will not take from it.
-- **Owner:** the V route (CodeGenV.zbr, Fable's). Filed here so it is in the ledger.
-- **Control when fixing:** the repro builds and matches its Zig run on both collectors; a method that
-  does assign through the parameter is still refused or copied as the Zig route's semantics say.
-
----
-
 ### BUG-838: `if iface is C as c` and `branch iface` / `on C as c` pass `-c` and fail inside zig
 - **Status:** OPEN (filed 2026-11-29; found writing `struct S implements I`, but the shape is a class's)
 - **Repro:** `interface Shape` / `def area(): float`; `class Circle implements Shape`;

@@ -1700,6 +1700,7 @@ smoke_run test/v_struct_implements_probe_test.zbr "v_struct_implements_probe: OK
 smoke_run test/v_struct_implements_test.zbr "v_struct_implements: OK"
 smoke_run test/v_struct_implements_types_test.zbr "v_struct_implements_types: OK"
 smoke_run test/v_struct_implements_this_test.zbr "v_struct_implements_this: OK"
+smoke_run test/bug840_v_struct_param_test.zbr "bug840_v_struct_param: OK"
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

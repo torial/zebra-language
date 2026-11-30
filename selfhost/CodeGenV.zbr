@@ -22,6 +22,7 @@
 use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName
 use CodeGen exposing parseFmtSpec
+use CgHelpers exposing methodMutatesSelf
 use Ast exposing Module, Decl, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
 
 # a callee's parameters, for named arguments and defaults at the call
@@ -247,6 +248,9 @@ class VGen
     var iface_decls: HashMap(str, DeclInterface)   # BUG-796: every interface by name (its methods' signatures, for ifaceHelper)
     var ifc_names: HashMap(str, str)     # BUG-796: "Iface.method" -> its by-value call helper's name ("" when it has none)
     var ifc_helpers: List(str)           # those helpers' V text, appended after the program
+    var struct_decls: HashMap(str, DeclStruct)   # BUG-840: every struct by name (its methods, for structHelper)
+    var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
+    var frozen: List(str)                # BUG-840: the V names of the enclosing def's and lambdas' parameters (V holds a parameter immutable)
     var show_fields: HashMap(str, List(str))   # BUG-746: a class's / struct's fields in declared order, for its printed text
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
@@ -334,6 +338,9 @@ class VGen
         .iface_decls = HashMap(str, DeclInterface)()
         .ifc_names = HashMap(str, str)()
         .ifc_helpers = List(str)()
+        .struct_decls = HashMap(str, DeclStruct)()
+        .zsm_names = HashMap(str, str)()
+        .frozen = List(str)()
         .show_fields = HashMap(str, List(str))()
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
@@ -855,6 +862,110 @@ class VGen
         .ifc_names.set(key, hn)
         return hn
 
+    # BUG-840: a struct one of whose methods assigns a field has EVERY method `mut self`
+    # (genStruct), and V holds a parameter immutable, so any method called on a parameter of
+    # such a struct -- `p.name()`, `print(p)`, `p[0]` through a cue -- was "`p` is immutable"
+    # under "nothing refused". A parameter is a constant on the Zig route too (the receiver
+    # there is `*const` unless the method may change the struct), so the call goes through a
+    # function that takes the struct BY VALUE and calls the method on its own mutable copy:
+    # an expression where it stood, in a loop's condition and inside a lambda alike (what
+    # ifaceHelper does for an interface value that is no lvalue).
+    #
+    # A method that MAY CHANGE its struct gets no helper: the copy would take the change and
+    # lose it, where the Zig route turns the call away (inside zig, today). "May change" is
+    # the Zig route's own receiver rule (CgHelpers.methodMutatesSelf: the body assigns, or
+    # calls something that could reach self -- coarse, and shared on purpose, so the two
+    # routes turn the same calls away and this one follows when that rule is refined), with
+    # this route's bodyAssignsField under it as the floor.
+    def mayChangeStruct(sname: str, mth: DeclMethod): bool
+        if mth.stmts as body
+            var saved = .current_fields
+            if .struct_decls.get(sname) as sd
+                .current_fields = fieldNames(sd.members)
+            var assigns: bool = .bodyAssignsField(body)
+            .current_fields = saved
+            if assigns
+                return true
+            if mth.mods.is_pure
+                return false   # (the Zig route's receiver is `*const` for a @pure method whatever it calls)
+            return methodMutatesSelf(body)
+        return false
+
+    def structMethod(sname: str, mname: str): DeclMethod?
+        if .struct_decls.get(sname) as sd
+            for mem in sd.members
+                branch mem
+                    on Decl.method as mth
+                        if mth.name == mname and not mth.mods.is_static
+                            return mth
+                    else
+                        pass
+        return nil
+
+    # The by-value helper's name for (struct, method), made at its first use and appended
+    # after the program. "" when this struct has no such method here (the call is written as
+    # before); "!" when the method may change its struct and "<>" when it has type
+    # parameters -- the call site refuses those by name, with its own line.
+    def structHelper(sname: str, mname: str): str
+        var key: str = sname + "." + mname
+        if .zsm_names.get(key) as known
+            return known
+        var hn: str = ""
+        if .structMethod(sname, mname) as mth
+            if mth.type_params.count() > 0
+                hn = "<>"
+            else if .mayChangeStruct(sname, mth)
+                hn = "!"
+            else
+                var vm: str = vSafe(mname)
+                if mname == "toString" and mth.params.count() == 0
+                    vm = "str"   # (genValueMethod's spelling of `cue toString()`)
+                hn = "zsm_" + snakeCase(sname) + "_" + vm
+                var ps: str = "zsm_r " + sname
+                var fw: str = ""
+                for p in mth.params
+                    # (genParams' spelling, without its rename table: this is no body of the
+                    # function being emitted)
+                    var pt: str = .vType(p.type_)
+                    var mut_: str = ""
+                    if .isRefType(p.type_)
+                        mut_ = "mut "
+                        if pt.startsWith("&")
+                            pt = pt.substring(1, pt.len)
+                    var pn: str = "zsm_" + vSafe(p.name)
+                    ps = ps + ", " + mut_ + pn + " " + pt
+                    if fw != ""
+                        fw = fw + ", "
+                    fw = fw + mut_ + pn
+                var ret: str = .retSpelling(.retType(mth))
+                var text: str = "fn " + hn + "(" + ps + ")"
+                if ret != ""
+                    text = text + " " + ret
+                text = text + " {\n\tmut zsm_m := zsm_r\n\t"
+                if ret != "" and ret != "!"
+                    text = text + "return "
+                text = text + "zsm_m." + vm + "(" + fw + ")"
+                if ret == "!"
+                    text = text + "!"
+                text = text + "\n}\n"
+                .ifc_helpers.add(text)
+        .zsm_names.set(key, hn)
+        return hn
+
+    # is this rendered receiver one of the enclosing def's or lambdas' parameters?
+    def isFrozen(rendered: str): bool
+        for f in .frozen
+            if f == rendered
+                return true
+        return false
+
+    # the words of the two refusals a call site makes for structHelper's "!" and "<>"
+    def refuseFrozenCall(code: str, sname: str, mname: str, recv: str, span: Span)
+        if code == "!"
+            .refuse("`" + mname + "` called on the parameter `" + recv + "`: a struct parameter is a constant, and " + sname + "." + mname + " may change its struct (its body assigns, or calls something that could reach the struct; the Zig route turns this call away inside zig). Copy the parameter to a local first: `var " + recv + "2 = " + recv + "`", span)
+        else
+            .refuse("a method with type parameters called on a struct parameter (" + sname + "." + mname + " on `" + recv + "`: copy the parameter to a local first)", span)
+
     def isIfaceName(name: str): bool
         for n in .iface_names
             if n == name
@@ -1063,6 +1174,7 @@ class VGen
                     .noteImpls(c.name, c.ifaces, c.type_params.count() > 0)
                 on Decl.struct_ as st
                     .struct_names.add(st.name)
+                    .struct_decls.set(st.name, st)
                     .noteImpls(st.name, st.ifaces, false)   # (a struct has no type parameters)
                     if vHasCue(st.members, "equals")
                         .cue_equals.set(st.name, true)
@@ -1424,6 +1536,9 @@ class VGen
         g.iface_decls = .iface_decls
         g.ifc_names = .ifc_names
         g.ifc_helpers = .ifc_helpers
+        g.struct_decls = .struct_decls
+        g.zsm_names = .zsm_names
+        g.frozen = .frozen
         g.sig_names = .sig_names
         g.sig_canon = .sig_canon
         g.emitted_globals = .emitted_globals
@@ -2262,10 +2377,12 @@ class VGen
         .fn_locals = List(str)()
         .local_types = HashMap(str, str)()
         .renames = HashMap(str, str)()   # a def's renames start empty; a param's (genParams) is re-made here
+        .frozen = List(str)()            # BUG-840: the parameters, under their V names
         for p in params
             .local_names.add(p.name)
             if .isEmittedGlobal(vSafe(p.name))
                 .renames.set(p.name, vSafe(p.name) + "_v")
+            .frozen.add(.localName(p.name))
             var pt: str = .vType(p.type_)
             if pt != ""
                 .local_types.set(p.name, pt)
@@ -2950,6 +3067,13 @@ class VGen
                         branch am.object
                             on Expr.this_
                                 .unnarrow("self." + vSafe(am.member))
+                            on Expr.ident as apid
+                                # BUG-840: a field of a struct PARAMETER assigned. V holds the
+                                # parameter immutable and said so itself ("`p` is immutable")
+                                # under "nothing refused"; the Zig route turns it away inside zig.
+                                var apt: str = .vTypeOf(am.object)
+                                if apt != "" and .isStructName(apt) and not .isHeapName(apt) and .isFrozen(.localName(apid.name))
+                                    .refuse("a field of the parameter `" + apid.name + "` assigned (`" + apid.name + "." + am.member + "`): a struct parameter is a constant (the Zig route turns this away inside zig). Copy the parameter to a local first: `var " + apid.name + "2 = " + apid.name + "`", a.span)
                             else
                                 pass
                     else
@@ -3945,6 +4069,14 @@ class VGen
         if bare.startsWith("&")
             bare = bare.substring(1, bare.len)
         if .own_tostring.get(bare) != nil
+            if vt == bare and .isMutStruct(bare) and .isFrozen(rendered)
+                # BUG-840: a parameter of a struct whose methods are `mut self`: its
+                # str() through the by-value helper (V holds the parameter immutable)
+                var sh: str = .structHelper(bare, "toString")
+                if sh == "!"
+                    .refuseOnce("the text of the parameter `" + rendered + "` (print, a `\${}` hole or toString()): a struct parameter is a constant, and " + bare + ".toString may change its struct (its body assigns, or calls something that could reach the struct; the Zig route turns this away inside zig). Copy the parameter to a local first: `var " + rendered + "2 = " + rendered + "`")
+                else if sh != "" and sh != "<>"
+                    return sh + "(" + rendered + ")"
             return rendered + ".str()"
         return .showFn(vt, true) + "(" + rendered + ")"
 
@@ -4657,7 +4789,13 @@ class VGen
         # a string concatenation -- and as nothing otherwise.
         var outer_types = .local_types
         .local_types = outer_types.copy()
+        var outer_frozen = .frozen               # BUG-840: the lambda's own parameters are V-immutable too
+        .frozen = outer_frozen.copy()
         for p in lam.params
+            var fpn: str = vSafe(p.name)
+            if .isEmittedGlobal(fpn)
+                fpn = fpn + "_v"                 # (genParams' rename, made below)
+            .frozen.add(fpn)
             .local_names.add(p.name)
             var lpt: str = .vType(p.type_)
             if lpt != ""
@@ -4689,6 +4827,7 @@ class VGen
                 body = "\n" + inner.sb.build()
         .local_names = saved_locals
         .local_types = outer_types
+        .frozen = outer_frozen
         return head + " {" + body + "}"
 
     # "text" -> 'text' with V's escapes: a $ or a ' inside is escaped
@@ -5517,6 +5656,22 @@ class VGen
                 if hargs != ""
                     return ifh + "(" + obj + ", " + hargs + ")"
                 return ifh + "(" + obj + ")"
+        if rtype != "" and .isMutStruct(rtype) and .isFrozen(obj)
+            # BUG-840: a method on a PARAMETER of a struct whose methods are `mut self`:
+            # through its by-value helper, or refused by name when the method may change
+            # the struct (an operator or index cue arrives here too: the checker rewrote it
+            # to a call of the cue's method)
+            var sfh: str = .structHelper(rtype, name)
+            if sfh == "!" or sfh == "<>"
+                .refuseFrozenCall(sfh, rtype, name, obj, span)
+            else if sfh != ""
+                var skey: str = "." + vSafe(name)
+                if .sigs.get(rtype + "." + vSafe(name)) != nil
+                    skey = rtype + "." + vSafe(name)
+                var sargs: str = .argsStr(args, skey)
+                if sargs != ""
+                    return sfh + "(" + obj + ", " + sargs + ")"
+                return sfh + "(" + obj + ")"
         if (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not .in_cond and .mutatesReceiver(rtype, name)
             # V takes a mutating call on an lvalue only: the receiver (a call's
             # result, an unwrap) is bound first, on a line before the statement

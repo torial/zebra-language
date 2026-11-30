@@ -6,6 +6,42 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-840: V route: any method called on a struct parameter whose struct has a field-assigning method was refused by V -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed 2026-11-29; found by Fable writing the V route's
+  struct-implements attacker). The V route's own; nothing changed on the Zig route.
+- **Repro:** a struct one of whose methods assigns a field (`def grow()` / `.w = .w + 1`), taken as
+  a plain parameter (`def f(p: Rect)`), and ANY method called on `p` -- `p.name()`, `print(p)`, a
+  `\${p}` hole, `p[0]` through a `cue at`. `--target v` said "nothing refused"; V: "`p` is
+  immutable, declare it with `mut`". A lambda's parameter and a parameter a lambda captures alike.
+- **Cause:** every method of such a struct is emitted `mut self` (a method that calls a changing
+  one needs the receiver mutable too), and V holds a parameter immutable.
+- **Fix:** CodeGenV.structHelper -- the call goes through a function that takes the struct BY
+  VALUE and calls the method on its own mutable copy (`zsm_<struct>_<method>`, one per pair,
+  written after the program; what ifaceHelper does for an interface value that is no lvalue), so
+  it is an expression where it stood: in a loop's condition, an else-if, a short circuit, a
+  lambda. The receiver is recognised as a parameter by name (`frozen`: the enclosing def's and
+  lambdas' parameters). showValue takes the same helper for the struct's text.
+- **Refused by name, with the fix** (`var p2 = p`): a method that MAY CHANGE its struct called on
+  a parameter -- the helper's copy would take the change and lose it, and the Zig route turns the
+  call away inside zig. "May change" is the Zig route's own receiver rule
+  (CgHelpers.methodMutatesSelf), shared on purpose so the two routes turn the same calls away,
+  with this route's bodyAssignsField under it. And a FIELD of a struct parameter assigned
+  (`p.w = 9`): V said "`p` is immutable" under "nothing refused".
+- **Fixture:** `test/bug840_v_struct_param_test.zbr` (`smoke_run`; 26 lines, the Zig run the control) and
+  `v-check` row `struct-param` (the fixture under both collectors, the emit required to write the
+  helper call; the two refusals by name, each run stopping on the reason). Red three times with a
+  rebuilt emitter: the helper call off, the may-change test off (the refused program then prints
+  "inside rect 2x3": two grows lost with nothing said), the field refusal off.
+- **Left, reported 2026-11-30:** a `var` LOCAL of such a struct read inside a lambda is still V's
+  "`r` is immutable" -- and behind it, a lambda on the V route holds a COPY of every local it
+  reads where the Zig route shares a written local (BUG-569), under "nothing refused".
+- **Zig route, seen on the way (the seat's):** changing a struct parameter (`p.grow()`,
+  `p.w = 9`) passes `-c` and fails inside zig; and the receiver rule is coarse enough that
+  `p + q` on two struct parameters (a `cue plus` that builds a value) and a method that raises
+  fail the same way with nothing assigned.
+
+---
+
 ### BUG-839: an interface-typed element store, and a lambda's interface parameter, did not convert the value -- FIXED 2026-11-29
 - **Status:** FIXED 2026-11-29 (filed and fixed the same day; found by Fable's struct-implements
   attacker on the V route). For a class from the start, not only for a struct.

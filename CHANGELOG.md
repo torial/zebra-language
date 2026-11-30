@@ -52,6 +52,13 @@ confirmed via `tools/bootstrap_check.sh`.
   so the struct is never what is passed. A struct that is also taken by reference (`^S`) is still
   refused there by name, its methods panicking with the reason (`v-check` row
   `struct-implements`: three programs against the Zig route under both collectors).
+- **V route, a method on a struct parameter (Fable; BUG-840):** `p.name()`, `print(p)`, a `${p}`
+  hole or `p[0]` on a parameter of a struct that has a field-assigning method was V's "`p` is
+  immutable" under "nothing refused" (every method of such a struct is `mut self` there). The
+  call now goes through a by-value copy, anywhere an expression can stand. A method that may
+  change its struct called on a parameter, and a field of a parameter assigned, are refused by
+  name with the fix (`var p2 = p`): a struct parameter is a constant on both routes (`v-check`
+  row `struct-param`).
 - **V route, faster list indexing (Fable):** `xs[i]` and `xs[i] = v` check the bounds once and
   reach the element directly, where V's checked access reloaded and multiplied on every access.
   zebra-sci's loops (`a @ b`, `solve`) take 0.33 to 0.65 of their former time, nothing slower;
