@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-840. Next new bug: BUG-841.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-845. Next new bug: BUG-846.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -101,6 +101,60 @@
   `pm.linalg` in the checker naming `exposing linalg`. Emitting is the one a Python port wants
   (`np.linalg.norm`).
 - **Control when fixing:** the repro prints 6; `pm.nope.norm(3)` is refused by name.
+
+---
+
+### BUG-841: V route: a lambda holds a COPY of every local it reads, where the Zig route shares a written local
+- **Status:** OPEN (filed 2026-11-30; found by Fable on the way to BUG-840). V route; Fable's.
+- **Repro:** `var n = 1` / `var f = def(): int = n + 100` / `n = 2` / `print(f())` prints 102 on the
+  Zig route (BUG-569 step 4: a captured local something writes is shared through a heap cell) and
+  101 on `--target v`, with nothing refused. A struct local changed by a field or rebound: the same.
+  Silent: wrong output, exit 0.
+- **Fix shape (Fable):** first a refusal by name for a captured local in CodeGen.computeBoxCandidates'
+  set (measured over the corpus before it lands), then cells.
+- **Attackers ready-made:** `test/bug569_shared_*_test.zbr` and `test/boundary/bv_closure_capture_shared.zbr`
+  (intent-authored) run under `--target v`.
+- **Control when fixing:** the Zig route's output for those files, unchanged.
+
+---
+
+### BUG-842: V route: a bare throwing call in a `var` initialiser under a method-level catch is written without `!`
+- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's.
+- **Repro:** a def with a method-level catch and `var n = risky(1)` (no `?`, legal since
+  BUG-467/729). The Zig route builds it; V refuses the emitted file with nothing refused by Zebra.
+- **Control when fixing:** the same def with `risky(1)?` and with no method-level catch.
+
+---
+
+### BUG-843: V route: a `var` local of a struct whose methods change it, read inside a lambda, is "`r` is immutable" in V
+- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's. Left loud on purpose:
+  making it build without BUG-841 would read a stale copy.
+- **Control when fixing:** the Zig route's output.
+
+---
+
+### BUG-844: changing a struct PARAMETER (`p.w = 9`, `p.grow()`) passes `-c` and fails inside zig
+- **Status:** OPEN (filed 2026-11-30; found by Fable on the V route's BUG-840).
+- **Repro:** `def widen(p: Rect)` / `p.w = 9` -- zig: "cannot assign to constant";
+  `def bump(p: Rect)` / `p.grow()` where `grow` assigns `.w` -- zig: "expected type '*Rect', found
+  '*const Rect'". A struct parameter is a constant; the fix the user needs is `var p2 = p`.
+- **Fix shape:** a checker refusal beside BUG-354's (assigning to a parameter), keyed on the receiver
+  rule after BUG-845 makes it precise, so a read-only call stays legal.
+- **Control when fixing:** a read-only method on the same parameter builds; a local copy changed builds.
+
+---
+
+### BUG-845: the struct receiver rule takes read-only methods for mutating ones, so they cannot be called on a struct parameter
+- **Status:** OPEN (filed 2026-11-30; found by Fable).
+- **Repro:** on a struct PARAMETER (or anything constant), each fails inside zig with "expected type
+  '*T', found '*const T'", and nothing in any of them assigns:
+  a `cue toString` that calls `.x.toString()`; `p + q` where `cue plus` returns `Vec(...)` (a
+  constructor call counts as a call that could reach self -- `def add(p: Vec, q: Vec) = p + q` does
+  not build); a method that raises (`raise` falls to the rule's catch-all).
+- **Cause:** CgHelpers.methodMutatesSelf -- ANY call keeps a method at `*Owner`, and `raise_` /
+  `try_catch` reach `else -> true`.
+- **Control when fixing:** a method that calls a mutating sibling stays `*`; `cue at` on a parameter
+  (already builds) unchanged.
 
 ---
 
