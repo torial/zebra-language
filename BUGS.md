@@ -46,35 +46,6 @@
 
 ---
 
-### BUG-826: `.set(i, v)` on a List of a union, reached through a dep module's struct, interns `v` as a str
-- **Status:** OPEN (filed 2026-11-28; found writing the operator-cue lowering, not reduced yet)
-- **Repro (the real one):** in `selfhost/TypeChecker.zbr`, inside a class method, `on Expr.string_interp
-  as si` then `si.parts.set(pi, StringPart.expr_(nse))` -- `si` is Ast's `^ExprStringInterp`, `parts`
-  its `List(StringPart)`. `-c` passes; zig: "expected type '[]const u8', found 'Ast._zbr_ty_StringPart'"
-  -- the emit wraps the value in `_intern(...)`, the str path. A single-module probe of the same shape
-  (a union list field of a struct reached through a branch binding) builds and runs: the trigger is
-  likely the receiver's element type coming from ANOTHER module, which codegen's `.set` dispatch does
-  not see and treats as a str list.
-- **Workaround:** `TypeChecker.CueLowerer.lcExpr` rebuilds the parts list (`# BUG-826`).
-- **Control when fixing:** reduce to two modules first; the repro builds, and a `List(str).set` is still
-  interned.
-
----
-
-### BUG-825: an optional pointer passed to an optional parameter (`^T?` into `T?`) passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-28; found writing the operator-cue lowering)
-- **Repro:** `struct Holder` with `var p: ^Node?`; `def show(n: Node?): int`; `show(h.p)`. `-c` exits 0;
-  a build fails inside zig: "expected type '?T', found '?*T'". A non-optional `^Node` into a `Node`
-  parameter is dereferenced, and a `Node` into a `^Node?` field is boxed; the optional forms of both
-  are not.
-- **Workaround:** `TypeChecker.CueLowerer` unwraps each `^Expr?` field before passing it on
-  (`# BUG-825`).
-- **Fix shape:** deref through the optional at the call (`if (x) |p| p.* else null`), and box the other
-  way; or refuse it in the checker. Deref is better -- the program is unambiguous. Check the V route.
-- **Control when fixing:** the repro prints 7; a `Node?` into a `Node?` parameter is emitted unchanged.
-
----
-
 ### BUG-821: a parameter named like a method of its class passes `-c` and fails inside zig
 - **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, reproduced on fe5a48c)
 - **Repro:** `class R` with `var s: int = 0` and `def seed(seed: int)` / `this.s = seed`; `r.seed(4)`.

@@ -9818,8 +9818,9 @@ class CueLowerer
             on Expr.member as m
                 return Expr.member(ExprMember(m.span, .lcExpr(m.object), m.member))
             on Expr.slice as sl
-                # BUG-825: a `^Expr?` field passed to an `Expr?` parameter fails inside zig, so
-                # each optional child is unwrapped and set on the rebuilt node (here and below)
+                # Each optional child is unwrapped and set on the rebuilt node (here and below):
+                # written while BUG-825 made a `^Expr?` field into an `Expr?` parameter fail
+                # inside zig. That form works since 2026-11-29; this one is kept, as correct.
                 var nsl = ExprSlice(sl.span, .lcExpr(sl.object), nil, nil)
                 if sl.start as sl_a
                     nsl.start = .lcExpr(sl_a)
@@ -9872,8 +9873,9 @@ class CueLowerer
                 .lcExprs(tl.elems)
                 return e
             on Expr.string_interp as si
-                # BUG-826: `si.parts.set(i, part)` interned the part as a str inside zig, so the
-                # parts list is rebuilt rather than updated in place
+                # The parts list is rebuilt rather than updated in place: written while BUG-826
+                # interned `si.parts.set(i, part)` as a str (this function's local `parts:
+                # List(str)` misled the name lookup). Fixed 2026-11-29; this form is kept.
                 var before_s: int = .changes
                 var nparts: List(StringPart) = List(StringPart)()
                 for sp0 in si.parts

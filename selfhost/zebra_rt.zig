@@ -648,6 +648,20 @@ pub fn _zbr_iface_obj(v: anytype) _ZbrIfaceObj(@TypeOf(v)) {
     b.* = .{ ._type_tag = T._zbr_tag, .v = v };
     return b;
 }
+// BUG-825: a `^T?` (`?*T`) into a `T?` slot, and back. Codegen's optPtrMismatch decides,
+// from the checker's types, that one of these applies; a mismatch it misjudged fails here
+// at comptime rather than producing a wrong value.
+pub fn _zbr_opt_deref(x: anytype) ?@typeInfo(@typeInfo(@TypeOf(x)).optional.child).pointer.child {
+    return if (x) |p| p.* else null;
+}
+pub fn _zbr_opt_box(x: anytype) ?*@typeInfo(@TypeOf(x)).optional.child {
+    if (x) |v| {
+        const p = _allocator.create(@TypeOf(v)) catch @panic("OOM");
+        p.* = v;
+        return p;
+    }
+    return null;
+}
 fn _ZbrIfaceSelf(comptime T: type) type {
     return if (@hasDecl(T, "_zbr_boxed")) *T._zbr_boxed else *T;
 }

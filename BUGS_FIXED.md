@@ -6,6 +6,47 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-826: `.set(i, v)` on a List of a union, reached through a member, interned `v` as a str -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28, found writing the operator-cue lowering).
+- **Repro:** in a function that also declares `var parts: List(str)`, `it.parts.set(1, Part.num(9))`
+  where `it.parts` is a `List(Part)` (a union). `-c` passed; zig: "expected type '[]const u8', found
+  '_zbr_ty_Part'" -- the value went through `_intern(...)`, the str path. It was not about a second
+  module: the filing's guess. The real one was TypeChecker's CueLowerer, whose lcExpr declares a
+  local `parts` for a `|`-separated key.
+- **Cause:** the `.set` emit decided "str list" from the receiver's LAST name (`parts`), asking
+  whether a local or a field of the current class by that name is a `List(str)`. The checker's
+  locals are the function's, so a `parts` declared in another branch answered for `it.parts`.
+- **Fix:** the checker's type of the receiver decides first (`List(str)` interns, any other list does
+  not); the name lookups remain only for a receiver inference cannot type.
+- **Fixture:** `test/bug826_set_through_member_test.zbr` (`smoke_run`), with the control that a
+  `List(str)` reached as a field and as a local is still interned. Red on the pre-fix compiler.
+  Also checked in place: the original `si.parts.set(pi, StringPart.expr_(nse))` in CueLowerer,
+  emitted by the fixed compiler, has no `_intern`. The workaround there is kept (correct code).
+
+---
+
+### BUG-825: an optional pointer and an optional value (`^T?` / `T?`) met at a typed slot and failed inside zig -- FIXED 2026-11-29
+- **Status:** FIXED 2026-11-29 (filed 2026-11-28, found writing the operator-cue lowering).
+- **Repro:** `struct Holder` with `var p: ^Node?`; `def show(n: Node?): int`; `show(h.p)`. `-c` exited
+  0; zig: "expected type '?Node', found '?*Node'". The other way, `Holder(q)` with `q: Node?`: "expected
+  type '?*Node', found '?Node'".
+- **Cause:** `^T?` is Zig's `?*T` and `T?` its `?T`. The non-optional pair was converted (a `^T` read
+  dereferenced into a `T` slot, a `T` boxed into a `^T` one); nothing converted the optional pair.
+  (`^Node?` types as a pointer to an optional in the checker -- measured -- so both nestings count.)
+- **Fix:** `optPtrMismatch` (CodeGen) decides from the checker's types, and the runtime's
+  `_zbr_opt_deref` / `_zbr_opt_box` convert through the optional. Wired into the shared coercion
+  (`ifaceCoerces` / `genInterfaceArgCoercion`: call and method arguments, typed locals, returns,
+  field defaults), the constructor-argument hint, assignment to a local or field in both
+  directions, and both `List(T?).add` arms. `nil` passes unchanged.
+- **Fixture:** `test/bug825_opt_ptr_into_opt_test.zbr` (`smoke_run`): every site, both directions,
+  present and absent, and the control that a `T?` into a `T?` is unchanged. Red on the pre-fix
+  compiler. The CueLowerer workaround is kept (correct code).
+- **V route (not fixed here):** the optional forms are refused by V's compiler ("cannot use `Node` as
+  `?&Node`"), loudly, including a present value into a `^Node?` constructor argument; the
+  non-optional forms work there. Raised with Fable.
+
+---
+
 ### BUG-837: calling a local that holds a scalar passed `-c` and failed inside zig -- FIXED 2026-11-29
 - **Status:** FIXED 2026-11-29 (filed and fixed the same day: BUG-834's control).
 - **Repro:** `var count = 5` then `print(count(1))`. `-c` exited 0; zig: "type 'i64' not a function".

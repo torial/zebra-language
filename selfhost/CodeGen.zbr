@@ -6698,9 +6698,55 @@ struct Generator
         else
             w.emit(".{ .ptr = " + nm + ", .vtable = &_vtable_" + cn + "_" + ir.vt + " }")
 
+    # BUG-825: `^T?` is Zig `?*T` and `T?` is `?T`. A non-optional `^T` into a `T` slot is
+    # dereferenced and a `T` into a `^T` slot boxed; the OPTIONAL forms reached zig ("expected
+    # type '?Node', found '?*Node'"). 1 = the value is an optional pointer and the slot an
+    # optional value (deref through the optional); 2 = the other way (box); 0 = neither.
+    # Decided from the checker's type of the value, so any expression counts, not a field.
+    # `^T?` as the checker types it: a pointer to an optional (how `^Node?` parses, measured)
+    # or an optional pointer -- both are Zig's `?*T`.
+    def isOptPtrType(t: Type_): bool
+        if t is Type_.optional as o
+            return o is Type_.ref_to
+        if t is Type_.ref_to as r
+            return r is Type_.optional
+        return false
+
+    # (`^T?` may come out of the parse as either nesting; both read as an optional pointer.)
+    def optPtrMismatch(value: Expr, tr: TypeRef): int
+        if .infer_ctx == nil
+            return 0
+        if value is Expr.nil_
+            return 0   # `nil` coerces into either optional as it stands
+        var slot_opt: bool = false
+        var slot_ptr: bool = false
+        if tr is TypeRef.nilable as tn
+            slot_opt = true
+            slot_ptr = tn is TypeRef.ref_to
+        else if tr is TypeRef.ref_to as tp
+            if tp is TypeRef.nilable
+                slot_opt = true
+                slot_ptr = true
+        if not slot_opt
+            return 0
+        var vt: Type_ = inferExpr(value, .infer_ctx!)
+        var val_ptr: bool = isOptPtrType(vt)
+        var val_known: bool = true
+        if vt is Type_.optional as vo
+            val_known = not (vo is Type_.unknown_)
+        else if not val_ptr
+            return 0   # not an optional at all
+        if val_ptr and not slot_ptr
+            return 1
+        if slot_ptr and not val_ptr and val_known
+            return 2
+        return 0
+
     # BUG-784: whether genInterfaceArgCoercion would coerce `value` into `tr` -- the
     # decision alone, so a caller can pick a statement shape before writing anything.
     def ifaceCoerces(value: Expr, tr: TypeRef): bool
+        if optPtrMismatch(value, tr) != 0
+            return true   # BUG-825: not an interface, but the same shared coercion
         var t: TypeRef = tr
         if t is TypeRef.nilable as tn
             t = tn
@@ -6716,6 +6762,16 @@ struct Generator
     # BUG-784: an OPTIONAL interface (`Namer?`) takes the same fat pointer (or `.from`);
     # zig coerces it into the optional. Only the declared type's `?` is looked through.
     def genInterfaceArgCoercion(arg: Expr, param_type_in: TypeRef): bool
+        # BUG-825: an optional heap pointer and an optional value meet at a typed slot.
+        var opm: int = optPtrMismatch(arg, param_type_in)
+        if opm != 0
+            if opm == 1
+                w.emit("_zbr_opt_deref(")
+            else
+                w.emit("_zbr_opt_box(")
+            genExpr(arg)
+            w.emit(")")
+            return true
         var param_type: TypeRef = param_type_in
         if param_type is TypeRef.nilable as ptn
             param_type = ptn
@@ -10871,6 +10927,19 @@ struct Generator
                         genExpr(a.value)
                     w.emit(";\n")
                     return
+        # BUG-825: an optional POINTER (`^T?`, `?*T`) assigned to an optional VALUE (`T?`) --
+        # a local or a field -- is dereferenced through the optional, as at a typed slot.
+        if a.op == AssignOp.assign and .infer_ctx != nil and not (a.value is Expr.nil_)
+            var d825_t: Type_ = inferExpr(a.target, .infer_ctx!)
+            if d825_t is Type_.optional as d825_to
+                if not (d825_to is Type_.ref_to) and not (d825_to is Type_.unknown_)
+                    if isOptPtrType(inferExpr(a.value, .infer_ctx!))
+                        writeIndent()
+                        genExpr(a.target)
+                        w.emit(" = _zbr_opt_deref(")
+                        genExpr(a.value)
+                        w.emit(");\n")
+                        return
         # BUG-170: assigning a value struct into a `^T`/`^T?` field — heap-box it so
         # Zig gets a `*T`.  Only structs (value types) need this; class/union
         # payloads are already pointers (`^Class` is a hard error, so `^T` fields
@@ -10878,6 +10947,15 @@ struct Generator
         if a.op == AssignOp.assign and not (a.value is Expr.nil_)
             var bft = getAssignFieldType(a)
             if bft as bftr
+                # BUG-825: an OPTIONAL value into a `^T?` field: box it if it is there. The
+                # block below boxes a value it takes to be present (`_rp.* = q` on a `?T`).
+                if optPtrMismatch(a.value, bftr) == 2
+                    writeIndent()
+                    genRefSlot(a.target)
+                    w.emit(" = _zbr_opt_box(")
+                    genExpr(a.value)
+                    w.emit(");\n")
+                    return
                 if bftr is TypeRef.ref_to as binner
                     var box_tn: str? = nil
                     branch binner
@@ -11443,6 +11521,11 @@ struct Generator
     def genCallWithTypeHint(e: Expr, hint: TypeRef)
         if isSigTypeRef(hint)
             genSigValue(e)
+            return
+        # BUG-825: an optional value into a `^S?` slot (boxed), an optional pointer into an
+        # `S?` slot (dereferenced) -- the shared coercion's case, for a constructor argument.
+        if optPtrMismatch(e, hint) != 0
+            genInterfaceArgCoercion(e, hint)
             return
         # BUG-299: a struct VALUE passed where a `^S` / `^S?` parameter expects a pointer is
         # boxed, as a value assigned into a `^S` field already was (BUG-170). It reached Zig
@@ -19391,6 +19474,12 @@ struct Generator
                                         if t_opt
                                             t_ref = TypeRef.nilable(t_ref)   # BUG-792: a `Dog?` element
                                         t_iface_done = genInterfaceArgCoercion(args.at(0).value, t_ref)
+                                    else if t_opt and .infer_ctx != nil and isOptPtrType(inferExpr(args.at(0).value, .infer_ctx!))
+                                        # BUG-825: a `^T?` into a `List(T?)`: its value, through the optional
+                                        w.emit("_zbr_opt_deref(")
+                                        genExpr(args.at(0).value)
+                                        w.emit(")")
+                                        t_iface_done = true
                                 # List(Sig).add(closure / fn): converted, like any sig slot.
                                 if not t_iface_done and isSigType(list_elem_t)
                                     genSigValue(args.at(0).value)
@@ -20266,6 +20355,12 @@ struct Generator
                                         if add_opt
                                             add_ref = TypeRef.nilable(add_ref)   # BUG-792: a `Dog?` element
                                         add_iface_done = genInterfaceArgCoercion(args.at(0).value, add_ref)
+                                    else if add_opt and isOptPtrType(inferExpr(args.at(0).value, .infer_ctx!))
+                                        # BUG-825: a `^T?` into a `List(T?)`: its value, through the optional
+                                        w.emit("_zbr_opt_deref(")
+                                        genExpr(args.at(0).value)
+                                        w.emit(")")
+                                        add_iface_done = true
                         if not add_iface_done
                             genExpr(args.at(0).value)
                 w.emit(") catch @panic(\"OOM\")")
@@ -20535,7 +20630,20 @@ struct Generator
             # BUG-155: List.set(i, x) → list.items[@intCast(i)] = x  (in-place update,
             # the inverse of `at`).  Intern a str element to match `add`'s ownership.
             var set_is_str = false
-            if set_recv != nil
+            # BUG-826: the checker's type of the receiver decides first. The name lookups
+            # below take the receiver's LAST name -- `parts` in `si.parts` -- and ask whether a
+            # local or a field of the current class by that name is a List(str), so a
+            # `List(StringPart)` reached through a binding was interned as a str wherever the
+            # module had some `parts: List(str)`. They remain for a receiver inference cannot type.
+            var set_typed = false
+            if .infer_ctx != nil
+                var set_lt: Type_ = inferExpr(m.object, .infer_ctx!)
+                if set_lt is Type_.ref_to as set_lr
+                    set_lt = set_lr
+                if set_lt is Type_.list_ as set_le
+                    set_typed = true
+                    set_is_str = set_le is Type_.string_
+            if set_recv != nil and not set_typed
                 var sn2: str = set_recv!
                 if localIsListStr(sn2)
                     set_is_str = true

@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a `^T?` field read into a `T?` slot -- an argument, a typed local, a return, an
+  assignment, `List(T?).add` -- and a `T?` into a `^T?` slot failed inside zig ("expected type
+  '?Node', found '?*Node'"); the value is now dereferenced or boxed through the optional, as the
+  non-optional `^T` / `T` pair already was (BUG-825).
+- **Fixed:** `xs.parts.set(i, v)` on a list of a non-str type interned `v` as a str, and failed
+  inside zig, when the same function also had a local `parts: List(str)` (BUG-826).
 - **`struct X implements I`** (Sean): a struct converts to an interface it implements at every
   site a class does -- a local, a parameter, a return, a field and its default, an assignment,
   `List(I).add`, an optional interface, a super-interface, a generic interface, an interface of a

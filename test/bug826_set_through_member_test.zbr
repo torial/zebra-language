@@ -1,0 +1,43 @@
+# BUG-826: `.set(i, v)` judged whether to intern `v` as a str by the receiver's LAST name.
+# In `it.parts.set(...)` that is `parts`, and a LOCAL `parts: List(str)` anywhere in the same
+# function (the checker's locals are the function's, not the block's) made the union value
+# go through `_intern` -- zig: "expected type '[]const u8', found '_zbr_ty_Part'". Found in
+# TypeChecker's CueLowerer, whose lcExpr declares `parts` for a `|`-separated key.
+
+union Part
+    literal: str
+    num: int
+
+struct Interp
+    var parts: List(Part)
+
+class Holder
+    var parts: List(str)
+    cue init()
+        .parts = ["x", "y"]
+
+def show(p: Part): str
+    branch p
+        on Part.literal as t
+            return t
+        on Part.num as n
+            return "${n}"
+
+def run(kind: int): str
+    var it = Interp([Part.literal("a"), Part.num(1)])
+    if kind == 0
+        var parts: List(str) = "p|q".split("|")
+        return parts.join(",")
+    it.parts.set(1, Part.num(9))
+    it.parts.set(0, Part.literal("z"))
+    return show(it.parts[0]) + show(it.parts[1])
+
+def main()
+    print(run(0) + " " + run(1))
+    # the control: a List(str) reached the same way is still interned and kept
+    var h = Holder()
+    var parts: List(str) = ["k"]
+    h.parts.set(1, "w")
+    parts.set(0, "m")
+    print(h.parts.join(",") + " " + parts.join(","))
+    print("bug826: OK")

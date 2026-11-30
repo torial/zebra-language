@@ -1,0 +1,56 @@
+# BUG-825: `^T?` is Zig's `?*T` and `T?` its `?T`; the non-optional pair was converted (a
+# `^T` read into a `T` slot dereferenced, a `T` into a `^T` slot boxed) and the OPTIONAL pair
+# reached zig: "expected type '?Node', found '?*Node'" and the other way round. Every site
+# a typed value lands in, both directions, present and absent.
+
+struct Node
+    var v: int
+
+struct Holder
+    var p: ^Node?
+
+class Box
+    var n: Node? = nil
+
+def show(n: Node?): int
+    if n as nn
+        return nn.v
+    return 0 - 1
+
+def get(h: Holder): Node?
+    return h.p
+
+def mk(n: Node?): Holder
+    return Holder(n)
+
+def main()
+    var h = Holder(Node(7))
+    var e = Holder(nil)
+    # a `^T?` into a `T?` slot: dereferenced through the optional
+    print("param ${show(h.p)} ${show(e.p)}")
+    var a: Node? = h.p
+    var b = h.p
+    var r = get(h)
+    print("local ${show(a)} untyped ${show(b)} return ${show(r)} absent ${show(get(e))}")
+    if h.p as cc
+        print("if-as ${cc.v}")
+    var local: Node? = nil
+    local = h.p
+    var bx = Box()
+    bx.n = h.p
+    print("assign ${show(local)} field ${show(bx.n)}")
+    var xs: List(Node?) = []
+    xs.add(h.p)
+    xs.add(e.p)
+    print("list ${xs.count()} ${show(xs[0])} ${show(xs[1])}")
+    # a `T?` into a `^T?` slot: boxed if present
+    var q: Node? = Node(5)
+    var none: Node? = nil
+    var m = mk(q)
+    var mn = mk(none)
+    var g = Holder(nil)
+    g.p = q
+    print("box ctor ${show(m.p)} absent ${show(mn.p)} assign ${show(g.p)}")
+    # a `T?` into a `T?` slot is passed unchanged (the control)
+    print("plain ${show(q)} ${show(none)}")
+    print("bug825: OK")
