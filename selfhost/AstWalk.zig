@@ -29,6 +29,7 @@ const _zbr_ty_LambdaBody = _zbr_mod_Ast._zbr_ty_LambdaBody;
 const _zbr_ty_Stmt = _zbr_mod_Ast._zbr_ty_Stmt;
 const _zbr_ty_StmtIf = _zbr_mod_Ast._zbr_ty_StmtIf;
 const _zbr_ty_BinaryOp = _zbr_mod_Ast._zbr_ty_BinaryOp;
+const _zbr_ty_UnaryOp = _zbr_mod_Ast._zbr_ty_UnaryOp;
 const _zbr_ty_Decl = _zbr_mod_Ast._zbr_ty_Decl;
 const _zbr_ty_TypeRef = _zbr_mod_Ast._zbr_ty_TypeRef;
 // zbr:selfhost/AstWalk.zbr:64
@@ -3364,6 +3365,65 @@ pub fn _zbr_fn_exprHasSelfCallWith(e: _zbr_ty_Expr, rr: ?*_zbr_ty_RecvRule) bool
         },
         else => {
 // zbr:selfhost/AstWalk.zbr:1630
+            return false;
+        },
+    }
+}
+
+// zbr:selfhost/AstWalk.zbr:1634
+pub fn _zbr_fn_isComptimeModuleInit(e: _zbr_ty_Expr) bool {
+    @setRuntimeSafety(true);
+// zbr:selfhost/AstWalk.zbr:1635
+    switch (_zbr_val(e)) {
+        .int_lit => {
+// zbr:selfhost/AstWalk.zbr:1637
+            return true;
+        },
+        .float_lit => {
+// zbr:selfhost/AstWalk.zbr:1639
+            return true;
+        },
+        .bool_lit => {
+// zbr:selfhost/AstWalk.zbr:1641
+            return true;
+        },
+        .nil_ => {
+// zbr:selfhost/AstWalk.zbr:1643
+            return true;
+        },
+        .char_lit => {
+// zbr:selfhost/AstWalk.zbr:1645
+            return true;
+        },
+        .string_lit => {
+// zbr:selfhost/AstWalk.zbr:1647
+            return true;
+        },
+        .unary => |_ptr_un| {
+            const un = _ptr_un.*;
+// zbr:selfhost/AstWalk.zbr:1649
+            if ((un.op == _zbr_ty_UnaryOp.neg)) {
+// zbr:selfhost/AstWalk.zbr:1650
+                switch (_zbr_val(un.operand.*)) {
+                    .int_lit => {
+// zbr:selfhost/AstWalk.zbr:1652
+                        return true;
+                    },
+                    .float_lit => {
+// zbr:selfhost/AstWalk.zbr:1654
+                        return true;
+                    },
+                    else => {
+// zbr:selfhost/AstWalk.zbr:1656
+                        return false;
+                    },
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1657
+            return false;
+        },
+        else => {
+// zbr:selfhost/AstWalk.zbr:1659
             return false;
         },
     }

@@ -6,6 +6,65 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-853: a namespace was no scope -- its functions, types and vars could not be named bare inside it, a namespace var could not be read at all -- FIXED 2026-12-01
+
+- **Status:** FIXED 2026-12-01 (found 2026-11-30 while fixing BUG-852). Wider than filed: the
+  RESOLVER gave a namespace no scope of its own. QUICKSTART §41 says a namespace's methods call
+  each other bare, and its own Colors example builds a sibling struct bare (`Rgb(...)`); both
+  were "undefined name". The namespace's bodies were walked with the scopes the PREVIOUS class
+  left behind, so that class's field names passed `-c` there and failed inside zig; and a class
+  or struct declared in a namespace never had its bodies resolved at all. Positional construction
+  of a namespace's struct (`Geo.Pt(3)`) also failed inside zig -- the field lookup read only the
+  top level.
+- **Repro:** QUICKSTART documents `namespace` as supporting `var`, and its `MathUtils` example reads
+  `PI` bare inside `circleArea`. Every way of reading one fails:
+  ```zebra
+  namespace Geo
+      var scale: int = 3
+      def area(w: int): int
+          return w * scale          # -c: "undefined name: 'scale'"
+
+  def main()
+      print(Geo.scale)              # passes -c; zig: "struct 'Geo' has no member named 'scale'"
+  ```
+  `Geo.scale` from inside the namespace (`return w * Geo.scale`) fails inside zig the same way.
+- **Why (measured from the emit):** codegen declares the var inside the namespace struct under
+  the module-var spelling `_zbr_mv_scale`, and a qualified read emits the bare member `Geo.scale`.
+  The resolver does not put namespace vars in scope for the namespace's own functions.
+- **Coverage:** no corpus file declares a `var` in a namespace (`test/bug286_*` and
+  `test/bug587_*` have namespaces with none), so no gate has ever compiled one.
+  `doc_example_check` runs the QUICKSTART block and gets "undefined name: 'PI'", but it classes
+  every undefined name as an artifact of a fragment (most are prose references), so the
+  documented example's refusal is invisible by design.
+- **Control when fixing:** a fixture reading the var bare and qualified inside the namespace,
+  qualified from outside, and assigning it from outside then reading it back; a class `static
+  var` read the same ways (works today) as the control.
+
+---
+- **Fix:** the resolver has a namespace scope (`ns_scope`, between the class and module scopes,
+  as in the emitted Zig, where the namespace is a struct): every declaration of the namespace and
+  of the namespaces around it, collected before any body; the class and method scopes reset per
+  declaration; class and struct bodies inside resolved. Codegen emits a namespace var as a member
+  under its own name and gives a namespace's own names precedence over top-level ones (genIdent,
+  the generic and borrowed-closure call paths); a binder named like a namespace var takes BUG-852's
+  reserved spelling. Inference (`InferCtx.ns_path`) types a bare namespace var or function call
+  from the namespace's registered members. A namespace var whose initial value is not a literal
+  (or is missing) is REFUSED in the checker, naming module level and `static var`: the module-var
+  machinery that assigns computed values walks the top level only, so such a var would have been
+  declared `= undefined` and never set. `isComptimeModuleInit` moved to AstWalk for the checker.
+- **Measured:** `-c` verdicts before and after over the 23 files in this repo, zebra-ide and the
+  GameEngine that declare a namespace: nothing moved but the four BUG-853 fixtures.
+- **Fixtures:** `test/bug853_namespace_scope_test.zbr` (17 printed values: bare and qualified
+  members, a same-named top-level var and function, a parameter and a local shadowing the var, a
+  nested namespace, a class inside, assignment from outside, a `static var` control);
+  `test/fail_fixtures/bug853_{class_scope_leak,namespace_class_body,namespace_var_runtime}_test.zbr`.
+  The pre-fix compiler refused the first and accepted two of the three negatives.
+- **Not done:** the checker never checks a namespace's bodies at all -- BUG-854. The V route has
+  refuses `namespace` by name (flattening is its next step), but that refusal exits 0 and
+  writes the .v -- BUG-855, Fable's.
+
+---
+
 ### BUG-852: a local or parameter named like a member of its enclosing type or namespace failed inside zig -- FIXED 2026-11-30
 - **Status:** FIXED 2026-11-30 (found by Fable writing BUG-850's attacker).
 - **Repro:** in a class with `def step()`, a method's `var step = def(): int = j + 1` -- zig "local

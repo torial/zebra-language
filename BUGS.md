@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-853. Next new bug: BUG-854.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-854. Next new bug: BUG-858.** (BUG-855..857 reserved 2026-12-01 for Fable's V-route entries: a refused V emit exits 0 and leaves its file; a class `static var` read bare; `--output-dir` ignored by `--target v`.) (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,32 +46,33 @@
 
 ---
 
-### BUG-853: a namespace `var` cannot be read -- bare inside the namespace it is refused, qualified anywhere it fails inside zig
+### BUG-854: the checker never checks a namespace's bodies -- a type error inside one passes `-c` and `zebra diagnostics`
 
-- **Status:** OPEN (found 2026-11-30 while fixing BUG-852).
-- **Repro:** QUICKSTART documents `namespace` as supporting `var`, and its `MathUtils` example reads
-  `PI` bare inside `circleArea`. Every way of reading one fails:
+- **Status:** OPEN (found 2026-12-01 while fixing BUG-853).
+- **Repro:**
   ```zebra
   namespace Geo
-      var scale: int = 3
       def area(w: int): int
-          return w * scale          # -c: "undefined name: 'scale'"
+          var s: str = w          # -c: accepted; diagnostics: []
+          return w * 2
 
   def main()
-      print(Geo.scale)              # passes -c; zig: "struct 'Geo' has no member named 'scale'"
+      print(Geo.area(3))
   ```
-  `Geo.scale` from inside the namespace (`return w * Geo.scale`) fails inside zig the same way.
-- **Why (measured from the emit):** codegen declares the var inside the namespace struct under
-  the module-var spelling `_zbr_mv_scale`, and a qualified read emits the bare member `Geo.scale`.
-  The resolver does not put namespace vars in scope for the namespace's own functions.
-- **Coverage:** no corpus file declares a `var` in a namespace (`test/bug286_*` and
-  `test/bug587_*` have namespaces with none), so no gate has ever compiled one.
-  `doc_example_check` runs the QUICKSTART block and gets "undefined name: 'PI'", but it classes
-  every undefined name as an artifact of a fragment (most are prose references), so the
-  documented example's refusal is invisible by design.
-- **Control when fixing:** a fixture reading the var bare and qualified inside the namespace,
-  qualified from outside, and assigning it from outside then reading it back; a class `static
-  var` read the same ways (works today) as the control.
+  The build then fails inside zig. A class declared in a namespace is the same: an undefined
+  name in its method passed `-c` and was reported after emitting, by codegen ("cannot infer the
+  type of `nosuchname`") -- BUG-853 moved that one to the resolver; type errors are still unseen.
+- **Why:** `checkDecl` (TypeChecker.zbr) has arms for classes, structs, mixins, methods and vars,
+  and none for `Decl.namespace_`, so nothing inside a namespace reaches the statement checks.
+  Every front-end refusal is therefore missing there -- on the Zig route the user meets zig's
+  message about the generated file, and on the V route nothing may refuse at all.
+- **Fixing it needs:** a namespace arm that checks each inner declaration with the namespace's
+  members typed in scope (its vars, its functions' signatures, its types -- the names BUG-853
+  made resolvable bare), so a bare `scale` or `area(w)` is not "cannot infer". Measure the
+  new refusals over this repo, zebra-ide and the GameEngine before landing: no namespace body
+  has ever been checked, so the corpus may hold errors nothing reported.
+- **Control when fixing:** the repro above refused at its line under `-c` and `diagnostics`;
+  `test/bug853_namespace_scope_test.zbr` still clean (bare and qualified members typed).
 
 ---
 
@@ -193,6 +194,9 @@
   fixtures -- but a GUI or generated-code path may name runtime types bare.
 - **Control when fixing:** the repro refused at 3:13 by `-c` and `zebra diagnostics`; the same file
   with `exposing Pt, Other, mk` builds and runs; an undeclared name keeps its message.
+- **Struck again 2026-12-01 (BUG-853):** the compiler's own Resolver.zbr named `PNamespace` in a
+  parameter without taking it from `use Parser exposing ...`; `-c` passed and the regeneration
+  stopped inside zig ("use of undeclared identifier 'PNamespace'").
 
 ---
 

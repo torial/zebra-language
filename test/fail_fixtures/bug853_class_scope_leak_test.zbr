@@ -1,0 +1,14 @@
+# BUG-853: the resolver walked a namespace's bodies with the scope the PREVIOUS class left
+# behind, so `scale` -- Leftover's field -- passed -c here and failed inside zig.
+class Leftover
+    var scale: int = 9
+
+    def f(): int
+        return .scale
+
+namespace Geo
+    def area(w: int): int
+        return w * scale
+
+def main()
+    print(Geo.area(3))

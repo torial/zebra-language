@@ -24,7 +24,7 @@
 
 use Ast exposing StmtYield, Decl, DeclUse, TypeParam, DeclEnum, DeclUnion, DeclStruct, DeclClass, DeclVar, DeclMethod, DeclInit, DeclSig, DeclTypeAlias, EnumMember, UnionVariant, TypeRef, NamedTypeRef, GenericTypeRef, TupleTypeRef, AliasAppliedTypeRef, Module, Param, Modifiers, Span, Stmt, StmtAssign, StmtReturn, StmtIf, ElseIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, BranchOn, StructPat, StructFieldPat, StmtPrint, StmtRaise, StmtTryCatch, CatchClause, StmtAssert, StmtWith, StmtIn, StmtAllocate, StmtCopyOut, StmtDestruct, StmtContract, ContractKind, AssignOp, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprUnary, ExprIndex, ExprStringLit, ExprStringInterp, Arg, StringPart, StringKind, BinaryOp, UnaryOp, LambdaBody, ExprLambda, DeclNamespace, DeclInterface, DeclExtend, ExprOld, ExprOptChain
 use CgHelpers exposing intLitZig, setStructReceivers, setExtReceivers, StrSet, scanMutations, scanMutationsInto, scanMutationsInExpr, analyzeEscapes, assignOpStr, binaryOpStr, receiverNeedsVar, isStructValueType, nameUsedInStmts, isZigPrimitiveName, isStdlibNs, zigSafeName, nameEscapes, bodyHasAssert, isContainerTypeRef, methodMutatesSelf, isBuiltinTypeName
-use AstWalk exposing structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter, zigStmtNeedsSemicolon
+use AstWalk exposing isComptimeModuleInit, structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter, zigStmtNeedsSemicolon
 use TypeChecker exposing isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, ModuleTypes, ifaceKeyBase, buildModuleTypes, Type_, HashMapType_, InferCtx, TcResult, inferExpr, walkStmts, typeFromRef, bindDestructNames, jsonWantMode, jsonIdxTry, isString, numericJoin, numKind, numWidth, isNumLit, isWrapSatOp, intConvTarget, numTypeName, lambdaSigNameable, moduleStemOf, numLitZig, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, suffixZigType, sqliteOpenParamName, serveHostArgIndex, serveRestartArgIndex, listShapedMethodName
 
 
@@ -1698,34 +1698,7 @@ def isAllocatingModuleInit(e: Expr): bool
         else
             return false
 
-# A module-var initializer Zig can evaluate at container scope: a literal (an
-# interpolated string is its own variant), a negated numeric literal, nil.
-def isComptimeModuleInit(e: Expr): bool
-    branch e
-        on Expr.int_lit
-            return true
-        on Expr.float_lit
-            return true
-        on Expr.bool_lit
-            return true
-        on Expr.nil_
-            return true
-        on Expr.char_lit
-            return true
-        on Expr.string_lit
-            return true
-        on Expr.unary as un
-            if un.op == UnaryOp.neg
-                branch un.operand
-                    on Expr.int_lit
-                        return true
-                    on Expr.float_lit
-                        return true
-                    else
-                        return false
-            return false
-        else
-            return false
+# (isComptimeModuleInit moved to AstWalk -- BUG-853: the checker reads it too.)
 
 # The first `return <capture lambda>` reachable in a statement list (recursing
 # into if/branch bodies), or nil.  A returned lambda WITHOUT a capture is a plain
@@ -4562,6 +4535,13 @@ struct Generator
     var novalue_variants     : StrSet  # "UnionName.variant" entries with NO payload (BUG-214)
     var toplevel_fns         : StrSet  # names of top-level `def`s (BUG-220 prefixing)
     var in_namespace         : bool    # emitting inside a `namespace` struct (BUG-220: no prefix)
+    # BUG-853: the enclosing namespaces' declarations, " a b " -- the functions, vars and
+    # inner namespaces (emitted under their own names inside the namespace struct) and the
+    # types (under `_zbr_ty_`). A bare name that is one of them, and no local, is that
+    # declaration: the namespace's own `area` before a top-level `area`.
+    var ns_values            : str
+    var ns_types             : str
+    var ns_path              : str     # BUG-853: InferCtx.ns_path for bodies emitted here
     var toplevel_export_fns  : StrSet  # subset that must KEEP their source name (export/@node_export)
     var ref_fields           : StrSet  # "StructName.fieldName" entries where field is ^T (non-optional)
     var opt_ref_fields       : StrSet  # "StructName.fieldName" entries where field is ^T? (optional)
@@ -4714,6 +4694,9 @@ struct Generator
         .novalue_variants      = StrSet()
         .toplevel_fns          = StrSet()
         .in_namespace          = false
+        .ns_values             = ""
+        .ns_types              = ""
+        .ns_path               = ""
         .toplevel_export_fns   = StrSet()
         .ref_fields            = StrSet()
         .opt_ref_fields        = StrSet()
@@ -4976,9 +4959,59 @@ struct Generator
                     out = out + ndm.name + " "
                 on Decl.namespace_ as ndn
                     out = out + ndn.name + " "
+                on Decl.var_ as ndv
+                    out = out + ndv.name + " "   # BUG-853
                 else
                     pass
         return out
+
+    # BUG-853: the namespace's declarations added to the enclosing ones (see ns_values).
+    def withNsNames(ns: DeclNamespace): Generator
+        var vals: str = ns_values
+        var tys: str = ns_types
+        if vals == ""
+            vals = " "
+        if tys == ""
+            tys = " "
+        for part in ns.name.split(".")
+            vals = vals + part + " "
+        for nd in ns.decls
+            branch nd
+                on Decl.method as nm
+                    vals = vals + nm.name + " "
+                on Decl.var_ as nv
+                    vals = vals + nv.name + " "
+                on Decl.namespace_ as nn
+                    vals = vals + nn.name.split(".").at(0) + " "
+                on Decl.class_ as nc
+                    tys = tys + nc.name + " "
+                on Decl.struct_ as nst
+                    tys = tys + nst.name + " "
+                on Decl.enum_ as ne
+                    tys = tys + ne.name + " "
+                on Decl.union_ as nu
+                    tys = tys + nu.name + " "
+                on Decl.interface_ as ni
+                    tys = tys + ni.name + " "
+                else
+                    pass
+        # the namespace's ModuleTypes key: its dotted name, under the enclosing one's
+        var key: str = ns.name
+        var outer: str = ns_path.trim()
+        if outer != ""
+            var sp: int = outer.indexOf(" ")
+            if sp >= 0
+                outer = outer.substring(0, sp)
+            key = outer + "." + ns.name
+        var g = this except
+            ns_values = vals
+            ns_types = tys
+            ns_path = " " + key + " " + ns_path.trim() + " "
+        return g
+
+    # BUG-853: a bare name that an enclosing namespace declares, not bound by a local.
+    def isNsValueName(name: str): bool
+        return ns_values.contains(" " + name + " ") and not isLocalOrParamName(name)
 
     # BUG-852: an interface value's struct declares its methods, its super-interfaces'
     # forwarding methods, and VTable / from / check / vtablePtr. A super-interface is named
@@ -5139,6 +5172,8 @@ struct Generator
     # selfhost emit bug where `local = local except` emits an illegal
     # `local.*` deref; `this except` is fine because `this` is a pointer).
     def withInferCtx(ctx: InferCtx): Generator
+        if ns_path != ""
+            ctx.withNamespaces(ns_path)   # BUG-853
         var g = this except
             infer_ctx = ctx
         return g
@@ -5937,6 +5972,8 @@ struct Generator
         if .infer_ctx == nil
             var fctx = InferCtx(.module_types, "")
             fctx.withDepTypes(.dep_types)
+            if ns_path != ""
+                fctx.withNamespaces(ns_path)   # BUG-853
             var fg = withInferCtx(fctx)
             fg.genFieldInitExprIn(fexpr, tr)
             return
@@ -5998,11 +6035,11 @@ struct Generator
             # prefix already makes the name collision-free, and emitName's own
             # contract forbids prefix-concatenation — `_zbr_mv_@"align"` is invalid
             # Zig.  genIdent reconstructs the prefixed spelling the same way.
-            if owner == "" and not n.mods.is_static
+            if owner == "" and not n.mods.is_static and not in_namespace
                 w.emit("_zbr_mv_")
                 w.emit(n.name)
             else
-                emitName(n.name)
+                emitName(n.name)   # BUG-853: a namespace var too, read as `Ns.name`
             # BUG-153: an allocating-container module global (HashMap/Set/Atomic)
             # cannot be initialised at container scope (its init references the
             # runtime _allocator or allocates).  Declare it `= undefined` and assign
@@ -7632,6 +7669,8 @@ struct Generator
         # Types for every local: the same pre-walk genMethod does.
         var ctx = InferCtx(.module_types, "")
         ctx.withDepTypes(.dep_types)
+        if ns_path != ""
+            ctx.withNamespaces(ns_path)   # BUG-853
         var ps = StrSet()
         var sp = StrSet()
         for pp in m.params
@@ -8202,6 +8241,8 @@ struct Generator
             # heuristics with walker-derived types.
             var ctx17c = InferCtx(.module_types, owner)
             ctx17c.withDepTypes(.dep_types)
+            if ns_path != ""
+                ctx17c.withNamespaces(ns_path)   # BUG-853
             if m.return_type != nil
                 ctx17c.withReturnType(typeFromRef(m.return_type!))
             for pp in m.params
@@ -8403,6 +8444,8 @@ struct Generator
             # Phase 17c — seed InferCtx for the init body: well (see genMethod).
             var ctx17ci = InferCtx(.module_types, owner)
             ctx17ci.withDepTypes(.dep_types)
+            if ns_path != ""
+                ctx17ci.withNamespaces(ns_path)   # BUG-853
             for pp in ini.params
                 if pp.type_ != nil
                     ctx17ci.bind(pp.name, typeFromRef(pp.type_!))
@@ -8511,6 +8554,7 @@ struct Generator
         # do not set an owner), so it needs telling explicitly.
         ig.in_namespace = true
         ig = ig.withDeclNames(List(Decl)(), namespaceDeclNames(ns))   # BUG-852
+        ig = ig.withNsNames(ns)                                        # BUG-853
         for d in ns.decls
             branch d
                 on Decl.method as mth
@@ -8964,6 +9008,8 @@ struct Generator
                 ext_self_t = Type_.char_
             var ext_ctx = InferCtx(.module_types, "")
             ext_ctx.withDepTypes(.dep_types)
+            if ns_path != ""
+                ext_ctx.withNamespaces(ns_path)   # BUG-853
             ext_ctx.withSelfType(ext_self_t)
             if mth.return_type != nil
                 ext_ctx.withReturnType(typeFromRef(mth.return_type!))
@@ -11569,26 +11615,36 @@ struct Generator
     # positional constructor `P(1, 2)` QUICKSTART §6 documents. Emitted as
     # `_zbr_ty_P{ 1, 2 }` until 2026-09-10, which Zig refuses ("does not support
     # array initialization syntax"); only the named form worked.
+    # BUG-853: a struct's members, by name, at the top of `decls` or inside a namespace (a
+    # positional `Pt(0)` of a namespace's struct mapped no argument to a field and emitted
+    # `Pt{ 0 }`, which zig refuses -- qualified or bare).
+    def structMembersIn(decls: List(Decl), name: str): List(Decl)?
+        for d in decls
+            if d is Decl.struct_ as s
+                if s.name == name
+                    return s.members
+        for d2 in decls
+            if d2 is Decl.namespace_ as ns
+                if structMembersIn(ns.decls, name) as inner
+                    return inner
+        return nil
+
     def structFieldNameAt(struct_name: str, idx: int): str?
-        for decl in module_decls
-            if decl is Decl.struct_ as s
-                if s.name == struct_name
-                    var k: int = 0
-                    for mem in s.members
-                        if mem is Decl.var_ as fld
-                            if k == idx
-                                return fld.name
-                            k = k + 1
+        if structMembersIn(module_decls, struct_name) as sms
+            var k: int = 0
+            for mem in sms
+                if mem is Decl.var_ as fld
+                    if k == idx
+                        return fld.name
+                    k = k + 1
         return nil
 
     def lookupStructFieldType(struct_name: str, field_name: str): TypeRef?
-        for decl in module_decls
-            if decl is Decl.struct_ as s
-                if s.name == struct_name
-                    for mem in s.members
-                        if mem is Decl.var_ as fld
-                            if fld.name == field_name
-                                return fld.type_
+        if structMembersIn(module_decls, struct_name) as sms
+            for mem in sms
+                if mem is Decl.var_ as fld
+                    if fld.name == field_name
+                        return fld.type_
         return nil
 
     # BUG-299: a field's declared TypeRef on a struct OR class of this module.
@@ -11666,6 +11722,8 @@ struct Generator
     def genModuleVarInit(e: Expr, tr: TypeRef?)
         var mctx = InferCtx(.module_types, "")
         mctx.withDepTypes(.dep_types)
+        if ns_path != ""
+            mctx.withNamespaces(ns_path)   # BUG-853
         var mg = withInferCtx(mctx)
         mg.genFieldInitExprIn(e, tr)       # BUG-648: the declared type types an empty `[]`
 
@@ -11832,6 +11890,8 @@ struct Generator
                         closure_ret_fns.set(fmth.name, flam!)
                         var fctx = InferCtx(.module_types, "")
                         fctx.withDepTypes(.dep_types)
+                        if ns_path != ""
+                            fctx.withNamespaces(ns_path)   # BUG-853
                         for fpp in fmth.params
                             if fpp.type_ != nil
                                 fctx.bind(fpp.name, typeFromRef(fpp.type_!))
@@ -13343,6 +13403,8 @@ struct Generator
             return true
         var sctx = InferCtx(.module_types, "")
         sctx.withDepTypes(.dep_types)
+        if ns_path != ""
+            sctx.withNamespaces(ns_path)   # BUG-853
         return inferExpr(e, sctx) is Type_.string_
 
     # BUG-501 1c: is this field a Zebra container -- by its declared type, or (untyped) by a
@@ -14795,6 +14857,8 @@ struct Generator
         # was a list_dispatch guess with no inference context to type `items`.
         var inv_ctx = InferCtx(.module_types, owner)
         inv_ctx.withDepTypes(.dep_types)
+        if ns_path != ""
+            inv_ctx.withNamespaces(ns_path)   # BUG-853
         var mg = ig0.asMethod()
         mg = mg.withInferCtx(inv_ctx)
         for inv_expr in owner_invariants
@@ -16849,6 +16913,15 @@ struct Generator
             w.emit(".")
             emitName(id.name)
             return
+        # BUG-853: inside a namespace, a name it (or an enclosing namespace) declares is
+        # that declaration -- found by Zig in the namespace struct, under its own name, or
+        # under `_zbr_ty_` for a type. Before the module scope, as the resolver looks.
+        if isNsValueName(id.name)
+            w.emit(zigSafeName(id.name))
+            return
+        if ns_types.contains(" " + id.name + " ") and not isLocalOrParamName(id.name)
+            w.emit(zbrTypeSymbol(id.name))
+            return
         # BUG-137: a reference to a module-level var → its prefixed file-scope
         # name (matches genFieldDecl), UNLESS a local/param of the same name
         # shadows it — in which case the bare name refers to the local. A class
@@ -18093,7 +18166,7 @@ struct Generator
                 if .module_types.hasGenericFn(gf_id.name) or .dep_types.hasGenericFn(gf_id.name)
                     # BUG-220: this path writes the callee name directly rather than
                     # going through genIdent, so it needs the prefix applied here too.
-                    if toplevel_fns.contains_(gf_id.name)
+                    if toplevel_fns.contains_(gf_id.name) and not isNsValueName(gf_id.name)   # BUG-853
                         w.emit(topLevelFnZigName(gf_id.name))
                     else
                         w.emit(gf_id.name)
@@ -22657,6 +22730,8 @@ struct Generator
             bname = bid.name
         if not toplevel_fns.contains_(bname) or isLocalOrParamName(bname) or isTopLevelMethodThrows(bname)
             return false
+        if isNsValueName(bname)   # BUG-853: the namespace's own function, not the top-level one
+            return false
         var bps: List(Param)? = lookupFnParams(bname)
         var bbody: List(Stmt)? = lookupFnBody(bname)
         if bps == nil or bbody == nil
@@ -23148,6 +23223,8 @@ struct Generator
                 cf.add(cv.name)
             var lam_ctx = InferCtx(.module_types, owner)
             lam_ctx.withDepTypes(.dep_types)
+            if ns_path != ""
+                lam_ctx.withNamespaces(ns_path)   # BUG-853
             if .infer_ctx != nil
                 lam_ctx.inheritLocals(.infer_ctx!)      # §28a: implicit captures
             if lam.return_type != nil

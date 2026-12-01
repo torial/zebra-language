@@ -22,7 +22,7 @@
 #   - Recursive tree walking: resolveStmt - resolveExpr
 #   - ^T field auto-deref: c.name, m.stmts etc. work through *PClass/*PMethod
 
-use Parser exposing cueDeclName, PNode, PParam, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
+use Parser exposing cueDeclName, PNode, PNamespace, PParam, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
 use CgHelpers exposing isStdlibNs, isBuiltinTypeName
 
 # -- Symbol kind encoding (stored: int in scope HashMaps) -------------------
@@ -77,6 +77,10 @@ class Resolver
     var module_scope: HashMap(str, int)   # class and union names + use aliases
     var class_scope : HashMap(str, int)   # current class's fields and methods
     var method_scope: HashMap(str, int)   # current method's locals (params implicit)
+    # BUG-853: the enclosing namespaces' declarations, innermost included, while a namespace's
+    # bodies are walked -- between the class scope and the module scope, as in the emitted
+    # Zig, where a namespace is a struct and its members are in scope inside it.
+    var ns_scope    : HashMap(str, int)
 
     var errors      : List(ResolveError)
     var symbol_count: int
@@ -112,6 +116,7 @@ class Resolver
         .module_scope  = HashMap()
         .class_scope   = HashMap()
         .method_scope  = HashMap()
+        .ns_scope      = HashMap()
         .errors        = List(ResolveError)()
         .symbol_count  = 0
         .file_name     = file_name
@@ -281,19 +286,56 @@ class Resolver
                 for mve in mv.init_expr
                     .resolveExpr(mve)?
             on PNode.namespace_decl as ns
-                # Resolve method bodies inside the namespace (all levels).
-                for ns_d in ns.decls
-                    branch ns_d
-                        on PNode.method_ as nm
-                            .enterMethod(nm.params, nm.stmts)?
-                        on PNode.namespace_decl as inner_ns
-                            for inner_d in inner_ns.decls
-                                if inner_d is PNode.method_ as im
-                                    .enterMethod(im.params, im.stmts)?
-                        else
-                            pass
+                .enterNamespace(ns)?
             else
                 pass
+
+    # BUG-853: a namespace is a scope. Its declarations -- functions, vars, types, inner
+    # namespaces, and the components of its own dotted name -- are visible bare inside every
+    # body it holds, as QUICKSTART §41 says and as the emitted struct makes them. Before,
+    # only its functions' bodies were walked, with the scopes the PREVIOUS class left
+    # behind: a sibling called bare was "undefined", a class's field name passed `-c` inside
+    # a later namespace and failed in zig, and a class or struct declared in a namespace
+    # never had its bodies resolved at all.
+    def enterNamespace(ns: PNamespace) throws
+        var saved = HashMap(str, int)()
+        for sk, sv in .ns_scope
+            saved.put(sk, sv)
+        for part in ns.name.split(".")
+            .ns_scope.put(part, 0)
+        for nd in ns.decls
+            branch nd
+                on PNode.method_ as nm
+                    .ns_scope.put(nm.name, 1)
+                on PNode.stmt_var as nv
+                    .ns_scope.put(nv.name, 0)
+                on PNode.class_ as nc
+                    .ns_scope.put(nc.name, 0)
+                on PNode.struct_ as nst
+                    .ns_scope.put(nst.name, 0)
+                on PNode.union_decl as nu
+                    .ns_scope.put(nu.name, 0)
+                on PNode.enum_ as ne
+                    .ns_scope.put(ne.name, 0)
+                on PNode.sig_ as nsg
+                    .ns_scope.put(nsg.name, 0)
+                on PNode.interface_ as ni
+                    .ns_scope.put(ni.name, 0)
+                on PNode.namespace_decl as nn
+                    .ns_scope.put(nn.name.split(".").at(0), 0)
+                else
+                    pass
+        for nd in ns.decls
+            .class_scope = HashMap()
+            .method_scope = HashMap()
+            branch nd
+                on PNode.namespace_decl as inner
+                    .enterNamespace(inner)?
+                else
+                    .resolveTopDecl(nd)?
+        .class_scope = HashMap()
+        .method_scope = HashMap()
+        .ns_scope = saved
 
     # Enter a class: collect all member names first, then resolve method bodies.
     # `members` is passed by value (shallow copy of the List header) - safe for
@@ -841,6 +883,8 @@ class Resolver
         if .method_scope.contains(name)
             return true
         if .class_scope.contains(name)
+            return true
+        if .ns_scope.contains(name)
             return true
         if .module_scope.contains(name)
             return true

@@ -13,7 +13,7 @@
 
 use Ast exposing Span, ExprStringInterp, ExprUnary, ExprSlice, ExprIsNil, ExprTypeCheck, ExceptField, ExprOptChain, DictEntry, StmtAllocate, StmtCopyOut, Modifiers, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
 use Parser exposing isOpCueName
-use AstWalk exposing structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
+use AstWalk exposing isComptimeModuleInit, structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
 
 # ── internString — storage-boundary copy ─────────────────────────────────────
 # Every string stored in Type_ / ClassTypes / ModuleTypes / CrossModuleType
@@ -1567,6 +1567,10 @@ struct Diagnostic
 
 class InferCtx
     var module_types: ModuleTypes
+    # BUG-853: the namespaces enclosing the code being inferred, innermost first, as their
+    # ModuleTypes keys (" Outer.Inner Outer "). A bare name is looked up in each, after the
+    # current class and before the module scope -- the resolver's order.
+    var ns_path: str
     # operator cues (2026-11-28): node id -> the cue call it lowers to (lowerCues reads it)
     var cue_sites: HashMap(str, str)
     var dep_types: ModuleTypes
@@ -1711,6 +1715,7 @@ class InferCtx
         .maybe_fail_calls = 0
         .quiet_dropped = 0
         .guess_poisoned = " "
+        .ns_path = ""
 
     def setParamsHere(names: str)
         .params_here = names
@@ -1817,6 +1822,9 @@ class InferCtx
 
     def withReturnType(rt: Type_?)
         .current_return_type = rt
+
+    def withNamespaces(p: str)
+        .ns_path = p
 
     def withYieldType(yt: Type_?)
         .current_yield_type = yt
@@ -4609,6 +4617,11 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                 var fft: Type_? = ctx.module_types.fieldType(ctx.current_class, nm)
                 if fft as fft_v
                     return fft_v
+            # BUG-853: a var of an enclosing namespace, named bare inside it.
+            for nsk in ctx.ns_path.split(" ")
+                if nsk != ""
+                    if ctx.module_types.fieldType(nsk, nm) as nsf_t
+                        return nsf_t
             # Module-level var/const: registered as a field of the "" sentinel
             # class (see populateModuleTypes). Resolves bare refs from any scope.
             var mvt: Type_? = ctx.fieldTypeAny("", nm)
@@ -4848,6 +4861,13 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                         if mr as mr_v
                             ctx.noteDeprecated(ctx.current_class, cname, id.span.line, id.span.col)
                             return mr_v
+                    # BUG-853: a function of an enclosing namespace, called bare inside it --
+                    # before a top-level function of the same name.
+                    if not ctx.hasLocal(cname)
+                        for nsc in ctx.ns_path.split(" ")
+                            if nsc != ""
+                                if ctx.methodReturnAny(nsc, cname) as nsm_t
+                                    return nsm_t
                     var mf: Type_? = ctx.methodReturnAny("", cname)
                     if mf as mf_v
                         ctx.noteDeprecated("", cname, id.span.line, id.span.col)
@@ -13677,8 +13697,29 @@ def checkImplementsMembers(m: Module, file: str, ctx: InferCtx)
                     if sk != ""
                         work.add(ifaceKeyBase(sk))
 
+# BUG-853: a namespace `var` is a member of the namespace's struct, set before the program
+# starts. Only a value Zig can compute at compile time can sit there -- a literal; anything
+# computed at run time would be declared `= undefined` and never assigned (the module-var
+# machinery that assigns those walks the module's top level only). Refused until that
+# machinery reaches namespaces, naming the two places that have it.
+def checkNamespaceVars(decls: List(Decl), file: str, ctx: InferCtx)
+    for d in decls
+        if d is Decl.namespace_ as ns
+            for nd in ns.decls
+                if nd is Decl.var_ as nv
+                    var ok: bool = false
+                    if nv.init_expr as nvi
+                        ok = isComptimeModuleInit(nvi)
+                    if not ok
+                        var what: str = "has no initial value"
+                        if nv.init_expr != nil
+                            what = "is computed at run time"
+                        ctx.addErr(file, nv.span.line, nv.span.col, "a namespace `var` needs a literal initial value (a number, string, char, bool or nil) -- `" + nv.name + "` " + what + ", which a namespace cannot hold yet; declare it at module level, or as a `static var` of a class")
+            checkNamespaceVars(ns.decls, file, ctx)
+
 def checkModule(m: Module, file: str, ctx: InferCtx): TcResult
     ctx.withFile(file)
+    checkNamespaceVars(m.decls, file, ctx)   # BUG-853
     # BUG-844: what each struct method does to its struct, judged as codegen will judge it.
     # Contracts counted as kept: a refusal at -c must not depend on --turbo.
     ctx.struct_recv = structRecvTable(m.decls, false) + ctx.dep_types.dep_struct_recv

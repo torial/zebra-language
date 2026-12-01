@@ -24,7 +24,7 @@
 #
 # Keep it that way — a dependency added here can re-create the cycle from a distance.
 
-use Ast exposing Expr, ExprOld, Arg, DictEntry, StringPart, LambdaBody, Stmt, StmtIf, BinaryOp, Decl, TypeRef
+use Ast exposing Expr, ExprOld, Arg, DictEntry, StringPart, LambdaBody, Stmt, StmtIf, BinaryOp, UnaryOp, Decl, TypeRef
 
 # ── collectOldNodes ───────────────────────────────────────────────────────────
 # TWO functions on purpose, and the split is forced by a compiler bug rather than
@@ -1626,5 +1626,34 @@ def exprHasSelfCallWith(e: Expr, rr: RecvRule?): bool
                     return exprHasSelfCallWith(le, nil)
                 on LambdaBody.stmts as ls
                     return methodMutatesSelfWith(ls, nil)
+        else
+            return false
+
+# A module-var initializer Zig can evaluate at container scope: a literal (an
+# interpolated string is its own variant), a negated numeric literal, nil.
+def isComptimeModuleInit(e: Expr): bool
+    branch e
+        on Expr.int_lit
+            return true
+        on Expr.float_lit
+            return true
+        on Expr.bool_lit
+            return true
+        on Expr.nil_
+            return true
+        on Expr.char_lit
+            return true
+        on Expr.string_lit
+            return true
+        on Expr.unary as un
+            if un.op == UnaryOp.neg
+                branch un.operand
+                    on Expr.int_lit
+                        return true
+                    on Expr.float_lit
+                        return true
+                    else
+                        return false
+            return false
         else
             return false

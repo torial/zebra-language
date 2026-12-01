@@ -1,0 +1,86 @@
+# BUG-853: a namespace is a scope. QUICKSTART §41 says methods inside a namespace call each other
+# without the prefix and that a namespace holds `var`s; neither worked. A bare sibling call or
+# type was "undefined name", and a namespace var could not be read at all: bare it was undefined,
+# qualified (`Geo.scale`) it was declared under the module-var spelling and failed inside zig.
+# Every read below prints, so a value that reaches the wrong declaration shows.
+
+var scale: int = 100            # a top-level var named like the namespace's: outside, this one
+
+def area(w: int): int           # a top-level function named like the namespace's
+    return -1
+
+namespace Geo
+    var scale: int = 3
+    const unit: str = "cm"
+    var ratio: float = 1.5
+
+    def area(w: int): int
+        return w * scale                    # bare: the namespace's own var
+
+    def twice(w: int): int
+        return area(w) + Geo.area(w)        # bare and qualified sibling calls
+
+    def label(w: int): str
+        var s: str = area(w).toString()
+        return s + unit
+
+    def shadow(scale: int): int             # a parameter named like the var: the parameter
+        return scale + 1
+
+    def local(): int
+        var scale = 7                       # a local named like the var: the local
+        return scale + Geo.scale
+
+    class Box
+        var w: int = 2
+
+        def size(): int
+            return area(.w) + scale         # a class in the namespace sees its siblings
+
+    struct Pt
+        var x: int
+
+    def origin(): Pt                        # a sibling type, bare, as annotation and ctor
+        return Pt(0)
+
+    def moved(p: Pt, d: int): Pt
+        return Pt(p.x + d)
+
+# the nested-body form: an inner namespace sees the outer's declarations
+namespace Outer
+    var k: int = 5
+
+    def base(): int
+        return k
+
+    namespace Inner
+        def get(): int
+            return k + base()
+
+# the control: a class `static var`, read the same ways
+class Reg
+    static var n: int = 4
+
+    static def read(): int
+        return n + Reg.n
+
+def main()
+    print(Geo.scale)                        # 3
+    print(scale)                            # 100
+    print(area(5))                          # -1
+    print(Geo.area(2))                      # 6
+    print(Geo.twice(2))                     # 12
+    print(Geo.label(2))                     # 6cm
+    print(Geo.ratio)                        # 1.5
+    print(Geo.shadow(10))                   # 11
+    print(Geo.local())                      # 10
+    print(Geo.Box().size())                 # 9
+    print(Geo.moved(Geo.origin(), 4).x)     # 4
+    Geo.scale = 10
+    print(Geo.scale)                        # 10
+    print(Geo.area(2))                      # 20
+    print(Outer.Inner.get())                # 10
+    Outer.k = 1
+    print(Outer.Inner.get())                # 2
+    print(Reg.read())                       # 8
+    print("bug853: OK")

@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a `namespace` is a scope: its functions, vars, types and inner namespaces are named
+  bare inside it, ahead of a top-level declaration of the same name, as QUICKSTART §41 says; a
+  namespace var can be read (`Geo.scale` failed inside zig); a positional `Ns.Pt(3)` builds; a
+  class or struct declared in a namespace has its bodies resolved. **Narrowed:** a namespace `var`
+  takes a literal initial value -- one computed at run time is refused, naming module level and
+  `static var` (it was never usable) (BUG-853).
 - **Fixed:** a local or parameter named like a method, a static, the constructor or a mixin
   method of its enclosing class or struct, or like a sibling function of its `namespace`,
   failed inside zig ("shadows declaration of ..."); it now takes a reserved Zig spelling, as

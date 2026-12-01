@@ -1,0 +1,11 @@
+# BUG-853: a class declared inside a namespace never had its bodies resolved, so an undefined
+# name there reached codegen (which said "cannot infer the type" after emitting).
+namespace Geo
+    class Box
+        var w: int = 2
+
+        def f(): int
+            return .w + nosuchname
+
+def main()
+    print(Geo.Box().f())

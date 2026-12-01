@@ -6251,6 +6251,12 @@ var blue = Colors.fromHex(0x0000FF)
 - Methods inside a namespace can call each other without the namespace prefix.
 - `namespace` bodies use the same indentation rules as `class` bodies.
 - `namespace` supports: `def`, `var`, `class`, `struct`, `enum` declarations.
+- Inside a namespace its own declarations -- functions, vars, types, inner namespaces -- are
+  named bare (`area(w)`, `scale`, `Rgb(...)`), and they come before a top-level declaration of
+  the same name. A local or parameter of that name is the local.
+- A namespace `var` takes a **literal** initial value (a number, string, char, bool or `nil`).
+  One computed at run time (`var names: List(str) = [...]`, `var n = f()`) is refused for now:
+  declare it at module level, or as a `static var` of a class.
 
 **Practical use:** namespaces group related helpers that don't belong in a class —
 utility functions, type collections, constants.

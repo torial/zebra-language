@@ -1,0 +1,7 @@
+# BUG-853: a namespace var must have a literal initial value. One computed at run time would be
+# declared `= undefined` and never assigned -- refused, naming module level and `static var`.
+namespace Geo
+    var names: List(str) = ["a", "b"]
+
+def main()
+    print(Geo.names.len)
