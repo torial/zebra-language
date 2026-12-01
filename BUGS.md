@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-852. Next new bug: BUG-853.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-853. Next new bug: BUG-854.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,19 +46,32 @@
 
 ---
 
-### BUG-821: a parameter named like a method of its class passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-28; found by Fable building zebra-sci, reproduced on fe5a48c)
-- **Repro:** `class R` with `var s: int = 0` and `def seed(seed: int)` / `this.s = seed`; `r.seed(4)`.
-  `-c` exits 0; a build fails inside zig: "function parameter shadows declaration of 'seed'". The
-  same with `cue init(seed: int)` beside a method `seed`.
-- **Family:** BUG-483 (a parameter named like a `use`d module) and BUG-497 (a method named `self`):
-  an emitted declaration and a user name meeting in one Zig scope. Neither fix covered a parameter
-  against a sibling method.
-- **Fix shape:** rename the parameter on emit (the way locals that collide are), or refuse it in the
-  checker naming the method. Renaming is better: `def seed(seed: int)` is ordinary Python-shaped
-  code, and the program is unambiguous in Zebra. Check the V route too.
-- **Control when fixing:** the repro builds and prints 4; a parameter that shadows nothing is
-  emitted unchanged.
+### BUG-853: a namespace `var` cannot be read -- bare inside the namespace it is refused, qualified anywhere it fails inside zig
+
+- **Status:** OPEN (found 2026-11-30 while fixing BUG-852).
+- **Repro:** QUICKSTART documents `namespace` as supporting `var`, and its `MathUtils` example reads
+  `PI` bare inside `circleArea`. Every way of reading one fails:
+  ```zebra
+  namespace Geo
+      var scale: int = 3
+      def area(w: int): int
+          return w * scale          # -c: "undefined name: 'scale'"
+
+  def main()
+      print(Geo.scale)              # passes -c; zig: "struct 'Geo' has no member named 'scale'"
+  ```
+  `Geo.scale` from inside the namespace (`return w * Geo.scale`) fails inside zig the same way.
+- **Why (measured from the emit):** codegen declares the var inside the namespace struct under
+  the module-var spelling `_zbr_mv_scale`, and a qualified read emits the bare member `Geo.scale`.
+  The resolver does not put namespace vars in scope for the namespace's own functions.
+- **Coverage:** no corpus file declares a `var` in a namespace (`test/bug286_*` and
+  `test/bug587_*` have namespaces with none), so no gate has ever compiled one.
+  `doc_example_check` runs the QUICKSTART block and gets "undefined name: 'PI'", but it classes
+  every undefined name as an artifact of a fragment (most are prose references), so the
+  documented example's refusal is invisible by design.
+- **Control when fixing:** a fixture reading the var bare and qualified inside the namespace,
+  qualified from outside, and assigning it from outside then reading it back; a class `static
+  var` read the same ways (works today) as the control.
 
 ---
 
@@ -101,24 +114,6 @@
   `pm.linalg` in the checker naming `exposing linalg`. Emitting is the one a Python port wants
   (`np.linalg.norm`).
 - **Control when fixing:** the repro prints 6; `pm.nope.norm(3)` is refused by name.
-
----
-
-### BUG-852: a local or parameter named like a METHOD or STATIC of its enclosing class passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-30; found by Fable writing BUG-850's attacker).
-- **Repro:** in a class with `def step()`, a method's `var step = def(): int = j + 1` -- zig "local
-  constant shadows declaration of 'step'"; a parameter `step: IntFn` -- "function parameter shadows
-  declaration of 'step'"; a local `make` beside `static def make()` -- the same. Any name. A local
-  named like a top-level FREE function builds and runs (it is prefixed `_zbr_fn_`). Repros:
-  `.zebra-tmp/b841/z_lm.zbr`, `z_pm.zbr`, `z_ls.zbr`; `z_lf.zbr` is the free-function control.
-- **Why:** a class's methods are declarations of its Zig struct, and zig refuses a local or
-  parameter that shadows one. BUG-846 is the same rule met by the closure struct's `call`.
-- **Fix shape:** widen BUG-846's reserved spelling from `call` to "a binder named like a member of
-  the enclosing class" (CodeGen.localZigName becomes a Generator method that knows the owner), so
-  BUG-850's attacker runs as written on the Zig route. The alternative, refusing the name at `-c`,
-  would leave BUG-850 reachable only through `call`.
-- **Control when fixing:** the same names as locals in a function outside any class, and a method
-  calling the same-named method of its class (`.step()`) where no local shadows it.
 
 ---
 

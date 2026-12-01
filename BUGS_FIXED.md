@@ -6,6 +6,66 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-852: a local or parameter named like a member of its enclosing type or namespace failed inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (found by Fable writing BUG-850's attacker).
+- **Repro:** in a class with `def step()`, a method's `var step = def(): int = j + 1` -- zig "local
+  constant shadows declaration of 'step'"; a parameter `step: IntFn` -- "function parameter
+  shadows declaration". Measured wider while fixing: a local named like a static def or static
+  var, the constructor (`init`, synthetic or `cue init`), a mixin's method, a struct's method, a
+  sibling function of a `namespace` (also from a class inside it), and a parameter of an
+  interface method named like another of its methods (the vtable thunk). Any binder: a local, a
+  parameter, a loop variable, an `as` binding, a destructured name, a lambda parameter, a
+  capture. A local named like a FIELD, or like a free function or module var, always built.
+- **Why:** a type's methods (and a namespace's functions) are declarations of its Zig struct, and
+  zig refuses a local or parameter that shadows a declaration of any enclosing container.
+  BUG-846 is the same rule met by the closure struct's `call`.
+  BUG-821 (Fable, 2026-11-28: `def seed(seed: int)`, and `cue init(seed)` beside a method `seed`)
+  is the parameter half, filed first; it closes with this fix.
+- **Fix:** BUG-846's reserved spelling (`_zbr_l_<name>`) covers every such name.
+  `CodeGen.localZigName` became the Generator method `binderName`, which also consults
+  `decl_names` -- the declarations of every enclosing container, accumulated as genClass,
+  genGenericClass (plus its type parameters), genStruct (plus derived `equals`/`hash`/
+  `toString`), genNamespace and genInterface emit their bodies (`withDeclNames`). Two reads had
+  to learn the difference between the binder and the member: genIdentRaw's last arm spells a
+  declared name that no local or parameter binds as the declaration (`Geo.area` inside
+  `namespace Geo`), and bodyUsesAnyMethod no longer counts a bare `step` as a read of `self`
+  when a parameter or any binder in the body takes the name (`stmtsBindName`) -- it left `self`
+  unused and undiscarded.
+- **CANNOT SEE:** a body that binds the name in one block and calls the method bare in another,
+  with no other read of `self` (discarded, then read -- zig: pointless discard; before this fix
+  the binder itself failed, so nothing that built is affected); an inherited method (none is
+  emitted into the struct); a generator method (refused: a method cannot yield). The V route
+  needs none of it.
+- **Fixture:** `test/bug852_binder_named_like_member_test.zbr` (`smoke_run`): every binder kind
+  in a class with a mixin and statics, a struct, a namespace and a class inside it, an interface,
+  each read beside the member it shadows (`.step()`, `Walker.make(1)`, `.helper()`,
+  `Geo.area(w)`); the controls are the same names in a free function and bare reads of a static
+  and a sibling method with no binder. Red on the previous compiler at its first shape; Fable's
+  repros `z_lm` / `z_pm` / `z_ls` print "local over method 3", "param over method 7",
+  "local over static 4", and the free-function control `z_lf` is unchanged.
+
+---
+
+### BUG-821: a parameter named like a method of its class passes `-c` and fails inside zig -- FIXED 2026-11-30 (by BUG-852)
+- **Status:** FIXED 2026-11-30 by BUG-852's fix (filed 2026-11-28; found by Fable building zebra-sci,
+  reproduced on fe5a48c). The parameter takes BUG-846's reserved spelling `_zbr_l_seed`; both repros
+  build and print 4 and 5, and are shapes of `test/bug852_binder_named_like_member_test.zbr`.
+- **Repro:** `class R` with `var s: int = 0` and `def seed(seed: int)` / `this.s = seed`; `r.seed(4)`.
+  `-c` exits 0; a build fails inside zig: "function parameter shadows declaration of 'seed'". The
+  same with `cue init(seed: int)` beside a method `seed`.
+- **Family:** BUG-483 (a parameter named like a `use`d module) and BUG-497 (a method named `self`):
+  an emitted declaration and a user name meeting in one Zig scope. Neither fix covered a parameter
+  against a sibling method.
+- **Fix shape:** rename the parameter on emit (the way locals that collide are), or refuse it in the
+  checker naming the method. Renaming is better: `def seed(seed: int)` is ordinary Python-shaped
+  code, and the program is unambiguous in Zebra. Check the V route too.
+- **Control when fixing:** the repro builds and prints 4; a parameter that shadows nothing is
+  emitted unchanged.
+
+---
+
+---
+
 ### BUG-848: in a class method, a lambda reading only `this`, called from another lambda, failed inside zig -- FIXED 2026-11-30
 - **Status:** FIXED 2026-11-30 (found the same day, writing BUG-846's fixture).
 - **Repro:** in a class method, `var f = def(): int = .k + 1` / `var both = def(): int = f() + f()`

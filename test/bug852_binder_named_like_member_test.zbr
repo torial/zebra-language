@@ -1,0 +1,163 @@
+# BUG-852 (Fable, 2026-11-30): a local or parameter named like a METHOD, a STATIC, a mixin method
+# or the constructor of its enclosing class or struct passed -c and failed inside zig ("local
+# constant shadows declaration of 'step'", "function parameter shadows declaration") -- a type's
+# methods are declarations of its Zig struct, and zig refuses a binder that shadows one. BUG-846's
+# reserved spelling for `call` now covers every such name. Each kind of binder below sits in a
+# method and is named like a member; the reads beside it use the member too (`.step()`,
+# `C.make()`), which must still reach the member, not the binder.
+
+mixin Helps
+    def helper(): int
+        return 7
+
+class Walker adds Helps
+    var k: int
+    static var made: int = 0
+
+    cue init(k: int)
+        .k = k
+
+    static def make(k: int): Walker
+        Walker.made = Walker.made + 1
+        return Walker(k)
+
+    def step(): int
+        return .k
+
+    # a local, read beside the method of the same name, and a lambda reading it
+    def local(): int
+        var step = .k + 1
+        var f = def(): int = step * 2
+        return step + .step() + f()
+
+    # a parameter
+    def param(step: int): int
+        return step + .step()
+
+    # a local named like the constructor, a static def and a static var
+    def statics(): int
+        var init = 3
+        var make = 4
+        var made = 5
+        return init + make + made + Walker.make(1).step()
+
+    # a local named like a mixin method, read beside the mixin call
+    def mixed(): int
+        var helper = 1
+        return helper + .helper()
+
+    # loop variables, an `as` binding and a destructured name
+    def binders(xs: List(int), o: int?): int
+        var total = 0
+        for step in xs
+            total = total + step
+        for helper in 0 : 2
+            total = total + helper
+        if o as make
+            total = total + make
+        var (init, other) = (100, 1)
+        return total + init + other
+
+    # a capture block and a lambda parameter
+    def captures(): int
+        var counter = 10
+        var bump = def(): int
+            capture
+                var step: int = counter
+            step += 1
+            return step
+        var dbl = def(make: int): int = make * 2
+        return bump() + dbl(3)
+
+# BUG-821 (Fable, zebra-sci): a method's parameter named like the method itself, and a
+# constructor's parameter named like a method of the class
+class Seeded
+    var s: int = 0
+
+    def seed(seed: int)
+        this.s = seed
+
+class Reseeded
+    var s: int = 0
+
+    cue init(seed: int)
+        .s = seed
+
+    def seed(): int
+        return .s
+
+struct Pt
+    var x: int
+
+    def twice(): int
+        return .x * 2
+
+    def g(): int
+        var twice = .x + 5
+        return twice + .twice()
+
+# a namespace: a local named like a sibling function, beside a call of it; and a class inside
+# the namespace, whose binders meet the namespace's names too
+namespace Geo
+    def area(w: int): int
+        return w * w
+
+    def twice(w: int): int
+        var area = w + 1
+        return area + Geo.area(w)
+
+    class Box
+        var w: int = 2
+
+        def f(): int
+            var area = .w
+            return area + Geo.area(.w)
+
+# an interface value's struct declares its methods: a parameter named like one of them
+interface Walks
+    def stride(): int
+    def walkBy(stride: int): int
+
+class Strider implements Walks
+    var k: int = 2
+
+    def stride(): int
+        return .k
+
+    def walkBy(stride: int): int
+        return stride + .stride()
+
+    # the control: bare reads of a static and of a sibling method, with no binder of that name
+    def bare(): int
+        return Walker.made + stride()
+
+def walkIt(w: Walks): int
+    return w.walkBy(5)
+
+# the control: the same names in a function outside any type
+def free(step: int): int
+    var make = step + 1
+    var init = make + 1
+    return init
+
+def main()
+    var w = Walker(2)
+    assert w.local() == 3 + 2 + 6
+    assert w.param(5) == 7
+    assert w.statics() == 3 + 4 + 5 + 1
+    assert Walker.made == 1
+    assert w.mixed() == 8
+    var xs = [1, 2]
+    assert w.binders(xs, 5) == 3 + 1 + 5 + 101
+    assert w.captures() == 11 + 6
+    assert Pt(3).g() == 8 + 6
+    assert free(1) == 3
+    assert Geo.twice(3) == 4 + 9
+    assert Geo.Box().f() == 2 + 4
+    assert walkIt(Strider()) == 7
+    assert Strider().bare() == 1 + 2
+    var sd = Seeded()
+    sd.seed(4)
+    assert sd.s == 4
+    assert Reseeded(5).seed() == 5
+    print("bug852: OK")

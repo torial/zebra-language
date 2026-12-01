@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a local or parameter named like a method, a static, the constructor or a mixin
+  method of its enclosing class or struct, or like a sibling function of its `namespace`,
+  failed inside zig ("shadows declaration of ..."); it now takes a reserved Zig spelling, as
+  a binder named `call` does (BUG-852, BUG-821).
 - **Fixed:** a local, parameter or loop variable named `call` broke every lambda declared
   where it was visible (zig: "shadows local constant", "duplicate struct member name 'call'")
   (BUG-846); a lambda calling another capturing lambda held in a local failed inside zig with

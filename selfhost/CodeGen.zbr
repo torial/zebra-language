@@ -32,19 +32,6 @@ use TypeChecker exposing isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, Mod
 # Given a member-access Expr (self.field), return the field name.
 # Returns nil if the expr is not a member access.
 
-# BUG-846: the Zig spelling of a LOCAL binder -- a local, parameter, loop variable, `as`
-# binding, or a field that holds one (a closure's capture, a generator's parked local) -- and of
-# every read of it. A lambda is a struct whose method is `pub fn call`, and Zig refuses a
-# declaration that shadows a local or parameter of an enclosing scope, so a binder named `call`
-# broke every closure declared where it was visible. Only binders take the reserved spelling:
-# a field or method named `call` keeps its name (reflection reads field names as strings, and a
-# host calls methods by name), and the V route (CodeGenV) needs none. Every other name is
-# zigSafeName's.
-def localZigName(name: str): str
-    if name == "call"
-        return "_zbr_l_call"
-    return zigSafeName(name)
-
 def getMemberFieldName(e: Expr): str?
     branch e
         on Expr.member as m
@@ -1424,12 +1411,101 @@ def bodyUsesAnyField(stmts: List(Stmt), members: List(Decl), params: List(Param)
                 return true
     return false
 
-def bodyUsesAnyMethod(stmts: List(Stmt), members: List(Decl)): bool
+# BUG-852: does any binder in `stmts` -- a `var`, a loop variable, an `as` binding, a
+# destructured name, a catch binding -- take `name`, at any depth? Then a bare `name` in the
+# body may be that binder rather than the method, so it is not evidence that `self` is read.
+# CANNOT SEE: a body that binds `name` in one block and calls the method bare in another, with
+# no other read of `self` -- it is discarded and then read (zig: pointless discard). Before
+# BUG-852 the binder itself failed inside zig, so nothing that built before is affected.
+def stmtsBindName(name: str, stmts: List(Stmt)): bool
+    for st in stmts
+        if st is Stmt.var_ as sv
+            if sv.name == name
+                return true
+        else if st is Stmt.destruct as sd
+            for dn in sd.names
+                if dn == name
+                    return true
+        else if st is Stmt.if_ as si
+            if si.is_capture as sic
+                if sic == name
+                    return true
+            if stmtsBindName(name, si.then_stmts)
+                return true
+            for ei in si.else_ifs
+                if ei.is_capture as eic
+                    if eic == name
+                        return true
+                if stmtsBindName(name, ei.stmts)
+                    return true
+            if si.else_stmts as ses
+                if stmtsBindName(name, ses)
+                    return true
+        else if st is Stmt.while_ as sw
+            if stmtsBindName(name, sw.stmts)
+                return true
+        else if st is Stmt.for_in as sf
+            for fv in sf.vars
+                if fv == name
+                    return true
+            if stmtsBindName(name, sf.stmts)
+                return true
+            if sf.else_ as sfe
+                if stmtsBindName(name, sfe)
+                    return true
+        else if st is Stmt.for_num as sn
+            if sn.var_ == name
+                return true
+            if stmtsBindName(name, sn.stmts)
+                return true
+            if sn.else_ as sne
+                if stmtsBindName(name, sne)
+                    return true
+        else if st is Stmt.branch_ as sb
+            for bc in sb.cases
+                if bc.binding as bcb
+                    if bcb == name
+                        return true
+                if stmtsBindName(name, bc.stmts)
+                    return true
+            if sb.else_ as sbe
+                if stmtsBindName(name, sbe)
+                    return true
+        else if st is Stmt.try_catch as st2
+            if stmtsBindName(name, st2.stmts)
+                return true
+            for cc in st2.clauses
+                if cc.binding as ccb
+                    if ccb == name
+                        return true
+                if stmtsBindName(name, cc.stmts)
+                    return true
+        else if st is Stmt.with_ as swi
+            if stmtsBindName(name, swi.stmts)
+                return true
+        else if st is Stmt.in_scope as sis
+            if stmtsBindName(name, sis.stmts)
+                return true
+        else if st is Stmt.allocate_ as sal
+            if stmtsBindName(name, sal.stmts)
+                return true
+    return false
+
+# BUG-852: a parameter or a binder named like the method is what a bare `name(...)`
+# calls (it shadows the method), so it does not read `self` -- counting it left `self` unused
+# and undiscarded, and zig refused the method ("unused function parameter").
+def bodyUsesAnyMethod(stmts: List(Stmt), members: List(Decl), params: List(Param)): bool
     for d in members
         if d is Decl.method as dm
             if dm.mods.is_static
                 continue
-            if nameUsedInStmts(dm.name, stmts)
+            var shadowed: bool = false
+            for sp in params
+                if sp.name == dm.name
+                    shadowed = true
+            if stmtsBindName(dm.name, stmts)
+                shadowed = true
+            if not shadowed and nameUsedInStmts(dm.name, stmts)
                 return true
     return false
 
@@ -4516,6 +4592,7 @@ struct Generator
     var nil_narrowed         : StrSet?  # variables narrowed to non-nil in current scope
     var try_err_var          : str?     # current try-block error variable name
     var owner_members        : List(Decl)  # members of current enclosing type
+    var decl_names           : str  # BUG-852: " a b " -- declarations of every enclosing Zig container
     var owner_invariants     : List(Expr)  # invariant exprs of current class/struct
     var param_names          : StrSet?  # current method parameter names
     var str_params           : StrSet   # param names with type str
@@ -4656,6 +4733,7 @@ struct Generator
         .nil_narrowed          = nil
         .try_err_var           = nil
         .owner_members         = List(Decl)()
+        .decl_names            = ""
         .owner_invariants      = List(Expr)()
         .param_names           = nil
         .str_params            = StrSet()
@@ -4831,6 +4909,90 @@ struct Generator
             owner_members = members
         return g
 
+    # BUG-846 / BUG-852: the Zig spelling of a LOCAL binder -- a local, parameter, loop
+    # variable, `as` binding, or a field that holds one (a closure's capture, a generator's
+    # parked local) -- and of every read of it. Zig refuses a local or parameter that shadows a
+    # declaration of an enclosing container, so two kinds of name take a reserved spelling:
+    # `call`, because a lambda is a struct whose method is `pub fn call` (BUG-846); and a name
+    # declared by an enclosing type or namespace -- a method, a static, the constructor, a
+    # mixin's method, a namespace's function (BUG-852, `decl_names`). Only binders take it: a
+    # field or method keeps its own name (reflection reads field names as strings, and a host
+    # calls methods by name), and the V route (CodeGenV) needs none. Every other name is
+    # zigSafeName's. A binder and its reads are spelled by generators derived from the same
+    # one, so they agree.
+    def binderName(name: str): str
+        if name == "call"
+            return "_zbr_l_call"
+        if decl_names != "" and decl_names.contains(" " + name + " ")
+            return "_zbr_l_" + name
+        return zigSafeName(name)
+
+    # BUG-852: add a container's declarations to the names a binder inside it must not take --
+    # its methods (static too) and static vars from `members`, plus `extra` (space-separated,
+    # each name followed by a space: the constructor, derived helpers, mixin methods...).
+    # Appended to the enclosing containers' names: a class inside a namespace sees both.
+    def withDeclNames(members: List(Decl), extra: str): Generator
+        var dn: str = decl_names
+        if dn == ""
+            dn = " "
+        for dm in members
+            branch dm
+                on Decl.method as dmm
+                    dn = dn + dmm.name + " "
+                on Decl.var_ as dmv
+                    if dmv.mods.is_static
+                        dn = dn + dmv.name + " "
+                else
+                    pass
+        dn = dn + extra
+        var g = this except
+            decl_names = dn
+        return g
+
+    # BUG-852: the methods a class gets from the mixins it `adds` (genClass emits them into
+    # its struct), as withDeclNames' `extra`.
+    def mixinMethodNames(n: DeclClass): str
+        var out: str = ""
+        for mixin_ref in n.mixins
+            if mixin_ref is TypeRef.named as nr
+                for mdecl in module_decls
+                    if mdecl is Decl.mixin_ as mx
+                        if mx.name == nr.name
+                            for mmem in mx.members
+                                if mmem is Decl.method as mm
+                                    out = out + mm.name + " "
+        return out
+
+    # BUG-852: a namespace's declarations -- its functions and an inner namespace's name (a
+    # type is prefixed `_zbr_ty_` and a var `_zbr_mv_`, so neither can meet a binder) -- and
+    # the parts of its own dotted name, each a `pub const` of the struct around it.
+    def namespaceDeclNames(ns: DeclNamespace): str
+        var out: str = ""
+        for part in ns.name.split(".")
+            out = out + part + " "
+        for nd in ns.decls
+            branch nd
+                on Decl.method as ndm
+                    out = out + ndm.name + " "
+                on Decl.namespace_ as ndn
+                    out = out + ndn.name + " "
+                else
+                    pass
+        return out
+
+    # BUG-852: an interface value's struct declares its methods, its super-interfaces'
+    # forwarding methods, and VTable / from / check / vtablePtr. A super-interface is named
+    # through its own declaration, so every interface's methods in the module are taken --
+    # over-inclusion only renames a parameter of a forwarding method.
+    def interfaceDeclNames(): str
+        var out: str = "VTable from check vtablePtr "
+        for idecl in module_decls
+            if idecl is Decl.interface_ as idi
+                for imem in idi.members
+                    if imem is Decl.method as imm
+                        out = out + imm.name + " "
+        return out
+
     def withOwnerInvariants(invs: List(Expr)): Generator
         var g = this except
             owner_invariants = invs
@@ -4964,8 +5126,8 @@ struct Generator
     # field is initialised from: the function's cell, or the enclosing closure's own field.
     def boxPtrSpelling(name: str): str
         if capture_fields.contains_(name)
-            return capture_self + "." + localZigName(name)
-        return localZigName(name)
+            return capture_self + "." + binderName(name)
+        return binderName(name)
 
     def withSelfName(name: str): Generator
         var g = this except
@@ -6070,7 +6232,15 @@ struct Generator
         var ig1 = ig0.withOwner(n.name)
         var ig2 = ig1.asStructOwner()
         var ig3 = ig2.withOwnerMembers(n.members)
-        var ig  = ig3.withOwnerInvariants(n.invariants)
+        var ig4 = ig3.withOwnerInvariants(n.invariants)
+        var sx: str = "init "                               # BUG-852: the struct's declarations
+        if n.mods.is_derive_eq
+            sx = sx + "equals "
+        if n.mods.is_derive_hash
+            sx = sx + "hash "
+        if n.mods.is_derive_debug
+            sx = sx + "toString "
+        var ig  = ig4.withDeclNames(n.members, sx)
         for decl in n.members
             if decl is Decl.var_ as fld
                 ig.genFieldDecl(fld)
@@ -6379,7 +6549,11 @@ struct Generator
         var ig0 = fg.indented()
         var ig1 = ig0.withOwner(n.name)
         var ig2 = ig1.withGeneric(n)
-        var ig  = ig2.withOwnerMembers(all_members)     # after withGeneric, which sets n.members
+        var ig3 = ig2.withOwnerMembers(all_members)     # after withGeneric, which sets n.members
+        var gx: str = "init " + mixinMethodNames(n)         # BUG-852
+        for gtp in n.type_params
+            gx = gx + gtp.name + " "
+        var ig  = ig3.withDeclNames(n.members, gx)
         ig.line("_type_tag: u64 = _ttag_${n.name},")
         for decl in all_members
             if decl is Decl.var_ as fld
@@ -7076,7 +7250,8 @@ struct Generator
         var ig0 = indented()
         var ig1 = ig0.withOwner(n.name)
         var ig2 = ig1.withOwnerMembers(all_members)
-        var ig  = ig2.withOwnerInvariants(n.invariants)
+        var ig3 = ig2.withOwnerInvariants(n.invariants)
+        var ig  = ig3.withDeclNames(n.members, "init " + mixinMethodNames(n))   # BUG-852
         ig.line("_type_tag: u64 = _ttag_${n.name},")
         # Pass 1 — all struct FIELDS first (Zig rejects a declaration between
         # fields): instance fields (skip static) + @once cache fields.
@@ -8104,7 +8279,7 @@ struct Generator
                 for en_e in m.ensure_
                     if exprMentionsThis(en_e)
                         contract_uses_this = true
-            if has_self and not bodyMentionsThis(mstmts) and not contract_uses_this and not bodyUsesAnyField(mstmts, owner_members, m.params) and not bodyUsesAnyMethod(mstmts, owner_members) and (owner_invariants.len == 0 or strip_contracts)
+            if has_self and not bodyMentionsThis(mstmts) and not contract_uses_this and not bodyUsesAnyField(mstmts, owner_members, m.params) and not bodyUsesAnyMethod(mstmts, owner_members, m.params) and (owner_invariants.len == 0 or strip_contracts)
                 bg.line("_ = self;")
             # BUG-296: a parameter used ONLY inside require/ensure was discarded and
             # then read by the emitted contract -- "pointless discard of function
@@ -8126,7 +8301,7 @@ struct Generator
                 if not nameUsedInStmts(p.name, mstmts) and not p_in_contract
                     bg.writeIndent()
                     bg.w.emit("_ = ")
-                    bg.w.emit(localZigName(p.name))
+                    bg.w.emit(binderName(p.name))
                     bg.w.emit(";\n")
             bg.genRequireChecks(m.require_, m.name)
             var ec = bg.genEnsureBlock(m.ensure_, m.name, m.return_type)
@@ -8335,6 +8510,7 @@ struct Generator
         # NOT take the top-level prefix. genMethod sees owner == "" here (namespaces
         # do not set an owner), so it needs telling explicitly.
         ig.in_namespace = true
+        ig = ig.withDeclNames(List(Decl)(), namespaceDeclNames(ns))   # BUG-852
         for d in ns.decls
             branch d
                 on Decl.method as mth
@@ -8392,12 +8568,14 @@ struct Generator
                 w.emit(": type")
                 gpi = gpi + 1
             w.emit(") type {\n")
-            var gig = indented()
+            var gig0 = indented()
+            var gig = gig0.withDeclNames(List(Decl)(), interfaceDeclNames())   # BUG-852
             gig.genInterfaceBody(ifc, true)
             writeIndent()
             w.emit("}\n\n")
             return
-        genInterfaceBody(ifc, false)
+        var dig = withDeclNames(List(Decl)(), interfaceDeclNames())     # BUG-852
+        dig.genInterfaceBody(ifc, false)
 
     def genInterfaceBody(ifc: DeclInterface, is_gen: bool)
         var ig = indented()
@@ -8438,7 +8616,7 @@ struct Generator
                 w.emit(": *const fn (ptr: *anyopaque")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(localZigName(p.name))
+                    w.emit(binderName(p.name))
                     w.emit(": ")
                     if p.type_ != nil
                         genType(p.type_!)
@@ -8525,7 +8703,7 @@ struct Generator
                 w.emit(" = struct { fn _zbr_thunk(_zbr_ptr: *anyopaque")
                 for vp in vmth.params
                     w.emit(", ")
-                    w.emit(localZigName(vp.name))
+                    w.emit(binderName(vp.name))
                     w.emit(": ")
                     if vp.type_ != nil
                         genType(vp.type_!)
@@ -8545,7 +8723,7 @@ struct Generator
                 for vp2 in vmth.params
                     if vpi > 0
                         w.emit(", ")
-                    w.emit(localZigName(vp2.name))
+                    w.emit(binderName(vp2.name))
                     vpi = vpi + 1
                 w.emit("); } }._zbr_thunk,\n")
         var vsi = 0
@@ -8586,7 +8764,7 @@ struct Generator
                 w.emit("(self: @This()")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(localZigName(p.name))
+                    w.emit(binderName(p.name))
                     w.emit(": ")
                     if p.type_ != nil
                         genType(p.type_!)
@@ -8611,7 +8789,7 @@ struct Generator
                 w.emit("(self.ptr")
                 for p in mth.params
                     w.emit(", ")
-                    w.emit(localZigName(p.name))
+                    w.emit(binderName(p.name))
                 w.emit(");\n")
                 ig.writeIndent()
                 w.emit("}\n")
@@ -8644,7 +8822,7 @@ struct Generator
                             w.emit("(self: @This()")
                             for p in smth.params
                                 w.emit(", ")
-                                w.emit(localZigName(p.name))
+                                w.emit(binderName(p.name))
                                 w.emit(": ")
                                 if p.type_ != nil
                                     genType(substTypeRef(p.type_!, s.type_params, sargs))
@@ -8671,7 +8849,7 @@ struct Generator
                             w.emit("(self.ptr")
                             for p in smth.params
                                 w.emit(", ")
-                                w.emit(localZigName(p.name))
+                                w.emit(binderName(p.name))
                             w.emit(");\n")
                             ig.writeIndent()
                             w.emit("}\n")
@@ -8751,7 +8929,7 @@ struct Generator
             genType(target)
         for p in mth.params
             w.emit(", ")
-            w.emit(localZigName(p.name))
+            w.emit(binderName(p.name))
             w.emit(": ")
             if p.type_ != nil
                 genType(p.type_!)
@@ -8814,7 +8992,7 @@ struct Generator
             if not first
                 w.emit(", ")
             first = false
-            w.emit(localZigName(p.name))
+            w.emit(binderName(p.name))
             w.emit(": ")
             if p.type_ != nil
                 genType(p.type_!)
@@ -8836,7 +9014,7 @@ struct Generator
 
     # BUG-846: emitName for a LOCAL binder and its reads (see localZigName).
     def emitLocalName(name: str)
-        w.emit(localZigName(name))
+        w.emit(binderName(name))
 
     # BUG-281 B: is `name` a type DECLARED IN ZEBRA, as opposed to a stdlib type, a
     # primitive, or a name codegen invents?  Only the first kind takes the prefix —
@@ -9480,7 +9658,7 @@ struct Generator
             if n.init_expr! is Expr.ident as fid
                 if isTopLevelMethod(fid.name) and not isLocalOrParamName(fid.name)   # BUG-427
                     writeIndent()
-                    var zn_fnref: str = localZigName(n.name)
+                    var zn_fnref: str = binderName(n.name)
                     # BUG-220: this path writes the function's Zig name directly rather than
                     # going through genIdent, so it needs the prefix applied explicitly.
                     var zn_target: str = topLevelFnZigName(fid.name)
@@ -9494,7 +9672,7 @@ struct Generator
             if n.init_expr! is Expr.lambda as rlam
                 if lambdaSigNameable(rlam)
                     writeIndent()
-                    w.emit("var " + localZigName(n.name) + ": ")
+                    w.emit("var " + binderName(n.name) + ": ")
                     emitLambdaSigType(rlam)
                     w.emit(" = .from(")
                     genExpr(n.init_expr!)
@@ -9513,7 +9691,7 @@ struct Generator
                         if is_mut
                             onkw = "var"
                         writeIndent()
-                        w.emit(onkw + " " + localZigName(n.name) + ": ")
+                        w.emit(onkw + " " + binderName(n.name) + ": ")
                         genType(n.type_!)
                         w.emit(" = ")
                         genInterfaceArgCoercion(iinit, n.type_!)
@@ -9540,7 +9718,7 @@ struct Generator
                                 if is_mut
                                     ikw = "var"
                                 writeIndent()
-                                var zn_ifc: str = localZigName(n.name)
+                                var zn_ifc: str = binderName(n.name)
                                 # `.ptr` = the ctor call WITH its args (genExpr emits
                                 # `Class.init(args)`); a non-default ctor needs the args.
                                 w.emit(ikw + " " + zn_ifc + ": " + itn_ir.zig + " = ")
@@ -9560,7 +9738,7 @@ struct Generator
                                     genFatPtr(iinit, iclass_name, irtn_ir)
                                     w.emit(";\n")
                                     writeIndent()
-                                    var zn_ifc2: str = localZigName(n.name)
+                                    var zn_ifc2: str = binderName(n.name)
                                     w.emit(ikw2 + " " + zn_ifc2 + ": *" + irtn_ir.zig + " = _iface_" + iuid.toString() + ";\n")
                                     return
                 # BUG-574: the interface is declared in ANOTHER module -- no vtable
@@ -9581,7 +9759,7 @@ struct Generator
                         genExpr(iinit)
                         w.emit(");\n")
                         writeIndent()
-                        w.emit(dkw2 + " " + localZigName(n.name) + ": *")
+                        w.emit(dkw2 + " " + binderName(n.name) + ": *")
                         genType(drto)
                         w.emit(" = _iface_" + duid + ";\n")
                         return
@@ -9590,7 +9768,7 @@ struct Generator
                     if is_mut
                         dkw = "var"
                     writeIndent()
-                    w.emit(dkw + " " + localZigName(n.name) + ": ")
+                    w.emit(dkw + " " + binderName(n.name) + ": ")
                     genType(n.type_!)
                     w.emit(" = .from(")
                     genExpr(iinit)
@@ -9612,7 +9790,7 @@ struct Generator
                             # genFatPtr reads the instantiation off the value instead, so
                             # a generic instance coerces from an ident or a call too.)
                             writeIndent()
-                            var zn_ifc4: str = localZigName(n.name)
+                            var zn_ifc4: str = binderName(n.name)
                             w.emit(ikw3 + " " + zn_ifc4 + ": " + itn2.zig + " = ")
                             genFatPtr(iinit, cc!, itn2)
                             w.emit(";\n")
@@ -9638,7 +9816,7 @@ struct Generator
                                             genExpr(iinit)
                                             w.emit(";\n")
                                             writeIndent()
-                                            var zn_ifc5: str = localZigName(n.name)
+                                            var zn_ifc5: str = binderName(n.name)
                                             w.emit(ikw4 + " " + zn_ifc5 + ": " + itn2.zig + " = .{ .ptr = _ifsrc_" + iiuid.toString() + ".ptr, .vtable = _ifsrc_" + iiuid.toString() + ".vtable.__as_" + itn2.base + " };\n")
                                             return
         writeIndent()
@@ -10017,7 +10195,7 @@ struct Generator
             w.emit(";\n")
             pi += 1
         ig.writeIndent()
-        var zvn: str = localZigName(var_name)
+        var zvn: str = binderName(var_name)
         w.emit("const value = " + zvn + ";\n")
         ig.writeIndent()
         w.emit("if (!(")
@@ -11974,7 +12152,7 @@ struct Generator
         # BUG-755: the binding as Zig spells it -- a name a Zig primitive owns (`u2`) or a Zig
         # keyword is @"..."-escaped, like every other binder; the private `_zbr_cap_` /
         # `_ptr` names built from `cap` need no escape.
-        var zc: str = localZigName(cap)
+        var zc: str = binderName(cap)
         # Helper called from genIf when is_capture is set.
         # Takes Expr by value so callers with ^Expr get auto-deref at the call site.
         # BUG-137: the capture binding shadows any same-named module var.
@@ -12400,19 +12578,19 @@ struct Generator
             wg.writeIndent()
             wg.w.emit("while (_it_" + kname + ".next()) |_ent_" + kname + "| {\n")
             bg.writeIndent()
-            bg.w.emit("const " + localZigName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
+            bg.w.emit("const " + binderName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
             if not nameUsedInStmts(kname, fi.stmts)
                 bg.writeIndent()
-                bg.w.emit("_ = " + localZigName(kname) + ";\n")
+                bg.w.emit("_ = " + binderName(kname) + ";\n")
             # Mark key as string when iterating HashMap(str, V) — needed for print format.
             if fi.iter is Expr.ident as hm_iter_id
                 if bg.localIsHashMapStrKey(hm_iter_id.name)
                     bg.str_params.add(kname)
             bg.writeIndent()
-            bg.w.emit("const " + localZigName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
+            bg.w.emit("const " + binderName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
             if not nameUsedInStmts(vname, fi.stmts)
                 bg.writeIndent()
-                bg.w.emit("_ = " + localZigName(vname) + ";\n")
+                bg.w.emit("_ = " + binderName(vname) + ";\n")
             # Mark value as string when iterating HashMap(K, str).
             if fi.iter is Expr.ident as hm_iter_id2
                 if bg.localIsHashMapStrVal(hm_iter_id2.name)
@@ -12454,7 +12632,7 @@ struct Generator
                 writeIndent()
                 w.emit("{\n")
                 ig.writeIndent()
-                ig.w.emit("var " + localZigName(vname) + ": i64 = ")
+                ig.w.emit("var " + binderName(vname) + ": i64 = ")
                 emitToRangeReceiver(fi.iter)
                 ig.w.emit(";\n")
                 ig.writeIndent()
@@ -12473,7 +12651,7 @@ struct Generator
                     bg_to = wg_to.indented()
                     bg_to.for_else_label = label_to!
                 wg_to.writeIndent()
-                wg_to.w.emit("while (" + localZigName(vname) + " < _stop_" + vname + ") : (" + localZigName(vname) + " += 1) {\n")
+                wg_to.w.emit("while (" + binderName(vname) + " < _stop_" + vname + ") : (" + binderName(vname) + " += 1) {\n")
                 bg_to.emitForGuard(fi)
                 bg_to.genStmts(fi.stmts)
                 wg_to.writeIndent()
@@ -12527,7 +12705,7 @@ struct Generator
                 bg_cu.writeIndent()
                 bg_cu.w.emit("if (_n_" + vname + " == null) break;\n")
                 bg_cu.writeIndent()
-                bg_cu.w.emit("const " + localZigName(vname) + " = _n_" + vname + ".?;\n")
+                bg_cu.w.emit("const " + binderName(vname) + " = _n_" + vname + ".?;\n")
                 for_loop_vars.add(vname)
                 if cue_elem is Type_.string_
                     str_params.add(vname)
@@ -12536,7 +12714,7 @@ struct Generator
                         bg_cu.infer_ctx!.bind(vname, cue_elem)
                 if not nameUsedInStmts(vname, fi.stmts)
                     bg_cu.writeIndent()
-                    bg_cu.w.emit("_ = " + localZigName(vname) + ";\n")
+                    bg_cu.w.emit("_ = " + binderName(vname) + ";\n")
                 bg_cu.emitForGuard(fi)
                 bg_cu.genStmts(fi.stmts)
                 wg_cu.writeIndent()
@@ -12586,7 +12764,7 @@ struct Generator
                     bg = wg.indented()
                     bg.for_else_label = label!
                 wg.writeIndent()
-                wg.w.emit("while (_it_" + vname + ".next()) |" + localZigName(vname) + "| {\n")
+                wg.w.emit("while (_it_" + vname + ".next()) |" + binderName(vname) + "| {\n")
                 # split() elements are []const u8 — mark loop var as string for printFmtSpec
                 str_params.add(vname)
                 bg.discardUnusedLoopVars(fi)
@@ -12634,10 +12812,10 @@ struct Generator
                 wg.writeIndent()
                 wg.w.emit("while (_cp_i_" + vname + " < _cp_s_" + vname + ".len) {\n")
                 bg.writeIndent()
-                if localZigName(vname) == "_"
+                if binderName(vname) == "_"
                     bg.w.emit("_ = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
                 else
-                    bg.w.emit("const " + localZigName(vname) + ": u21 = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
+                    bg.w.emit("const " + binderName(vname) + ": u21 = _zbr_utf8_next(_cp_s_" + vname + ", &_cp_i_" + vname + ");\n")
                 bg.discardUnusedLoopVars(fi)
                 bg.emitForGuard(fi)
                 bg.genStmts(fi.stmts)
@@ -12660,7 +12838,7 @@ struct Generator
                 writeIndent()
                 w.emit("for (")
                 emitBytesIterObject(fi.iter)
-                w.emit(") |" + localZigName(vname) + "| {\n")
+                w.emit(") |" + binderName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 ig.discardUnusedLoopVars(fi)
                 ig.emitForGuard(fi)
@@ -12676,7 +12854,7 @@ struct Generator
                 writeIndent()
                 w.emit("for (")
                 genExpr(fi.iter)
-                w.emit(") |" + localZigName(vname) + "| {\n")
+                w.emit(") |" + binderName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 ig.discardUnusedLoopVars(fi)
                 ig.emitForGuard(fi)
@@ -12699,7 +12877,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + localZigName(vname) + "| {\n")
+                w.emit(".items) |" + binderName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 str_params.add(vname)
                 ig.discardUnusedLoopVars(fi)
@@ -12725,7 +12903,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + localZigName(vname) + "| {\n")
+                w.emit(".items) |" + binderName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 # The element is a JSON Value → bind the loop var so `tag.isNull()` etc.
                 # dispatch to the json_value method handlers.
@@ -12753,7 +12931,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(").items) |" + localZigName(vname) + "| {\n")
+                w.emit(").items) |" + binderName(vname) + "| {\n")
                 for_loop_vars.add(vname)
                 # str elements → mark the loop var a string so `.len`/concat dispatch.
                 if set_elem_t is Type_.string_
@@ -12780,7 +12958,7 @@ struct Generator
                     w.emit(")")
                 else
                     genExpr(fi.iter)
-                w.emit(".items) |" + localZigName(vname) + "| {\n")
+                w.emit(".items) |" + binderName(vname) + "| {\n")
                 # BUG-294: the loop variable's `^T` fields are DERIVED from the
                 # element struct type, below, beside the `^T?` derivation that was
                 # already there. This used to be a hardcoded special case:
@@ -12926,10 +13104,10 @@ struct Generator
         var i = 0
         for vname in fi.vars
             ig.writeIndent()
-            ig.w.emit("const " + localZigName(vname) + " = " + tup_name + ".@\"" + i.toString() + "\";\n")
+            ig.w.emit("const " + binderName(vname) + " = " + tup_name + ".@\"" + i.toString() + "\";\n")
             if not nameUsedInStmts(vname, fi.stmts)
                 ig.writeIndent()
-                ig.w.emit("_ = " + localZigName(vname) + ";\n")
+                ig.w.emit("_ = " + binderName(vname) + ";\n")
             # Mark string loop vars so print/interp uses {s} format specifier.
             if iter_name != "" and list_tuple_str_pos.contains_(iter_name + ":" + i.toString())
                 ig.str_params.add(vname)
@@ -12977,9 +13155,9 @@ struct Generator
         writeIndent()
         w.emit("for (")
         genExpr(fi.iter)
-        w.emit(".items, 0..) |" + localZigName(vname) + ", _zbr_i| {\n")
+        w.emit(".items, 0..) |" + binderName(vname) + ", _zbr_i| {\n")
         ig.writeIndent()
-        ig.w.emit("const " + localZigName(iname) + " = @as(i64, @intCast(_zbr_i));\n")
+        ig.w.emit("const " + binderName(iname) + " = @as(i64, @intCast(_zbr_i));\n")
         # Discard i / v if neither the body nor the where-clause reads them
         # (Zig rejects an unused capture / local constant).
         ig.discardUnusedLoopVars(fi)
@@ -13010,7 +13188,7 @@ struct Generator
         sqi.genExpr(fi.iter)
         sqi.w.emit(";\n")
         sqi.writeIndent()
-        sqi.w.emit("for (" + it_var + ".items) |" + localZigName(vname) + "| {\n")
+        sqi.w.emit("for (" + it_var + ".items) |" + binderName(vname) + "| {\n")
         var sqb = sqi.indented()
         sqb.for_else_label = nil
         # Seed infer_ctx so row.asInt/asStr/asFloat resolve via sqlite_row dispatch
@@ -13032,13 +13210,13 @@ struct Generator
         # Generator copies carry the field into nested loops, which must not take it.
         if .for_index_ctr != "" and .for_index_at == fi.span.line.toString() + ":" + fi.span.col.toString()
             writeIndent()
-            w.emit("const " + localZigName(.for_index_name) + ": i64 = " + .for_index_ctr + "; " + .for_index_ctr + " += 1;\n")
+            w.emit("const " + binderName(.for_index_name) + ": i64 = " + .for_index_ctr + "; " + .for_index_ctr + " += 1;\n")
             var ix_used = mightUseName(.for_index_name, fi.stmts)
             if not ix_used and fi.filter != nil
                 ix_used = mightUseNameInExpr(.for_index_name, fi.filter!)
             if not ix_used
                 writeIndent()
-                w.emit("_ = " + localZigName(.for_index_name) + ";\n")
+                w.emit("_ = " + binderName(.for_index_name) + ";\n")
         if fi.filter == nil
             return
         writeIndent()
@@ -13061,7 +13239,7 @@ struct Generator
                     lv_used = mightUseNameInExpr(lv, fi.filter!)
                 if not lv_used
                     writeIndent()
-                    w.emit("_ = " + localZigName(lv) + ";\n")
+                    w.emit("_ = " + binderName(lv) + ";\n")
 
     # Detect `str.bytes()`: a for-in iterator — emit `for (s) |b|` not `for (s.bytes().items) |b|`
     def isBytesIter(e: Expr): bool
@@ -13462,7 +13640,7 @@ struct Generator
         writeIndent()
         w.emit("{\n")
         ig.writeIndent()
-        ig.w.emit("var " + localZigName(fn_.var_) + ": i64 = ")
+        ig.w.emit("var " + binderName(fn_.var_) + ": i64 = ")
         genExpr(fn_.start)
         ig.w.emit(";\n")
         ig.writeIndent()
@@ -13489,7 +13667,7 @@ struct Generator
             bg = wg.indented()
             bg.for_else_label = label!
         wg.writeIndent()
-        wg.w.emit("while (" + localZigName(fn_.var_) + " < _stop_" + fn_.var_ + ") : (" + localZigName(fn_.var_) + step_clause + ") {\n")
+        wg.w.emit("while (" + binderName(fn_.var_) + " < _stop_" + fn_.var_ + ") : (" + binderName(fn_.var_) + step_clause + ") {\n")
         bg.genStmts(fn_.stmts)
         wg.writeIndent()
         wg.w.emit("}\n")
@@ -13876,7 +14054,7 @@ struct Generator
                         # BUG-525: a binding named like a ZIG keyword (`pub`, `fn`) is escaped
                         # here too; its uses already were, so `|pub|` met `@"pub"`.
                         ig.w.emit("|")
-                        ig.w.emit(localZigName(bnd))
+                        ig.w.emit(binderName(bnd))
                         ig.w.emit("| ")
                     # else bnd == "_": Zig 0.16 rejects |_|; omit capture entirely
                 # else nil binding: no capture
@@ -13885,7 +14063,7 @@ struct Generator
             if needs_deref and (cas.binding == nil or cas.binding! != "_")
                 iig.writeIndent()
                 iig.w.emit("const ")
-                iig.w.emit(localZigName(cas.binding!))   # BUG-525
+                iig.w.emit(binderName(cas.binding!))   # BUG-525
                 iig.w.emit(" = _ptr_")
                 iig.w.emit(cas.binding!)
                 iig.w.emit(".*;\n")
@@ -15372,7 +15550,7 @@ struct Generator
                 w.emit("var ")
             else
                 w.emit("const ")
-            w.emit(localZigName(d.names.at(i)))   # BUG-755
+            w.emit(binderName(d.names.at(i)))   # BUG-755
             # A `var` from a tuple of literals is comptime_int / comptime_float in Zig, which a
             # runtime `var` cannot hold -- annotate it with the element's inferred type.
             if ds_is_var and not d.is_struct and .infer_ctx != nil
@@ -16726,6 +16904,12 @@ struct Generator
         if import_aliases.contains_(id.name) and not unwrapped_imports.contains_(id.name) and not isLocalOrParamName(id.name)
             w.emit(modAliasSymbol(id.name))
             return
+        # BUG-852: a name an enclosing type or namespace declares (the namespace itself, a
+        # sibling function, a static) that no local or parameter binds is that declaration,
+        # not a binder -- it keeps its own spelling (`Geo.area` inside `namespace Geo`).
+        if decl_names.contains(" " + id.name + " ") and not isLocalOrParamName(id.name)
+            w.emit(zigSafeName(id.name))
+            return
         emitLocalName(id.name)
 
     # True if `name` is a module-level var/const (registered under the ""
@@ -17979,7 +18163,7 @@ struct Generator
                 if lp_renamed.contains_(cid.name) or capture_fields.contains_(cid.name) or fnBoxedHas(cid.name)
                     genIdentRaw(cid)
                 else
-                    w.emit(localZigName(cid.name))   # BUG-846
+                    w.emit(binderName(cid.name))   # BUG-846
                 w.emit(".call(")
                 genArgList(c.args)
                 w.emit(")")
@@ -22943,7 +23127,7 @@ struct Generator
                     w.emit(lp_pfx)
                     w.emit(p.name)
                 else
-                    w.emit(localZigName(p.name))
+                    w.emit(binderName(p.name))
                 w.emit(": ")
                 if p.type_ != nil
                     genType(p.type_!)
@@ -23047,7 +23231,7 @@ struct Generator
                             if lp_names.contains_(ulp.name)
                                 w.emit(lp_pfx + ulp.name)
                             else
-                                w.emit(localZigName(ulp.name))
+                                w.emit(binderName(ulp.name))
                             w.emit(";")
                     w.emit(" return ")
                     lg.genExpr(ex)
@@ -23067,7 +23251,7 @@ struct Generator
                             if lp_names.contains_(ulp2.name)
                                 ig.w.emit(lp_pfx + ulp2.name)
                             else
-                                ig.w.emit(localZigName(ulp2.name))
+                                ig.w.emit(binderName(ulp2.name))
                             ig.w.emit(";\n")
                     ig.genStmts(ss)
                     lg.writeIndent()
