@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Added:** `sys.targetOs()` and `sys.targetArch()` return the operating system and CPU
+  architecture the program was built for, as Zig names them (`"windows"`, `"linux"`,
+  `"macos"`; `"x86_64"`, `"aarch64"`). A run-time value, not a compile-time fence. The V route
+  follows (`"unknown"` where V names no such target).
 - **Fixed:** a `namespace` is a scope: its functions, vars, types and inner namespaces are named
   bare inside it, ahead of a top-level declaration of the same name, as QUICKSTART §41 says; a
   namespace var can be read (`Geo.scale` failed inside zig); a positional `Ns.Pt(3)` builds; a

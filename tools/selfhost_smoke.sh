@@ -3365,6 +3365,12 @@ smoke_run_fail test/fail_fixtures/raise_location_fail.zbr "Error at test/fail_fi
 smoke_run test/bug502_scope_test.zbr "bug502: 42 7"
 smoke_run test/bug548_module_const_list_test.zbr "bug548: 0.25 0.5 y 2 42"
 
+# sys.targetOs() / sys.targetArch() (2026-12-01): the expected words come from `uname`, the
+# oracle outside the compiler, mapped to Zig's tag names. An unmapped host fails loudly.
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) _zt_os=windows;; Linux) _zt_os=linux;; Darwin) _zt_os=macos;; *) _zt_os="UNMAPPED-HOST-$(uname -s)";; esac
+case "$(uname -m)" in x86_64|amd64) _zt_arch=x86_64;; aarch64|arm64) _zt_arch=aarch64;; *) _zt_arch="UNMAPPED-HOST-$(uname -m)";; esac
+smoke_run test/sys_target_test.zbr "target: ${_zt_os} ${_zt_arch} str=true"
+smoke_tc_fail test/fail_fixtures/sys_target_args_test.zbr "sys.targetOs takes no arguments, found 1"
 echo ""
 if [[ $FAIL -eq 0 ]]; then
     echo "selfhost smoke: $PASS/$((PASS + FAIL)) passed (infra-retries=$( [ -f "$ZBR_RUN_RETRY_FILE" ] && wc -l < "$ZBR_RUN_RETRY_FILE" | tr -d ' ' || echo 0))"

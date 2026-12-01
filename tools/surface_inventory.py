@@ -245,6 +245,13 @@ def receivers():
 # pass through to Zig by design.
 CHECKER_TABLE_FN = "namespaceMembers"
 
+# Per-member notes a reader needs beside the name (2026-12-01). A note whose member the
+# extractor stops finding REFUSES rather than printing beside nothing.
+MEMBER_NOTES = {
+    ("sys", "targetOs"): 'the V route may return `"unknown"` for a target V does not name.',
+    ("sys", "targetArch"): 'the V route may return `"unknown"` for a target V does not name.',
+}
+
 
 def checker_table_text():
     ns, _ = namespaces()
@@ -395,6 +402,14 @@ def render():
         o.append("### %s (%d%s) <!-- %s -->" % (name, len(mem), ", OPEN" if open_to else "", fn))
         o.append("")
         o.append(" ".join("`%s`" % m for m in mem) if mem else "*(no members named in the generator)*")
+        for (nn, nm), note in sorted(MEMBER_NOTES.items()):
+            if nn != name:
+                continue
+            if nm not in mem:
+                sys.exit("surface_inventory: MEMBER_NOTES names %s.%s, which the extractor no longer finds"
+                         " -- delete the note or fix the extractor" % (nn, nm))
+            o.append("")
+            o.append("*`%s.%s`: %s*" % (nn, nm, note))
         if open_to:
             o.append("")
             o.append("*OPEN: an unlisted member is passed through as `%s` and judged by Zig, not by Zebra.*" % open_to)

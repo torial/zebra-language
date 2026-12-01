@@ -23767,6 +23767,16 @@ struct Generator
         if mname == "selfExe"
             w.emit("_sys_self_exe()")
             return
+        # sys.targetOs() / sys.targetArch() (2026-12-01, agreed with the V route): the
+        # TARGET's tag as Zig spells it -- "windows", "linux", "macos"; "x86_64", "aarch64".
+        # A comptime constant of the build, so a cross-compiled program reports the
+        # platform it was built FOR. Read at run time; it is not a compile-time fence.
+        if mname == "targetOs"
+            w.emit("@as([]const u8, @tagName(@import(\"builtin\").target.os.tag))")
+            return
+        if mname == "targetArch"
+            w.emit("@as([]const u8, @tagName(@import(\"builtin\").target.cpu.arch))")
+            return
         # Fallback: unknown sys method
         w.emit("@compileError(\"selfhost: unknown sys.")
         w.emit(mname)

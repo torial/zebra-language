@@ -1,0 +1,3 @@
+# sys.targetOs takes no arguments: refused in the front end, naming the call shape.
+def main()
+    print(sys.targetOs("linux"))

@@ -207,7 +207,7 @@ named in the tool's header; what it cannot see is listed there too.
 
 `host` `path` `port` `query` `scheme`
 
-## Namespaces (33) and static members (186; 1 namespace(s) OPEN: Math)
+## Namespaces (33) and static members (188; 1 namespace(s) OPEN: Math)
 
 ### Arg (1) <!-- genArgCall -->
 
@@ -315,9 +315,13 @@ named in the tool's header; what it cannot see is listed there too.
 
 `open`
 
-### sys (21) <!-- genSysCall -->
+### sys (23) <!-- genSysCall -->
 
-`args` `cwd` `err` `errln` `exec_inherit` `exit` `getenv` `go` `memStats` `readBytes` `readLine` `readStdinAvailable` `run` `selfExe` `setenv` `sleep` `spawn` `spawnPiped` `spawnPipedIn` `stdinClosed` `writeStdout`
+`args` `cwd` `err` `errln` `exec_inherit` `exit` `getenv` `go` `memStats` `readBytes` `readLine` `readStdinAvailable` `run` `selfExe` `setenv` `sleep` `spawn` `spawnPiped` `spawnPipedIn` `stdinClosed` `targetArch` `targetOs` `writeStdout`
+
+*`sys.targetArch`: the V route may return `"unknown"` for a target V does not name.*
+
+*`sys.targetOs`: the V route may return `"unknown"` for a target V does not name.*
 
 ### Tcp (2) <!-- genTcpCall -->
 

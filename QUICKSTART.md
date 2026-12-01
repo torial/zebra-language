@@ -4437,6 +4437,8 @@ Zig 0.17.
 | `sys.errln(msg)`    | void              | Write to stderr + newline                    |
 | `sys.getenv(name)`  | `str?`            | Environment variable or nil                  |
 | `sys.cwd()`         | `str`             | Current working directory (absolute path)    |
+| `sys.targetOs()`    | `str`             | The OS the program was BUILT FOR, as Zig names it: `"windows"`, `"linux"`, `"macos"`, `"freebsd"`, ... A cross-compiled program reports its target, not the machine it runs on. A run-time value, not a compile-time fence: both branches of an `if` on it must compile for every target. On the V route a target V does not name reads `"unknown"` (V's `solaris` reads `"illumos"`) |
+| `sys.targetArch()`  | `str`             | The CPU architecture built for, as Zig names it: `"x86_64"`, `"aarch64"`, `"riscv64"`, ... Same rules as `targetOs` |
 | `sys.run(argv)`     | `SysRunResult`    | Spawn subprocess; `{stdout, stderr, exit_code}`. `argv` is a `List(str)`, one element per argument -- `sys.run(["git", "status"])`; no shell splits a string (the same for every `argv` below) |
 | `sys.sleep(ms)`     | void              | Sleep for `ms` milliseconds                  |
 | `sys.readLine()`    | `str?`            | Read one line from stdin (strips `\n`); nil on EOF |

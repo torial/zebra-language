@@ -1,0 +1,7 @@
+# sys.targetOs() / sys.targetArch(): the TARGET the program was built for, as Zig names it.
+# The smoke registration derives the expected words from `uname`, never from the compiler.
+def main()
+    var os = sys.targetOs()
+    var arch = sys.targetArch()
+    var both = os + "/" + arch
+    print("target: ${os} ${arch} str=${both.len() == os.len() + arch.len() + 1}")
