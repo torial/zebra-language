@@ -1180,12 +1180,164 @@ class RecvRule
     var free_fields: str
     var callables: str
     var fields: str
+    # BUG-849: set only by toStringRefusals, which reuses this walk to judge what a
+    # method changes; nil for the receiver table, whose answers it leaves untouched.
+    var ts: ToStrRule?
 
     cue init(callables: str)
         .methods = HashMap(str, bool)()
         .free_fields = " "
         .callables = callables
         .fields = " "
+        .ts = nil
+
+# BUG-849 (Sean, 2026-11-30): a `cue toString` may change only the ATOMIC fields of its own
+# object -- an int, float, bool, byte or char of any width, a `str`, an enum, an optional of
+# one: a count, a cached text. Never a struct, a class or a container, directly or through
+# a method it calls. A ToStrRule rides on a RecvRule through the receiver walk below
+# (stmtMutatesSelfWith / exprHasSelfCallWith), which then answers a different question:
+#   any  (deep = false) -- may the method change ANYTHING reachable from its object (its own
+#                          fields, a container or object one of them holds)?
+#   deep (deep = true)  -- the same, except that assigning one of its OWN atomic fields is
+#                          allowed. A toString whose deep bit is set is refused.
+# A call on a field is judged by what the field holds: a container by the mutator names of
+# the receiver tables (`add`, `put`, `clear`...), a class or struct of the module by its
+# method's ANY bit (changing another object's counter is changing that object), a struct of
+# a dependency by its receiver table, anything else not at all.
+# CANNOT SEE: an alias (`var l = .items` then `l.add(x)`), `this` or a field passed to a
+# function that changes it, a method of a dependency's class, an inherited or mixin method.
+class ToStrRule
+    var tname: str
+    var deep: bool
+    var bits: HashMap(str, bool)      # "T.m" -> the any bit, "T.m!" -> the deep bit
+    var reasons: HashMap(str, str)    # the same keys -> what turned the bit on
+    var kinds: HashMap(str, str)      # field -> "a" atomic, "c" container, "t:T" a module
+                                      # class/struct, "s:S" a dependency's struct, "n" other
+    var dep_recv: str
+    var reason: str
+
+    cue init(tname: str, deep: bool, bits: HashMap(str, bool), reasons: HashMap(str, str), kinds: HashMap(str, str), dep_recv: str)
+        .tname = tname
+        .deep = deep
+        .bits = bits
+        .reasons = reasons
+        .kinds = kinds
+        .dep_recv = dep_recv
+        .reason = ""
+
+    def note(line: int, what: str)
+        if .reason == ""
+            .reason = what + " (line " + line.toString() + ")"
+
+    def kindOf(f: str): str
+        if .kinds.contains(f)
+            return .kinds.fetch(f)
+        return "n"
+
+    # A sibling method of the type being judged, by the bit of the same mode.
+    def sibling(m: str, line: int): bool
+        var key: str = .tname + "." + m
+        if .deep
+            key = key + "!"
+        if .bits.contains(key)
+            if .bits.fetch(key)
+                .note(line, "calls `." + m + "()`, which " + .reasons.fetch(key))
+                return true
+        return false
+
+    # `m` called on the field `f` of the object being judged.
+    def fieldCall(f: str, m: str, line: int): bool
+        var k: str = .kindOf(f)
+        if k == "c"
+            if isContainerMutatorName(m)
+                .note(line, "calls `." + f + "." + m + "()`, which changes the container `." + f + "`")
+                return true
+            return false
+        if k.startsWith("t:")
+            var key: str = k.substring(2, k.len) + "." + m
+            if .bits.contains(key)
+                if .bits.fetch(key)
+                    .note(line, "calls `." + f + "." + m + "()`, which changes `." + f + "` (" + k.substring(2, k.len) + "." + m + " " + .reasons.fetch(key) + ")")
+                    return true
+            return false
+        if k.startsWith("s:")
+            if .dep_recv.contains(" " + k.substring(2, k.len) + "." + m + "+ ")
+                .note(line, "calls `." + f + "." + m + "()`, which may change the struct `." + f + "`")
+                return true
+            return false
+        return false
+
+# The mutator names of the builtin containers' receiver tables (docs/SURFACE.md: List,
+# HashMap, Set, StringBuilder, JsonValue, CsvWriter).
+def isContainerMutatorName(m: str): bool
+    if m == "add" or m == "append" or m == "clear" or m == "pop" or m == "remove" or m == "reserve"
+        return true
+    if m == "reverse" or m == "set" or m == "sort" or m == "sortBy" or m == "put" or m == "appendChar"
+        return true
+    if m == "appendLine" or m == "appendInt" or m == "appendFloat" or m == "appendBool"
+        return true
+    return m == "putInt" or m == "putFloat" or m == "putBool" or m == "writeRow"
+
+# `.f`, `f` (a field), `this`, `.xs[i]`: the place as written, for a refusal.
+def tsPlaceText(e: Expr): str
+    branch e
+        on Expr.this_
+            return "this"
+        on Expr.ident as id
+            return id.name
+        on Expr.member as m
+            if m.object is Expr.this_
+                return "." + m.member
+            return tsPlaceText(m.object) + "." + m.member
+        on Expr.index as ix
+            return tsPlaceText(ix.object) + "[...]"
+        else
+            return "..."
+
+# The field `e` names directly (`.f` or a bare field `f`), or "".
+def tsDirectField(e: Expr, fields: str): str
+    if e is Expr.member as m
+        if m.object is Expr.this_
+            return m.member
+    if e is Expr.ident as id
+        if fields.contains(" " + id.name + " ")
+            return id.name
+    return ""
+
+# `m` called on `obj` under a ToStrRule.
+def tsMemberCall(obj: Expr, m: str, line: int, rr: RecvRule, ts: ToStrRule): bool
+    if obj is Expr.this_
+        if rr.methods.contains(m)
+            return ts.sibling(m, line)
+        return false
+    var f: str = tsDirectField(obj, rr.fields)
+    if f != ""
+        return ts.fieldCall(f, m, line)
+    if rootedAtThis(obj, rr.fields)
+        # `.f.g.m()`, `.xs[i].m()`: the receiver's type is not modelled here, so only a
+        # container mutator's name counts.
+        if isContainerMutatorName(m)
+            ts.note(line, "calls `" + tsPlaceText(obj) + "." + m + "()`")
+            return true
+        return exprHasSelfCallWith(obj, rr)
+    if obj is Expr.ident
+        return false
+    return exprHasSelfCallWith(obj, rr)
+
+# The call arm under a ToStrRule.
+def tsCallMutates(callee: Expr, args: List(Arg), line: int, rr: RecvRule, ts: ToStrRule): bool
+    for a in args
+        if exprHasSelfCallWith(a.value, rr)
+            return true
+    branch callee
+        on Expr.ident as id
+            if rr.methods.contains(id.name) and not rr.fields.contains(" " + id.name + " ")
+                return ts.sibling(id.name, line)
+            return false
+        on Expr.member as cm
+            return tsMemberCall(cm.object, cm.member, line, rr, ts)
+        else
+            return exprHasSelfCallWith(callee, rr)
 
 # An expression that names `self` or a place inside it: `this`, `.f`, `.f.g`, `.xs[i]`,
 # and a bare field name `f` (fields: " f " per instance field). A local or parameter that
@@ -1354,6 +1506,176 @@ def structRecvTable(decls: List(Decl), strip_contracts: bool): str
                 sb.append("- ")
     return sb.build()
 
+# BUG-849: what a field holds, for ToStrRule.kinds. `types` (" T ") are the module's
+# classes and structs, `nonatomic` (" N ") the other names that are not values to the
+# rule (the module's unions, a dependency's classes and structs), `dep_recv` the
+# dependencies' receiver tables. A name in none of them -- an enum, an alias, a type the
+# checker could not place -- counts as atomic: the rule refuses what it can name.
+def tsTypeKind(tr: TypeRef, types: str, nonatomic: str, dep_recv: str): str
+    branch tr
+        on TypeRef.named as n
+            if isPrimitiveTypeName(n.name)
+                return "a"
+            if n.name == "StringBuilder" or n.name == "JsonValue" or n.name == "CsvWriter"
+                return "c"
+            if types.contains(" " + n.name + " ")
+                return "t:" + n.name
+            if dep_recv.contains(" " + n.name + ".")
+                return "s:" + n.name
+            if nonatomic.contains(" " + n.name + " ")
+                return "n"
+            return "a"
+        on TypeRef.nilable as nb
+            return tsTypeKind(nb, types, nonatomic, dep_recv)
+        on TypeRef.ref_to as rt
+            var rk: str = tsTypeKind(rt, types, nonatomic, dep_recv)
+            if rk == "a"
+                return "n"
+            return rk
+        on TypeRef.generic as g
+            if g.name == "List" or g.name == "HashMap" or g.name == "Set" or g.name == "Chan"
+                return "c"
+            return "n"
+        on TypeRef.fn_type
+            return "a"
+        else
+            return "n"
+
+# A field declared without a type, by its initialiser: a literal is atomic, `Name(...)`
+# of a module type is that type, `List(T)()` and the like a container.
+def tsInitKind(e: Expr, types: str): str
+    branch e
+        on Expr.int_lit
+            return "a"
+        on Expr.float_lit
+            return "a"
+        on Expr.string_lit
+            return "a"
+        on Expr.string_interp
+            return "a"
+        on Expr.bool_lit
+            return "a"
+        on Expr.call as c
+            if c.callee is Expr.ident as ci
+                if types.contains(" " + ci.name + " ")
+                    return "t:" + ci.name
+                if ci.name == "StringBuilder"
+                    return "c"
+            if c.callee is Expr.call as cc
+                if cc.callee is Expr.ident as cci
+                    if cci.name == "List" or cci.name == "HashMap" or cci.name == "Set"
+                        return "c"
+            return "n"
+        on Expr.list_lit
+            return "c"
+        on Expr.dict_lit
+            return "c"
+        on Expr.set_lit
+            return "c"
+        else
+            return "n"
+
+# BUG-849: every `cue toString` of the module that may change more than its own atomic
+# fields, one per line as "line|col|Type|what it does". See ToStrRule. A least fixed point
+# over the module's classes and structs, both bits at once: a bit only turns on, from a
+# direct change or a callee whose bit is already on, so recursion cannot set one by itself.
+def toStringRefusals(decls: List(Decl), dep_recv: str, dep_nonatomic: str): str
+    var types: str = " "
+    var nonatomic: str = dep_nonatomic
+    for d in decls
+        if d is Decl.class_ as cd
+            types = types + cd.name + " "
+        else if d is Decl.struct_ as sd
+            types = types + sd.name + " "
+        else if d is Decl.union_ as ud
+            nonatomic = nonatomic + " " + ud.name + " "
+    var callables: str = " "
+    var bits: HashMap(str, bool) = HashMap(str, bool)()
+    var reasons: HashMap(str, str) = HashMap(str, str)()
+    # Per type: its member list, field kinds and field names (the receiver walk's inputs).
+    var tnames: List(str) = List(str)()
+    var tmembers: List(List(Decl)) = List(List(Decl))()
+    var tkinds: List(HashMap(str, str)) = List(HashMap(str, str))()
+    var tfields: List(str) = List(str)()
+    for d in decls
+        var mems: List(Decl)? = nil
+        var tn: str = ""
+        if d is Decl.class_ as cd2
+            mems = cd2.members
+            tn = cd2.name
+        else if d is Decl.struct_ as sd2
+            mems = sd2.members
+            tn = sd2.name
+        if mems as ms
+            var kinds: HashMap(str, str) = HashMap(str, str)()
+            var fields: str = " "
+            for mem in ms
+                if mem is Decl.var_ as fv
+                    if not fv.mods.is_static
+                        fields = fields + fv.name + " "
+                        var k: str = "n"
+                        if fv.type_ as ftr
+                            k = tsTypeKind(ftr, types, nonatomic, dep_recv)
+                        else if fv.init_expr as fie
+                            k = tsInitKind(fie, types)
+                        kinds[fv.name] = k
+                else if mem is Decl.method as fm
+                    if not fm.mods.is_static
+                        bits[tn + "." + fm.name] = false
+                        bits[tn + "." + fm.name + "!"] = false
+            tnames.add(tn)
+            tmembers.add(ms)
+            tkinds.add(kinds)
+            tfields.add(fields)
+    var changed: bool = true
+    while changed
+        changed = false
+        var ti: int = 0
+        while ti < tnames.len
+            var tname: str = tnames.at(ti)
+            for mem2 in tmembers.at(ti)
+                if mem2 is Decl.method as mm
+                    if mm.mods.is_static or mm.mods.is_pure
+                        continue
+                    if mm.stmts as mb
+                        var pass_i: int = 0
+                        while pass_i < 2
+                            var deep: bool = pass_i == 1
+                            pass_i += 1
+                            var key: str = tname + "." + mm.name
+                            if deep
+                                key = key + "!"
+                            if bits.fetch(key)
+                                continue
+                            var ts = ToStrRule(tname, deep, bits, reasons, tkinds.at(ti), dep_recv)
+                            var rr = RecvRule(callables)
+                            rr.fields = tfields.at(ti)
+                            for mem3 in tmembers.at(ti)
+                                if mem3 is Decl.method as sib
+                                    if not sib.mods.is_static
+                                        rr.methods[sib.name] = false
+                            rr.ts = ts
+                            if methodMutatesSelfWith(mb, rr)
+                                bits[key] = true
+                                var why: str = ts.reason
+                                if why == ""
+                                    why = "has a statement this check cannot look inside (line " + mm.span.line.toString() + ")"
+                                reasons[key] = why
+                                changed = true
+            ti += 1
+    var sb: StringBuilder = StringBuilder()
+    var tj: int = 0
+    while tj < tnames.len
+        for mem4 in tmembers.at(tj)
+            if mem4 is Decl.method as tsm
+                if tsm.name == "toString" and tsm.mods.is_cue and not tsm.mods.is_static
+                    var dkey: str = tnames.at(tj) + ".toString!"
+                    if bits.contains(dkey)
+                        if bits.fetch(dkey)
+                            sb.append(tsm.span.line.toString() + "|" + tsm.span.col.toString() + "|" + tnames.at(tj) + "|" + reasons.fetch(dkey) + "\n")
+        tj += 1
+    return sb.build()
+
 def methodMutatesSelfWith(stmts: List(Stmt), rr: RecvRule?): bool
     for s in stmts
         if stmtMutatesSelfWith(s, rr)
@@ -1366,6 +1688,13 @@ def stmtMutatesSelfWith(s: Stmt, rr: RecvRule?): bool
         # local or a module var does not. A raise and a try/catch are judged by what they
         # hold (the coarse rule's catch-all took them for mutations).
         if s is Stmt.assign as ra
+            if rr!.ts as ats                                   # BUG-849
+                if rootedAtThis(ra.target, rr!.fields)
+                    var af: str = tsDirectField(ra.target, rr!.fields)
+                    if not (ats.deep and af != "" and ats.kindOf(af) == "a")
+                        ats.note(ra.span.line, "assigns `" + tsPlaceText(ra.target) + "`")
+                        return true
+                return exprHasSelfCallWith(ra.target, rr) or exprHasSelfCallWith(ra.value, rr)
             if rootedAtThis(ra.target, rr!.fields)
                 return true
             return exprHasSelfCallWith(ra.target, rr) or exprHasSelfCallWith(ra.value, rr)
@@ -1504,6 +1833,8 @@ def exprHasSelfCallWith(e: Expr, rr: RecvRule?): bool
     branch e
         on Expr.call as c
             if rr as rrc
+                if rrc.ts as cts                               # BUG-849
+                    return tsCallMutates(c.callee, c.args, c.span.line, rrc, cts)
                 return callMutatesWith(c.callee, c.args, rrc)
             # BUG-421: `Math.sqrt(this.x * this.x)` kept a struct method at `*Owner`, so
             # calling it on a for-in element (`for p in pts: p.dist()`) failed in Zig
@@ -1535,6 +1866,13 @@ def exprHasSelfCallWith(e: Expr, rr: RecvRule?): bool
             return true
         on Expr.opt_chain as x
             if x.has_args
+                # BUG-849: `.parent?.name()` is judged like `.parent.name()`.
+                if rr as orr
+                    if orr.ts as ots
+                        for oa in x.args
+                            if exprHasSelfCallWith(oa.value, rr)
+                                return true
+                        return tsMemberCall(x.base, x.member, x.span.line, orr, ots)
                 return true
             return exprHasSelfCallWith(x.base, rr)
         on Expr.member as m
@@ -1619,13 +1957,19 @@ def exprHasSelfCallWith(e: Expr, rr: RecvRule?): bool
                         return true
             return false
         on Expr.lambda as lam
+            # A lambda keeps the coarse rule (BUG-845): what it captures of self is
+            # not refined, so a call inside one still counts. Under a ToStrRule (BUG-849)
+            # it is judged like the method's own body -- `.items.map(x => x.toString())`
+            # in a toString is the common case, and the coarse rule would refuse it.
+            var lam_rr: RecvRule? = nil
+            if rr as lrr
+                if lrr.ts != nil
+                    lam_rr = lrr
             branch lam.body_
-                # A lambda keeps the coarse rule (BUG-845): what it captures of self is
-                # not refined, so a call inside one still counts.
                 on LambdaBody.expr_ as le
-                    return exprHasSelfCallWith(le, nil)
+                    return exprHasSelfCallWith(le, lam_rr)
                 on LambdaBody.stmts as ls
-                    return methodMutatesSelfWith(ls, nil)
+                    return methodMutatesSelfWith(ls, lam_rr)
         else
             return false
 

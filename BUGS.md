@@ -130,25 +130,6 @@
 
 ---
 
-### BUG-849: `print` or a `${}` hole of a struct whose `cue toString` changes the struct passes `-c` and fails inside zig
-- **Status:** OPEN (filed 2026-11-30; found by Fable widening BUG-840's fixtures).
-- **Repro:** `struct Tally` / `var n: int` / `cue toString(): str` that assigns `.n`; then
-  `print(t)` for a `var t`, a parameter or a call's result, or `"x ${t}"` -- each passes `-c`, and
-  zig refuses "expected type '*Tally', found '*const Tally'" (for `print`, inside the runtime's
-  `_zbr_show`). Only an explicit `t.toString()` on a `var` builds. Repros:
-  `.zebra-tmp/b841/t_var.zbr`, `t_call.zbr`, `t_hole_var.zbr`, `t_hole_call.zbr`, `t_param.zbr`,
-  `t_param_hole.zbr`; `t_tostr_var.zbr` is the one that builds.
-- **V route:** prints a `var` of such a struct, refuses the parameter and the call result by name.
-- **Fix shape:** a front-end refusal. The default is at the DECLARATION: a struct `cue toString`
-  that `structRecvTable` marks as changing its struct is refused, naming the fix. That catches every
-  implicit use, including a List of them printed, and also refuses the explicit `t.toString()` on
-  a `var` that builds today. So it is measured over the four repositories first; if real code uses
-  that form, the refusal moves to `print` / `${}` instead.
-- **Control when fixing:** a read-only struct toString, and a CLASS toString that assigns a field
-  (a reference, so legal), both still print.
-
----
-
 ### BUG-850: V route: a bare call to a local holding a lambda is written as the enclosing class's same-named METHOD
 - **Status:** OPEN (filed 2026-11-30; found by Fable running BUG-846's fixture through `--target v`).
   V route; Fable's.

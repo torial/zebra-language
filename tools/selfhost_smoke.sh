@@ -1716,6 +1716,19 @@ smoke_run test/bug853_namespace_scope_test.zbr "bug853: OK"
 smoke_tc_fail test/fail_fixtures/bug853_class_scope_leak_test.zbr "bug853_class_scope_leak_test.zbr:11:20: error: undefined name: 'scale'"
 smoke_tc_fail test/fail_fixtures/bug853_namespace_class_body_test.zbr "bug853_namespace_class_body_test.zbr:8:25: error: undefined name: 'nosuchname'"
 smoke_tc_fail test/fail_fixtures/bug853_namespace_var_runtime_test.zbr "bug853_namespace_var_runtime_test.zbr:4:5: error: a namespace \`var\` needs a literal initial value"
+smoke_run test/bug849_tostring_atomic_test.zbr "bug849: OK"
+smoke_run test/bug849_tostring_atomic_test.zbr "shown=2"
+smoke_run test/bug849_tostring_atomic_test.zbr "t1 t2 n=2"
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:27:11: error: `print` shows a copy of this value, and `Tally`'"'"'s `cue toString` may change its struct'
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:28:21: error: a `${}` hole shows a copy'
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:31:11: error: `print` shows a copy of this value (it holds a `Tally`)'
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:33:11: error: `print` shows a copy'
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:34:13: error: `.join()` shows a copy'
+smoke_tc_fail test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr 'bug849_mutating_tostring_shown_test.zbr:35:13: error: `.toString()` shows a copy'
+smoke_tc_fail test/fail_fixtures/bug849_tostring_changes_nonatomic_test.zbr 'bug849_tostring_changes_nonatomic_test.zbr:25:8: error: `AddsToList`'"'"'s `cue toString` calls `.lines.add()`, which changes the container `.lines`'
+smoke_tc_fail test/fail_fixtures/bug849_tostring_changes_nonatomic_test.zbr 'bug849_tostring_changes_nonatomic_test.zbr:35:8: error: `BumpsInner`'"'"'s `cue toString` calls `.inner.bump()`, which changes `.inner`'
+smoke_tc_fail test/fail_fixtures/bug849_tostring_changes_nonatomic_test.zbr 'bug849_tostring_changes_nonatomic_test.zbr:45:8: error: `SetsStructField`'"'"'s `cue toString` assigns `.box.n`'
+smoke_tc_fail test/fail_fixtures/bug849_tostring_changes_nonatomic_test.zbr 'bug849_tostring_changes_nonatomic_test.zbr:58:8: error: `ThroughHelper`'"'"'s `cue toString` calls `.note()`, which calls `.seen.add()`'
 smoke_run test/bug822_user_type_arith_ok_test.zbr "bug822 ok: 2 -4 7 xV(4) ab1 -128 -2.5 -4"
 # BUG-823: `~` on an int literal emitted `(~3)`, which zig refuses on a comptime_int.
 smoke_run test/bug823_bitnot_literal_test.zbr "bug823 ok: -4 -256 -4 4 -1"

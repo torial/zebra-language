@@ -123,6 +123,45 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-849: `print` or a `${}` hole of a struct whose `cue toString` changes the struct passed `-c` and failed inside zig -- FIXED 2026-11-30
+- **Status:** FIXED 2026-11-30 (filed the same day; found by Fable widening BUG-840's fixtures).
+- **Repro:** `struct Tally` / `var n: int` / a `cue toString(): str` that assigns `.n`; then
+  `print(t)` for a `var`, a parameter or a call's result, or `"x ${t}"` -- each passed `-c` and
+  zig refused "expected type '*Tally', found '*const Tally'" (for `print`, inside the runtime's
+  `_zbr_show`). Only an explicit `t.toString()` on a `var` built.
+- **Decision (Sean, 2026-11-30):** refuse the IMPLICIT uses and keep `t.toString()` on a `var`
+  legal; and a `cue toString` may change only its own ATOMIC fields -- an int, float, bool, byte
+  or char, a `str` (Sean: str counts), an enum, an optional of one -- never a struct, a class or
+  a container, directly or through a method it calls. A class's count sticks through `print`
+  (no copy); a struct's cannot, so `print(t)` of a counting struct is refused (Sean: "makes
+  sense").
+- **Fix, two refusals in the front end** (so `-c`, `zebra diagnostics` and `--target v` agree):
+  1. `TypeChecker.refuseMutatingShow`: `print`, a `${}` hole, `.join()` on a List, and
+     `.toString()` on a type with no hand-written toString of its own refuse a value whose
+     showing reaches, BY VALUE, a struct whose toString `structRecvTable` marks `+`. The walk
+     (`showMutatingStruct`) is transitive: List/Set/Map/Chan/optional/tuple of one, and the
+     fields of a struct or class with no toString of its own or a derived one; a class's own
+     toString and a `^S` field stop it.
+  2. `AstWalk.toStringRefusals`: a `ToStrRule` rides on the BUG-845 receiver walk and computes,
+     as a least fixed point over the module's classes and structs, an ANY bit (may change
+     anything reachable from the object) and a DEEP bit (the same, except its own atomic
+     fields) per method; a `cue toString` with the deep bit is refused at its declaration,
+     naming the first change and the chain of calls to it. A call on a field is judged by what
+     the field holds: a container by its mutator names, a module class or struct by the
+     callee's ANY bit, a dependency's struct by its receiver table. Lambdas and `?.` calls are
+     judged like the body (the coarse rule would have refused `.items.map(...)`).
+- **Measured first:** 52 `cue toString` bodies across this repo, zebra-ide, the GameEngine and
+  the book's examples; a scanner that finds every BUG-849 repro found no change in any of them.
+- **CANNOT SEE:** an alias (`var l = .items` then `l.add(x)`), `this` or a field passed to a
+  function that changes it, a method of a dependency's CLASS, an inherited or mixin method, and
+  `.f.g.m()` beyond container mutator names.
+- **Fixtures:** `test/fail_fixtures/bug849_mutating_tostring_shown_test.zbr` (six implicit
+  uses, each `smoke_tc_fail` at its line:col), `test/fail_fixtures/bug849_tostring_changes_nonatomic_test.zbr`
+  (a container, a class field's method, a struct field, through a sibling), and the controls
+  `test/bug849_tostring_atomic_test.zbr` (`smoke_run`: a class count sticks through print, a
+  struct counts through explicit calls, a lambda over a field, a `?.` call, a read-only struct in
+  a List and a hole). Both fail fixtures pass `-c` on the pre-fix compiler.
+
 ---
 
 ### BUG-848: in a class method, a lambda reading only `this`, called from another lambda, failed inside zig -- FIXED 2026-11-30

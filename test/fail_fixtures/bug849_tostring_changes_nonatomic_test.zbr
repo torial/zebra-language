@@ -1,0 +1,63 @@
+# BUG-849 (Sean, 2026-11-30): a `cue toString` may change only its own atomic fields -- an
+# int, float, bool or str (a count, a cached text). Changing a container, a class or a
+# struct, directly or through a method it calls, is refused at the toString.
+class Inner
+    var hits: int
+
+    cue init()
+        .hits = 0
+
+    def bump()
+        .hits += 1
+
+struct Box
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+class AddsToList
+    var lines: List(str)
+
+    cue init()
+        .lines = List(str)()
+
+    cue toString(): str
+        .lines.add("shown")
+        return "log"
+
+class BumpsInner
+    var inner: Inner
+
+    cue init()
+        .inner = Inner()
+
+    cue toString(): str
+        .inner.bump()
+        return "viewer"
+
+class SetsStructField
+    var box: Box
+
+    cue init()
+        .box = Box(0)
+
+    cue toString(): str
+        .box.n = 5
+        return "holder"
+
+class ThroughHelper
+    var seen: List(int)
+
+    cue init()
+        .seen = List(int)()
+
+    def note()
+        .seen.add(1)
+
+    cue toString(): str
+        .note()
+        return "helper"
+
+def main()
+    pass

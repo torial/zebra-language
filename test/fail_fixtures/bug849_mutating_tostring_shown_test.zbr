@@ -1,0 +1,37 @@
+# BUG-849: a struct whose `cue toString` changes the struct -- here a count, which a
+# toString may change -- cannot be SHOWN by value. `print`, a `${}` hole, a List of it, a
+# struct holding one, `.join()` and a List's `.toString()` all hand the formatter a copy,
+# which the toString cannot change (zig refused it: "expected '*Tally', found
+# '*const Tally'"). Each marked line is refused; `t.toString()` on a `var` is the legal
+# spelling and is not.
+struct Tally
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+    cue toString(): str
+        .n = .n + 1
+        return "tally ${.n}"
+
+struct Pair
+    var a: Tally
+    var b: int
+
+    cue init(a: Tally, b: int)
+        .a = a
+        .b = b
+
+def main()
+    var t = Tally(0)
+    print(t)                          # refused: print
+    var s = "hole ${t}"               # refused: a hole
+    var xs: List(Tally) = List(Tally)()
+    xs.add(t)
+    print(xs)                         # refused: a List of Tally
+    var p = Pair(t, 2)
+    print(p)                          # refused: a struct holding one
+    var j = xs.join(", ")             # refused: join
+    var k = xs.toString()             # refused: a List's toString
+    print(s + j + k)
+    print(t.toString())               # legal: the call on a var

@@ -1,0 +1,69 @@
+# BUG-849 controls: a toString may change its own atomic fields (a count, a cached text),
+# and a CLASS shown by `print` keeps the change (print reaches it through its reference).
+# A struct whose toString counts is shown by calling `t.toString()` on a `var`. Reading a
+# container, a class field (also through `?.`) or a lambda over a field is not a change.
+class Named
+    var name: str
+
+    cue init(name: str)
+        .name = name
+
+    def describe(): str
+        return "named " + .name
+
+class Counter
+    var shown: int
+    var label: str
+    var items: List(int)
+    var peer: Named?
+
+    cue init()
+        .shown = 0
+        .label = ""
+        .items = List(int)()
+        .items.add(1)
+        .items.add(2)
+        .peer = Named("p")
+
+    cue toString(): str
+        .shown += 1
+        .label = "c" + .shown.toString()
+        var parts: List(str) = .items.map(def(x: int) = x.toString())
+        var pd: str = .peer?.describe() orelse "none"
+        return .label + " [" + parts.join(",") + "] " + pd
+
+struct Tally
+    var n: int
+
+    cue init(n: int)
+        .n = n
+
+    cue toString(): str
+        .n += 1
+        return "t" + .n.toString()
+
+struct Pt
+    var x: int
+    var y: int
+
+    cue init(x: int, y: int)
+        .x = x
+        .y = y
+
+    cue toString(): str
+        return "(" + .x.toString() + ", " + .y.toString() + ")"
+
+def main()
+    var c = Counter()
+    print(c)
+    print(c)
+    print("shown=" + c.shown.toString())
+    var t = Tally(0)
+    var a = t.toString()
+    var b = t.toString()
+    print(a + " " + b + " n=" + t.n.toString())
+    var pts: List(Pt) = List(Pt)()
+    pts.add(Pt(1, 2))
+    print(pts)
+    print("pt ${Pt(3, 4)}")
+    print("bug849: OK")

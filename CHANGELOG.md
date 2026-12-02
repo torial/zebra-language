@@ -37,6 +37,12 @@ confirmed via `tools/bootstrap_check.sh`.
   method of its enclosing class or struct, or like a sibling function of its `namespace`,
   failed inside zig ("shadows declaration of ..."); it now takes a reserved Zig spelling, as
   a binder named `call` does (BUG-852, BUG-821).
+- **Changed:** a `cue toString` may change only its own atomic fields -- an int, float, bool,
+  byte or char, a `str`, an enum, an optional of one (a count, a cached text); changing a
+  container, a class or a struct, directly or through a method it calls, is refused at the
+  toString. A struct whose toString changes it is no longer shown by value: `print(t)`,
+  `"${t}"`, a List of it printed or joined, a struct holding one, each refused naming
+  `t.toString()` on a `var` as the fix (each used to fail inside zig) (BUG-849).
 - **Fixed:** a local, parameter or loop variable named `call` broke every lambda declared
   where it was visible (zig: "shadows local constant", "duplicate struct member name 'call'")
   (BUG-846); a lambda calling another capturing lambda held in a local failed inside zig with

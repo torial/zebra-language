@@ -754,6 +754,29 @@ def main()
   `toString` / `equals` / `hash` for you — a hand-written cue wins over the derived one.
   A derived `equals` compares each field as `==` would (a nested struct or union, a `str?`,
   a container, a type with its own cue -- BUG-787).
+- **A `cue toString` may change only its own atomic fields** (Sean, 2026-11-30; BUG-849):
+  an int, float, bool, byte or char, a `str`, an enum, an optional of one. A count of how
+  often it was shown, or a cached text, is fine. Changing a container (`.log.add(x)`), a
+  class (`.parent.visit()`) or a struct (`.box.n = 1`), directly or through a method it
+  calls, is refused at the toString, naming what it changes.
+- **A struct whose toString changes it is not shown by value.** `print(t)`, `"${t}"`,
+  a `List(T)` printed or `.join()`ed, a struct holding one: each hands the formatter a
+  COPY, which the change could not reach, so each is refused. Call it on a `var`:
+  `var s = t.toString()`. A class has no copy, so `print(c)` works and the count sticks.
+  ```zebra
+  struct Tally
+      var n: int
+      cue init(n: int)
+          .n = n
+      cue toString(): str
+          .n += 1                   # legal: an int field of its own
+          return "t" + .n.toString()
+
+  def main()
+      var t = Tally(0)
+      print(t.toString())           # t1  -- and t.n is now 1
+      # print(t)                    # refused: print shows a copy
+  ```
 - `==` with an OPTIONAL operand, on either side or both (`ko == k`, `k == ko`, `ko == ko2`):
   both nil are equal, one nil is not, otherwise the two values compare as above -- through
   the cue when the type has one, by identity for a class without (BUG-789).
