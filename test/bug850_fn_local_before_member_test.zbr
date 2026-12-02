@@ -1,0 +1,91 @@
+# BUG-850 (V route): a bare call of a name that is BOTH a local holding a function and a
+# method or a static of the enclosing class. The local is the nearer binding. The V emitter
+# tried the method first, so `step()` beside `var step = def() ...` was written `self.step()`:
+# the wrong callee, and nothing said so once it built. Each line names the callee that ran,
+# so the wrong one prints another number.
+#
+# Every def that calls a method, a static or the free function BARE comes before the first def
+# that declares a local of that name: after one, the Zig route spells a later def's bare call
+# as a call of that local (BUG-858, open when this was written). Mix them again when it is
+# fixed: the order here hides nothing on the V route, whose tables are per def.
+
+sig IntFn(): int
+
+def step(): int
+    return 1000
+
+# the free function called bare, where no local hides it
+def freeAlone(): str
+    return "free alone ${step()}"
+
+class Box
+    var k: int
+
+    cue init(k: int)
+        .k = k
+
+    def step(): int
+        return 100
+
+    static def make(): int
+        return 500
+
+    # the method itself, where no local hides it
+    def methodAlone(): str
+        return "method alone ${step()}"
+
+    # the local declared AFTER a call of the method: the earlier call is the method's
+    def beforeAndAfter(): str
+        var a = step()
+        var j = .k
+        var step = def(): int = j + 4
+        return "before ${a} after ${step()}"
+
+    # the static itself, where no local hides it
+    static def staticAlone(): str
+        return "static alone ${make()}"
+
+    # a local declared with a lambda, named like a METHOD of this class
+    def localOverMethod(): str
+        var j = .k
+        var step = def(): int = j + 1
+        return "local over method ${step()}"
+
+    # a function-typed PARAMETER named like a method
+    def paramOverMethod(step: IntFn): str
+        return "param over method ${step()}"
+
+    # a local named like a STATIC of this class
+    def localOverStatic(): str
+        var j = .k
+        var make = def(): int = j + 2
+        return "local over static ${make()}"
+
+    # a local named like a method, called from inside a second lambda
+    def insideLambda(): str
+        var j = .k
+        var step = def(): int = j + 3
+        var both = def(): int = step() + step()
+        return "inside lambda ${both()}"
+
+# a local named like a FREE function (the case the emitter already knew)
+def localOverFree(): str
+    var n = sys.args().len
+    var step = def(): int = n + 7
+    return "local over free ${step()}"
+
+def seven(): int
+    return 7
+
+def main()
+    var b = Box(2)
+    print(b.methodAlone())
+    print(b.beforeAndAfter())
+    print(b.localOverMethod())
+    print(b.paramOverMethod(seven))
+    print(b.localOverStatic())
+    print(b.insideLambda())
+    print(Box.staticAlone())
+    print(localOverFree())
+    print(freeAlone())
+    print("bug850: OK")

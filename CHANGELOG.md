@@ -25,8 +25,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 - **Added:** `sys.targetOs()` and `sys.targetArch()` return the operating system and CPU
   architecture the program was built for, as Zig names them (`"windows"`, `"linux"`,
-  `"macos"`; `"x86_64"`, `"aarch64"`). A run-time value, not a compile-time fence. The V route
-  follows (`"unknown"` where V names no such target).
+  `"macos"`; `"x86_64"`, `"aarch64"`). A run-time value, not a compile-time fence. On the V
+  route too, in the same words (`"unknown"` where V names no such target).
+- **Changed:** `zebra --target v` on a program with a construct the V subset does not spell
+  writes NO file and exits 1 (it wrote the file with a `panic` in the construct's place, exited
+  0 and ended on a "run it" line). The refusals are on stderr, and the last line is the verdict.
+  A `.v` left by an earlier run is removed and said. **Added:** `--partial` writes the partial
+  file all the same (the V route only), says so, and still exits 1 (BUG-855).
+- **Fixed:** `--target v` honours `--output-dir` (the `.v` was written beside the source)
+  (BUG-857).
+- **Fixed:** V route: a class's `static var` -- read and written bare inside its class, as
+  `Class.name` anywhere -- is one variable of the program; it was emitted as a field of the
+  struct and V refused every use (BUG-856).
+- **Fixed:** V route: a bare call of a local or parameter holding a function, in a class with a
+  method or static of that name, calls the local (it called the method, silently) (BUG-850).
+- **Fixed:** V route: a top-level def named like a public function of V's builtin module (`copy`,
+  `error`, `free`, ...) builds (BUG-851).
+- **Fixed:** V route: `s.len()` on a str or a container (the call form of `.len`).
 - **Fixed:** a `namespace` is a scope: its functions, vars, types and inner namespaces are named
   bare inside it, ahead of a top-level declaration of the same name, as QUICKSTART §41 says; a
   namespace var can be read (`Geo.scale` failed inside zig); a positional `Ns.Pt(3)` builds; a

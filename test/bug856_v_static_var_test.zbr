@@ -1,0 +1,107 @@
+# BUG-856 (V route): a class's `static var`. The V emitter wrote it as a FIELD of the struct, so
+# `Reg.n` was `reg.n` and a bare `n` inside the class was `n`: V's "undefined ident" under
+# "nothing refused", for every program with a static var. It is one variable of the program:
+# read and written bare inside its class (from a static method, an instance method, the
+# constructor and a lambda), as `Reg.n` anywhere, and above the class that declares it.
+# Every line prints, so a read that reaches another variable shows.
+#
+# Not here: an initializer that reads, bare, a sibling static named like a MODULE var (`static
+# var twice: int = n * 2` beside the module's `n`). The Zig route reads the module's there
+# (1800) and the static's in every method body (3); this route reads the static's in both.
+# Reported to the Zig route's owner 2026-12-02; add the case when the two agree.
+
+var n: int = 900                 # a module var named like the static: outside the class, this one
+
+def above(): str                 # declared ABOVE the class: its type is known all the same
+    Reg.names.add("z")
+    return "above ${Reg.n} ${Reg.names.count()} ${Reg.label.len()}"
+
+class Reg
+    static var n: int = 3
+    static var names: List(str) = ["a"]
+    static var label: str = "reg"
+    static var base: int = 4
+    static var twice: int = base * 2         # an initializer that reads a sibling static, bare
+    static var made: int = make()            # ... and calls a static method, bare
+    var id: int
+
+    cue init()
+        Reg.n = Reg.n + 1
+        .id = n
+
+    static def make(): int
+        return 500
+
+    static def bareRead(): int
+        return n
+
+    static def qualRead(): int
+        return Reg.n
+
+    static def bareWrite(v: int)
+        n = v
+
+    static def qualWrite(v: int)
+        Reg.n = v
+
+    static def bump(): int
+        n += 10
+        Reg.n += 100
+        return n
+
+    def instBare(): int
+        return n + .id
+
+    def instQual(): int
+        return Reg.n + .id
+
+    def instWrite(v: int)
+        n = v
+        Reg.n = Reg.n + 1
+
+    static def addName(s: str)
+        names.add(s)
+        Reg.names.add(s + "!")
+
+    static def nameCount(): int
+        return names.count() + Reg.names.count()
+
+    # a parameter and a local named like the static: the parameter, the local
+    static def shadowParam(n: int): int
+        return n + 1
+
+    static def shadowLocal(): int
+        var n = 7
+        return n + Reg.n
+
+    # read and written inside a lambda
+    static def viaLambda(): int
+        var add = def(k: int): int = n + k
+        var set = def(k: int)
+            n = k
+        set(40)
+        return add(2)
+
+def main()
+    print("start ${Reg.n} ${Reg.twice} ${Reg.made} ${n}")
+    print("bare read ${Reg.bareRead()}  qual read ${Reg.qualRead()}")
+    Reg.bareWrite(20)
+    print("after bare write ${Reg.n}")
+    Reg.qualWrite(30)
+    print("after qual write ${Reg.n}")
+    print("bump ${Reg.bump()}")
+    var r = Reg()
+    print("ctor counted ${r.id} ${Reg.n}")
+    print("inst bare ${r.instBare()}  inst qual ${r.instQual()}")
+    r.instWrite(7)
+    print("after inst write ${Reg.n}")
+    Reg.n = 50
+    print("outside write ${Reg.n} ${Reg.bareRead()} module ${n}")
+    Reg.addName("b")
+    print("names ${Reg.nameCount()} ${Reg.names.count()} ${Reg.names.at(2)}")
+    print(above())
+    print("shadow ${Reg.shadowParam(1)} ${Reg.shadowLocal()}")
+    print("lambda ${Reg.viaLambda()} ${Reg.n}")
+    Reg.label = Reg.label + "!"
+    print("label ${Reg.label}")
+    print("bug856: OK")

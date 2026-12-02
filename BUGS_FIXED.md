@@ -6,6 +6,106 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-857: `--target v` ignored `--output-dir` -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (a side finding of 2026-10-20 in `docs/design/v_backend_poc.md`,
+  numbered 2026-12-01; found and fixed by Fable). The V route's own.
+- **Repro:** `zebra --target v --output-dir out prog.zbr` made `out/`, said so, and wrote
+  `prog.v` beside the source.
+- **Fix:** `vTarget` takes the directory; the `.v` and the `zebra_rt.v` beside it go there (the
+  directory is made, and a missing parent refused, where the flag is parsed, as for every route).
+- **Fixture:** `v-check` row `refused-emit` (a clean emit into `--output-dir`: the file there, none
+  beside the source). Red with the compiler before the fix.
+
+---
+
+### BUG-856: V route: a class's `static var` was written as a field of the struct -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (numbered 2026-12-01 as "a class `static var` read bare"; found and
+  fixed by Fable). The V route's own. **Wider than filed:** the V emitter had no static var at
+  all. It wrote one as a FIELD of the class's struct, so `Reg.n` was `reg.n` and a bare `n` inside
+  the class was `n` -- V's "undefined ident" under "nothing refused", for every program with a
+  static var, read bare or qualified, inside the class or out of it.
+- **Fix:** a lowering before every emitter pass (`CodeGenV.lowerStatics`). Each class with static
+  vars is rebuilt without them and each becomes a module var `<class>_<name>` declared just above
+  its class; a bare read or write inside the class (after locals and parameters, before the
+  module's own vars), `Class.name` anywhere, and a use above the class's declaration all name
+  that var; its initializer is emitted in its class's scope (a sibling static, a static method
+  called bare). A name that would collide with a module var's or another static's V name is
+  refused by name.
+- **Fixture:** `test/bug856_v_static_var_test.zbr` (`smoke_run`; 15 lines: bare and qualified
+  reads and writes from a static method, an instance method, the constructor and a lambda; a
+  List and a str static; a parameter and a local of the static's name; a module var of the
+  static's name; a use above the class) and `v-check` row `static-var` (both collectors; the
+  emit must declare `reg_n`; the collision refused). Red with the compiler before the fix.
+- **Open beside it (the Zig route's, reported to its owner):** an initializer that reads bare a
+  sibling static named like a MODULE var (`static var twice: int = n * 2` beside the module's
+  `n`) reads the module's on the Zig route, and the static's in every method body; this route
+  reads the static's in both. The case is out of the fixture until the two agree.
+
+---
+
+### BUG-855: a refused `--target v` emit exited 0 and left its file -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (numbered 2026-12-01; found and fixed by Fable). The V route's own.
+- **Repro:** a program with a construct the V subset does not spell (a mixin, say). `zebra
+  --target v` wrote the `.v` with a `panic` where the construct stood, printed "wrote ...", the
+  refusals, and then "run it: v ... run prog.v" as its LAST line, and exited 0. A script judged
+  it emitted; a reader's eye landed on a run line for a file that is not the program.
+- **Fix:** a refused emit writes NOTHING and exits 1. On stderr: a line counting the constructs,
+  the refusals (four-space lines, as before), and LAST the verdict -- `refused (N construct(s),
+  listed above; the first: ...): nothing written`. A `.v` left by an earlier run is removed, and
+  the verdict says so (or says it could NOT be removed: do not build it). No run line.
+  **`--partial`** (new; the V route only, refused by name elsewhere, exit 2) writes the partial
+  file all the same, says it is PARTIAL and not the program, and still exits 1: the compiler's
+  own `main.v` has two baseline refusals and the route / LSP rows read it.
+- **Readers moved with it:** `tools/v_check.sh` (`refusal_lines` reads the block between the
+  counting line and the verdict; its own control), `tools/v_engine_check.py` (a refused root has
+  no file: it is "refused N kind(s)" from the stderr block, not "EMIT FAILED"),
+  `tools/v_clang_lane.sh`, `tools/v_ide_check.sh` (a pattern that matched nothing is gone; a
+  missing emission prints the report's tail, where the verdict is).
+- **Fixture:** `v-check` row `refused-emit` (exit 1; no file; the stale file removed and said;
+  the verdict last and no run line; `--partial` writes, says PARTIAL, exits 1) and `cli-check`
+  (`--partial` off its route is exit 2 by name). Red with the compiler before the fix.
+
+---
+
+### BUG-851: V route: a top-level def named like a PUBLIC function of V's builtin module failed in V under "nothing refused" -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (filed 2026-11-30; found and fixed by Fable). The V route's own.
+  The public half of BUG-752 (private builtin names were already moved aside).
+- **Repro:** `def copy`, `error`, `free`, `recover`, `arguments`, `intMax`, `atExit`,
+  `compareStrings`, `isnil`, `malloc` -- V: "cannot redefine builtin public function"; the Zig run
+  prints all of them.
+- **Fix:** `freeFnName`, the one place a free function's emitted name is decided, writes such a
+  def as `name_` (`vBuiltinPublicNames`: the 138 `pub fn` of `vlib/builtin` at the pinned V); a
+  def used as a value follows it. Only a free function collides: a method, a field and a local of
+  such a name build as written.
+- **Fixture:** `test/bug851_v_builtin_public_names_test.zbr` (`smoke_run`, the Zig control) and
+  `v-check`'s names row, which runs that file through this route (ten such defs called, one used
+  as a value, a method / a field / a local of such names beside them, alike on both routes; the emitter's
+  list must cover every public function of the V in use, so a pin move that adds one fails by
+  name). Red three times with a rebuilt emitter.
+
+---
+
+### BUG-850: V route: a bare call to a local holding a lambda was written as the enclosing class's same-named method -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (filed 2026-11-30; found by Fable running BUG-846's fixture
+  through `--target v`). The V route's own.
+- **Repro:** a class with a method `step`, and in another method a local `var step = def(): int
+  = ...` and a bare `step()`. `CodeGenV.identCallStr` tried "a method of the enclosing class"
+  before "a local declared with a lambda" and wrote `self.step()`: the wrong callee, silently
+  (40 where 6 is meant). A static of the name, and a parameter holding the function, alike.
+- **Fix:** a function-typed local or parameter is tried before the class's methods and statics.
+- **Fixture:** `test/bug850_fn_local_before_member_test.zbr` (`smoke_run`; 10 lines: the method
+  alone, the local over a method / a static / a free function, a parameter over a method, inside
+  a lambda, and the method again where no local shadows it) and `v-check` row `fn-local`, which
+  also runs `bug847` and `bug848` through this route. Red with the compiler before the fix. The
+  fixture's defs are ordered around BUG-858 (the Zig route's): mix them again when it is fixed.
+
+---
+
 ### BUG-853: a namespace was no scope -- its functions, types and vars could not be named bare inside it, a namespace var could not be read at all -- FIXED 2026-12-01
 
 - **Status:** FIXED 2026-12-01 (found 2026-11-30 while fixing BUG-852). Wider than filed: the

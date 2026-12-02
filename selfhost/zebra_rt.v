@@ -3395,12 +3395,85 @@ pub fn zdir_list(zr_path string) &ZList[string] {
 
 // the CPU architecture's name as Zig's builtin.target.cpu.arch spells it
 pub fn zsys_arch() string {
-	$if x64 {
+	return zsys_target_arch()
+}
+
+// sys.targetOs(): the operating system the program was BUILT FOR, in the Zig route's words
+// (Zig's `builtin.target.os.tag`), so a program reads one word on both routes. A constant of
+// the build ($if is decided when V compiles the file), read at run time. Where V and Zig
+// cut the world differently the Zig route's word is given: V's `solaris` is Zig's
+// "illumos"; Android and Termux are "linux" there (Zig names Android in the ABI, not the
+// OS). A target V does not name is "unknown": never a guess.
+pub fn zsys_target_os() string {
+	$if android {
+		return 'linux'
+	} $else $if termux {
+		return 'linux'
+	} $else $if linux {
+		return 'linux'
+	} $else $if windows {
+		return 'windows'
+	} $else $if ios {
+		return 'ios'
+	} $else $if macos {
+		return 'macos'
+	} $else $if freebsd {
+		return 'freebsd'
+	} $else $if openbsd {
+		return 'openbsd'
+	} $else $if netbsd {
+		return 'netbsd'
+	} $else $if dragonfly {
+		return 'dragonfly'
+	} $else $if haiku {
+		return 'haiku'
+	} $else $if serenity {
+		return 'serenity'
+	} $else $if solaris {
+		return 'illumos'
+	} $else $if wasm32_emscripten {
+		return 'emscripten'
+	} $else $if vinix {
+		return 'vinix'
+	} $else $if plan9 {
+		return 'plan9'
+	} $else $if qnx {
+		return 'qnx'
+	} $else {
+		return 'unknown'
+	}
+}
+
+// sys.targetArch(): the CPU the program was built for, as Zig's `builtin.target.cpu.arch`
+// spells it. The same rules as zsys_target_os: the Zig route's word, "unknown" where V has
+// no name for the target.
+pub fn zsys_target_arch() string {
+	$if amd64 {
 		return 'x86_64'
 	} $else $if arm64 {
 		return 'aarch64'
-	} $else $if x32 {
+	} $else $if i386 {
 		return 'x86'
+	} $else $if arm32 {
+		return 'arm'
+	} $else $if rv64 {
+		return 'riscv64'
+	} $else $if rv32 {
+		return 'riscv32'
+	} $else $if s390x {
+		return 's390x'
+	} $else $if ppc64le {
+		return 'powerpc64le'
+	} $else $if ppc64 {
+		return 'powerpc64'
+	} $else $if ppc {
+		return 'powerpc'
+	} $else $if loongarch64 {
+		return 'loongarch64'
+	} $else $if sparc64 {
+		return 'sparc64'
+	} $else $if wasm32 {
+		return 'wasm32'
 	} $else {
 		return 'unknown'
 	}

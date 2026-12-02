@@ -86,8 +86,20 @@ def main():
         rc, so, se = run([ZEBRA, '--target', 'v', '--module-path', 'zbra', root_zbr], ENGINE, 300)
         log = so + se
         vfile = os.path.join(OUT, stem + '_prog.v')
+        # the emitter's refusal lines (BUG-855): on stderr, the four-space lines between the
+        # line that counts them and the verdict that closes them; a refused emit writes no
+        # file. Since BUG-777 the type check's warnings are printed too, each with its source
+        # line, and a source line is indented: read over the whole log, a warning was a refusal.
+        refs, on = [], False
+        for l in se.splitlines():
+            if l.startswith('zebra --target v: ') and l.endswith(' construct(s) the subset does not spell:'): on = True
+            elif l.startswith('zebra --target v: ') and ': refused (' in l: on = False
+            elif on and l.startswith('    '): refs.append(norm_refusal(l))
         if os.path.isfile(emitted):
             shutil.move(emitted, vfile)
+        elif refs:
+            # refused: counted below, by kind; the whole report kept beside the others
+            with open(os.path.join(OUT, stem + '_emit.txt'), 'w', encoding='utf-8') as f: f.write(log)
         else:
             with open(os.path.join(OUT, stem + '_emit.txt'), 'w', encoding='utf-8') as f: f.write(log)
             if 'the type check refused' in log:
@@ -104,11 +116,6 @@ def main():
                 print(f'[{i+1}/{len(names)}] {name}: the type check refuses it (-c too): {first}'); continue
             status[name] = 'emit-failed'
             print(f'[{i+1}/{len(names)}] {name}: EMIT FAILED'); continue
-        # the emitter's refusal lines are its REPORT's: stdout, after its "wrote" line. Since
-        # BUG-777 the type check's warnings are printed too (stderr), each with its source line,
-        # and a source line is indented: read over the whole log, a warning was a refusal.
-        rep = so.split('zebra --target v: wrote ', 1)
-        refs = [norm_refusal(l) for l in (rep[1].splitlines()[1:] if len(rep) == 2 else []) if l.startswith('    ')]
         if refs:
             status[name] = 'refused'
             for r in sorted(set(refs)):

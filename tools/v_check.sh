@@ -78,15 +78,18 @@ cp "$WT/selfhost/gui_libui_ng_section.v" "$WT/zig-out/bin/gui_libui_ng_section.v
 echo "v_check: $("$V" version), emitter $ZEBRA"
 fail=0; rows=0
 # refusal_lines <emit-output>...: the emitter's refusal lines, which are the four-space lines of
-# its REPORT -- the part after its "wrote" line. Since BUG-777 the type check's warnings are
-# printed before that line, each with its source line and its caret, and a source line is
-# indented too: counted over the whole output, a warning read as a refusal
-# (v_format_specs_test, on the day the check landed). Several files: each has its own report.
-refusal_lines() { awk 'FNR == 1 { on = 0 } /^zebra --target v: wrote / { on = 1; next } on && /^    /' "$@"; }
+# its REFUSAL -- from the line that counts them ("N construct(s) the subset does not spell:")
+# to the verdict that closes it ("...: refused (...)", BUG-855: a refused emit writes no file
+# and says what it refused last). Since BUG-777 the type check's warnings are printed before
+# that, each with its source line and its caret, and a source line is indented too: counted
+# over the whole output, a warning read as a refusal (v_format_specs_test, on the day the
+# check landed). Several files: each has its own report.
+refusal_lines() { awk 'FNR == 1 { on = 0 } /^zebra --target v: .* construct\(s\) the subset does not spell:$/ { on = 1; next } /^zebra --target v: .*: refused \(/ { on = 0 } on && /^    /' "$@"; }
 # its own control, before it judges anything: a warning's source line ahead of the report is
-# no refusal, a report's line is one, and a second file starts afresh.
+# no refusal, a refusal's line is one (the verdict that repeats the first is not a second),
+# and a second file starts afresh.
 printf 'x.zbr:1:1: warning: w\n        print(x)\n        ^\nzebra --target v: wrote x.v\n  nothing refused: the whole file is in the subset\n' > "$OUT/refusal_lines_warn.txt"
-printf 'zebra --target v: wrote y.v\n  refused 1 construct(s)\n    a thing (y.zbr:3)\n' > "$OUT/refusal_lines_ref.txt"
+printf 'y.zbr:1:1: warning: w\n        print(x)\nzebra --target v: y.zbr: 1 construct(s) the subset does not spell:\n    a thing (y.zbr:3)\nzebra --target v: y.zbr: refused (1 construct(s), listed above; the first: a thing (y.zbr:3)): nothing written\n' > "$OUT/refusal_lines_ref.txt"
 if [ "$(refusal_lines "$OUT/refusal_lines_warn.txt" | wc -l)" != 0 ] || [ "$(refusal_lines "$OUT/refusal_lines_ref.txt" | wc -l)" != 1 ] || [ "$(refusal_lines "$OUT/refusal_lines_ref.txt" "$OUT/refusal_lines_warn.txt" | wc -l)" != 1 ]; then
   echo "v_check: refusal_lines cannot tell a warning's source line from a refusal line: nothing judged"; exit 3
 fi
@@ -2025,7 +2028,10 @@ done
 echo "── the route (refusals against the baseline, v -check) ──"
 for m in CodeGen Checker main; do
   rows=$((rows + 1))
-  (cd "$WT" && "$ZEBRA" --target v "selfhost/$m.zbr" > "$OUT/${m}_emit.txt" 2>&1)
+  # (--partial: main.zbr's two zig literals are refused, and V's own check -- and the LSP row's
+  # build -- read the file all the same; without the flag a refused emit writes none, BUG-855)
+  rm -f "$WT/selfhost/$m.v"
+  (cd "$WT" && "$ZEBRA" --target v --partial "selfhost/$m.zbr" > "$OUT/${m}_emit.txt" 2>&1)
   refusals=$(refusal_lines "$OUT/${m}_emit.txt" | wc -l)
   "$V" -check -enable-globals "$WT/selfhost/$m.v" > "$OUT/${m}_check.txt" 2>&1; crc=$?
   errs=$(grep -c 'error:' "$OUT/${m}_check.txt")
@@ -2715,62 +2721,7 @@ rows=$((rows + 1))
 # build fails on `copy`.
 # CANNOT SEE: a public builtin function the pinned V declares only for another OS or under
 # a compile-time flag in a file this glob does not read (vlib/builtin/*/).
-cat > "$OUT/names_pub.zbr" <<'ZBR'
-# Names V's builtin module declares PUBLIC: a program def of one is "cannot redefine builtin
-# public function" in V. Each def is called, one is used as a value, and a method, a field
-# and a local of such names stand beside them.
-
-class Pool
-    var free: int = 3
-    def copy(): int
-        return .free + 1
-    def malloc(n: int): int
-        return n + .free
-
-def copy(n: int): int
-    return n + 1
-
-def error(n: int): int
-    return n + 2
-
-def free(n: int): int
-    return n + 3
-
-def recover(n: int): int
-    return n + 5
-
-def arguments(n: int): int
-    return n + 6
-
-def intMax(a: int, b: int): int
-    if a > b
-        return a
-    return b
-
-def atExit(n: int): int
-    return n + 7
-
-def compareStrings(a: str, b: str): bool
-    return a == b
-
-def isnil(n: int): bool
-    return n == 0
-
-def malloc(n: int): int
-    return n * 2
-
-def main()
-    var k = sys.args().len
-    print("copy ${copy(k)} error ${error(k)} free ${free(k)}")
-    print("recover ${recover(k)} arguments ${arguments(k)} intMax ${intMax(k, 9)} atExit ${atExit(k)}")
-    print("compareStrings ${compareStrings("a", "a")} isnil ${isnil(k)} malloc ${malloc(k)}")
-    var f = copy
-    print("as a value ${f(10)}")
-    var p = Pool()
-    var exit: int = p.copy()
-    print("method ${p.copy()} ${p.malloc(2)} field ${p.free} local ${exit}")
-    print("names_pub: OK")
-ZBR
+cp "$WT/test/bug851_v_builtin_public_names_test.zbr" "$OUT/names_pub.zbr"   # (a tracked fixture: the smoke suite runs it on the Zig route)
 cat > "$OUT/names.zbr" <<'ZBR'
 # Names V's builtin module keeps privately (vlang/v#32404): a class Node's constructor is
 # `new_node`, which V master silently swaps for its sorted map's. Each shape a program can
@@ -3388,7 +3339,8 @@ if [ -f "$OUT/v_struct_implements_test_prog.v" ]; then
     if ! grep -qF "$mk" "$OUT/v_struct_implements_test_prog.v"; then sif_bad="$sif_bad (the attacker's emit does not write '$mk': BUG-839's forms were not reached)"; fi
   done
 fi
-for p in sif_ref sif_off; do rm -f "$OUT/$p.v"; (cd "$OUT" && "$ZEBRA" --target v $p.zbr > "$OUT/${p}_emit.txt" 2>&1); done
+# (--partial: the refused program's file is RUN below, and since BUG-855 a refused emit writes none unless asked)
+for p in sif_ref sif_off; do rm -f "$OUT/$p.v"; (cd "$OUT" && "$ZEBRA" --target v --partial $p.zbr > "$OUT/${p}_emit.txt" 2>&1); done
 (cd "$OUT" && "$ZEBRA" sif_off.zbr > "$OUT/sif_off_zig_out.txt" 2> "$OUT/sif_off_zig_err.txt"); zrc=$?
 if [ ! -f "$OUT/sif_ref.v" ] || [ ! -f "$OUT/sif_off.v" ]; then sif_bad="$sif_bad (an emit wrote no .v: $(tail -1 "$OUT/sif_ref_emit.txt" "$OUT/sif_off_emit.txt" | tr '\n' ' ' | cut -c1-160))"
 elif ! refusal_lines "$OUT/sif_ref_emit.txt" | grep -qF 'struct Rect implements an interface and is taken by reference (^Rect) somewhere (the V route would alias the struct'; then sif_bad="$sif_bad (the emit did not refuse the struct taken by reference by name: $(refusal_lines "$OUT/sif_ref_emit.txt" | head -1 | cut -c1-140))"
@@ -3479,7 +3431,8 @@ for sc in "boundary/bv_closure_capture_shared||" "bug841_v_shared_capture_test|b
   fi
 done
 q=sc_explicit
-rm -f "$OUT/$q.v"; (cd "$OUT" && "$ZEBRA" --target v $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
+# (--partial: the refused program's file is RUN below; BUG-855)
+rm -f "$OUT/$q.v"; (cd "$OUT" && "$ZEBRA" --target v --partial $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
 if [ ! -f "$OUT/$q.v" ]; then sc_bad="$sc_bad $q(the emit wrote no .v: $(tail -1 "$OUT/${q}_emit.txt" | cut -c1-140))"
 elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF "$sc_why"; then sc_bad="$sc_bad $q(the emit did not refuse it by name: $(refusal_lines "$OUT/${q}_emit.txt" | head -1 | cut -c1-140)$(grep -m1 'nothing refused' "$OUT/${q}_emit.txt" | cut -c1-60))"
 elif ! refusal_lines "$OUT/${q}_emit.txt" | grep -qF 'Capture it under another name: `capture var n2 = n`'; then sc_bad="$sc_bad $q(the refusal does not name the fix)"
@@ -3681,7 +3634,8 @@ sp_text_value_why='Tally.toString may change its struct, and there is no variabl
 for q in sp_lam sp_text; do
   rm -f "$OUT/$q.v"
   (cd "$OUT" && "$ZEBRA" -c $q.zbr > "$OUT/${q}_c.txt" 2>&1); qcrc=$?
-  (cd "$OUT" && "$ZEBRA" --target v $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
+  # (--partial: the refused program's file is RUN below; BUG-855. A program -c refuses writes none either way.)
+  (cd "$OUT" && "$ZEBRA" --target v --partial $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
   why1="$sp_lam_field_why"; why2="$sp_lam_call_why"; if [ "$q" = sp_text ]; then why1="$sp_text_param_why"; why2="$sp_text_value_why"; fi
   runwhy='a struct parameter is a constant'; if [ "$q" = sp_text ]; then runwhy='Tally.toString may change its struct'; fi
   if [ "$qcrc" != 0 ]; then
@@ -3701,6 +3655,100 @@ for q in sp_lam sp_text; do
 done
 if [ -n "$sp_bad" ]; then echo "struct-param: FAILED --$sp_bad"; fail=1
 else echo "struct-param: ok -- the attacker ($(wc -l < "$OUT/${p}_zig_out.txt") lines) identical to its fresh Zig run under -gc none and -gc boehm, the emit writing the by-value call and refusing nothing; a method that may change its struct called on a parameter, and a field of a parameter assigned, each refused by the checker at -c (BUG-844) by name with the fix, --target v writing no .v; a parameter changed inside a lambda's body (a field, a method) and the text of a parameter and of a call's result whose toString changes its struct, each refused by name with the fix, the run stopping on the reason"; fi
+echo "── a refused emit is exit 1, no file, the refusals LAST; --partial keeps the file; --output-dir is where it goes (BUG-855, BUG-857) ──"
+# Until BUG-855 a refused emit wrote the partial file, listed its refusals near the top and
+# closed with the counts and "run it: v ..." under exit 0: read by its END (a person, `tail -3`,
+# a script that asks only whether a .v came out) it was an emit that worked, and the file was
+# built into V's error about code this route had refused by name. Judged here as a hurried
+# reader judges: the exit code, whether the file is there, and the LAST THREE LINES -- a grep
+# of the whole output found the refusal before the fix too. bad.zbr is two things the route
+# refuses by design (a mixin; Math.sqrt of a float32, BUG-768) in a program the Zig route runs.
+rows=$((rows + 1))
+RF="$OUT/refused_emit"; rm -rf "$RF"; mkdir -p "$RF/o1"
+printf 'def main()\n    print("ok program")\n' > "$RF/good.zbr"
+printf 'mixin Loud\n    def shout(): str\n        return "hey"\n\ndef main()\n    var f: float32 = 2.0\n    var g = Math.sqrt(f)\n    print("bad program ${g > 1.0}")\n' > "$RF/bad.zbr"
+rf_bad=""
+(cd "$RF" && "$ZEBRA" bad.zbr > bad_zig.txt 2> bad_zig_err.txt)
+grep -qxF 'bad program true' "$RF/bad_zig.txt" || rf_bad="$rf_bad NO-CONTROL(the-Zig-route-does-not-run-bad.zbr)"
+(cd "$RF" && "$ZEBRA" --target v good.zbr > good_emit.txt 2>&1); grc=$?
+{ [ "$grc" = 0 ] && [ -f "$RF/good.v" ] && tail -1 "$RF/good_emit.txt" | grep -q 'run it: v '; } || rf_bad="$rf_bad NO-CONTROL(a-good-emit:exit-$grc)"
+(cd "$RF" && "$ZEBRA" --target v bad.zbr > bad_emit.txt 2>&1); brc=$?
+[ "$brc" = 1 ] || rf_bad="$rf_bad refused-emit-exit-$brc(want-1)"
+[ ! -f "$RF/bad.v" ] || rf_bad="$rf_bad refused-emit-left-bad.v"
+tail -3 "$RF/bad_emit.txt" > "$RF/bad_tail3.txt"
+tail -1 "$RF/bad_emit.txt" | grep -qF 'refused (2 construct(s), listed above; the first: mixin Loud' || rf_bad="$rf_bad last-line-is-not-the-verdict"
+tail -1 "$RF/bad_emit.txt" | grep -qF 'nothing written' || rf_bad="$rf_bad last-line-does-not-say-nothing-written"
+grep -qF '    Math.sqrt on a float32 argument' "$RF/bad_tail3.txt" || rf_bad="$rf_bad the-second-refusal-is-not-in-the-last-three-lines"
+grep -q 'run it' "$RF/bad_emit.txt" && rf_bad="$rf_bad a-refused-emit-says-run-it"
+[ "$(refusal_lines "$RF/bad_emit.txt" | wc -l)" = 2 ] || rf_bad="$rf_bad refusal_lines-reads-$(refusal_lines "$RF/bad_emit.txt" | wc -l)-of-2"
+# a .v an earlier run left under the name is not left to be built
+if [ -f "$RF/good.v" ]; then cp "$RF/good.v" "$RF/bad.v"; fi
+(cd "$RF" && "$ZEBRA" --target v bad.zbr > bad_stale.txt 2>&1)
+[ ! -f "$RF/bad.v" ] || rf_bad="$rf_bad a-stale-bad.v-survives-a-refused-emit"
+tail -1 "$RF/bad_stale.txt" | grep -qF 'left by an earlier run, was removed' || rf_bad="$rf_bad the-removal-is-not-said"
+# --partial: the file, said, and still exit 1; refused by name off this route
+rm -f "$RF/bad.v"
+(cd "$RF" && "$ZEBRA" --target v --partial bad.zbr > bad_partial.txt 2>&1); prc=$?
+{ [ "$prc" = 1 ] && [ -f "$RF/bad.v" ] && tail -1 "$RF/bad_partial.txt" | grep -qF 'was written PARTIAL because --partial asked'; } || rf_bad="$rf_bad --partial(exit-$prc)"
+(cd "$RF" && "$ZEBRA" --partial good.zbr > partial_zig.txt 2>&1); pzrc=$?
+{ [ "$pzrc" = 2 ] && grep -qF -- '--partial only applies to --target v' "$RF/partial_zig.txt"; } || rf_bad="$rf_bad --partial-without---target-v(exit-$pzrc)"
+# BUG-857: --output-dir is where the file goes (it was accepted and ignored)
+rm -f "$RF/good.v" "$RF/bad.v"
+(cd "$RF" && "$ZEBRA" --target v --output-dir o1 good.zbr > od1.txt 2>&1); o1rc=$?
+{ [ "$o1rc" = 0 ] && [ -f "$RF/o1/good.v" ] && [ ! -f "$RF/good.v" ] && grep -qF 'run o1/good.v' "$RF/od1.txt"; } || rf_bad="$rf_bad --output-dir(exit-$o1rc;in-o1:$([ -f "$RF/o1/good.v" ] && echo yes || echo no);beside-the-source:$([ -f "$RF/good.v" ] && echo yes || echo no))"
+(cd "$RF" && "$ZEBRA" --target v --output-dir o2/deep good.zbr > od2.txt 2>&1); o2rc=$?
+{ [ "$o2rc" = 0 ] && [ -f "$RF/o2/deep/good.v" ] && grep -qF 'created output directory o2/deep' "$RF/od2.txt"; } || rf_bad="$rf_bad --output-dir-missing(exit-$o2rc)"
+(cd "$RF" && "$ZEBRA" --target v --output-dir o1 bad.zbr > od3.txt 2>&1); o3rc=$?
+{ [ "$o3rc" = 1 ] && [ ! -f "$RF/o1/bad.v" ] && [ ! -f "$RF/bad.v" ]; } || rf_bad="$rf_bad refused-with---output-dir(exit-$o3rc)"
+if [ -n "$rf_bad" ]; then echo "refused-emit: FAILED --$rf_bad"; tail -3 "$RF/bad_emit.txt" | cut -c1-200; fail=1
+else echo "refused-emit: ok -- a refused emit exits 1 and writes nothing (a stale .v removed, and said), its last line the verdict with the first refusal in it, its last three lines the refusals, no 'run it'; --partial writes the file, says so, exits 1, and is refused off this route; --output-dir is where the .v goes (made when missing, and said) and a refused emit writes nothing there"; fi
+echo "── a class's static var on the V route (BUG-856): one variable of the program, bare inside its class, Class.name anywhere ──"
+# The emitter wrote a static var as a FIELD of the struct: `Reg.n` was `reg.n`, a bare `n` in a
+# method was `n`, both V's "undefined ident" under "nothing refused" -- every program with a
+# static var. test/bug856's fixture reads and writes one bare (a static method, an instance
+# method, the constructor, a lambda), as Reg.n (inside, outside, above the class), beside a
+# module var of the same name, under a parameter and a local of the name, a list and a str,
+# and in a sibling's initializer. Compared with the Zig route under both collectors. A static
+# var whose V name is already a module var's is refused by name, never renamed quietly.
+compare bug856_v_static_var_test "$WT" test/bug856_v_static_var_test.zbr "$OUT/control_bug856_v_static_var_test.txt" "$WT/test/bug856_v_static_var_test_prog.v"
+rows=$((rows + 1))
+sv_bad=""
+{ grep -qxF 'start 3 8 500 900' "$OUT/control_bug856_v_static_var_test.txt" && grep -qxF 'outside write 50 50 module 900' "$OUT/control_bug856_v_static_var_test.txt" && grep -qxF 'bug856: OK' "$OUT/control_bug856_v_static_var_test.txt"; } || sv_bad="$sv_bad NO-CONTROL(the-Zig-run-did-not-print-the-static-beside-the-module-var)"
+if [ -f "$WT/test/bug856_v_static_var_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug856_v_static_var_test_prog.v" > "$OUT/bug856_boehm_v_out.txt" 2> "$OUT/bug856_boehm_v_err.txt")
+  diff -q "$OUT/bug856_boehm_v_out.txt" "$OUT/control_bug856_v_static_var_test.txt" > /dev/null || sv_bad="$sv_bad differs-under-boehm"
+  grep -qE '^[[:space:]]+reg_n i64$' "$WT/test/bug856_v_static_var_test_prog.v" || sv_bad="$sv_bad no-global-reg_n-declared"
+else sv_bad="$sv_bad not-emitted"; fi
+printf 'var reg_n: int = 1\n\nclass Reg\n    static var n: int = 3\n\ndef main()\n    print("${reg_n} ${Reg.n}")\n' > "$OUT/sv_clash.zbr"
+(cd "$OUT" && "$ZEBRA" sv_clash.zbr > sv_clash_zig_out.txt 2> sv_clash_zig_err.txt)
+grep -qxF '1 3' "$OUT/sv_clash_zig_out.txt" || sv_bad="$sv_bad NO-CONTROL(the-Zig-route-does-not-run-the-clash)"
+(cd "$OUT" && "$ZEBRA" --target v sv_clash.zbr > sv_clash_emit.txt 2>&1); svrc=$?
+{ [ "$svrc" = 1 ] && refusal_lines "$OUT/sv_clash_emit.txt" | grep -qF 'static var Reg.n: its V name `reg_n` is already a module-level var'; } || sv_bad="$sv_bad a-clashing-name-is-not-refused-by-name(exit-$svrc)"
+if [ -n "$sv_bad" ]; then echo "static-var: FAILED --$sv_bad"; fail=1
+else echo "static-var: ok -- every read and write of a static var ($(wc -l < "$OUT/control_bug856_v_static_var_test.txt") lines) as the Zig route's under both collectors, declared as one global; a static whose V name is a module var's is refused by name"; fi
+echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
+# BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
+# `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee
+# ran at every site (a local over a method, over a static, over a free function, a parameter,
+# inside a second lambda, a call above the local's declaration, each alone). BUG-847 / 848
+# are the Zig route's fixtures, which this route must print alike.
+for t in bug850_fn_local_before_member_test bug847_closure_calls_captured_closure_test bug848_this_lambda_called_by_lambda_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+rows=$((rows + 1))
+if ! grep -qxF 'local over method 3' "$OUT/control_bug850_fn_local_before_member_test.txt" || ! grep -qxF 'method alone 100' "$OUT/control_bug850_fn_local_before_member_test.txt" || ! grep -qxF 'before 100 after 6' "$OUT/control_bug850_fn_local_before_member_test.txt"; then echo "fn-local: FAILED -- NO CONTROL: the Zig run did not print the local's 3 beside the method's 100"; fail=1
+elif ! grep -qxF 'local over method 3' "$OUT/bug850_fn_local_before_member_test_v_out.txt"; then echo "fn-local: FAILED -- the V run called another callee: $(grep -m1 'local over method' "$OUT/bug850_fn_local_before_member_test_v_out.txt")"; fail=1
+else echo "fn-local: ok -- the local is the callee where one is declared (3, not the method's 100), the method above the declaration and where there is none"; fi
+echo "── sys.targetOs() / sys.targetArch() on the V route: the Zig route's words, against uname ──"
+# The target the program was built for, spelled as Zig spells it on both routes (zebra_rt.v
+# maps V's $if names). The expected words come from `uname`, the oracle outside both
+# compilers, as the smoke registration's do; an unmapped host fails loudly.
+compare sys_target_test "$WT" test/sys_target_test.zbr "$OUT/control_sys_target_test.txt" "$WT/test/sys_target_test_prog.v"
+rows=$((rows + 1))
+case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) zt_os=windows;; Linux) zt_os=linux;; Darwin) zt_os=macos;; *) zt_os="UNMAPPED-HOST-$(uname -s)";; esac
+case "$(uname -m)" in x86_64|amd64) zt_arch=x86_64;; aarch64|arm64) zt_arch=aarch64;; *) zt_arch="UNMAPPED-HOST-$(uname -m)";; esac
+if ! grep -qxF "target: $zt_os $zt_arch str=true" "$OUT/sys_target_test_v_out.txt" 2>/dev/null; then echo "target: FAILED -- the V run did not print uname's words ($zt_os $zt_arch): $(head -1 "$OUT/sys_target_test_v_out.txt" 2>/dev/null | cut -c1-80)"; fail=1
+else echo "target: ok -- the V run prints '$zt_os $zt_arch', uname's words and the Zig run's"; fi
 echo "── the V-built compiler answers the LSP (initialize, shutdown, exit over stdin: the goroutine, the channel, the atomic, readBytes) ──"
 rows=$((rows + 1))
 lsp_frames() {   # the three requests, Content-Length framed

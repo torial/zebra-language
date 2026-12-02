@@ -249,6 +249,12 @@ run --census=host hello.zbr
 chk "\`--census=host\` runs, and its never-installed exit says so" \
     "$([ "$RC" = 0 ] && case "$ERR" in *"never installed"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | tail -1)]"
+# BUG-855: `--partial` keeps the partial .v of an emit the V route refused; off that route it
+# names nothing, and a flag that does nothing is refused by name.
+run --partial hello.zbr
+chk "\`--partial\` without \`--target v\` is refused by name, nothing compiled" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *"--partial only applies to --target v"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \

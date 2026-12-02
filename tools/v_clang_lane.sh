@@ -58,9 +58,10 @@ for b in signal_test instance_test tween_test health_test tags_test guiscene_tes
   "$ZEBRA" --target v --module-path zbra "$src_zbr" > "$VD/eng/emit_$f.log" 2>&1
   stem=$(basename "$src_zbr" .zbr); dir=$(dirname "$src_zbr")
   case "$stem" in *_test) emitted="$dir/${stem}_prog.v" ;; *) emitted="$dir/$stem.v" ;; esac
+  # (a refused emit writes no file and ends on its verdict, BUG-855: read first, so it is said as a refusal)
+  if grep -q "^zebra --target v: .*: refused (" "$VD/eng/emit_$f.log"; then echo "$b: refused:"; grep "^    " "$VD/eng/emit_$f.log" | head -3 | cut -c1-160; continue; fi
   [ -f "$emitted" ] || { echo "$b: EMIT FAILED:"; grep -E "refused|error" "$VD/eng/emit_$f.log" | head -3 | cut -c1-160; continue; }
   mv "$emitted" "$VD/eng/$f.v"
-  if grep -q "^    " "$VD/eng/emit_$f.log"; then echo "$b: refused:"; grep "^    " "$VD/eng/emit_$f.log" | head -3 | cut -c1-160; continue; fi
   tag=${f}_clang${mode:+_$mode}
   src="$VD/eng/clang_src/${b%_test}_prog.v"; cp "$VD/eng/$f.v" "$src"
   { time $V $pflag -cc "$CL" $extra -gc none -enable-globals -o "$VD/eng/$tag.exe" "$src" > "$VD/eng/build_$tag.log" 2>&1; } 2>&1 | grep real | sed "s/^/  $b build /"

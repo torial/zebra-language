@@ -38,10 +38,10 @@ case_() {
   local flags=""; [ "$kind" = gui ] && flags="--gui-backend=libui_ng"
   (cd "$IDE" && "$ZEBRA" --target v $flags "src/$name.zbr" > "$OUT/${name}_emit.txt" 2>&1)
   local vf="$IDE/src/${name}_prog.v"; [ -f "$vf" ] || vf="$IDE/src/$name.v"
-  if [ ! -f "$vf" ]; then echo "FAIL -- no emission:"; head -3 "$OUT/${name}_emit.txt" | sed 's/^/    | /'; fail=1; return; fi
+  # (a refused emit writes no file and ends on its refusals and its verdict, BUG-855: the tail says why)
+  if [ ! -f "$vf" ]; then echo "FAIL -- no emission:"; tail -3 "$OUT/${name}_emit.txt" | cut -c1-300 | sed 's/^/    | /'; fail=1; return; fi
   mv "$vf" "$OUT/${name}_prog.v"   # (a *_test.v is a V test file: the emitter names it _prog, and so does this)
   [ -z "$(cd "$IDE" && git status --short)" ] || { echo "FAIL -- the IDE tree is not clean after the emit"; (cd "$IDE" && git status --short); fail=1; return; }
-  if grep -q "^  refused" "$OUT/${name}_emit.txt"; then echo "FAIL -- refused:"; grep -A6 refused "$OUT/${name}_emit.txt" | sed 's/^/    | /'; fail=1; return; fi
   local bflags="-gc none -enable-globals"
   if [ "$kind" = gui ]; then bflags="-ldflags $MANIFEST_OBJ -subsystem console -gc none -enable-globals"; rm -f "$OUT/$name.exe.manifest"; fi
   "$V" -cc "$CLANG" -cflags "-Wno-incompatible-pointer-types" $bflags -o "$OUT/$name.exe" "$OUT/${name}_prog.v" > "$OUT/${name}_build.txt" 2>&1
@@ -76,10 +76,9 @@ else
 fi
 echo "── ide.zbr: the IDE itself, emitted with the libui_ng section and built"
 (cd "$IDE" && "$ZEBRA" --target v --gui-backend=libui_ng src/ide.zbr > "$OUT/ide_emit.txt" 2>&1)
-if [ -f "$IDE/src/ide.v" ]; then mv "$IDE/src/ide.v" "$OUT/ide.v"; else echo "FAIL -- no emission"; fail=1; fi
+if [ -f "$IDE/src/ide.v" ]; then mv "$IDE/src/ide.v" "$OUT/ide.v"; else echo "FAIL -- no emission:"; tail -3 "$OUT/ide_emit.txt" | cut -c1-300 | sed 's/^/    | /'; fail=1; fi
 [ -z "$(cd "$IDE" && git status --short)" ] || { echo "FAIL -- the IDE tree is not clean after the emit"; fail=1; }
-if grep -q "^  refused" "$OUT/ide_emit.txt"; then echo "FAIL -- refused:"; grep -A20 refused "$OUT/ide_emit.txt" | sed 's/^/    | /'; fail=1
-elif [ -f "$OUT/ide.v" ]; then
+if [ -f "$OUT/ide.v" ]; then
   rm -f "$OUT/ide.exe.manifest"
   "$V" -cc "$CLANG" -cflags "-Wno-incompatible-pointer-types" -ldflags "$MANIFEST_OBJ" -subsystem console -gc none -enable-globals -o "$OUT/ide.exe" "$OUT/ide.v" > "$OUT/ide_build.txt" 2>&1
   if [ ! -f "$OUT/ide.exe" ] || grep -qE "^[^ ]+:[0-9]+:[0-9]+: error:" "$OUT/ide_build.txt"; then echo "FAIL -- the V build:"; grep -E "^[^ ]+:[0-9]+:[0-9]+: error:" "$OUT/ide_build.txt" | head -8 | cut -c1-200 | sed 's/^/    | /'; fail=1

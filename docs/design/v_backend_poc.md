@@ -2422,6 +2422,7 @@ a class 9; then mixins, namespaces, `extend`, set literals, and members of Hash,
 Path, DateTime, `toUint8`. The compiler's own source avoids all of these, which is why the
 route went through. Contracts are the one to name: `require` / `ensure` are a language
 commitment with no V spelling yet. Side finding: `--target v` ignores `--output-dir`.
+(Fixed 2026-12-02, BUG-857.)
 
 **The G1 matrix** -- five probes, each with a run-time operand, so nothing folds:
 
@@ -3735,6 +3736,36 @@ the Zig route does not compile it (BUG-788), so the routes agree until that is d
 
 **Witness.** `tools/v_check.sh`'s `eq_rule` row.
 
+## A refused emit writes nothing; a static var is a module var (BUG-855..857, BUG-850, 2026-12-02)
+
+**The report.** Until now a program with a construct outside the subset was still WRITTEN, with
+a `panic` where the construct stood, and the command exited 0 with a run line as its last
+word. That was right while the route was being grown (the partial file showed how far it got)
+and wrong for anything that reads the exit code or the last line. Now: no file, exit 1, the
+refusals on stderr between a counting line and a verdict, the verdict last and naming the
+first refusal; a stale `.v` from an earlier run is removed and said. `--partial` asks for the
+old file by name, is said as PARTIAL, and still exits 1 -- the compiler's own `main.v` carries
+two baseline refusals and `v_check`'s route and LSP rows read it. `--output-dir` is honoured.
+Every reader of the report moved in the same commit (`v_check.sh`'s `refusal_lines`,
+`v_engine_check.py`, `v_clang_lane.sh`, `v_ide_check.sh`).
+
+**Static vars.** The emitter had none: a `static var` came out as a struct field. V has no
+static member, so the lowering (`lowerStatics`, before every pass) turns each into a module
+var `<class>_<name>` above its class and rebuilds the class without it. Name resolution is
+three places: the ident arm (a bare name inside the class, after locals, before module vars),
+`memberStr` (`Class.name`), and the type side of both. The initializer is emitted with its
+class as the current one, so a sibling static or a bare static call resolves. Chosen over
+emitting `__global` inside the struct pass because every later pass (the type tables, the
+closure analysis, the globals' ordering) then sees an ordinary module var and needs no static
+case of its own -- the same shape a namespace's flattening should take.
+
+**A function-typed local wins.** `identCallStr` asked "is this a method of the enclosing
+class" before "is this a local holding a function"; the order is the language's now (BUG-850).
+
+**`sys.targetOs()` / `sys.targetArch()`.** `zsys_target_os` / `zsys_target_arch` in the runtime,
+`$if` chains answering in Zig's tag names; a target V has no `$if` for is `"unknown"`.
+`zsys_arch` (the older `sys.arch`) answers through the same table.
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since
@@ -3764,7 +3795,7 @@ bash tools/regen_selfhost.sh --apply     # since f970e71 (the Zebra session, fro
                                          # emit of main.zbr, every module validated against the committed one and installed
                                          # with zebra_rt.zig; on this branch all fourteen show 0 changed lines, CodeGenV among them
 ~/.zvm/0.17.0/zig.exe build
-zig-out/bin/zebra.exe --target v examples/v_poc.zbr      # writes examples/v_poc.v, lists refusals
+zig-out/bin/zebra.exe --target v examples/v_poc.zbr      # writes examples/v_poc.v; a refused program: its refusals, exit 1, no file
 C:/Projects/v-dist/v/v.exe run examples/v_poc.v
 zig-out/bin/zebra.exe examples/v_poc.zbr                 # the same program on the Zig backend: the control
 ```

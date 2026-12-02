@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-854. Next new bug: BUG-858.** (BUG-855..857 reserved 2026-12-01 for Fable's V-route entries: a refused V emit exits 0 and leaves its file; a class `static var` read bare; `--output-dir` ignored by `--target v`.) (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-857. Next new bug: BUG-858.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -115,31 +115,6 @@
   `pm.linalg` in the checker naming `exposing linalg`. Emitting is the one a Python port wants
   (`np.linalg.norm`).
 - **Control when fixing:** the repro prints 6; `pm.nope.norm(3)` is refused by name.
-
----
-
-### BUG-851: V route: a top-level def named like a PUBLIC function of V's builtin module fails in V under "nothing refused"
-- **Status:** OPEN (filed 2026-11-30; found by Fable). V route; Fable's. The public half of BUG-752
-  (private builtin names are already moved aside).
-- **Repro:** `def copy`, `error`, `free`, `recover`, `arguments`, `intMax`, `atExit`,
-  `compareStrings`, `isnil`, `malloc` -- V: "cannot redefine builtin public function"; the Zig run
-  prints all of them. `.zebra-tmp/b841/p_vpub.zbr`.
-- **Fix shape (Fable, under way):** freeFnName moves such a def to `name_`, a def used as a value
-  follows it, and v_check's names row compares the list with the V in use.
-- **Control when fixing:** the Zig route's output for the repro.
-
----
-
-### BUG-850: V route: a bare call to a local holding a lambda is written as the enclosing class's same-named METHOD
-- **Status:** OPEN (filed 2026-11-30; found by Fable running BUG-846's fixture through `--target v`).
-  V route; Fable's.
-- **Repro:** a class with a METHOD `call`, and in another method a local `var call = def(): int =
-  ...` and a bare `call()`. CodeGenV.identCallStr tries "a method of the enclosing class" before "a
-  local declared with a lambda", so it writes `self.call()`. Once the capture builds, it is the wrong
-  callee, silently (40 where 6 is meant). Any name works the same way, not only `call`.
-- **Fix shape (Fable):** a function-typed local or parameter is checked before the class's methods.
-- **Control when fixing:** the Zig route's output for `test/bug846_capture_named_call_test.zbr`'s
-  `Box.twice`, and a bare call to the method itself where no local shadows it.
 
 ---
 

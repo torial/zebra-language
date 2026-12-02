@@ -1311,7 +1311,9 @@ def emitUsage(to_stdout: bool)
     usageLine("  zebra --module-path DIR <source.zbr>     also look in DIR for `use`d modules and prebuilt libraries", to_stdout)
     usageLine("  zebra --source-root DIR <source.zbr>     spell source paths in the generated .zig relative to DIR (markers, failure locations)", to_stdout)
     usageLine("  zebra --target node-addon <source.zbr>   build a Node.js native addon (.node + .js + .d.ts, QUICKSTART §45)", to_stdout)
-    usageLine("  zebra --target v <source.zbr>            write <source>.v for the V compiler (a proof of concept: a subset; the rest refused by name)", to_stdout)
+    usageLine("  zebra --target v <source.zbr>            write <source>.v for the V compiler (a subset; what is outside it is refused by name: exit 1, no file)", to_stdout)
+    usageLine("  zebra --target v --output-dir DIR <source.zbr>  ... and write it in DIR, not beside the source", to_stdout)
+    usageLine("  zebra --target v --partial <source.zbr>  ... and keep the partial .v of a refused emit (still exit 1; for working on the emitter)", to_stdout)
     usageLine("  zebra --target v --no-gc <source.zbr>    ... and say the run line with V's collector OFF (the collector is the default since 2026-11-09; an allocate block frees its own record either way)", to_stdout)
     usageLine("  zebra --target v --gc <source.zbr>       ... accepted and unneeded: V's collector is the default (kept so a 0.9 command line still runs)", to_stdout)
     usageLine("  zebra --coverage <source.zbr>            line coverage -> zebra-coverage.json on exit (also: zebra test --coverage)", to_stdout)
@@ -1660,8 +1662,9 @@ def runtimeFilePath(name: str): str
     return "selfhost/" + name
 
 # --target v: parse -> resolve -> build, then the V emitter (CodeGenV.zbr); the
-# .v beside the source, the refusals listed (never skipped silently), the run
-# line said. A resolver error stops it like any compile.
+# .v beside the source (or in --output-dir), the run line said. What the emitter
+# refused is listed and ends the run: exit 1, no file (BUG-855). A resolver error
+# stops it like any compile.
 # a module for the V target: parsed, resolved, built; the resolver's errors
 # raised (a def that is nilable AND throws has no V spelling, so this one
 # raises where it returned nil before, 2026-10-13)
@@ -1910,7 +1913,7 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
         sys.errln("error: " + warned.toString() + " warning(s) with --warnings-as-errors: nothing written")
         sys.exit(1)
 
-def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false)
+def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false)
     var modules = List(Module)()
     var visited = List(str)()
     # --also=a.zbr,b.zbr: modules a host calls that the root does not use
@@ -1955,20 +1958,52 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         var dir: str = Path.dirname(path)
         if dir == ""
             dir = "."
+        # BUG-857: --output-dir is where the .v goes, as it is where a compile's .zig goes
+        # (the directory was checked, and made and said if missing, where the flag was
+        # read). Until this the flag was accepted on this route and ignored: the file went
+        # beside the source whatever the command said.
+        if output_dir != ""
+            dir = output_dir
         # (V reads a `*_test.v` as a test file and wants `test_` functions in
         # it: a Zebra `*_test.zbr`, a program, is written as `*_test_prog.v`)
         var stem: str = Path.stem(path)
         if stem.endsWith("_test")
             stem = stem + "_prog"
         var out: str = dir + "/" + stem + ".v"
+        if res.refused.count() > 0
+            # BUG-855: a refused emit writes NO file and exits 1, and what it refused is
+            # the last thing said. It used to write the partial file, list the refusals,
+            # and then close with the counts and "run it: v ..." under exit 0: a reader of
+            # the end of the output (a person, `tail -3`, a script that asks only whether
+            # a .v came out) saw an emit that worked, built the file, and met V's error
+            # about code this route had already refused by name. So: the list first, the
+            # verdict LAST with the first refusal in it, nothing after it, and no file --
+            # a .v an earlier run left under this name is removed too, or it would be the
+            # file that gets built. One that will not delete is named, never kept quietly.
+            # --partial keeps the partial file for whoever is working on the emitter or
+            # measuring how far a program is from the subset (tools/v_check.sh's route row
+            # runs V's own check over the compiler's main.zbr, two refusals and all): the
+            # file is written, the verdict says it is partial and why it is there, and the
+            # exit is still 1.
+            var rn: str = res.refused.count().toString()
+            sys.errln("zebra --target v: " + path + ": " + rn + " construct(s) the subset does not spell:")
+            for r in res.refused
+                sys.errln("    " + r)
+            if partial
+                File.write(out, res.source)
+                sys.errln("zebra --target v: " + path + ": refused (" + rn + " construct(s), listed above; the first: " + res.refused.at(0) + "): " + out + " was written PARTIAL because --partial asked -- it is not the program where they stood")
+                sys.exit(1)
+            var stale: str = ""
+            if File.exists(out)
+                if File.tryDelete(out)
+                    stale = "; " + out + ", left by an earlier run, was removed"
+                else
+                    stale = "; " + out + ", left by an earlier run, could NOT be removed -- do not build it"
+            sys.errln("zebra --target v: " + path + ": refused (" + rn + " construct(s), listed above; the first: " + res.refused.at(0) + "): nothing written" + stale)
+            sys.exit(1)
         File.write(out, res.source)
         print("zebra --target v: wrote " + out + " (" + res.source.len.toString() + " bytes; " + modules.count().toString() + " module(s) in one file" + gui_note + ")")
-        if res.refused.count() > 0
-            print("  refused " + res.refused.count().toString() + " construct(s) the subset does not spell (the V file is partial where they stood):")
-            for r in res.refused
-                print("    " + r)
-        else
-            print("  nothing refused: the whole file is in the subset")
+        print("  nothing refused: the whole file is in the subset")
         # printed at zero too: a count that only appears when it is bad has no baseline
         print("  " + res.unverified.toString() + " method call(s) on a receiver whose type the emitter did not know: not checked against the runtime")
         print("  " + res.unchecked_arith.toString() + " integer operation(s) on an operand of unknown type: not overflow-checked (V wraps there)")
@@ -4805,7 +4840,7 @@ def main()
     if args.contains("--allow-implicit-try")
         sys.errln("zebra: --allow-implicit-try was removed (0.9.0-rc5): a throws call must be marked with `?`. Compile without the flag and every unmarked call is named with its line.")
         sys.exit(2)
-    var known_flags: str = "--also --gc --no-gc --build-file --census --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --print --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
+    var known_flags: str = "--also --gc --no-gc --build-file --census --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --partial --print --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
     var bad_flag: str = args.unknownFlag(known_flags)
     if bad_flag != ""
         sys.errln("zebra: unrecognized flag: " + bad_flag)
@@ -5245,6 +5280,10 @@ def main()
         if census_val != ""
             sys.errln("zebra: --census=" + census_val + ": the only value is `host` (--census=host: the entry prologue does not install the census; the host calls _zbr_cens_install() when its window opens). Plain --census counts from start-up.")
             sys.exit(2)
+    # --partial (BUG-855) keeps a refused V emit's partial file: no other route has one
+    if args.contains("--partial") and not mode_v
+        sys.errln("zebra: --partial only applies to --target v (it keeps the partial .v of an emit the V route refused); drop it")
+        sys.exit(2)
     if args.contains("--census") or census_host
         if mode_v
             sys.errln("zebra: --census is not available with --target v: the census is part of the Zig runtime. Drop --target v to measure allocations.")
@@ -5393,7 +5432,7 @@ def main()
     # emitter, the .v written beside the source; what the subset refused is
     # printed by name and line. No Zig, no runtime module, no build.
     if mode_v
-        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror)
+        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"))
         sys.exit(0)
     var mc = MultiCompiler(preamble_path, output_dir)
     mc.strip_contracts = turbo

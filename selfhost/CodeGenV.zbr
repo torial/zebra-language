@@ -254,6 +254,10 @@ class VGen
     var fn_locals: List(str)          # the locals of the enclosing def declared with a lambda: a bare call of one calls IT
     var matchN: int               # the temporaries bound for `branch`
     var current_class: str        # "" outside a class
+    var static_vars: HashMap(str, str)        # BUG-856: "Class.name" -> the module var a `static var` was hoisted to (lowerStatics)
+    var static_decl: HashMap(str, str)        # that module var's name -> "Class.name", as written
+    var static_ctx: HashMap(str, List(str))   # that module var's name -> its class's static methods (its initializer may call one bare)
+    var static_hoisted: List(DeclVar)         # the hoisted declarations, for their types before any body is emitted
     var needs_math: bool
     var tmpN: int                 # the temporaries bound for mutating calls on call results
     var show_names: HashMap(str, str)    # BUG-723: a nested container's printer, by its V type and quoting -> the helper's name
@@ -348,6 +352,10 @@ class VGen
         .all_field_types = HashMap(str, str)()
         .local_names = List(str)()
         .fn_locals = List(str)()
+        .static_vars = HashMap(str, str)()
+        .static_decl = HashMap(str, str)()
+        .static_ctx = HashMap(str, List(str))()
+        .static_hoisted = List(DeclVar)()
         .matchN = 0
         .current_class = ""
         .needs_math = false
@@ -1057,6 +1065,85 @@ class VGen
     # ── the module ─────────────────────────────────────────────────────────
     # every module in one V file: the used modules first (their declarations
     # the root's depend on), the root last; the passes see all of them
+    # BUG-856: a class's `static var` is one variable of the program, not a field of each
+    # object -- on this route a module var (V's __global, set in zglobals_init with the
+    # rest), named `<class>_<name>` as a static method is. Until this a static var was
+    # written as a FIELD of the struct, so `Reg.n` was `reg.n` and a bare `n` in a method
+    # was `n`: V's "undefined ident" under "nothing refused", for every program with one.
+    # Done as a lowering, before any pass of the emitter: each class that has one is
+    # replaced by the same class without it, and the var is declared at module level just
+    # above the class. Every pass after this then sees fields that are fields and a module
+    # var that is a module var, and only the two places a NAME is read (a bare identifier
+    # inside the class, `Class.name` anywhere) know about statics at all.
+    def lowerStatics(ms: List(Module)): List(Module)
+        var taken = List(str)()   # every module-level var's V name, then every hoisted one
+        for m0 in ms
+            for d0 in m0.decls
+                branch d0
+                    on Decl.var_ as gv0
+                        taken.add(vSafe(gv0.name))
+                    else
+                        pass
+        var out = List(Module)()
+        for m in ms
+            var any: bool = false
+            for d in m.decls
+                branch d
+                    on Decl.class_ as c
+                        for mem in c.members
+                            branch mem
+                                on Decl.var_ as f
+                                    if f.mods.is_static
+                                        any = true
+                                else
+                                    pass
+                    else
+                        pass
+            if not any
+                out.add(m)
+                continue
+            .current_file = m.file   # (a refusal below names its file; enterModule sets it again)
+            var decls = List(Decl)()
+            for d in m.decls
+                branch d
+                    on Decl.class_ as c
+                        var kept = List(Decl)()
+                        var statics: List(str) = methodNames(c.members, true)
+                        for mem in c.members
+                            var hoisted: bool = false
+                            branch mem
+                                on Decl.var_ as f
+                                    if f.mods.is_static
+                                        hoisted = true
+                                        var gname: str = snakeCase(c.name) + "_" + f.name
+                                        if taken.contains(vSafe(gname))
+                                            # (said, never renamed silently: a host reads a global by its name)
+                                            .refuse("static var " + c.name + "." + f.name + ": its V name `" + vSafe(gname) + "` is already a module-level var's or another static var's (rename one of them)", f.span)
+                                        taken.add(vSafe(gname))
+                                        .static_vars.set(c.name + "." + f.name, gname)
+                                        .static_decl.set(gname, c.name + "." + f.name)
+                                        .static_ctx.set(gname, statics)
+                                        var hv = DeclVar(f.span, f.mods, gname, f.type_, f.init_expr, f.is_const)
+                                        .static_hoisted.add(hv)
+                                        decls.add(Decl.var_(hv))
+                                else
+                                    pass
+                            if not hoisted
+                                kept.add(mem)
+                        decls.add(Decl.class_(DeclClass(c.span, c.mods, c.name, c.type_params, c.ifaces, c.mixins, kept, c.invariants, c.export_sym)))
+                    else
+                        decls.add(d)
+            out.add(Module(m.file, decls))
+        return out
+
+    # the V name of the static var `name` of class `owner`; "" when that class has none
+    def staticVarOf(owner: str, name: str): str
+        if owner == ""
+            return ""
+        if .static_vars.get(owner + "." + name) as sg
+            return .globalName(sg)
+        return ""
+
     def genModules(ms: List(Module)): str
         for m in ms
             for d in m.decls
@@ -1086,6 +1173,11 @@ class VGen
             .noteSigs(m)
         for m in ms
             .noteEmittedGlobals(m)   # (after the definitions: which names two modules share)
+        # BUG-856: a static var's declared type, known before any body is emitted (a def
+        # above the class reads `Class.name` too; genGlobal sets the rest as it meets them)
+        for sh in .static_hoisted
+            if sh.type_ as sht
+                .global_types.set(.globalName(sh.name), .vType(sht))
         var last: int = ms.count() - 1
         var mi: int = 0
         for m in ms
@@ -1560,6 +1652,9 @@ class VGen
         g.fn_locals = .fn_locals
         g.matchN = .matchN + 1000
         g.current_class = .current_class
+        g.static_vars = .static_vars
+        g.static_decl = .static_decl
+        g.static_ctx = .static_ctx
         g.tmpN = .tmpN + 1000
         g.ref_params = .ref_params
         g.fn_names = .fn_names
@@ -1825,7 +1920,17 @@ class VGen
             on Decl.method as mth
                 .genFunction(mth)
             on Decl.var_ as v
-                .genGlobal(v)
+                if .static_decl.get(v.name) as sdn
+                    # BUG-856: a hoisted static var -- its initializer is written inside its
+                    # class, where a sibling static var and a static method are named bare
+                    .current_class = sdn.substring(0, sdn.indexOf("."))
+                    if .static_ctx.get(v.name) as sctx
+                        .current_statics = sctx
+                    .genGlobal(v)
+                    .current_class = ""
+                    .current_statics = List(str)()
+                else
+                    .genGlobal(v)
             on Decl.use_
                 pass   # the route folded the used module into this file
             on Decl.struct_ as st
@@ -1889,7 +1994,10 @@ class VGen
                 if gt2 == "" and isStringLit(v.init_expr!)
                     gt2 = "string"
                 if gt2 == ""
-                    .refuse("module-level var " + v.name + " whose type the emitter cannot name (declare it)", v.span)
+                    if .static_decl.get(v.name) as sdn2
+                        .refuse("static var " + sdn2 + " whose type the emitter cannot name (declare it)", v.span)
+                    else
+                        .refuse("module-level var " + v.name + " whose type the emitter cannot name (declare it)", v.span)
                     gt2 = "voidptr"
                 .global_types.set(gname, gt2)
                 .line("__global (")
@@ -1903,6 +2011,8 @@ class VGen
                 .line(")")
                 .global_inits.add(gname + " = " + rhs)
                 .has_globals = true
+        else if .static_decl.get(v.name) as sdn3
+            .refuse("static var " + sdn3 + " without an initializer", v.span)
         else
             .refuse("module-level var " + v.name + " without an initializer", v.span)
 
@@ -2497,6 +2607,10 @@ class VGen
                 if .isCurrentField(id.name)
                     if .field_types.get(id.name) as ft
                         return ft
+                if not .isLocalName(id.name)
+                    var sgt: str = .staticVarOf(.current_class, id.name)
+                    if sgt != ""
+                        return .global_types.get(sgt) orelse ""   # BUG-856: a static var, bare
                 if .isGlobalName(id.name) and not .isLocalName(id.name)
                     if .global_types.get(.globalName(id.name)) as gt
                         return gt
@@ -2511,6 +2625,11 @@ class VGen
                             return eo.name   # `KeyCode.button_a`: the enum
                     else
                         pass
+                var sow: str = .staticOwner(m.object)
+                if sow != "" and .isClassName(sow)
+                    var sgm: str = .staticVarOf(sow, m.member)
+                    if sgm != ""
+                        return .global_types.get(sgm) orelse ""   # BUG-856: `Class.name`, a static var
                 var ot: str = .vTypeOf(m.object)
                 if ot.startsWith("&")
                     ot = ot.substring(1, ot.len)
@@ -2613,6 +2732,8 @@ class VGen
                                 return "string"
                             if cm.member == "stdinClosed"
                                 return "bool"
+                            if cm.member == "targetOs" or cm.member == "targetArch"
+                                return "string"
                         if ot == "ZArgs"
                             if cm.member == "option" or cm.member == "unknownFlag" or cm.member == "usage"
                                 return "string"
@@ -4588,6 +4709,10 @@ class VGen
                 if .renames.get(id.name) as rn
                     if .isLocalName(id.name)
                         return rn
+                if not .isLocalName(id.name)
+                    var sgv: str = .staticVarOf(.current_class, id.name)
+                    if sgv != ""
+                        return sgv   # BUG-856: a static var of the enclosing class, bare (before a module var of the name: the class is the nearer scope)
                 if .isGlobalName(id.name) and not .isLocalName(id.name) and not .isCurrentField(id.name)
                     return .globalName(id.name)   # a module-level var, prefixed when two modules declare the name
                 if .isCurrentField(id.name) and not .isLocalName(id.name)
@@ -5469,6 +5594,10 @@ class VGen
             return "math.pi"
         if .isEnumName(owner)
             return owner + "." + vSafe(m.member)
+        if owner != "" and .isClassName(owner)
+            var sgs: str = .staticVarOf(owner, m.member)
+            if sgs != ""
+                return sgs   # BUG-856: `Class.name`, a static var: the module var it was hoisted to
         if .isUnionName(owner)
             # a payload-less variant as a value, spelled as the sum type: into a
             # generic parameter V keeps the variant's own type (`g.button[T]` with
@@ -5770,6 +5899,19 @@ class VGen
         if (name == "List" or name == "HashMap" or name == "Set") and args.count() == 0
             .refused.add("an untyped " + name + "() where the emitter does not know the target's type (a typed var or a field takes it)")
             return "new_zlist[i64]()"
+        # BUG-850: a local or a parameter that holds a function is the NEAREST binding of
+        # its name, so it is tried before a method or a static of the enclosing class (and
+        # before a free function, below). Tried after them, `step()` beside `var step =
+        # def() ...` in a class with a method `step` was written `self.step()`: the wrong
+        # callee, and nothing said so once it built. Both tables are filled as a declaration
+        # is met, so a call ABOVE the declaration is still the method's.
+        if .local_types.get(name) as lt
+            if .sigs.get("sig:" + lt) != nil
+                return .cellName(name) + "(" + .argsStr(args, "sig:" + lt) + ")"   # a call through a function-typed value
+        if .isFnLocal(name)
+            # a local declared with a lambda, whatever function shares its name: its own
+            # parameters decide the arguments (noteLamSig), as a def's do
+            return .cellName(name) + "(" + .argsStr(args, "lam:" + name) + ")"
         # a bare call naming a method of the enclosing class (Zebra allows it)
         if .in_method and .isMethodName(name)
             var mkey: str = "." + vSafe(name)
@@ -5779,13 +5921,6 @@ class VGen
         if .isStaticName(name)
             var skey: str = snakeCase(.current_class) + "_" + vSafe(name)
             return skey + "(" + .argsStr(args, skey) + ")"
-        if .local_types.get(name) as lt
-            if .sigs.get("sig:" + lt) != nil
-                return .cellName(name) + "(" + .argsStr(args, "sig:" + lt) + ")"   # a call through a function-typed value
-        if .isFnLocal(name)
-            # a local declared with a lambda, whatever function shares its name: its own
-            # parameters decide the arguments (noteLamSig), as a def's do
-            return .cellName(name) + "(" + .argsStr(args, "lam:" + name) + ")"
         var fname: str = .freeFnName(name)
         if startsUpper(name) and not .isFnName(fname) and not .isEnumName(name) and not .isUnionName(name) and not .isIfaceName(name) and .rt_types.get(name) == nil
             .refused.add(name + "(...) (a type neither the program nor the V runtime declares: " + .current_file + ")")
@@ -6126,6 +6261,10 @@ class VGen
             if name == "writeStdout": return "print(" + a + ")"
             if name == "spawnPiped": return "zsys_spawn_piped(" + a + ")"
             if name == "spawnPipedIn": return "zsys_spawn_piped_in(" + a + ")"
+            # the target the program was built for, in the Zig route's words (zebra_rt.v
+            # maps V's names to Zig's tags; "unknown" where V has no name)
+            if name == "targetOs": return "zsys_target_os()"
+            if name == "targetArch": return "zsys_target_arch()"
             .refuse("sys." + name, span)
             return "zsys_" + snakeCase(name) + "(" + a + ")"
         if ns == "Timer"
@@ -6244,6 +6383,10 @@ class VGen
         if name == "toInt" and args.count() == 0 and vIsFloat(rtype): return "zfloat_int(f64(" + obj + "))"   # BUG-768: out of an int's range traps, as on the Zig route (V's cast answered i64's minimum)
         if name == "toInt" and args.count() == 0: return "i64(" + obj + ")"
         # the containers: the runtime's ZList / ZMap methods, by their names
+        # `s.len()`, the call form of `.len` (on str's surface since BUG-544): as the property
+        # is written (memberStr). It was refused, "no mapping for `len` on a V string".
+        if name == "len" and args.count() == 0 and rtype == "string": return obj + ".len"
+        if name == "len" and args.count() == 0 and .isContainerType(rtype): return obj + ".count()"
         if name == "count" and args.count() == 0: return obj + ".count()"
         if name == "count" and args.count() == 1 and rtype == "string": return "i64(" + obj + ".count(" + .argsStr(args) + "))"   # a substring's occurrences: V's string.count
         if name == "at" and args.count() == 1: return obj + ".at(" + .argsStr(args) + ")"
@@ -7381,7 +7524,7 @@ def isFloatLit(e: Expr): bool
 def generateV(ms: List(Module), runtime: str): VResult
     var g = VGen()
     g.noteRuntime(runtime)
-    var body = g.genModules(ms)
+    var body = g.genModules(g.lowerStatics(ms))
     var head: str = "// generated by zebra --target v (proof of concept, 2026-10-13); do not edit\n"
     # the runtime (inlined below) uses math, os and strconv: always imported
     # (an import the program itself never reaches is used by the runtime's

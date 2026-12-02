@@ -1,0 +1,58 @@
+# BUG-851 (V route): a top-level def named like a PUBLIC function of V's builtin module
+# (`copy`, `error`, `free`, ...) was V's "cannot redefine builtin public function" under
+# "nothing refused". The Zig route runs all of them, and this file is that control; v_check's
+# names row runs it through the V route and compares (it is copied there as names_pub.zbr).
+# Names V's builtin module declares PUBLIC: a program def of one is "cannot redefine builtin
+# public function" in V. Each def is called, one is used as a value, and a method, a field
+# and a local of such names stand beside them.
+
+class Pool
+    var free: int = 3
+    def copy(): int
+        return .free + 1
+    def malloc(n: int): int
+        return n + .free
+
+def copy(n: int): int
+    return n + 1
+
+def error(n: int): int
+    return n + 2
+
+def free(n: int): int
+    return n + 3
+
+def recover(n: int): int
+    return n + 5
+
+def arguments(n: int): int
+    return n + 6
+
+def intMax(a: int, b: int): int
+    if a > b
+        return a
+    return b
+
+def atExit(n: int): int
+    return n + 7
+
+def compareStrings(a: str, b: str): bool
+    return a == b
+
+def isnil(n: int): bool
+    return n == 0
+
+def malloc(n: int): int
+    return n * 2
+
+def main()
+    var k = sys.args().len
+    print("copy ${copy(k)} error ${error(k)} free ${free(k)}")
+    print("recover ${recover(k)} arguments ${arguments(k)} intMax ${intMax(k, 9)} atExit ${atExit(k)}")
+    print("compareStrings ${compareStrings("a", "a")} isnil ${isnil(k)} malloc ${malloc(k)}")
+    var f = copy
+    print("as a value ${f(10)}")
+    var p = Pool()
+    var exit: int = p.copy()
+    print("method ${p.copy()} ${p.malloc(2)} field ${p.free} local ${exit}")
+    print("names_pub: OK")
