@@ -1,0 +1,132 @@
+# A namespace as a scope, the shapes test/bug853_namespace_scope_test.zbr does not reach:
+# two namespaces and the file each declaring one name (a bare call inside Geo of a name Sea
+# and the file declare is the FILE's); a namespace var written bare; a sibling call and a var
+# read inside a lambda; a namespace def as a value, bare and qualified; a class's own method
+# ahead of the namespace's def of that name; a static var in a namespaced class; recursion;
+# a throwing def; inner namespaces three deep, named by path, by a bare name inside their
+# parent, a sibling by its bare name; a name the file and an outer namespace both declare,
+# read two levels in.
+# Written for the V route (2026-12-02), which lowers each namespace to a module of its own;
+# the Zig run is the control. Every line prints, so a name that reaches another declaration
+# shows. NOT here, because the Zig route does not build them yet (reported 2026-12-02; they
+# are in v_check's namespace row against hand-written lines): an interface or an enum declared
+# in a namespace, `Ns.Class.static()`, `Ns.Struct(a, b)`, `List(Ns.Struct)`, a defaulted
+# parameter of a namespace def.
+
+var depth: int = 1000              # also Sea.depth
+var k: int = 7000                  # also Outer.k
+
+def helper(): int                  # also Sea.helper: from Geo, a bare call is THIS one
+    return 11
+
+def pick(): int                    # also Outer.pick
+    return 12
+
+namespace Sea
+    var depth: int = 40
+    def helper(): int
+        return 41
+    def deep(): int
+        return depth + helper()            # 81: its own two
+
+namespace Geo
+    var scale: int = 3
+    var count: int = 0
+
+    class Sq
+        var w: int
+        static var made: int = 0
+        cue init(w: int)
+            .w = w
+            Sq.made = Sq.made + 1
+        def area(): int
+            return .w * .w * scale         # a method reads the namespace's var bare
+        def scale2(): int
+            return area() + 1              # a bare call inside the class: the METHOD, not Geo.area
+        static def howMany(): int
+            return made
+
+    struct Pt
+        var x: int
+        var y: int
+        def sum(): int
+            return .x + .y
+
+    def area(w: int): int
+        return w * scale
+
+    def mk(x: int, y: int): Pt
+        return Pt(x, y)
+
+    def made(): int                        # a namespaced class's statics, from inside the namespace
+        return Sq.howMany() * 10 + Sq.made
+
+    def fact(n: int): int                  # recursion through its own bare name
+        if n <= 1
+            return 1
+        return n * fact(n - 1)
+
+    def bump(): int
+        count += 1                         # a namespace var written bare
+        scale = scale + 1
+        return count
+
+    def viaLambda(w: int): int
+        var f = def(x: int): int = area(x) + scale    # a lambda: sibling call and var
+        return f(w)
+
+    def asValue(): int
+        var g = area                       # a namespace def as a value, bare
+        return g(2)
+
+    def fromSea(): int
+        return Sea.deep() + Sea.depth + helper() + depth    # 81 + 40 + 11 (the file's) + 1000 (the file's)
+
+    def risky(n: int): int throws
+        if n < 0
+            raise "negative"
+        return n * scale
+
+namespace Outer
+    var k: int = 5
+    def pick(): int
+        return 50
+
+    namespace Inner
+        var k2: int = 6
+        def get(): int
+            return k + pick() + k2         # Outer's k (5), Outer's pick (50), its own (6)
+        def sib(): int
+            return Other.val() + Inner.get()   # a sibling by its bare name, itself by its bare name
+
+        namespace Deep
+            def sumUp(): int
+                return k + k2 + get()      # three levels up, two, one
+
+    namespace Other
+        def val(): int
+            return 100
+
+    def viaInner(): int
+        return Inner.get() + Inner.k2      # an inner namespace by its bare name, inside its parent
+
+def main()
+    print("sea ${Sea.deep()} ${Sea.depth} ${depth} ${helper()}")
+    print("geo area ${Geo.area(4)} fact ${Geo.fact(5)}")
+    print("bump ${Geo.bump()} ${Geo.bump()} scale ${Geo.scale} count ${Geo.count}")
+    print("lambda ${Geo.viaLambda(2)} value ${Geo.asValue()}")
+    var h = Geo.area                       # a namespace def as a value, qualified
+    print("qualified value ${h(10)}")
+    print("fromSea ${Geo.fromSea()}")
+    var a = Geo.Sq(2)
+    var b = Geo.Sq(3)
+    print("sq ${a.area()} ${b.scale2()} made ${Geo.made()}")
+    var p: Geo.Pt = Geo.mk(3, 4)
+    print("pt ${p.sum()} ${p.x}")
+    print("risky ${Geo.risky(2) catch -1} ${Geo.risky(-1) catch -1}")
+    print("inner ${Outer.Inner.get()} ${Outer.Inner.k2} ${Outer.viaInner()} ${Outer.Inner.sib()}")
+    print("deep ${Outer.Inner.Deep.sumUp()} other ${Outer.Other.val()}")
+    Outer.Inner.k2 = 1
+    Outer.k = 2
+    print("after ${Outer.Inner.get()} ${Outer.Inner.Deep.sumUp()} file k ${k} pick ${pick()}")
+    print("v_namespace_scope: OK")

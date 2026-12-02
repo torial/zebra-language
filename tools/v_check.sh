@@ -3739,6 +3739,193 @@ rows=$((rows + 1))
 if ! grep -qxF 'local over method 3' "$OUT/control_bug850_fn_local_before_member_test.txt" || ! grep -qxF 'method alone 100' "$OUT/control_bug850_fn_local_before_member_test.txt" || ! grep -qxF 'before 100 after 6' "$OUT/control_bug850_fn_local_before_member_test.txt"; then echo "fn-local: FAILED -- NO CONTROL: the Zig run did not print the local's 3 beside the method's 100"; fail=1
 elif ! grep -qxF 'local over method 3' "$OUT/bug850_fn_local_before_member_test_v_out.txt"; then echo "fn-local: FAILED -- the V run called another callee: $(grep -m1 'local over method' "$OUT/bug850_fn_local_before_member_test_v_out.txt")"; fail=1
 else echo "fn-local: ok -- the local is the callee where one is declared (3, not the method's 100), the method above the declaration and where there is none"; fi
+echo "── a namespace on the V route: a scope, lowered to a module of its own (BUG-853's half on this route) ──"
+# Until 2026-12-02 a namespace was refused by name here. Each is lowered, before any pass of
+# the emitter, to a module under its own stem (`Geo`, `OuterInner`) that sees its parents and
+# then its file, nearest first -- so the emitter's rule for a used module (a bare name is the
+# current module's when it declares one; `Mod.name` is that module's; a name two declare is
+# written `<stem>_<name>`) is the namespace's scope. Two fixtures against the Zig route under
+# both collectors: the Zig route's own (bug853) and this route's attacker (v_namespace_scope).
+# A third, v_namespace_names (with its helper module), is what an adversarial pass over the
+# lowering got wrong the same day: a module var of another scope named like a namespace, an
+# exposed name against a parent namespace's own, the dotted form, a def and a var of one name,
+# a namespace whose snake name is its file's stem -- and, from a second pass over those fixes,
+# an exposed var named like the file's namespace, a bare var under a prefixed var's V name, a
+# prefixed def under a V builtin's or a constructor's name.
+# ns_ahead is what this route emits and the Zig route does not build yet: held to lines written
+# by hand, and to the Zig run's as soon as there is one. Refused by name: a namespace type that
+# shares its name with another type, two namespaces this route would write under one stem, two
+# defs or two vars it would write under one V name, a namespace def named `main`.
+compare bug853_namespace_scope_test "$WT" test/bug853_namespace_scope_test.zbr "$OUT/control_bug853_namespace_scope_test.txt" "$WT/test/bug853_namespace_scope_test_prog.v"
+compare v_namespace_scope_test "$WT" test/v_namespace_scope_test.zbr "$OUT/control_v_namespace_scope_test.txt" "$WT/test/v_namespace_scope_test_prog.v"
+compare v_namespace_names_test "$WT" test/v_namespace_names_test.zbr "$OUT/control_v_namespace_names_test.txt" "$WT/test/v_namespace_names_test_prog.v"
+rows=$((rows + 3))
+ns_bad=""
+{ grep -qxF 'bug853: OK' "$OUT/control_bug853_namespace_scope_test.txt" && [ "$(wc -l < "$OUT/control_bug853_namespace_scope_test.txt")" = 17 ]; } || ns_bad="$ns_bad NO-CONTROL(the-Zig-run-of-bug853-is-not-its-17-lines)"
+{ grep -qxF 'fromSea 1132' "$OUT/control_v_namespace_scope_test.txt" && grep -qxF 'inner 61 6 67 161' "$OUT/control_v_namespace_scope_test.txt" && grep -qxF 'after 53 56 file k 7000 pick 12' "$OUT/control_v_namespace_scope_test.txt" && grep -qxF 'v_namespace_scope: OK' "$OUT/control_v_namespace_scope_test.txt"; } || ns_bad="$ns_bad NO-CONTROL(the-Zig-run-of-the-attacker-does-not-print-the-lines-worked-by-hand)"
+# (each line of the names fixture is one of the pass's findings: the values are worked by hand)
+for want in 'shadow 10 1 7' 'dotted 10 9 1' 'kinds 42 4 4 5 42 84' 'stem 1 2 3 4' 'exposed 234 2 1 30' 'lib 7 1' 'exposed var 1 1' 'two vars 500 4' 'two vars 501 4' 'builtin true false ctor 1 2 1 param 13' 'v_namespace_names: OK'; do
+  grep -qxF "$want" "$OUT/control_v_namespace_names_test.txt" || ns_bad="$ns_bad NO-CONTROL(the-Zig-run-of-the-names-fixture-lacks:$(echo "$want" | tr ' ' '_'))"
+done
+for p in bug853_namespace_scope_test v_namespace_scope_test v_namespace_names_test; do
+  if [ -f "$WT/test/${p}_prog.v" ]; then
+    (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/${p}_prog.v" > "$OUT/${p}_boehm_v_out.txt" 2> "$OUT/${p}_boehm_v_err.txt")
+    diff -q "$OUT/${p}_boehm_v_out.txt" "$OUT/control_$p.txt" > /dev/null || ns_bad="$ns_bad $p-differs-under-boehm"
+  else ns_bad="$ns_bad $p-not-emitted"; fi
+done
+if [ -f "$WT/test/v_namespace_scope_test_prog.v" ]; then
+  # a name the file and a namespace both declare carries its stem; an inner namespace is said by its path
+  grep -q '^fn sea_helper() i64' "$WT/test/v_namespace_scope_test_prog.v" || ns_bad="$ns_bad no-fn-sea_helper"
+  grep -qF '// -- namespace Outer.Inner.Deep (' "$WT/test/v_namespace_scope_test_prog.v" || ns_bad="$ns_bad the-inner-namespace-is-not-said-by-its-path"
+fi
+cat > "$OUT/ns_ahead.zbr" <<'ZBR'
+# Namespace shapes the V route emits and the Zig route does not build yet (2026-12-02: an
+# interface and an enum declared in a namespace, a namespaced class's statics named through
+# the namespace, a two-field struct built through it, the type as a generic argument, a
+# defaulted parameter). The expected lines are written by hand below, in v_check's row.
+
+namespace Geo
+    var scale: int = 3
+
+    interface Shape
+        def area(): int
+
+    class Sq implements Shape
+        var w: int
+        static var made: int = 0
+        cue init(w: int)
+            .w = w
+            Sq.made = Sq.made + 1
+        def area(): int
+            return .w * .w * scale
+        static def howMany(): int
+            return made
+
+    enum Color
+        red
+        green
+
+    struct Pt
+        var x: int
+        var y: int
+        def sum(): int
+            return .x + .y
+
+    def total(shapes: List(Shape)): int
+        var t: int = 0
+        for sh in shapes
+            t += sh.area()
+        return t
+
+    def name(c: Color): str
+        branch c
+            on Color.red
+                return "red"
+            on Color.green
+                return "green"
+
+    def scaled(w: int = 5): int
+        return w * scale
+
+def main()
+    var shapes = List(Geo.Shape)()
+    shapes.add(Geo.Sq(2))
+    shapes.add(Geo.Sq(3))
+    print("total ${Geo.total(shapes)}")
+    print("statics ${Geo.Sq.howMany()} ${Geo.Sq.made}")
+    print("enum ${Geo.name(Geo.Color.green)} ${Geo.name(Geo.Color.red)}")
+    var p: Geo.Pt = Geo.Pt(3, 4)
+    var ps = List(Geo.Pt)()
+    ps.add(p)
+    ps.add(Geo.Pt(10, 20))
+    print("struct ${p.sum()} ${ps.at(1).sum()} ${ps.count()}")
+    print("default ${Geo.scaled()} ${Geo.scaled(2)}")
+    print("ns_ahead: OK")
+ZBR
+cat > "$OUT/ns_ahead_expected.txt" <<'TXT'
+total 39
+statics 2 2
+enum green red
+struct 7 30 2
+default 15 6
+ns_ahead: OK
+TXT
+rm -f "$OUT/ns_ahead.v"
+(cd "$OUT" && "$ZEBRA" ns_ahead.zbr > ns_ahead_zig_out.txt 2> ns_ahead_zig_err.txt); nazrc=$?
+(cd "$OUT" && "$ZEBRA" --target v ns_ahead.zbr > ns_ahead_emit.txt 2>&1); naerc=$?
+ns_zig_note="the Zig route does not build it yet"
+if [ "$nazrc" = 0 ]; then
+  # the day the Zig route builds it, its run is the control (and the shapes can move into the fixture)
+  ns_zig_note="the Zig route builds it now and agrees: move its shapes into test/v_namespace_scope_test.zbr"
+  diff -q "$OUT/ns_ahead_zig_out.txt" "$OUT/ns_ahead_expected.txt" > /dev/null || ns_bad="$ns_bad the-Zig-route-builds-ns_ahead-and-prints-other-lines-than-the-hand-written($(diff "$OUT/ns_ahead_zig_out.txt" "$OUT/ns_ahead_expected.txt" | sed -n 2p | cut -c1-80 | tr ' ' '_'))"
+fi
+if [ "$naerc" != 0 ] || [ ! -f "$OUT/ns_ahead.v" ]; then ns_bad="$ns_bad ns_ahead-not-emitted($(tail -1 "$OUT/ns_ahead_emit.txt" | cut -c1-120 | tr ' ' '_'))"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/ns_ahead.v" > "$OUT/ns_ahead_${gc}_v_out.txt" 2> "$OUT/ns_ahead_${gc}_v_err.txt")
+    diff -q "$OUT/ns_ahead_${gc}_v_out.txt" "$OUT/ns_ahead_expected.txt" > /dev/null || ns_bad="$ns_bad ns_ahead-$gc-is-not-the-hand-written-lines($(head -1 "$OUT/ns_ahead_${gc}_v_out.txt" | cut -c1-60 | tr ' ' '_')$(grep -m1 -E 'error|panic' "$OUT/ns_ahead_${gc}_v_err.txt" | cut -c1-100 | tr ' ' '_'))"
+  done
+fi
+cat > "$OUT/ns_clash_type.zbr" <<'ZBR'
+# A namespace's type that shares its name with a top-level type: this route writes a type
+# under its own name, so it is refused by name. (Neither -c nor the Zig route keeps the two
+# apart yet either: reported 2026-12-02.)
+
+struct Pt
+    var x: int
+
+namespace Geo
+    struct Pt
+        var x: int
+        var y: int
+    def origin(): Pt
+        return Pt(0, 0)
+
+def main()
+    print(Pt(1).x + Geo.origin().x)
+ZBR
+cat > "$OUT/ns_clash_stem.zbr" <<'ZBR'
+# Two namespaces this route would write under one name (`OuterInner`): refused by name.
+
+namespace Outer
+    namespace Inner
+        def get(): int
+            return 1
+
+namespace OuterInner
+    def get(): int
+        return 2
+
+def main()
+    print(Outer.Inner.get() + OuterInner.get())
+ZBR
+rm -f "$OUT/ns_clash_type.v" "$OUT/ns_clash_stem.v"
+(cd "$OUT" && "$ZEBRA" --target v ns_clash_type.zbr > ns_clash_type_emit.txt 2>&1); nctrc=$?
+{ [ "$nctrc" = 1 ] && [ ! -f "$OUT/ns_clash_type.v" ] && refusal_lines "$OUT/ns_clash_type_emit.txt" | grep -qF 'namespace Geo: its type `Pt` shares its name with another type of the program'; } || ns_bad="$ns_bad a-namespace-type-named-like-another-type-is-not-refused-by-name(exit-$nctrc)"
+(cd "$OUT" && "$ZEBRA" ns_clash_stem.zbr > ns_clash_stem_zig_out.txt 2> ns_clash_stem_zig_err.txt)
+grep -qxF '3' "$OUT/ns_clash_stem_zig_out.txt" || ns_bad="$ns_bad NO-CONTROL(the-Zig-route-does-not-run-the-two-namespaces-of-one-stem)"
+(cd "$OUT" && "$ZEBRA" --target v ns_clash_stem.zbr > ns_clash_stem_emit.txt 2>&1); ncsrc=$?
+{ [ "$ncsrc" = 1 ] && [ ! -f "$OUT/ns_clash_stem.v" ] && refusal_lines "$OUT/ns_clash_stem_emit.txt" | grep -qF 'namespace OuterInner: a module or another namespace of the program is already written as `OuterInner`'; } || ns_bad="$ns_bad two-namespaces-of-one-stem-are-not-refused-by-name(exit-$ncsrc)"
+# two defs under one V name (each contested, so each prefixed: `outer` + `inner_get`, `outer_inner` + `get`)
+printf 'def innerGet(): int\n    return 1\n\ndef get(): int\n    return 2\n\nnamespace Outer\n    def innerGet(): int\n        return 10\n\n    namespace Inner\n        def get(): int\n            return 20\n\ndef main()\n    print("${innerGet()} ${get()} ${Outer.innerGet()} ${Outer.Inner.get()}")\n' > "$OUT/ns_clash_def.zbr"
+printf 'namespace App\n    def main(): int\n        return 5\n\ndef main()\n    print(App.main())\n' > "$OUT/ns_main.zbr"
+rm -f "$OUT/ns_clash_def.v" "$OUT/ns_main.v"
+(cd "$OUT" && "$ZEBRA" ns_clash_def.zbr > ns_clash_def_zig_out.txt 2> ns_clash_def_zig_err.txt)
+grep -qxF '1 2 10 20' "$OUT/ns_clash_def_zig_out.txt" || ns_bad="$ns_bad NO-CONTROL(the-Zig-route-does-not-run-the-two-defs-of-one-V-name)"
+(cd "$OUT" && "$ZEBRA" --target v ns_clash_def.zbr > ns_clash_def_emit.txt 2>&1); ncdrc=$?
+{ [ "$ncdrc" = 1 ] && [ ! -f "$OUT/ns_clash_def.v" ] && refusal_lines "$OUT/ns_clash_def_emit.txt" | grep -qF 'the def Outer.innerGet and the def Outer.Inner.get are both written `outer_inner_get` on this route'; } || ns_bad="$ns_bad two-defs-of-one-V-name-are-not-refused-by-name(exit-$ncdrc)"
+# two VARS under one V name: V takes the second __global without a word, so until 2026-12-02
+# this program printed `1 2 300 300 300` / `301 301` under "nothing refused"
+printf 'var k: int = 1\nvar innerK: int = 2\n\nnamespace Outer\n    var innerK: int = 20\n    namespace Inner\n        var k: int = 300\n        def get(): int\n            return k\n\ndef main()\n    print("${k} ${innerK} ${Outer.innerK} ${Outer.Inner.k} ${Outer.Inner.get()}")\n    Outer.innerK += 1\n    print("${Outer.innerK} ${Outer.Inner.k}")\n' > "$OUT/ns_clash_var.zbr"
+rm -f "$OUT/ns_clash_var.v"
+(cd "$OUT" && "$ZEBRA" ns_clash_var.zbr > ns_clash_var_zig_out.txt 2> ns_clash_var_zig_err.txt)
+{ grep -qxF '1 2 20 300 300' "$OUT/ns_clash_var_zig_out.txt" && grep -qxF '21 300' "$OUT/ns_clash_var_zig_out.txt"; } || ns_bad="$ns_bad NO-CONTROL(the-Zig-route-does-not-run-the-two-vars-of-one-V-name)"
+(cd "$OUT" && "$ZEBRA" --target v ns_clash_var.zbr > ns_clash_var_emit.txt 2>&1); ncvrc=$?
+{ [ "$ncvrc" = 1 ] && [ ! -f "$OUT/ns_clash_var.v" ] && refusal_lines "$OUT/ns_clash_var_emit.txt" | grep -qF 'the var Outer.innerK and the var Outer.Inner.k are both written `outer_inner_k` on this route'; } || ns_bad="$ns_bad two-vars-of-one-V-name-are-not-refused-by-name(exit-$ncvrc)"
+(cd "$OUT" && "$ZEBRA" --target v ns_main.zbr > ns_main_emit.txt 2>&1); nmrc=$?
+{ [ "$nmrc" = 1 ] && [ ! -f "$OUT/ns_main.v" ] && refusal_lines "$OUT/ns_main_emit.txt" | grep -qF 'namespace App: a def named `main`'; } || ns_bad="$ns_bad a-namespace-def-named-main-is-not-refused-by-name(exit-$nmrc)"
+if [ -n "$ns_bad" ]; then echo "namespace: FAILED --$ns_bad"; fail=1
+else echo "namespace: ok -- the Zig route's fixture (17 lines) and this route's attacker ($(wc -l < "$OUT/control_v_namespace_scope_test.txt") lines) as the Zig run's under both collectors; the names fixture (a var, an exposed name, a library's var, a file stem against a namespace's name; the dotted form) the same; six shapes ahead of the Zig route print the lines written by hand ($ns_zig_note); a namespace type named like another type, two namespaces of one stem, two defs and two vars of one V name and a namespace def named main are refused by name"; fi
 echo "── sys.targetOs() / sys.targetArch() on the V route: the Zig route's words, against uname ──"
 # The target the program was built for, spelled as Zig spells it on both routes (zebra_rt.v
 # maps V's $if names). The expected words come from `uname`, the oracle outside both

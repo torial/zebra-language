@@ -34,6 +34,22 @@ confirmed via `tools/bootstrap_check.sh`.
   file all the same (the V route only), says so, and still exits 1 (BUG-855).
 - **Fixed:** `--target v` honours `--output-dir` (the `.v` was written beside the source)
   (BUG-857).
+- **Added:** V route: `namespace`. A namespace's functions, vars, classes and structs, and
+  inner namespaces to any depth, named bare inside it and by path outside it, with the scope
+  rule of QUICKSTART §41 (a namespace's own declaration ahead of its parents', its parents'
+  ahead of the file's), and the dotted form `namespace Outer.Inner`. It was refused by name.
+  Refused by name instead of emitted: a namespace type that shares its name with another
+  type of the program; two namespaces (or a namespace and a module) this route would write
+  under one name (`Outer.Inner` and `OuterInner`); a namespace def named `main`.
+- **Fixed:** V route: a def in one module and a module var in another under one bare name
+  (`def count()` and `var count`) are each written under their module's prefix; both were
+  written bare, V's "ambiguous call". Two declarations that would come out under one V name
+  -- defs, module vars, static vars and defs, constructors (`Outer.innerGet` and
+  `Outer.Inner.get`; a var `geoArea` and a prefixed `geo_area`) -- are refused by name. For
+  two VARS this was silent: V takes a second `__global` of a name without a word, and the
+  program ran with one variable where it declared two. A prefixed def named like a function
+  of V's builtin, or like a class's constructor, is moved aside as a bare one is (a private
+  builtin's body ran in its place).
 - **Fixed:** V route: a class's `static var` -- read and written bare inside its class, as
   `Class.name` anywhere -- is one variable of the program; it was emitted as a field of the
   struct and V refused every use (BUG-856).

@@ -11,6 +11,7 @@ bug082_lib  # helper module imported by other tests; has no main()
 bug124_boxed_ctor_lib  # helper module imported by bug124_boxed_nilable_ctor_test; has no main()
 bug168_crossmod_prim_return_lib  # helper module imported by other tests; has no main()
 struct_implements_xmod_lib  # helper module imported by struct_implements_xmod_test; has no main()
+v_namespace_names_lib  # helper module imported by v_namespace_names_test; has no main()
 bug221_transitive_init_leaf  # support module for a bug fixture; exercised through its importer
 bug221_transitive_init_mid  # support module for a bug fixture; exercised through its importer
 bug539_dep_mod  # support module for the BUG-539 fixtures (and runtime_module_check's BUG-536 leg); exercised through its importers

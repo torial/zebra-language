@@ -1,0 +1,18 @@
+# Helper module of v_namespace_names_test: names the root's namespaces also have.
+# `tools` is a var the root cannot see (it is not exposed); `area`, `scale` and `gear` are exposed.
+
+class LibThing
+    def get(): int
+        return 1
+
+var tools = LibThing()
+
+var gear = LibThing()
+
+var scale: int = 1
+
+def area(w: int): int
+    return w
+
+def libGet(): int
+    return tools.get()

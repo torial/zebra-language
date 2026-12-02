@@ -23,7 +23,7 @@ use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structR
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName
 use CodeGen exposing parseFmtSpec, boxInfoStmts
 use CgHelpers exposing StrSet
-use Ast exposing Module, Decl, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
+use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
 
 # a callee's parameters, for named arguments and defaults at the call
 # (and which are references, hence `mut`)
@@ -258,6 +258,14 @@ class VGen
     var static_decl: HashMap(str, str)        # that module var's name -> "Class.name", as written
     var static_ctx: HashMap(str, List(str))   # that module var's name -> its class's static methods (its initializer may call one bare)
     var static_hoisted: List(DeclVar)         # the hoisted declarations, for their types before any body is emitted
+    var ns_stems: List(str)               # every namespace, by the stem it is emitted under (`Geo`, `OuterInner`)
+    var ns_parent: HashMap(str, str)      # that stem -> the enclosing namespace's stem ("" at the top of a file)
+    var ns_file: HashMap(str, str)        # that stem -> the file that declares the namespace (a refusal names it)
+    var ns_path: HashMap(str, str)        # that stem -> the namespace as written (`Outer.Inner`)
+    var ns_uses: HashMap(str, List(str))  # that stem -> the scopes it sees, nearest first (its parents, then its file)
+    var ns_prefix: HashMap(str, str)      # that stem -> the prefix its contested names are written under (stemPrefix)
+    var ns_prefixes: List(str)            # every prefix taken: each module's snake stem, then each namespace's
+    var prefixed_fns: List(str)           # every def's V name that is not its bare one (`geo_area`): a parameter of that name is renamed
     var needs_math: bool
     var tmpN: int                 # the temporaries bound for mutating calls on call results
     var show_names: HashMap(str, str)    # BUG-723: a nested container's printer, by its V type and quoting -> the helper's name
@@ -356,6 +364,14 @@ class VGen
         .static_decl = HashMap(str, str)()
         .static_ctx = HashMap(str, List(str))()
         .static_hoisted = List(DeclVar)()
+        .ns_stems = List(str)()
+        .ns_parent = HashMap(str, str)()
+        .ns_file = HashMap(str, str)()
+        .ns_path = HashMap(str, str)()
+        .ns_uses = HashMap(str, List(str))()
+        .ns_prefix = HashMap(str, str)()
+        .ns_prefixes = List(str)()
+        .prefixed_fns = List(str)()
         .matchN = 0
         .current_class = ""
         .needs_math = false
@@ -1027,12 +1043,8 @@ class VGen
                     return ""   # a local or a parameter named like a namespace (`sys` in a test) is the local
                 return id.name
             on Expr.member as m
-                branch m.object
-                    on Expr.ident as id
-                        if .isModuleRef(id.name)
-                            return m.member
-                    else
-                        pass
+                if .moduleIdentName(m.object) != ""
+                    return m.member   # (a module, a namespace, or an inner namespace by its path)
                 return ""
             else
                 return ""
@@ -1046,18 +1058,33 @@ class VGen
         return .isModuleName(name)
 
     def isModuleIdent(obj: Expr): bool
-        branch obj
-            on Expr.ident as id
-                return .isModuleRef(id.name)
-            else
-                return false
+        return .moduleIdentName(obj) != ""
 
     # the used module a `Mod.x` stands on, by its name; "" when the object is no module
     def moduleIdentName(obj: Expr): str
         branch obj
             on Expr.ident as id
+                if .ns_stems.count() > 0 and not (.isLocalName(id.name) or .isCurrentField(id.name))
+                    # scope by scope, nearest first: a module var of THAT scope is the var; a
+                    # namespace declared in that scope is the namespace. (isModuleRef below asks
+                    # whether ANY module of the program has a var of the name: a var the scope
+                    # cannot even see took a namespace's name -- `outer.call()` reading
+                    # `inner.get()` called a top-level var `inner`'s method, silently.)
+                    var hit: str = .scopedNamespace(id.name)
+                    if hit == "-"
+                        return ""
+                    if hit != ""
+                        return hit
                 if .isModuleRef(id.name)
                     return id.name
+                return ""
+            on Expr.member as m
+                # `Outer.Inner`: an inner namespace through its parent's name
+                if .ns_stems.count() == 0
+                    return ""
+                var base: str = .moduleIdentName(m.object)
+                if base != "" and .ns_stems.contains(base)
+                    return .nestedNamespace(base, m.member)
                 return ""
             else
                 return ""
@@ -1065,6 +1092,291 @@ class VGen
     # ── the module ─────────────────────────────────────────────────────────
     # every module in one V file: the used modules first (their declarations
     # the root's depend on), the root last; the passes see all of them
+    # A namespace is a scope (BUG-853): its functions, vars, types and inner namespaces are
+    # named bare inside it, ahead of a top-level declaration of the same name, and as
+    # `Ns.name` anywhere. V has no nested scope to put one in, and this emitter already has
+    # the rule a namespace needs -- for a USED MODULE: a bare name is the current module's
+    # when it declares one, else the nearest used module's that does; `Mod.name` is that
+    # module's; two modules that declare one name are written `<stem>_<name>`. So each
+    # namespace is lowered, before any pass, to a module of its own: its declarations, under
+    # the stem `Geo` (`OuterInner` for an inner one), seeing its parents and then its file,
+    # nearest first. Nothing after this knows a namespace from a module, except the three
+    # places that read a qualified name (`Outer.Inner.x`, and a bare `Inner.x` inside Outer).
+    # A TYPE is written under its own name on this route, in a module too, so a namespace's
+    # type that shares its name with another type of the program is refused by name.
+    def lowerNamespaces(ms: List(Module)): List(Module)
+        var any: bool = false
+        var stems = List(str)()        # every real module's stem, then every namespace's
+        var types = List(str)()        # every top-level type's name, then every namespace type's
+        for m0 in ms
+            stems.add(moduleStem(m0.file))
+            .ns_prefixes.add(snakeCase(moduleStem(m0.file)))
+            for d0 in m0.decls
+                branch d0
+                    on Decl.namespace_
+                        any = true
+                    else
+                        var tn0: str = declTypeName(d0)
+                        if tn0 != ""
+                            types.add(tn0)
+        if not any
+            return ms
+        var out = List(Module)()
+        for m in ms
+            var here: bool = false
+            for d in m.decls
+                branch d
+                    on Decl.namespace_
+                        here = true
+                    else
+                        pass
+            if not here
+                out.add(m)
+                continue
+            .current_file = m.file   # (a refusal below names its file; enterModule sets it again)
+            var uses = List(Decl)()
+            var rest = List(Decl)()
+            for d in m.decls
+                branch d
+                    on Decl.use_
+                        uses.add(d)
+                    else
+                        pass
+            var sees = List(str)()
+            sees.add(moduleStem(m.file))
+            for d in m.decls
+                branch d
+                    on Decl.namespace_ as ns
+                        .flattenNamespace(ns, "", "", sees, m.file, uses, stems, types, out)
+                    else
+                        rest.add(d)
+            out.add(Module(m.file, rest))   # (after its namespaces: the root stays last, its main is the one emitted)
+        return out
+
+    def flattenNamespace(ns: DeclNamespace, parent: str, parent_path: str, sees: List(str), file: str, uses: List(Decl), stems: List(str), types: List(str), out: List(Module))
+        # `namespace Outer.Inner` is `namespace Outer` holding `namespace Inner` (QUICKSTART 41)
+        var dot: int = ns.name.indexOf(".")
+        if dot > 0
+            var held = List(Decl)()
+            held.add(Decl.namespace_(DeclNamespace(ns.span, ns.name.substring(dot + 1, ns.name.len), ns.decls)))
+            .flattenNamespace(DeclNamespace(ns.span, ns.name.substring(0, dot), held), parent, parent_path, sees, file, uses, stems, types, out)
+            return
+        var stem: str = parent + ns.name
+        var path: str = ns.name
+        if parent_path != ""
+            path = parent_path + "." + ns.name
+        if stems.contains(stem)
+            .refuse("namespace " + path + ": a module or another namespace of the program is already written as `" + stem + "` on this route (rename one of them)", ns.span)
+        stems.add(stem)
+        # the prefix its contested names carry: its snake stem, moved aside when a module or
+        # another namespace already has that one (the file geo.zbr and its `namespace Geo`)
+        var pre: str = snakeCase(stem)
+        while .ns_prefixes.contains(pre)
+            pre = pre + "_ns"
+        .ns_prefixes.add(pre)
+        .ns_prefix.set(stem, pre)
+        .ns_stems.add(stem)
+        .ns_parent.set(stem, parent)
+        .ns_file.set(stem, file)
+        .ns_path.set(stem, path)
+        .ns_uses.set(stem, sees)
+        .module_names.add(stem)
+        var inner_sees = List(str)()
+        inner_sees.add(stem)
+        for sv in sees
+            inner_sees.add(sv)
+        var decls = List(Decl)()
+        var inners = List(DeclNamespace)()
+        for u in uses
+            decls.add(u)   # the file's own `use` lines: what the file sees, the namespace sees
+        for d in ns.decls
+            branch d
+                on Decl.namespace_ as inner
+                    inners.add(inner)
+                on Decl.method as mth
+                    if mth.name == "main"
+                        # (a used module's `main` is not emitted, and a namespace is a module here)
+                        .refuse("namespace " + path + ": a def named `main` (this route keeps the name for the program's entry: rename it)", mth.span)
+                    decls.add(d)
+                else
+                    var tn: str = declTypeName(d)
+                    if tn != ""
+                        if types.contains(tn)
+                            .refuse("namespace " + path + ": its type `" + tn + "` shares its name with another type of the program, and this route writes a namespace's type under its own name (rename one of them)", ns.span)
+                        types.add(tn)
+                    decls.add(d)
+        out.add(Module(stem + ".zbr", decls))
+        # (after their parent: its vars are set first in zglobals_init)
+        for inn in inners
+            .flattenNamespace(inn, stem, path, inner_sees, file, uses, stems, types, out)
+
+    # the namespace `base.name` stands on, by its stem: the inner namespace `name` of the
+    # namespace `base`; "" when there is none
+    def nestedNamespace(base: str, name: str): str
+        if base == "" or not .ns_stems.contains(base + name)
+            return ""
+        if .ns_parent.get(base + name) as up
+            if up == base
+                return base + name
+        return ""
+
+    # what a bare `name` is as the head of a path, scope by scope from where the emitter
+    # stands (the current module, then -- inside a namespace -- its parents and its file):
+    # the stem of the namespace the first scope that has one declares, "-" when a scope
+    # nearer than any such namespace has a module var of the name, "" when neither
+    def scopedNamespace(name: str): str
+        var chain = List(str)()
+        chain.add(.current_stem)
+        if .ns_uses.get(.current_stem) as nsu
+            for u in nsu
+                chain.add(u)
+        for sc in chain
+            if .global_modules.get(name) as gm
+                if gm.contains(sc)
+                    return "-"
+            if .ns_stems.contains(sc)
+                var inner: str = .nestedNamespace(sc, name)
+                if inner != ""
+                    return inner
+            else
+                # a file's scope. A var its `use` line exposes is in it too, and the Zig route
+                # reads the var where the file also has a namespace of the name.
+                if .current_exposed.get(name) as est
+                    if .global_modules.get(name) as gx
+                        if gx.contains(est)
+                            return "-"
+                # a namespace at the top of that file
+                if .ns_stems.contains(name)
+                    if .ns_parent.get(name) as np
+                        if np == ""
+                            if .ns_file.get(name) as nf
+                                if nf == .current_file
+                                    return name
+        return ""
+
+    # the prefix a contested name of a module is written under: the module's stem in snake
+    # case; for a namespace whose snake stem another module already has (`namespace Geo` in
+    # geo.zbr, both `geo_`), that with `_ns` after it
+    def stemPrefix(stem: str): str
+        if .ns_prefix.get(stem) as p
+            return p
+        return snakeCase(stem)
+
+    # the V name of a contested def of `stem`: `<prefix>_<name>`, moved aside as a bare name is
+    # when it is a function of V's builtin (a private one would silently take V's body,
+    # vlang/v#32404: `Fast.stringEq` -> `fast_string_eq`; a public one is "cannot redefine")
+    # or a class's constructor (`New.thing` beside `class Thing`: both `new_thing`)
+    def prefixedFn(stem: str, name: str): str
+        var v: str = .stemPrefix(stem) + "_" + vSafe(name)
+        if isVBuiltinPrivate(v) or isVBuiltinPublic(v)
+            return v + "_"
+        for cn in .class_names
+            if ctorName(cn) == v
+                return v + "_fn"
+        for stn in .struct_names
+            if ctorName(stn) == v
+                return v + "_fn"
+        return v
+
+    # a bare name more than one declaration of the program has -- a def or a module var, in
+    # any module: each is written under its module's prefix. (Counted per table until
+    # 2026-12-02: a def `count` in one module and a var `count` in another were both written
+    # bare, V's "ambiguous call to: count".)
+    def contested(name: str): bool
+        var n: int = 0
+        if .def_modules.get(name) as dm
+            n = n + dm.count()
+        if .global_modules.get(name) as gm
+            n = n + gm.count()
+        return n > 1
+
+    # a bare name both a def and a module var of the program have, read as a value: the
+    # nearer scope's -- true when that is the def (the current module's, then a namespace's
+    # parents' and its file's; the var otherwise, as before)
+    def bareIsDef(name: str): bool
+        if .def_modules.get(name) as dm
+            if .global_modules.get(name) as gm
+                if dm.contains(.current_stem)
+                    return true
+                if gm.contains(.current_stem)
+                    return false
+                if .ns_uses.get(.current_stem) as chain
+                    for sc in chain
+                        if dm.contains(sc)
+                            return true
+                        if gm.contains(sc)
+                            return false
+                return false
+            return true
+        return false
+
+    # Every program-level V name -- a def's, a module var's (a static var is one), a
+    # constructor's, a static def's -- against every other: two declarations this route would
+    # write under ONE name are refused by name. Zebra keeps them apart by case and by scope
+    # (`Outer.innerGet` and `Outer.Inner.get`, each contested: both `outer_inner_get`; a var
+    # `geoArea` and a contested `Geo.area`; `Box.make` and `boxMake`); V has one flat snake
+    # namespace. Two vars under one name are the silent case: V takes a second `__global` of a
+    # name without a word, and the program has one variable where it declared two.
+    def checkEmittedNames(ms: List(Module))
+        var seen = HashMap(str, str)()
+        for cn in .class_names
+            seen.set(ctorName(cn), "the constructor of " + cn)
+        for stn in .struct_names
+            seen.set(ctorName(stn), "the constructor of " + stn)
+        for m in ms
+            var stem: str = moduleStem(m.file)
+            .current_file = m.file
+            var who0: str = stem
+            if .ns_file.get(stem) as nsf
+                .current_file = nsf
+            if .ns_path.get(stem) as nsp
+                who0 = nsp
+            for d in m.decls
+                branch d
+                    on Decl.method as mth
+                        if mth.name != "main"
+                            var vn: str = .freeFnNameIn(stem, mth.name)
+                            if vn != vSafe(mth.name)
+                                .prefixed_fns.add(vn)
+                                .fn_names.add(vn)   # (a local of that name is renamed; a call of the def is a known function)
+                            .claimName(seen, vn, "the def " + who0 + "." + mth.name, mth.span)
+                    on Decl.var_ as gv
+                        var gwho: str = "the var " + who0 + "." + gv.name
+                        if .static_decl.get(gv.name) as sd
+                            gwho = "the static var " + sd
+                        .claimName(seen, .globalNameIn(stem, gv.name), gwho, gv.span)
+                    on Decl.class_ as c
+                        for mem in c.members
+                            branch mem
+                                on Decl.method as sm
+                                    if sm.mods.is_static
+                                        .claimName(seen, snakeCase(c.name) + "_" + vSafe(sm.name), "the static def " + c.name + "." + sm.name, sm.span)
+                                else
+                                    pass
+                    else
+                        pass
+
+    def claimName(seen: HashMap(str, str), vn: str, who: str, span: Span)
+        if seen.get(vn) as other
+            if other != who
+                .refuse(other + " and " + who + " are both written `" + vn + "` on this route (rename one of them)", span)
+        else
+            seen.set(vn, who)
+
+    # the prefixed spelling of every contested module var, known before any bare one is
+    # spelled: noteEmittedGlobals numbers a bare spelling that is taken, and it met them in
+    # module order -- a bare `maCount` ahead of the contested `ma.count` kept `ma_count`, and
+    # the two were one __global
+    def notePrefixedGlobals(m: Module)
+        var stem: str = moduleStem(m.file)
+        for d in m.decls
+            branch d
+                on Decl.var_ as gv
+                    if .contested(gv.name)
+                        .emitted_globals.add(.stemPrefix(stem) + "_" + vSafe(gv.name))
+                else
+                    pass
+
     # BUG-856: a class's `static var` is one variable of the program, not a field of each
     # object -- on this route a module var (V's __global, set in zglobals_init with the
     # rest), named `<class>_<name>` as a static method is. Until this a static var was
@@ -1172,7 +1484,10 @@ class VGen
         for m in ms
             .noteSigs(m)
         for m in ms
+            .notePrefixedGlobals(m)
+        for m in ms
             .noteEmittedGlobals(m)   # (after the definitions: which names two modules share)
+        .checkEmittedNames(ms)
         # BUG-856: a static var's declared type, known before any body is emitted (a def
         # above the class reads `Class.name` too; genGlobal sets the rest as it meets them)
         for sh in .static_hoisted
@@ -1182,7 +1497,10 @@ class VGen
         var mi: int = 0
         for m in ms
             .enterModule(m)
-            .line("// -- " + m.file + " --")
+            if .ns_path.get(.current_stem) as nsp
+                .line("// -- namespace " + nsp + " (" + .current_file + ") --")
+            else
+                .line("// -- " + m.file + " --")
             for d in m.decls
                 var skip: bool = false
                 if mi != last
@@ -1366,9 +1684,9 @@ class VGen
                                 n2 = n2 + 1
                             .global_dedup.set(gv.name, sp + "_" + n2.toString())
                     if .global_modules.get(gv.name) as mods
-                        if mods.count() > 1
+                        if .contested(gv.name)
                             for s in mods
-                                .emitted_globals.add(snakeCase(s) + "_" + .gspell(gv.name))
+                                .emitted_globals.add(.stemPrefix(s) + "_" + .gspell(gv.name))
                         else
                             .emitted_globals.add(.gspell(gv.name))
                     else
@@ -1538,19 +1856,27 @@ class VGen
                 if ctorName(stn) == sn0
                     return sn0 + "_fn"
         if .def_modules.get(name) as mods
-            if mods.count() > 1
+            if .contested(name)
                 for s in mods
                     if s == .current_stem
-                        return snakeCase(.current_stem) + "_" + vSafe(name)
+                        return .prefixedFn(.current_stem, name)
+                # inside a namespace: its parents' and its file's own, nearest first, BEFORE a
+                # name the file's `use` line exposes (the exposed one came first, so
+                # `Outer.Inner` reading Outer's `area` called the library's -- silently)
+                if .ns_uses.get(.current_stem) as chain
+                    for sc in chain
+                        for s0 in mods
+                            if s0 == sc
+                                return .prefixedFn(sc, name)
                 if .current_exposed.get(name) as est
                     for s3 in mods
                         if s3 == est
-                            return snakeCase(est) + "_" + vSafe(name)   # the use line that exposes the name
+                            return .prefixedFn(est, name)   # the use line that exposes the name
                 for u in .current_uses
                     for s2 in mods
                         if s2 == u
-                            return snakeCase(u) + "_" + vSafe(name)
-                return snakeCase(mods.at(0)) + "_" + vSafe(name)
+                            return .prefixedFn(u, name)
+                return .prefixedFn(mods.at(0), name)
         var plain: str = vSafe(name)
         if isVBuiltinPublic(plain) and .def_modules.get(name) != nil
             return plain + "_"   # a program def named like a public builtin function (see vBuiltinPublicNames)
@@ -1567,19 +1893,19 @@ class VGen
         if plain == vSafe(name) + "_fn"
             return plain   # the constructor-name rule, which comes first there too
         if .def_modules.get(name) as mods
-            if mods.count() > 1
+            if .contested(name)
                 for s in mods
                     if s == stem
-                        return snakeCase(stem) + "_" + vSafe(name)
+                        return .prefixedFn(stem, name)
         return plain
 
     # the V name of a module-level var reached through a module (as freeFnNameIn)
     def globalNameIn(stem: str, name: str): str
         if .global_modules.get(name) as mods
-            if mods.count() > 1
+            if .contested(name)
                 for s in mods
                     if s == stem
-                        return snakeCase(stem) + "_" + .gspell(name)
+                        return .stemPrefix(stem) + "_" + .gspell(name)
         return .globalName(name)
 
     # the V name of a module-level var: bare, unless two modules declare the
@@ -1587,19 +1913,24 @@ class VGen
     # it, else the first used module's that does (as freeFnName)
     def globalName(name: str): str
         if .global_modules.get(name) as mods
-            if mods.count() > 1
+            if .contested(name)
                 for s in mods
                     if s == .current_stem
-                        return snakeCase(.current_stem) + "_" + .gspell(name)
+                        return .stemPrefix(.current_stem) + "_" + .gspell(name)
+                if .ns_uses.get(.current_stem) as chain
+                    for sc in chain
+                        for s0 in mods
+                            if s0 == sc
+                                return .stemPrefix(sc) + "_" + .gspell(name)   # (as freeFnName: a parent's before an exposed one)
                 if .current_exposed.get(name) as est
                     for s3 in mods
                         if s3 == est
-                            return snakeCase(est) + "_" + .gspell(name)   # the use line that exposes the name
+                            return .stemPrefix(est) + "_" + .gspell(name)   # the use line that exposes the name
                 for u in .current_uses
                     for s2 in mods
                         if s2 == u
-                            return snakeCase(u) + "_" + .gspell(name)
-                return snakeCase(mods.at(0)) + "_" + .gspell(name)
+                            return .stemPrefix(u) + "_" + .gspell(name)
+                return .stemPrefix(mods.at(0)) + "_" + .gspell(name)
         return .gspell(name)
 
     def isGlobalName(name: str): bool
@@ -1655,6 +1986,14 @@ class VGen
         g.static_vars = .static_vars
         g.static_decl = .static_decl
         g.static_ctx = .static_ctx
+        g.ns_stems = .ns_stems
+        g.ns_parent = .ns_parent
+        g.ns_file = .ns_file
+        g.ns_path = .ns_path
+        g.ns_uses = .ns_uses
+        g.ns_prefix = .ns_prefix
+        g.ns_prefixes = .ns_prefixes
+        g.prefixed_fns = .prefixed_fns
         g.tmpN = .tmpN + 1000
         g.ref_params = .ref_params
         g.fn_names = .fn_names
@@ -1903,6 +2242,11 @@ class VGen
         .current_stem = moduleStem(m.file)
         .current_uses = List(str)()
         .current_exposed = HashMap(str, str)()
+        if .ns_file.get(.current_stem) as nsf
+            .current_file = nsf   # a namespace's module: a refusal names the file that declares it
+        if .ns_uses.get(.current_stem) as nsu
+            for su in nsu
+                .current_uses.add(su)   # its parents, then its file: nearest first, ahead of the file's `use` lines
         for d in m.decls
             branch d
                 on Decl.use_ as u
@@ -1954,7 +2298,7 @@ class VGen
                     .line(head)
                 .line("")
             on Decl.namespace_ as ns
-                .refuse("namespace " + ns.name + " (flattening is the next step)", ns.span)
+                .refuse("namespace " + ns.name + " (it reached the emitter unflattened: lowerNamespaces missed it)", ns.span)
             on Decl.type_alias_ as ta
                 if ta.params.count() > 0 or ta.constraint != nil
                     .refuse("type alias " + ta.name + " with parameters or a constraint", ta.span)
@@ -2157,8 +2501,8 @@ class VGen
                 if pt.startsWith("&")
                     pt = pt.substring(1, pt.len)   # (an interface's value is passed plain)
             var pn: str = vSafe(p.name)
-            if .isEmittedGlobal(pn)
-                pn = pn + "_v"   # a param shadowing a module-level var / const: V master refuses it
+            if .isEmittedGlobal(pn) or .prefixed_fns.contains(pn)
+                pn = pn + "_v"   # a param shadowing a module-level var / const: V master refuses it (or named as a prefixed def is: V's "ambiguous call")
                 .renames.set(p.name, pn)
             out = out + mut_ + pn + " " + pt
         return out
@@ -2557,7 +2901,7 @@ class VGen
         .frozen = List(str)()            # BUG-840: the parameters, under their V names
         for p in params
             .local_names.add(p.name)
-            if .isEmittedGlobal(vSafe(p.name))
+            if .isEmittedGlobal(vSafe(p.name)) or .prefixed_fns.contains(vSafe(p.name))
                 .renames.set(p.name, vSafe(p.name) + "_v")
             .frozen.add(.localName(p.name))
             var pt: str = .vType(p.type_)
@@ -4713,7 +5057,7 @@ class VGen
                     var sgv: str = .staticVarOf(.current_class, id.name)
                     if sgv != ""
                         return sgv   # BUG-856: a static var of the enclosing class, bare (before a module var of the name: the class is the nearer scope)
-                if .isGlobalName(id.name) and not .isLocalName(id.name) and not .isCurrentField(id.name)
+                if .isGlobalName(id.name) and not .isLocalName(id.name) and not .isCurrentField(id.name) and not .bareIsDef(id.name)
                     return .globalName(id.name)   # a module-level var, prefixed when two modules declare the name
                 if .isCurrentField(id.name) and not .isLocalName(id.name)
                     return "self." + vSafe(id.name)   # a bare field name inside its class (Zebra allows it)
@@ -7086,6 +7430,26 @@ def assignOpV(op: AssignOp): str
     return "="
 
 # "selfhost/CodeGen.zbr" -> "CodeGen"
+# the name a declaration gives a TYPE ("" for a def, a var and the rest)
+def declTypeName(d: Decl): str
+    branch d
+        on Decl.class_ as c
+            return c.name
+        on Decl.struct_ as st
+            return st.name
+        on Decl.enum_ as en
+            return en.name
+        on Decl.union_ as un
+            return un.name
+        on Decl.interface_ as i
+            return i.name
+        on Decl.sig_ as sg
+            return sg.name
+        on Decl.type_alias_ as ta
+            return ta.name
+        else
+            return ""
+
 def moduleStem(file: str): str
     var segs: List(str) = file.split("/")
     var last: str = segs.at(segs.count() - 1)
@@ -7524,7 +7888,7 @@ def isFloatLit(e: Expr): bool
 def generateV(ms: List(Module), runtime: str): VResult
     var g = VGen()
     g.noteRuntime(runtime)
-    var body = g.genModules(g.lowerStatics(ms))
+    var body = g.genModules(g.lowerStatics(g.lowerNamespaces(ms)))
     var head: str = "// generated by zebra --target v (proof of concept, 2026-10-13); do not edit\n"
     # the runtime (inlined below) uses math, os and strconv: always imported
     # (an import the program itself never reaches is used by the runtime's

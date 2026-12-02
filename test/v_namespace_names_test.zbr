@@ -1,0 +1,125 @@
+# A namespace's NAME against the other names of the program -- the shapes an adversarial pass
+# over the V route's namespace lowering got wrong on 2026-12-02 (each printed another value
+# or failed inside V under "nothing refused"); the Zig run is the control:
+#  - a top-level var named like an inner namespace: inside the outer namespace the bare name
+#    is the NAMESPACE, at the top of the file it is the var (the var won everywhere);
+#  - a sibling namespace's var of that name (the same);
+#  - a module var of a library the file cannot see, named like the file's namespace (the same);
+#  - a name the file's `use` line exposes against an outer namespace's own declaration, read
+#    bare two levels in: the namespace's (the exposed one won);
+#  - the dotted form `namespace Dot.Leaf`;
+#  - a def in one scope and a var in another under one bare name, both ways round;
+#  - a namespace whose name in snake case is this file's stem, and two namespaces that differ
+#    only by case (`outer`, `Outer`), each with a name the file also declares.
+# And what a second pass found in the fixes, the same day:
+#  - a var the `use` line EXPOSES, named like the file's namespace: the var, at the top of the
+#    file and inside a sibling namespace (the first fix handed it to the namespace);
+#  - a bare var whose V name is a prefixed var's (`shelfTotal`, `Shelf.total`): two variables
+#    (V took the second `__global` of one name without a word, and they were one);
+#  - a prefixed def named like a private function of V's builtin (`Fast.stringEq` ->
+#    `fast_string_eq`: V's own body ran) and like a class's constructor (`New.probe` beside
+#    `class Probe`); a parameter named as a prefixed def is written (`outerPick`).
+
+use v_namespace_names_lib exposing area, scale, libGet, gear
+
+class Probe
+    def get(): int
+        return 1
+
+var inner = Probe()                # also outer.inner, a namespace, and other.inner, an int
+var k: int = 1                     # also Dot.Leaf.k
+var count: int = 5                 # also Tally.count, a def
+
+def total(): int                   # also Shelf.total, a var
+    return 42
+
+def pick(): int                    # also VNamespaceNamesTest.pick and outer.pick
+    return 1
+
+var shelfTotal: int = 500          # `shelf_total` in V, as the contested Shelf.total is written
+
+def stringEq(a: str, b: str): bool # also Fast.stringEq
+    return true
+
+def probe(): int                   # also New.probe: `new_probe`, which is Probe's constructor
+    return 1
+
+def viaParam(outerPick: int): int  # the parameter is `outer_pick` in V, as outer.pick is written
+    return outerPick + outer.pick()
+
+namespace Fast
+    def stringEq(a: str, b: str): bool
+        return false
+
+namespace New
+    def probe(): int
+        return 2
+
+namespace gear                     # the library's exposed var `gear` is the one a bare `gear` names
+    def get(): int
+        return 7
+
+namespace other
+    var inner: int = 3
+    def viaGear(): int
+        return gear.get()                      # the exposed var's (1), from a sibling namespace too
+
+namespace outer
+    namespace inner
+        def get(): int
+            return 7
+    def call(): int
+        return inner.get() + other.inner       # the namespace (7) and the sibling's var (3)
+    def pick(): int
+        return 3
+
+namespace Dot.Leaf
+    var k: int = 6
+    def get(): int
+        return k + 1
+
+namespace Shelf
+    var total: int = 3
+    def bump(): int
+        total += 1
+        return total
+
+namespace Tally
+    def count(): int
+        return 42
+    def twice(): int
+        return count() * 2
+
+namespace VNamespaceNamesTest
+    def pick(): int
+        return 2
+
+namespace Outer
+    var scale: int = 30
+    def area(w: int): int
+        return w * 100
+    def pick(): int
+        return 4
+    namespace Inner
+        def get(): int
+            return area(2) + scale + pick()    # Outer's three: 200 + 30 + 4
+
+namespace tools
+    def get(): int
+        return 7
+
+def main()
+    print("shadow ${outer.call()} ${inner.get()} ${outer.inner.get()}")
+    print("dotted ${Dot.Leaf.get()} ${Dot.Leaf.k} ${k}")
+    Dot.Leaf.k += 3
+    print("dotted ${Dot.Leaf.get()} ${Dot.Leaf.k} ${k}")
+    print("kinds ${total()} ${Shelf.bump()} ${Shelf.total} ${count} ${Tally.count()} ${Tally.twice()}")
+    print("stem ${pick()} ${VNamespaceNamesTest.pick()} ${outer.pick()} ${Outer.pick()}")
+    print("exposed ${Outer.Inner.get()} ${area(2)} ${scale} ${Outer.scale}")
+    print("lib ${tools.get()} ${libGet()}")
+    print("exposed var ${gear.get()} ${other.viaGear()}")
+    print("two vars ${shelfTotal} ${Shelf.total}")
+    shelfTotal += 1
+    print("two vars ${shelfTotal} ${Shelf.total}")
+    print("builtin ${stringEq("x", "x")} ${Fast.stringEq("x", "x")} ctor ${probe()} ${New.probe()} ${Probe().get()} param ${viaParam(10)}")
+    print("v_namespace_names: OK")

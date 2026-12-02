@@ -3766,6 +3766,100 @@ class" before "is this a local holding a function"; the order is the language's 
 `$if` chains answering in Zig's tag names; a target V has no `$if` for is `"unknown"`.
 `zsys_arch` (the older `sys.arch`) answers through the same table.
 
+## A namespace is a module of its own (2026-12-02)
+
+**The report.** `namespace` was a named refusal of the subset; BUG-853 made it a scope on the
+Zig route (a bare name inside it is its own declaration first, then its parents', then the
+file's), which is the rule this route had to match.
+
+**The lowering.** `lowerNamespaces` runs before `lowerStatics` and before every pass. Each
+namespace becomes a `Module` of its own whose stem is the namespace's name, an inner one's
+its parent's stem and its own name run together (`Geo`, `OuterInner`, `OuterInnerDeep`), put
+ahead of the file's own module so the root stays last. The emitter already had the rule a
+namespace needs, for a `use`d module: a bare name is the current module's when it declares
+one, else the nearest module's that it sees; `Mod.name` is that module's; a name two modules
+declare is written `<stem>_<name>` and a unique one bare. So the lowering only has to say what
+each namespace SEES (`ns_uses`: its parents nearest first, then its file, ahead of the file's
+own `use` list, which is copied into it) and where its text is (`ns_file`: a refusal inside a
+namespace names the real file). Nothing after the lowering has a namespace case, which is the
+point: the type tables, the closure analysis, the globals' ordering and the static lowering
+see modules.
+
+**Paths.** `Outer.Inner.x`, and a bare `Inner.x` inside `Outer`, are resolved by
+`moduleIdentName` (the member arm asks `nestedNamespace(base, name)`; the ident arm walks the
+current stem up through its parents); `isModuleIdent` and the static owner ask it, so a path
+is a module reference wherever one was accepted. A local, a field of the current class or a
+module var of that name comes first, as for a module.
+
+**What is refused by name.**
+- A namespace type that shares its name with another type of the program: types keep their
+  bare names on this route (a V struct is program-wide), and neither the checker nor the Zig
+  route keeps the two apart yet either (reported 2026-12-02).
+- A stem two things would share (`Outer.Inner` and a namespace or module `OuterInner`; the
+  same namespace name at the top of two files).
+- Two declarations that would come out under one V name (`checkEmittedNames`).
+- A namespace def named `main` (a used module's `main` is not emitted, and a namespace is a
+  module here; the Zig route does not build one either).
+
+**What an adversarial pass found (the same day, before the commit).** The first cut passed
+both fixtures and was wrong in five ways, each now a line of
+`test/v_namespace_names_test.zbr`:
+1. *A module var anywhere hid a namespace of its name.* The path's head asked `isModuleRef`,
+   which gives a module's name up when ANY module of the program has a var so named -- right
+   for a real module (the engine's modules are common nouns), wrong for a namespace, which
+   has a scope: `outer.call()` reading `inner.get()` called a top-level var `inner`'s method,
+   and a library's private var took the root's namespace. `scopedNamespace` walks the
+   scopes nearest first and lets a var win only in the scope that declares it.
+2. *An exposed name beat a parent namespace's own.* `freeFnName` / `globalName` tried the
+   file's `use ... exposing` names before `current_uses`; inside a namespace the parents and
+   the file come first now.
+3. *`namespace Outer.Inner`* arrived as one name with a dot in it; it is desugared to the
+   nested form before anything else.
+4. *The prefix.* A contested name is written `<snake stem>_<name>`, and `namespace Geo` in
+   `geo.zbr` (or `outer` beside `Outer`) has the snake stem of another module: the later one
+   takes `<snake>_ns` (`stemPrefix`).
+5. *A def and a var of one bare name* in two modules were counted per kind, so neither was
+   "contested" and both were written bare. `contested` counts both tables -- for every
+   program, not only one with namespaces -- and `bareIsDef` picks the nearer scope's when
+   the name is read as a value.
+A parent namespace's module is also emitted before its inner ones (its vars are set first).
+
+**And a second pass, over those fixes.** Seven more causes, two of them made by the fixes:
+- Fix 1 handed a namespace its name even against a var the file's `use` line EXPOSES, which
+  the Zig route reads as the var; `scopedNamespace` asks `current_exposed` at the file's scope.
+- Fix 5 made more names prefixed, and a prefixed spelling was checked against nothing. One
+  V file is one flat snake-case namespace; Zebra keeps names apart by case and by scope. So
+  `checkEmittedNames` claims every program-level V name -- each def's, each module var's (a
+  static var is one by then), each constructor's, each static def's -- and two declarations
+  under one name are refused by name. The case that was SILENT is two vars: V accepts a second
+  `__global` of a name, and `Outer.innerK` and `Outer.Inner.k` were one variable. (A bare var
+  against a prefixed one is not refused: `notePrefixedGlobals` runs first, so the bare
+  spelling is numbered whatever the module order.)
+- A prefixed def went past the two guards a bare one has: V's builtin names (a private one
+  silently takes V's body, vlang/v#32404; `Fast.stringEq` is `fast_string_eq`) and the
+  constructors' (`New.probe` beside `class Probe`). `prefixedFn` applies both.
+- A parameter or local whose V name is a prefixed def's is renamed (`prefixed_fns`), as one
+  named like a bare def already was.
+The lesson is the first pass's again, one level up: every rule that decides a NAME has to be
+asked what else already has that name, and "nothing refused" is no answer to it.
+What the pass could not judge, for want of a control: a `static var` of a namespaced class
+with a computed initializer reads undefined memory on the Zig route; here it reads whatever
+`zglobals_init` has set so far, in module order (namespaces before their file).
+
+**Not done.** `Mod.Geo.x`, a namespace of a `use`d module reached through the module's name
+(open on the Zig route too, BUG-818). And one thing that is NOT this route's alone: a default
+argument is emitted at the call site, so a default naming a namespace's var is resolved in the
+CALLER's scope -- both routes do this for a module var against a caller's local of that name
+(reported 2026-12-02, awaiting a ruling); the namespace row keeps its defaults literal.
+
+**The row.** `v_check.sh`'s namespace row: the Zig route's fixture and this route's attacker
+(`test/v_namespace_scope_test.zbr`) and the names fixture against the Zig run under both
+collectors; six shapes the
+Zig route does not build yet (an interface and an enum in a namespace, `Ns.Class.static`,
+`Ns.Struct(a, b)`, `List(Ns.Struct)`, a defaulted parameter) against lines written by hand,
+and against the Zig run's the day there is one; the five refusals. Watched red with the
+compiler from before the lowering.
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since
