@@ -1,0 +1,99 @@
+# BUG-807: a type named with one capital letter, on the V route.
+#
+# V keeps a name of one capital letter for a generic parameter. An enum, a union or an
+# interface of such a name V refuses itself ("single letter capital names are reserved for
+# generic template types"). A struct or a class it takes -- and then builds no specialization
+# of a generic function whose parameter has that name when the call leaves the type to
+# inference (vlang/v#33201), which is how the V route calls its runtime, whose generic
+# functions are written over K, T and V. Until 2026-12-02 this program was emitted without a word
+# and failed in the C compiler (`unresolved reference to 'zopt_id'`; with the class, V's
+# "cannot use `?&K` as `?&&K`").
+#
+# The V route now REFUSES each such type by name, with the fix (a longer name). tools/v_check.sh
+# holds the five refusals of this file, and runs it with the five names lengthened against its
+# own Zig run under both collectors. `struct S` is a one-letter name nothing keeps: V takes
+# it, so it is not refused.
+#
+# On the Zig route (this registration) the program is an ordinary one.
+
+class Tag
+    var name: str
+    cue init(n: str)
+        .name = n
+
+struct T
+    var tag: Tag?
+    var tags: List(Tag)
+
+class K
+    var n: int
+    cue init(n0: int)
+        .n = n0
+
+enum E
+    red
+    green
+
+union U
+    num: int
+    word: str
+
+interface I
+    def area(): int
+
+class Sq implements I
+    var w: int
+    cue init(w0: int)
+        .w = w0
+    def area(): int
+        return .w * .w
+
+struct S
+    var w: int
+
+def first(ts: List(T)): T?
+    if ts.count() == 0
+        return nil
+    return ts.at(0)
+
+def firstK(ks: List(K)): K?
+    if ks.count() == 0
+        return nil
+    return ks.at(0)
+
+def show(u: U): str
+    branch u
+        on U.num as n
+            return "num ${n}"
+        on U.word as w
+            return "word ${w}"
+
+def areaOf(s: I): int
+    return s.area()
+
+def main()
+    var t = T(nil, List(Tag)())
+    t.tags.add(Tag("a"))
+    t.tag = Tag("b")
+    var ts = List(T)()
+    ts.add(t)
+    var byName = HashMap(str, T)()
+    byName.put("x", t)
+    if first(ts) as f
+        print("struct ${f.tags.count()}")
+    if byName.get("x") as h
+        if h.tag as g
+            print("map ${g.name}")
+    print("empty ${first(List(T)()) == nil}")
+    var ks = List(K)()
+    ks.add(K(3))
+    if firstK(ks) as k
+        print("class ${k.n}")
+    var e = E.green
+    print("enum ${e}")
+    var wd = U.word("x")
+    print("union ${show(U.num(3))} ${show(wd)}")
+    print("interface ${areaOf(Sq(3))}")
+    var s = S(5)
+    print("plain ${s.w}")
+    print("bug807: OK")

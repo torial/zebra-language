@@ -6,6 +6,56 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-807: V route: a type named with one capital letter broke the V build (now refused by name) -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 as a named refusal (filed 2026-11-18; found and fixed by Fable).
+  The V route's own; the causes are V's, filed upstream as vlang/v#33201 and vlang/v#33210.
+- **Cause:** V keeps a name of one capital letter for a generic parameter. A main-module struct
+  named like a generic function's type parameter (`struct T` beside `fn id[T]`) gets no
+  specialization when the call leaves the type to inference, and the C fails
+  (`unresolved reference to 'zopt_id'`; with a class, V's own "cannot use `?&T` as `?&&T`").
+  That is how the route calls its runtime, whose generic functions are written over K, T and V.
+  Its generic STRUCTS (the tuples) are written over A, B and D, and V reads a type of such a
+  name where the struct's parameter stands (vlang/v#33210): beside `sig A`, `t.0` of any
+  `(int, str)` printed as `fn (i64) i64`, without a word; beside `struct A`, `print(t.0)` was
+  a C error ("struct or union expected").
+  An enum, a union or an interface of one capital letter V refuses itself. (The symptom as
+  filed -- tcc at `typedef struct __v_option_ptrTag` -- no longer appears: the filed repro
+  builds and runs today; the wider one, through `List(T)`, `HashMap(str, T)` and `T?`, is the
+  fixture.)
+- **Fix:** `checkTypeLetters` refuses by name, with the fix (a longer name): a struct, class
+  or sig named A, B, D, K, T or V (`sig T` was V's "cannot use `f64` as `fn
+  (i64) i64`" inside the runtime, `sig K` a C error; `sig F` builds; `sig C` is refused too,
+  V keeping `C` for its C namespace where a type is declared); an enum, union or
+  interface of any one capital letter. A struct or class of another letter (`S`) is V's to
+  take and is not refused. **A wrong turn on the way, kept here:** the V tier showed three
+  programs that had run with a `struct K` in a list, so a matrix of 120 programs (six letters,
+  struct and class, ten uses) was run to see which refusals had a fault behind them. It found
+  one behind T, K and V and none behind A, B or D, and for a build those three were let
+  through. The row written to pin that found `sig A` printing a tuple's element as the sig,
+  and the review of that report found the struct case: the matrix had used each type in
+  tuples of ITSELF and never printed an element of a tuple of other types. The first cut's
+  rule -- every letter the runtime's text is written over -- was right, and "no failure in
+  120 programs" was a statement about the 120. K is refused where it is declared and not
+  where it first fails (as a map's value): a name that builds until the day it meets a map
+  is a worse thing to hand a user. Beside it, the same pass refuses a type of any kind named without
+  a capital first, which Zebra takes and V does not ("struct name `k` must begin with capital
+  letter" under "nothing refused"). The
+  mangle the entry also offered was weighed and left: the emitter's tables are keyed by the
+  V spelling of a type in several places, so a renamed type means renaming it in the tree
+  before every pass; a refusal that names the fix was the proportionate step.
+- **Fixture:** `test/bug807_v_type_letter_test.zbr` (the Zig route's registration) and `v-check`
+  row `type-letter`: the five refusals and no sixth; the file with the names lengthened as its
+  Zig run's under both collectors; `sig T` / `sig K` / `sig C` refused and `sig F` / `sig G` built; six
+  lowercase types refused; the emitter's two lists against `zebra_rt.v`'s text (its generic
+  functions' letters, its tuples'); `struct A` / `class B` / `struct D` beside tuples of other
+  types refused, and the same file with the names lengthened as its Zig run's under both
+  collectors; `sig A` / `sig B` / `sig D` refused; a NOTE the
+  day V builds a one-letter enum, #33201's repro or either of #33210's, so the refusal is lifted then and not kept
+  by habit. Red with the compiler before the fix.
+
+---
+
 ### BUG-857: `--target v` ignored `--output-dir` -- FIXED 2026-12-02
 
 - **Status:** FIXED 2026-12-02 (a side finding of 2026-10-20 in `docs/design/v_backend_poc.md`,
@@ -1021,7 +1071,7 @@ Open bugs live in `BUGS.md`.
   answers by identity here; the Zig route runs it under Zig 0.16 with the same answer and
   does not compile it under the pinned 0.17.1 (the runtime's struct branch of
   `_zbr_val_eql` reads `info.fields`). Held on the V route alone, the same way.
-- **Found beside it:** a user type named `T` breaks the V build (BUG-807, open): the first
+- **Found beside it:** a user type named `T` breaks the V build (BUG-807, open then; refused by name since 2026-12-02): the first
   eq_struct program named a struct `T` and its emitted C was refused, on the compiler
   before this change as well. The row's struct is `Tg`.
 - **Missed by the row, caught by the ladder:** the first build wrote `zlist_has_by(xs, x,

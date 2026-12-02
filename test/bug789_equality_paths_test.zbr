@@ -29,10 +29,10 @@ struct P
     var s: str
 
 # A struct with a hand-written equals: only `id` counts.
-struct K
+struct Kd
     var id: int
     var tag: str
-    cue equals(other: K): bool
+    cue equals(other: Kd): bool
         return .id == other.id
 
 # A class with a hand-written equals: only `id` counts.
@@ -71,10 +71,10 @@ def main()
     print("787: ${b(o1 == o2)}${b(o1 == o3)} ${b(w1 == w2)}${b(w1 == w3)}${b(w3 == w4)} ${b(h1 == h2)}${b(h1 == h3)}")
 
     # BUG-789: an optional operand, either side or both, struct and class.
-    var k1 = K(1, "a")
-    var ko: K? = K(1, "zzz")
-    var kn: K? = nil
-    var ko2: K? = K(1, "b")
+    var k1 = Kd(1, "a")
+    var ko: Kd? = Kd(1, "zzz")
+    var kn: Kd? = nil
+    var ko2: Kd? = Kd(1, "b")
     var c1 = C(1, "a")
     var c2 = C(1, "zzz")
     var co: C? = c1
@@ -90,10 +90,10 @@ def main()
     # BUG-790: contains on structs (derived and cue) and on classes (cue and identity).
     var ps = List(P)()
     ps.add(P(1, "a"))
-    var ks = List(K)()
-    ks.add(K(1, "a"))
+    var ks = List(Kd)()
+    ks.add(Kd(1, "a"))
     var cs = List(C)()
     cs.add(C(1, "a"))
     var pls = List(Plain)()
     pls.add(p1)
-    print("790: ${b(ps.contains(P(1, "a")))}${b(ps.contains(P(1, "b")))} ${b(ks.contains(K(1, "x")))}${b(ks.contains(K(2, "a")))} ${b(cs.contains(C(1, "zzz")))}${b(cs.contains(C(2, "a")))} ${b(pls.contains(p1))}${b(pls.contains(p2))}")
+    print("790: ${b(ps.contains(P(1, "a")))}${b(ps.contains(P(1, "b")))} ${b(ks.contains(Kd(1, "x")))}${b(ks.contains(Kd(2, "a")))} ${b(cs.contains(C(1, "zzz")))}${b(cs.contains(C(2, "a")))} ${b(pls.contains(p1))}${b(pls.contains(p2))}")

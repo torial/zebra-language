@@ -33,6 +33,17 @@ class FnSig
     var defaults: List(Expr)      # a nil placeholder where has_default is false
     var refs: List(bool)
     var types: List(str)          # the parameters' V types (a Json value converts to one at the call)
+    var has_home: bool            # a def's, a method's, a constructor's: the declaration's scope is known
+    var home: Module              # the module that declares it (a namespace's own, once lowered)
+    var home_class: str           # its class or struct, "" for a free def
+    var home_statics: List(str)   # that type's static defs, named bare inside it
+    var home_instance: bool       # an instance method: its default may name the receiver (see defaultStr)
+    var home_fields: List(str)    # the fields of its type, named bare inside an instance method ([] otherwise)
+    var home_methods: List(str)   # the instance methods of its type, called bare there ([] otherwise)
+    var lines: List(int)          # the line each parameter is declared on (a struct's field; 0 for a def's: a parameter has no span)
+    var home_line: int            # the line of the def, the method or the constructor
+    var shown: str                # the declaration as the program names it (`Box.grow`, `Box's constructor`), for a refusal
+    var implicit: bool            # a struct's implicit constructor: its "parameters" are the fields, its "defaults" their initializers
 
     cue init()
         .names = List(str)()
@@ -40,6 +51,17 @@ class FnSig
         .defaults = List(Expr)()
         .refs = List(bool)()
         .types = List(str)()
+        .has_home = false
+        .home = Module("", List(Decl)())
+        .home_class = ""
+        .home_statics = List(str)()
+        .home_instance = false
+        .home_fields = List(str)()
+        .home_methods = List(str)()
+        .lines = List(int)()
+        .home_line = 0
+        .shown = ""
+        .implicit = false
 
 # the emitter's answer: the V source and what it refused
 class VResult
@@ -158,8 +180,52 @@ def isVBuiltinPrivate(s: str): bool
 def vBuiltinPublicNames(): str
     return " arguments at_exit c_error_number_str compare_strings copy cstring_to_vstring drop_owned eprint eprintln error error_with_code exit f32_abs f32_max f32_min f64_abs f64_max f64_min flush_stderr flush_stdout free gc_check_leaks gc_collect gc_disable gc_enable gc_get_warn_proc gc_heap_usage gc_is_enabled gc_memory_use gc_set_warn_proc get_str_intp_u32_format get_str_intp_u64_format input_character input_rune input_rune_iterator int_max int_min isnil malloc malloc_noscan malloc_uncollectable map_clone_sharing_keys memdup memdup_align memdup_noscan memdup_uncollectable panic panic_error_number panic_lasterr panic_n panic_n2 panic_option_not_set panic_result_not_set prealloc_discard_pages prealloc_keep_freed_memory prealloc_keep_memory_at_exit prealloc_scope_abandon prealloc_scope_address_range prealloc_scope_allocated_size prealloc_scope_begin prealloc_scope_checkpoint prealloc_scope_end prealloc_scope_free_after prealloc_scope_leave prealloc_scope_owns prealloc_scope_reenter prealloc_scope_release prealloc_scope_resume prealloc_scope_retain_current prealloc_scope_suspend prealloc_scope_unowned_interval prealloc_stats_snapshot prealloc_thread_cleanup print print_backtrace print_backtrace_skipping_top_frames print_character println ptr_str raceacquire raceacquireio racedisable raceenable raceread racereadrange racerelease racereleaseio racewrite racewriterange realloc_data recover reuse_data_as_string reuse_string_as_data str_intp str_intp_g32 str_intp_g64 str_intp_rune str_intp_sq str_intp_sub string_from_wide string_from_wide2 string_to_ansi_not_null_terminated tos tos2 tos3 tos4 tos5 tos_clone unbuffer_stdout utf32_decode_to_buffer utf32_to_str utf32_to_str_no_malloc utf8_char_len utf8_str_len utf8_str_visible_length v_arena_current v_arena_free v_arena_new v_arena_owns v_arena_pop v_arena_push v_arena_reset v_arena_stats v_getpid v_gettid v_realloc vcalloc vcalloc_noscan vcurrent_hash vgc_init vmemcmp vmemcpy vmemmove vmemset vstrlen vstrlen_char wide_to_ansi winapi_lasterr_str "
 
+def strIn(xs: List(str), x: str): bool
+    for y in xs
+        if y == x
+            return true
+    return false
+
+def isThisExpr(e: Expr): bool
+    branch e
+        on Expr.this_
+            return true
+        else
+            return false
+
+# an expression that names nothing: the same text in every scope
+def isLiteralExpr(e: Expr): bool
+    branch e
+        on Expr.int_lit
+            return true
+        on Expr.float_lit
+            return true
+        on Expr.bool_lit
+            return true
+        on Expr.char_lit
+            return true
+        on Expr.string_lit
+            return true
+        on Expr.nil_
+            return true
+        else
+            return false
+
 def isVBuiltinPublic(s: str): bool
     return vBuiltinPublicNames().contains(" " + s + " ")
+
+# the letters this route's runtime writes its generic FUNCTIONS over (zebra_rt.v: `fn f[T]`,
+# `fn g[K, V]`), in order: a struct, class or sig of one gets no specialization of an inferred
+# call (vlang/v#33201). tools/v_check.sh holds this list against the runtime's text.
+def runtimeGenericLetters(): str
+    return "KTV"
+
+# the letters only the runtime's generic STRUCTS carry (the tuples). V reads a type of the
+# name where the struct's parameter stands (vlang/v#33210): beside `sig A`, the first element
+# of any `(int, str)` printed as `fn (i64) i64`, without a word; beside `struct A`,
+# `print(t.0)` of one failed in the C compiler ("struct or union expected").
+def runtimeTupleLetters(): str
+    return "ABD"
 
 # a class's or a struct's constructor: `new_<name>`, moved off a builtin's private name
 def ctorName(name: str): str
@@ -204,6 +270,7 @@ class VGen
     var current_params: List(Param)   # the enclosing def's parameters (a def-level catch closes over them)
     var current_ret: str              # the enclosing def's V return type ("" for none)
     var in_method: bool               # inside a method (a def-level catch there is refused: a closure's capture of self is V's call)
+    var saw_receiver: bool            # an explicit `this` was written (defaultStr asks: a default has no receiver at the call)
     var catch_bindings: List(str)     # the error bindings in scope: `e.message` is `e.msg()` on these
     var current_fields: List(str)     # the enclosing class's / struct's fields: a bare name among them is `self.<field>`
     var module_names: List(str)       # the used modules' names: `Mod.Name` is `Name` in the one V file
@@ -222,6 +289,23 @@ class VGen
     var global_dedup: HashMap(str, str)   # a module-level var's numbered spelling when a sibling snake-cases alike
     var uses_gui: bool                # the program names Gui or CodeEditor: it needs a --gui-backend section
     var sig_conflicts: List(str)      # a callee name two declarations share with different parameters: called by position
+    var sig_home: Module              # noteSigs: the module whose declarations are being noted,
+    var sig_has_home: bool            #   and whether there is one (a lambda's sig has none)
+    var sig_class: str                #   the class or struct being noted, "" for a free def
+    var sig_statics: List(str)        #   its static defs
+    var sig_fields: List(str)         #   its fields
+    var sig_methods: List(str)        #   its instance methods
+    var sig_instance: bool            #   the member being noted is an instance method
+    var sig_line: int                 #   the line of the declaration being noted
+    var sig_owner_line: int           #   the line of its class or struct (a `cue init` carries no line of its own)
+    var sig_shown: str                #   the declaration as the program names it
+    var method_owners: HashMap(str, List(str))   # every type that declares an instance method of a name (the shared `.name` entry is the FIRST one's)
+    var in_default: bool              # this emitter renders a default argument, standing where it was declared
+    var default_params: List(str)     #   the parameters of the def whose default it is
+    var outer_locals: List(str)       #   the locals of the def that makes the call, under their V names (V would read one of the name)
+    var saw_param: str                #   a parameter of the same def the default named, "" for none
+    var saw_outer: str                #   a caller's local the default's text would read, "" for none
+    var default_stack: List(str)      #   the defaults being rendered, outermost first
     var rets: HashMap(str, str)       # the V return type of each def / method by name (`Owner.name` for a static), "" when two differ
     var struct_mut: bool              # the struct being emitted has a method that assigns a field: every method is `mut self`
     var mut_structs: List(str)        # the structs whose methods are all `mut self` (a pass before emission)
@@ -314,6 +398,7 @@ class VGen
         .current_params = List(Param)()
         .current_ret = ""
         .in_method = false
+        .saw_receiver = false
         .catch_bindings = List(str)()
         .current_fields = List(str)()
         .module_names = List(str)()
@@ -330,6 +415,23 @@ class VGen
         .current_file = ""
         .has_globals = false
         .sig_conflicts = List(str)()
+        .sig_home = Module("", List(Decl)())
+        .sig_has_home = false
+        .sig_class = ""
+        .sig_statics = List(str)()
+        .sig_fields = List(str)()
+        .sig_methods = List(str)()
+        .sig_instance = false
+        .sig_line = 0
+        .sig_owner_line = 0
+        .sig_shown = ""
+        .method_owners = HashMap(str, List(str))()
+        .in_default = false
+        .default_params = List(str)()
+        .outer_locals = List(str)()
+        .saw_param = ""
+        .saw_outer = ""
+        .default_stack = List(str)()
         .rets = HashMap(str, str)()
         .struct_mut = false
         .mut_structs = List(str)()
@@ -1310,6 +1412,55 @@ class VGen
             return true
         return false
 
+    # BUG-807: V keeps a name of one capital letter for a generic parameter. An enum, a union
+    # or an interface of such a name it refuses itself ("single letter capital names are
+    # reserved for generic template types"); a struct or a class it takes, and then builds no
+    # specialization of a generic function whose parameter has that name when the call leaves
+    # the type to inference (vlang/v#33201) -- which is how this route calls its runtime. The
+    # program was emitted without a word and failed in the C compiler. Refused by name, with
+    # the fix; a struct or class of a letter no runtime generic is written over (`S`) is V's
+    # to take, and it does.
+    def checkTypeLetters(ms: List(Module))
+        for m in ms
+            .current_file = m.file
+            if .ns_file.get(moduleStem(m.file)) as nsf
+                .current_file = nsf
+            for d in m.decls
+                branch d
+                    on Decl.class_ as c
+                        .checkTypeLetter("class", c.name, true, c.span)
+                    on Decl.struct_ as st
+                        .checkTypeLetter("struct", st.name, true, st.span)
+                    on Decl.enum_ as en
+                        .checkTypeLetter("enum", en.name, false, en.span)
+                    on Decl.union_ as un
+                        .checkTypeLetter("union", un.name, false, un.span)
+                    on Decl.interface_ as di
+                        .checkTypeLetter("interface", di.name, false, di.span)
+                    on Decl.sig_ as sg
+                        .checkTypeLetter("sig", sg.name, true, sg.span)   # (`sig T`: V's "unknown type" at the first use; `sig F` builds)
+                    else
+                        pass
+
+    def checkTypeLetter(kind: str, name: str, v_takes_it: bool, span: Span)
+        if name.len > 0 and "abcdefghijklmnopqrstuvwxyz_".contains(name.substring(0, 1))
+            # (`struct k`, `enum t`, `sig f`: V's "struct name `k` must begin with capital
+            # letter" under "nothing refused"; a `type n = int` is written away and builds)
+            .refuse(kind + " " + name + ": a type name that does not begin with a capital letter (V takes a type's name only with one: rename it)", span)
+            return
+        if name.len != 1 or not "ABCDEFGHIJKLMNOPQRSTUVWXYZ".contains(name)
+            return
+        if kind == "sig" and name == "C"
+            # (`type C = fn (x i64) i64`: V reads `C` as its C namespace there -- "expected name")
+            .refuse("sig C: the name V keeps for its C namespace where a type is declared (give the sig a longer name)", span)
+            return
+        if not v_takes_it
+            .refuse(kind + " " + name + ": a name of one capital letter (V keeps those for generic parameters and refuses the declaration: give the type a longer name)", span)
+        else if runtimeTupleLetters().contains(name)
+            .refuse(kind + " " + name + ": a name the runtime of this route writes a parameter of its tuples under (V reads the type in the parameter's place, and a tuple's element is then of this type, vlang/v#33210: give the type a longer name)", span)
+        else if runtimeGenericLetters().contains(name)
+            .refuse(kind + " " + name + ": a name the runtime of this route writes a generic parameter under (V builds no specialization for a call that infers it, vlang/v#33201: give the type a longer name)", span)
+
     # Every program-level V name -- a def's, a module var's (a static var is one), a
     # constructor's, a static def's -- against every other: two declarations this route would
     # write under ONE name are refused by name. Zebra keeps them apart by case and by scope
@@ -1488,6 +1639,7 @@ class VGen
         for m in ms
             .noteEmittedGlobals(m)   # (after the definitions: which names two modules share)
         .checkEmittedNames(ms)
+        .checkTypeLetters(ms)
         # BUG-856: a static var's declared type, known before any body is emitted (a def
         # above the class reads `Class.name` too; genGlobal sets the rest as it meets them)
         for sh in .static_hoisted
@@ -2044,6 +2196,11 @@ class VGen
         g.eq_helpers = .eq_helpers
         g.global_dedup = .global_dedup
         g.refused_once = .refused_once
+        g.method_owners = .method_owners
+        g.in_default = .in_default           # a lambda's body inside a default is the default still
+        g.default_params = .default_params
+        g.outer_locals = .outer_locals
+        g.default_stack = .default_stack
         return g
 
     # what a nested emitter found and set, handed back to this one
@@ -2056,6 +2213,12 @@ class VGen
             .needs_math = true
         if g.uses_gui
             .uses_gui = true
+        if g.saw_receiver
+            .saw_receiver = true
+        if g.saw_param != ""
+            .saw_param = g.saw_param
+        if g.saw_outer != ""
+            .saw_outer = g.saw_outer
 
     def isFnName(vname: str): bool
         for n in .fn_names
@@ -2220,21 +2383,51 @@ class VGen
         # wants `mut` on a param mutated through a method, at the declaration
         # and at the call)
         .enterModule(m)
+        .sig_home = m
+        .sig_has_home = true
         for d in m.decls
             branch d
                 on Decl.method as mth
+                    .sig_line = mth.span.line
+                    .sig_shown = mth.name
                     .noteSig(.freeFnName(mth.name), mth.params)   # keyed as emitted: a module-prefixed name has its own entry
                 on Decl.class_ as c
+                    .sig_class = c.name
+                    .sig_owner_line = c.span.line
+                    .sig_statics = methodNames(c.members, true)
+                    .sig_fields = fieldNames(c.members)
+                    .sig_methods = methodNames(c.members, false)
                     .noteMembers(ctorName(c.name), c.members, c.name)
+                    .sig_class = ""
+                    .sig_statics = List(str)()
+                    .sig_fields = List(str)()
+                    .sig_methods = List(str)()
                 on Decl.interface_ as di
+                    .sig_class = di.name
+                    .sig_owner_line = di.span.line
+                    .sig_methods = methodNames(di.members, false)
                     .noteMembers("", di.members, di.name)
+                    .sig_class = ""
+                    .sig_methods = List(str)()
                 on Decl.sig_ as sg
+                    .sig_line = sg.span.line
+                    .sig_shown = sg.name
                     .noteSig("sig:" + sg.name, sg.params)   # a call through a value of this type
                 on Decl.struct_ as st
+                    .sig_class = st.name
+                    .sig_owner_line = st.span.line
+                    .sig_statics = methodNames(st.members, true)
+                    .sig_fields = fieldNames(st.members)
+                    .sig_methods = methodNames(st.members, false)
                     .noteMembers(ctorName(st.name), st.members, st.name)
                     .noteImplicitCtor(ctorName(st.name), st.members)
+                    .sig_class = ""
+                    .sig_statics = List(str)()
+                    .sig_fields = List(str)()
+                    .sig_methods = List(str)()
                 else
                     pass
+        .sig_has_home = false
 
     # the module being walked or emitted: its stem and the stems it uses
     def enterModule(m: Module)
@@ -2367,15 +2560,24 @@ class VGen
                 on Decl.var_ as fv
                     shown.add(fv.name)   # in declared order: what the type's printed text lists (BUG-746)
                 on Decl.init as ini
+                    .sig_line = ini.span.line
+                    if .sig_line == 0
+                        .sig_line = .sig_owner_line
+                    .sig_shown = owner + "'s constructor"
                     .noteSig(ctor, ini.params)
                 on Decl.method as cm
+                    .sig_line = cm.span.line
+                    .sig_shown = owner + "." + cm.name
                     if cm.name == "toString" and cm.params.count() == 0 and not cm.mods.is_static
                         .own_tostring.set(owner, true)
                     if cm.mods.is_static
                         .noteSig(snakeCase(owner) + "_" + vSafe(cm.name), cm.params)   # as the static is emitted and called
                     else
+                        .sig_instance = true
                         .noteSig("." + vSafe(cm.name), cm.params)   # methods under `.name`: apart from the free functions
                         .noteSig(owner + "." + vSafe(cm.name), cm.params)   # by owner too: no collision when the receiver's type is known
+                        .sig_instance = false
+                        .noteOwner(vSafe(cm.name), owner)
                 else
                     pass
         .show_fields.set(owner, shown)
@@ -2393,6 +2595,7 @@ class VGen
             branch mem
                 on Decl.var_ as f
                     fsig.names.add(f.name)
+                    fsig.lines.add(f.span.line)
                     fsig.has_default.add(true)
                     if f.init_expr as fie
                         fsig.defaults.add(fie)
@@ -2402,6 +2605,10 @@ class VGen
                     fsig.types.add(.vType(f.type_))
                 else
                     pass
+        .sig_line = .sig_owner_line
+        .sig_shown = .sig_class
+        .homeOf(fsig)
+        fsig.implicit = true
         .sigs.set(ctor, fsig)
 
     # a field's zero as an expression the call can spell (the literal kinds;
@@ -2427,6 +2634,7 @@ class VGen
         var flags = List(bool)()
         for p in params
             fsig.names.add(p.name)
+            fsig.lines.add(p.span.line)
             if p.default_ as d
                 fsig.has_default.add(true)
                 fsig.defaults.add(d)
@@ -2438,6 +2646,207 @@ class VGen
             flags.add(.isRefType(p.type_))
         .sigs.set("lam:" + name, fsig)
         .ref_params.set("lam:" + name, flags)
+
+    # where the declaration being noted stands: its module, and its class when it has one.
+    # Only an INSTANCE method has a receiver: a constructor's default is read before there is
+    # one and a static's has none, so a bare name there goes past the fields (as a static's
+    # body does).
+    def homeOf(fsig: FnSig)
+        fsig.has_home = .sig_has_home
+        fsig.home = .sig_home
+        fsig.home_class = .sig_class
+        fsig.home_statics = .sig_statics
+        fsig.home_instance = .sig_instance
+        fsig.home_line = .sig_line
+        fsig.shown = .sig_shown
+        if .sig_instance
+            fsig.home_fields = .sig_fields
+            fsig.home_methods = .sig_methods
+
+    # in a default: the text about to be written is V's name for a local of the def that
+    # makes the call (defaultStr refuses it by name)
+    def noteOuter(vname: str, zname: str)
+        if .in_default and strIn(.outer_locals, vname)
+            .saw_outer = zname
+
+    def noteOwner(mname: str, owner: str)
+        if .method_owners.get(mname) as have
+            if not strIn(have, owner)
+                have.add(owner)
+            return
+        var fresh = List(str)()
+        fresh.add(owner)
+        .method_owners.set(mname, fresh)
+
+    # the file a refusal names for a declaration (a namespace's module: the file that declares it)
+    def homeFile(fsig: FnSig): str
+        var f: str = fsig.home.file
+        if .ns_file.get(moduleStem(f)) as nsf
+            return nsf
+        return f
+
+    # The shared `.name` entry of a method is the FIRST type's that declares one of the name;
+    # a call whose receiver the emitter cannot type is written by it. When another type's
+    # method of the name could take the same call with ANOTHER default, the entry's default
+    # (and its home) may be the wrong type's: `mk().grow()` on a Dog was filled with Cat's.
+    # True unless every type that has a default there has the same literal.
+    def sharedDefaultDiffers(mname: str, i: int): bool
+        var owners = List(str)()
+        if .method_owners.get(mname) as mo
+            owners = mo
+        if owners.count() < 2
+            return false
+        var first: str = ""
+        var seen: int = 0
+        for o in owners
+            if .sigs.get(o + "." + mname) as fs
+                if i < fs.names.count() and fs.has_default.at(i)
+                    var dd: Expr = fs.defaults.at(i)
+                    if not isLiteralExpr(dd)
+                        return true
+                    var t: str = .exprStr(dd)
+                    if seen == 0
+                        first = t
+                    else if t != first
+                        return true
+                    seen = seen + 1
+            else
+                return true
+        return false
+
+    # A default argument is part of the declaration, and its names are the DECLARATION's: the
+    # callee's module (a namespace's own, with its parents), its class's statics, and for an
+    # instance method its type's fields and methods -- never the caller's locals, fields or
+    # module. It is written at the call, so until 2026-12-02 it was written in the CALLER's
+    # scope: `def byScale(w: int = scale)` beside a module `scale` of 100, called from a def
+    # with a local `scale` of 7, got 7 (dynamic scope, on both routes; the seat's ruling is
+    # the declaration's). So the default is rendered by a nested emitter that stands where the
+    # declaration stands, with no local at all; the POSITION stays the caller's (a loop's
+    # condition hoists no line, a temporary's line goes where the caller's would and takes
+    # the caller's next number). A literal needs no scope and is written as before; a lambda's
+    # parameter default has no home here and keeps the caller's scope (the lambda is declared
+    # in it).
+    #
+    # What the call cannot give a default is refused by name, decided by what the nested
+    # emitter MET (flags set where a name is resolved), never by reading its text:
+    #   the receiver   -- `by: int = .step`, a bare field, a bare method call. The text says
+    #                     `self`, which is right exactly when the call is made on the
+    #                     caller's own `this` from a method of the same type (`.grow()`,
+    #                     `grow()`): written then, refused on any other receiver.
+    #   a parameter    -- `def f(a: int, b: int = a)`: the parameter has no name at the call.
+    #   a caller's local of the name -- the default's text would be V's name for it: a name
+    #                     the declaration's scope lacks, or a def the caller shadows.
+    #   itself         -- a default that calls a def whose default calls back has no end.
+    #   the wrong type -- the shared `.name` entry when the receiver's type is not known and
+    #                     another type's method of the name has another default.
+    def defaultStr(fsig: FnSig, i: int, callee: str, self_call: bool): str
+        var d: Expr = fsig.defaults.at(i)
+        var pname: str = fsig.names.at(i)
+        if callee.startsWith(".") and .sharedDefaultDiffers(callee.substring(1, callee.len), i)
+            var owners_txt: str = ""
+            if .method_owners.get(callee.substring(1, callee.len)) as mo2
+                owners_txt = zjoinStr(mo2, ", ")
+            .refuseOnce("the default of the parameter " + pname + " of the method " + callee.substring(1, callee.len) + ": " + owners_txt + " each declare a method of this name, their defaults there are not one literal, and the receiver's type is not known at this call (bind the receiver to a local whose type is written, or pass the argument) (called in " + .current_file + ")")
+            return "0"
+        # a default is an ARGUMENT: converted into its parameter's type as a written one is
+        # (a struct into an interface is a copy, an int into a float is said) -- until
+        # 2026-12-02 only a written argument was, and `def hear(a: Animal = ant)` changed the
+        # module's `ant` through the parameter
+        var want: str = fsig.types.at(i)
+        if not fsig.has_home or isLiteralExpr(d)
+            return .coerced(d, want)
+        var who: str = callee
+        if callee.startsWith(".") and fsig.home_class != ""
+            who = fsig.home_class + callee
+        var key: str = .homeFile(fsig) + ":" + who + "#" + pname
+        if fsig.shown != ""
+            who = fsig.shown   # as the program names it (`Box's constructor`, not `new_box`)
+        var dline: int = fsig.lines.at(i)
+        if dline == 0
+            dline = fsig.home_line
+        var what: str = "the default of the parameter " + pname + " of " + who + " (" + .homeFile(fsig) + ":" + dline.toString() + ")"
+        if fsig.implicit
+            what = "the initializer of the field " + pname + " of " + who + " (" + .homeFile(fsig) + ":" + dline.toString() + ")"
+        if strIn(.default_stack, key)
+            .refuseOnce(what + " needs itself: it calls a def whose own default comes back to it, without end (pass an argument somewhere on the way)")
+            return "0"
+        var outer = List(str)()
+        for ln in .local_names
+            outer.add(.localName(ln))   # (as written: a renamed local is `base_v` beside the def `base`, and meets nothing)
+        if .in_default
+            for oln in .outer_locals
+                outer.add(oln)
+        var g = .cloneContext()
+        g.depth = .depth
+        g.tmpN = .tmpN
+        g.matchN = .matchN
+        g.in_cond = .in_cond
+        g.in_default = true
+        g.default_params = fsig.names
+        g.outer_locals = outer
+        g.default_stack = .default_stack.copy()
+        g.default_stack.add(key)
+        g.enterModule(fsig.home)
+        g.current_class = fsig.home_class
+        g.current_statics = fsig.home_statics
+        g.current_methods = fsig.home_methods
+        g.current_fields = fsig.home_fields
+        g.current_params = List(Param)()
+        g.in_method = fsig.home_instance
+        g.narrowed = List(str)()
+        g.catch_bindings = List(str)()
+        g.cells = List(str)()                # the caller's shared locals are the caller's
+        g.cell_caps = StrSet()
+        g.cell_writes = StrSet()
+        g.cell_rebound = StrSet()
+        g.resetLocals(List(Param)())
+        var text: str = g.coerced(d, want)
+        var sp0: str = .saw_param
+        var so0: str = .saw_outer
+        var sr0: bool = .saw_receiver
+        .absorb(g)
+        .saw_param = sp0                     # (what the default met is judged here, once, and is not the caller's finding)
+        .saw_outer = so0
+        .saw_receiver = sr0
+        for gl in g.local_names
+            if gl.startsWith("zt")
+                .local_names.add(gl)         # a temporary it bound: declared in the caller's def
+        if g.saw_param != ""
+            # Sean, 2026-12-02: a default sees the parameters declared BEFORE it (a field
+            # initializer the fields before it) and never a later one -- nor an outer name in
+            # a later one's place. The earlier one is the language's and not yet this route's.
+            var earlier: bool = false
+            var pj: int = 0
+            while pj < i
+                if fsig.names.at(pj) == g.saw_param
+                    earlier = true
+                pj = pj + 1
+            if fsig.implicit and earlier
+                .refuseOnce(what + " names the field " + g.saw_param + " of the same struct: not yet supported on this route (an initializer is written where the struct is built, where a field has no name yet: until it is supported, give the struct a `cue init` that reads the field, or pass the value)")
+            else if fsig.implicit
+                .refuseOnce(what + " names the field " + g.saw_param + " of the same struct, which is not declared before it: an initializer sees only the fields before it, and never an outer name in a later one's place (move the field up, or pass the value)")
+            else if earlier
+                .refuseOnce(what + " names the parameter " + g.saw_param + " of the same def: not yet supported on this route (a default is written at the call, where a parameter has no name yet: until it is supported, pass the argument, or read the parameter in the body)")
+            else
+                .refuseOnce(what + " names the parameter " + g.saw_param + " of the same def, which is not declared before it: a default sees only the parameters before it, and never an outer name in a later one's place (move the parameter up, or pass the argument)")
+        if g.saw_outer != ""
+            .refuseOnce(what + " names " + g.saw_outer + ", and the def that makes this call has a local of that name, which V would read in its place (a default reads its declaration's scope: rename the local, or pass the argument) (called in " + .current_file + ")")
+        if g.saw_receiver
+            # (V said "undefined ident: `self`" under "nothing refused" from a def with no
+            # receiver, and read the CALLER's fields without a word from a method of another type)
+            if self_call and fsig.home_instance and (.in_method or .in_ctor) and fsig.home_class == .current_class
+                .saw_receiver = true         # the text says `self`: the caller's own, and so this emitter's finding too
+            else
+                .refuseOnce(what + " names the receiver (`this`, a field or a method of it) and this call is made on another value than the caller's own `this`: not yet supported on this route (a default is written at the call, where that value has no name yet: until it is supported, pass the argument, or read the field in the body) (called in " + .current_file + ")")
+        .tmpN = g.tmpN
+        .matchN = g.matchN
+        var lines: str = g.sb.build()
+        if lines != ""
+            if .capturing
+                .captured.add(lines)
+            else
+                .sb.append(lines)
+        return text
 
     def noteSig(name: str, params: List(Param))
         if .sigs.get(name) as have
@@ -2456,6 +2865,7 @@ class VGen
         var fsig = FnSig()
         for p in params
             fsig.names.add(p.name)
+            fsig.lines.add(p.span.line)
             if p.default_ as d
                 fsig.has_default.add(true)
                 fsig.defaults.add(d)
@@ -2464,6 +2874,7 @@ class VGen
                 fsig.defaults.add(Expr.nil_(p.span))
             fsig.refs.add(.isRefType(p.type_))
             fsig.types.add(.vType(p.type_))
+        .homeOf(fsig)
         .sigs.set(name, fsig)
         var flags = List(bool)()
         for p in params
@@ -2960,7 +3371,10 @@ class VGen
                         return gt
                 return ""
             on Expr.member as m
-                if exprRootIsThis(m.object)
+                if isThisExpr(m.object)
+                    # (`.pet`, and not `.k.pet`: the chain was typed by the ENCLOSING class's
+                    # field of the last name, so a Dog two fields away was a Cat, its method
+                    # called by Cat's entry and filled with Cat's default)
                     if .field_types.get(m.member) as ft
                         return ft
                 branch m.object
@@ -5043,8 +5457,11 @@ class VGen
             on Expr.string_interp as si
                 return .vInterp(si)
             on Expr.this_
+                .saw_receiver = true
                 return "self"
             on Expr.ident as id
+                if .in_default and not .isLocalName(id.name) and strIn(.default_params, id.name)
+                    .saw_param = id.name   # (defaultStr refuses it by name)
                 if .isNarrowed(id.name)
                     if .local_types.get(id.name) as nlt
                         return .narrowedRead(.cellName(id.name), id.name, nlt, .current_file + ":" + id.span.line.toString())   # Zebra reads it narrowed; V never narrows here
@@ -5060,9 +5477,14 @@ class VGen
                 if .isGlobalName(id.name) and not .isLocalName(id.name) and not .isCurrentField(id.name) and not .bareIsDef(id.name)
                     return .globalName(id.name)   # a module-level var, prefixed when two modules declare the name
                 if .isCurrentField(id.name) and not .isLocalName(id.name)
+                    .saw_receiver = true
                     return "self." + vSafe(id.name)   # a bare field name inside its class (Zebra allows it)
                 if not .isLocalName(id.name) and .def_modules.get(id.name) != nil
-                    return .freeFnName(id.name)   # a def as a value (`var f = copy`): under the name it was emitted with
+                    var dv: str = .freeFnName(id.name)   # a def as a value (`var f = copy`): under the name it was emitted with
+                    .noteOuter(dv, id.name)
+                    return dv
+                if not .isLocalName(id.name) and not strIn(.default_params, id.name)
+                    .noteOuter(vSafe(id.name), id.name)
                 return vSafe(id.name)
             on Expr.member as m
                 return .memberStr(m)
@@ -6007,12 +6429,12 @@ class VGen
                 return true
         return false
 
-    def argsStr(args: List(Arg), callee: str = ""): str
+    def argsStr(args: List(Arg), callee: str = "", self_call: bool = false): str
         var sigOpt: FnSig? = nil
         if callee != "" and not .isSigConflict(callee)
             sigOpt = .sigs.get(callee)
         if sigOpt as fsig
-            return .argsBySig(args, fsig, callee)
+            return .argsBySig(args, fsig, callee, self_call)
         # an unknown callee (the stdlib, a method the pass did not see): by position
         var out: str = ""
         var first: bool = true
@@ -6027,7 +6449,7 @@ class VGen
 
     # the arguments in the callee's order: a named argument to its parameter,
     # the unnamed ones in sequence to the rest, a missing one from its default
-    def argsBySig(args: List(Arg), fsig: FnSig, callee: str = ""): str
+    def argsBySig(args: List(Arg), fsig: FnSig, callee: str = "", self_call: bool = false): str
         # a plan first, without rendering (rendering binds temporaries): a call
         # the signature cannot take -- more arguments than parameters, a named
         # one it lacks, a missing one without a default -- was matched by NAME to
@@ -6069,7 +6491,7 @@ class VGen
                 out = out + ", "
             if not filled.at(i)
                 if fsig.has_default.at(i)
-                    slots.set(i, .exprStr(fsig.defaults.at(i)))
+                    slots.set(i, .defaultStr(fsig, i, callee, self_call))
                 else
                     .refused.add("a missing argument (" + fsig.names.at(i) + ") with no default in a call to " + callee + " (" + .current_file + ")")
                     slots.set(i, "0")
@@ -6236,6 +6658,8 @@ class VGen
     # a call on a bare name: a class or a struct constructed (Name(args) ->
     # new_name(args)), else a free function
     def identCallStr(name: str, args: List(Arg)): str
+        if .in_default and not .isLocalName(name) and strIn(.default_params, name)
+            .saw_param = name   # (`def f(h: F, n: int = h(1))`: the module's `h` was called, or V's "unknown function")
         if .isClassName(name) or .isStructName(name)
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
@@ -6261,11 +6685,13 @@ class VGen
             var mkey: str = "." + vSafe(name)
             if .sigs.get(.current_class + "." + vSafe(name)) != nil
                 mkey = .current_class + "." + vSafe(name)
-            return "self." + vSafe(name) + "(" + .argsStr(args, mkey) + ")"
+            .saw_receiver = true
+            return "self." + vSafe(name) + "(" + .argsStr(args, mkey, true) + ")"
         if .isStaticName(name)
             var skey: str = snakeCase(.current_class) + "_" + vSafe(name)
             return skey + "(" + .argsStr(args, skey) + ")"
         var fname: str = .freeFnName(name)
+        .noteOuter(fname, name)   # a def called from a default, and the caller has a local of its name: V calls the local
         if startsUpper(name) and not .isFnName(fname) and not .isEnumName(name) and not .isUnionName(name) and not .isIfaceName(name) and .rt_types.get(name) == nil
             .refused.add(name + "(...) (a type neither the program nor the V runtime declares: " + .current_file + ")")
         return fname + "(" + .argsStr(args, fname) + ")"
@@ -6405,7 +6831,7 @@ class VGen
             var okey: str = "." + vSafe(name)
             if .sigs.get(own + "." + vSafe(name)) != nil
                 okey = own + "." + vSafe(name)
-            return obj + "." + vSafe(name) + "(" + .argsStr(args, okey) + ")"
+            return obj + "." + vSafe(name) + "(" + .argsStr(args, okey, isThisExpr(m.object)) + ")"
         if rtype == "rune" and name == "toString" and args.count() == 0
             return "zr_s(zchar_str(" + obj + "))"   # the char's text; an escape char's is its original byte (BUG-703)
         if rtype == "rune" and name == "escapedByte" and args.count() == 0
@@ -6528,7 +6954,7 @@ class VGen
                 return "zsort_str(mut " + obj + ")"
             if name == "remove" and args.count() == 1: return obj + ".remove_at(" + .argsStr(args) + ")"   # Zebra's List.remove(i) is by index
             if name == "reverse" and args.count() == 0: return obj + ".reversed()"
-        return .rtMethod(.mappedCall(obj, name, args, span, rtype), obj, rtype, span)
+        return .rtMethod(.mappedCall(obj, name, args, span, rtype, isThisExpr(m.object)), obj, rtype, span)
 
     # File / Path / sys as static calls onto the runtime's wrappers ("" when
     # the object is not one of them); Json is the next slice
@@ -6691,7 +7117,7 @@ class VGen
         return ""
 
     # the call on an object already spelled (a temporary, or the member's object)
-    def mappedCall(obj: str, name: str, args: List(Arg), span: Span, rtype: str = ""): str
+    def mappedCall(obj: str, name: str, args: List(Arg), span: Span, rtype: str = "", recv_this: bool = false): str
         # a channel (`chan T`): send is V's push statement; the receives go through
         # the runtime, which keeps Zebra's rule (queued messages first, none once
         # closed and empty -- V's select on a closed channel fires with a zero value)
@@ -6812,7 +7238,7 @@ class VGen
             key = rt + "." + vSafe(name)   # the receiver's own method, whatever other classes call theirs
         if rt == "string" or rt == "u8" or rt == "rune" or rt == "i64" or rt == "f64" or rt == "bool"
             .refuse(rt + "." + vSafe(name) + " (no mapping for `" + name + "` on a V " + rt + ": the emitter would guess V's spelling)", span)
-        return obj + "." + vSafe(name) + "(" + .argsStr(args, key) + ")"
+        return obj + "." + vSafe(name) + "(" + .argsStr(args, key, recv_this) + ")"
 
     def binaryStr(b: ExprBinary): str
         if isWrapSatV(b.op)

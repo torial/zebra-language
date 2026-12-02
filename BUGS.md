@@ -229,22 +229,6 @@
 
 ---
 
-### BUG-807: a user type named `T` breaks the V build
-- **Status:** OPEN (filed 2026-11-18; found by Fable on the V route, reproduced by him on the
-  compiler before his current change; V route, his to fix)
-- **Repro:** `struct T` with a `Tag?` field and a `List(Tag)` field, built with `--target v`. The
-  front end refuses nothing; the C that V generates is refused by tcc at
-  `typedef struct __v_option_ptrTag { bool ok; ptrTag value; }`.
-- **Suspected cause (not yet narrowed):** the user name `T` meets the runtime's generic
-  parameter `T` in `zebra_rt.v`. Not yet reduced to a hand-written V file, so it may be V's own.
-- **Fix shape:** if it is the name collision, the V emit prefixes or mangles a user type whose
-  name a runtime generic parameter uses (as the Zig route's `_zbr_ty_` prefix does); if it is V's,
-  refuse the name on the V route by name rather than handing tcc a broken file.
-- **Control when fixing:** the same program with the type renamed (`U`) builds and runs; the
-  repro then prints the same as the Zig route.
-
----
-
 ### BUG-702: `b.toInt()` on a byte from `s.bytes()` passes `-c` and fails inside zig
 - **Status:** OPEN (filed 2026-11-12; found by Fable in Graze's percent-decoder, reproduced on the
   batch's compiler)

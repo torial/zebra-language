@@ -902,11 +902,11 @@ def main()
 ZBR
 cat > "$OUT/nested_dhash.zbr" <<'ZBR'
 @derive(Hash)
-struct K
+struct Key
     var a: int
 
 def main()
-    var k = K(3)
+    var k = Key(3)
     var f = def(): bool
         var h = k.hash()
         return h == h
@@ -943,7 +943,7 @@ WANT
   [ "$(wc -l < "$o")" = 8 ] || ne_bad="$ne_bad $(basename "$o"):$(wc -l < "$o")-lines-not-8"
 done
 (cd "$OUT" && "$ZEBRA" --target v nested_dhash.zbr > "$OUT/nested_dhash_emit.txt" 2>&1)
-grep -qF 'the hash() that @derive(Hash) writes for K' "$OUT/nested_dhash_emit.txt" || ne_bad="$ne_bad derived-hash-in-a-lambda-not-refused"
+grep -qF 'the hash() that @derive(Hash) writes for Key' "$OUT/nested_dhash_emit.txt" || ne_bad="$ne_bad derived-hash-in-a-lambda-not-refused"
 if [ -n "$ne_bad" ]; then echo "nested_emit: FAILED --$ne_bad"; fail=1
 else echo "nested_emit: ok -- inside a lambda's body and an else-if condition a container, a class, an optional and a colliding module variable print what they print outside: ten lines written by hand on both routes, and a derived hash() there is refused by name"; fi
 echo "── a method on an interface value that is not a name (BUG-796) ──"
@@ -1370,10 +1370,10 @@ struct Tg
     var ts: List(Tag)
     var o: Tag?
 
-struct K
+struct Kd
     var id: int
     var note: str
-    cue equals(other: K): bool
+    cue equals(other: Kd): bool
         return .id == other.id
 
 def mk(x: int): P
@@ -1396,10 +1396,10 @@ def main()
     var n: P? = nil
     print("opt [${o == P(1, "a")}] [${o == P(1, "b")}] [${n == P(1, "a")}] [${P(1, "a") == o}] [${o != P(1, "a")}]")
     print("equals [${P(1, "a").equals(P(1, "a"))}] [${L(1, [1, 2]).equals(L(1, [1, 3]))}] [${mk(1).equals(mk(1))}]")
-    var k1 = K(1, "x")
-    var k2 = K(1, "y")
+    var k1 = Kd(1, "x")
+    var k2 = Kd(1, "y")
     var ks = [k1]
-    print("struct cue [${k1 == k2}] [${k1 == K(2, "x")}] [${ks.contains(k2)}] [${[k1] == [k2]}]")
+    print("struct cue [${k1 == k2}] [${k1 == Kd(2, "x")}] [${ks.contains(k2)}] [${[k1] == [k2]}]")
     var pss = [[P(1, "a")], [P(2, "b")]]
     print("nested [${pss == [[P(1, "a")], [P(2, "b")]]}] [${pss == [[P(1, "a")], [P(2, "c")]]}]")
 ZBR
@@ -1443,10 +1443,10 @@ struct R
     var n: int?
     var c: Color
 
-struct K
+struct Kd
     var id: int
     var note: str
-    cue equals(other: K): bool
+    cue equals(other: Kd): bool
         return .id == other.id
 
 class Holder
@@ -1505,9 +1505,9 @@ def main()
     print("refs [${r1.equals(R(1, d1, 2, Color.red))}] [${r1.equals(R(1, d2, 2, Color.red))}] [${r1.equals(R(1, d1, nil, Color.red))}] [${r1.equals(R(1, d1, 3, Color.red))}] [${r1.equals(R(1, d1, 2, Color.green))}]")
     var rn = R(1, d1, nil, Color.red)
     print("nils [${rn.equals(R(1, d1, nil, Color.red))}] [${rn.equals(r1)}]")
-    var k1 = K(1, "a")
-    var k2 = K(1, "zzz")
-    var k3 = K(2, "a")
+    var k1 = Kd(1, "a")
+    var k2 = Kd(1, "zzz")
+    var k3 = Kd(2, "a")
     print("own cue [${k1.equals(k2)}] [${k1.equals(k3)}]")
 ZBR
 cat > "$OUT/eq_union.zbr" <<'ZBR'
@@ -3926,6 +3926,695 @@ rm -f "$OUT/ns_clash_var.v"
 { [ "$nmrc" = 1 ] && [ ! -f "$OUT/ns_main.v" ] && refusal_lines "$OUT/ns_main_emit.txt" | grep -qF 'namespace App: a def named `main`'; } || ns_bad="$ns_bad a-namespace-def-named-main-is-not-refused-by-name(exit-$nmrc)"
 if [ -n "$ns_bad" ]; then echo "namespace: FAILED --$ns_bad"; fail=1
 else echo "namespace: ok -- the Zig route's fixture (17 lines) and this route's attacker ($(wc -l < "$OUT/control_v_namespace_scope_test.txt") lines) as the Zig run's under both collectors; the names fixture (a var, an exposed name, a library's var, a file stem against a namespace's name; the dotted form) the same; six shapes ahead of the Zig route print the lines written by hand ($ns_zig_note); a namespace type named like another type, two namespaces of one stem, two defs and two vars of one V name and a namespace def named main are refused by name"; fi
+echo "── a type named with one capital letter is refused by name (BUG-807, vlang/v#33201) ──"
+# V keeps a one-capital-letter name for a generic parameter: an enum, a union or an interface
+# of such a name it refuses itself; a struct or a class it takes, and builds no specialization
+# of a generic function whose parameter has the name when the call infers it (vlang/v#33201)
+# -- which is how this route calls its runtime. Until 2026-12-02 the fixture was emitted
+# without a word and failed in the C compiler. Held: the five refusals by name and no sixth
+# (`struct S`: no generic of the runtime is written over S, and V takes it); the same file
+# with the five names lengthened, as its own Zig run under both collectors; the emitter's
+# list of letters against the letters of the runtime's generic FUNCTIONS (K, T, V: the fault
+# is in a function's inferred call), beside its list of the letters only the runtime's tuples
+# carry (A, B, D: V reads a type of the name where the generic struct's parameter stands,
+# vlang/v#33210) -- a struct, class or sig of either list is refused. And NOTES, never failures: whether this V
+# still refuses a one-letter enum, and whether #33201 still reproduces -- the day either
+# builds, the row's line says which refusal can be looked at again. Also held (the adversarial
+# pass of 2026-12-02): a `sig` over one of the runtime's letters, and a type of any kind named
+# without a capital first, which Zebra takes and V does not.
+rows=$((rows + 1)); tl_bad=""; tl_note=""
+cp "$WT/test/bug807_v_type_letter_test.zbr" "$OUT/tl.zbr"; rm -f "$OUT/tl.v"
+(cd "$OUT" && "$ZEBRA" tl.zbr > tl_zig_out.txt 2> tl_zig_err.txt)
+grep -qxF 'bug807: OK' "$OUT/tl_zig_out.txt" || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-run-the-fixture)"
+(cd "$OUT" && "$ZEBRA" --target v tl.zbr > tl_emit.txt 2>&1); tlrc=$?
+{ [ "$tlrc" = 1 ] && [ ! -f "$OUT/tl.v" ]; } || tl_bad="$tl_bad the-fixture-is-not-refused(exit-$tlrc)"
+for want in 'struct T: a name the runtime of this route' 'class K: a name the runtime of this route' 'enum E: a name of one capital letter' 'union U: a name of one capital letter' 'interface I: a name of one capital letter'; do
+  refusal_lines "$OUT/tl_emit.txt" | grep -qF "$want" || tl_bad="$tl_bad not-refused-by-name:$(echo "$want" | cut -d: -f1 | tr ' ' '_')"
+done
+refusal_lines "$OUT/tl_emit.txt" | grep -qF 'vlang/v#33201' || tl_bad="$tl_bad the-refusal-does-not-name-the-V-issue"
+tln=$(refusal_lines "$OUT/tl_emit.txt" | wc -l | tr -d ' ')
+[ "$tln" = 5 ] || tl_bad="$tl_bad $tln-refusals-where-five-are-owed(struct-S-is-not-one)"
+sed -E 's/\bT\b/Tee/g; s/\bK\b/Kay/g; s/\bE\b/Eee/g; s/\bU\b/Uuu/g; s/\bI\b/Iii/g' "$OUT/tl.zbr" > "$OUT/tl_long.zbr"
+{ grep -q '^struct Tee$' "$OUT/tl_long.zbr" && grep -q '^interface Iii$' "$OUT/tl_long.zbr" && grep -q '^struct S$' "$OUT/tl_long.zbr"; } || tl_bad="$tl_bad the-sed-did-not-lengthen-the-names"
+compare tl_long "$OUT" tl_long.zbr "$OUT/control_tl_long.txt" "$OUT/tl_long.v"
+grep -qxF 'bug807: OK' "$OUT/control_tl_long.txt" || tl_bad="$tl_bad NO-CONTROL(the-lengthened-file-does-not-run-on-the-Zig-route)"
+if [ -f "$OUT/tl_long.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$OUT/tl_long.v" > "$OUT/tl_long_boehm_v_out.txt" 2> "$OUT/tl_long_boehm_v_err.txt")
+  diff -q "$OUT/tl_long_boehm_v_out.txt" "$OUT/control_tl_long.txt" > /dev/null || tl_bad="$tl_bad the-lengthened-file-differs-under-boehm"
+else tl_bad="$tl_bad the-lengthened-file-is-not-emitted"; fi
+# the emitter's letters against the runtime's own text: the letters of its generic FUNCTIONS
+# (a method's too). The letters only a generic struct carries are held apart, and must build.
+rt_letters=$(LC_ALL=C grep -oE '^(pub )?fn (\([^)]*\) )?[a-z_0-9]+\[[A-Z](, [A-Z])*\]' "$WT/selfhost/zebra_rt.v" | grep -oE '\[[A-Z, ]+\]$' | tr -d '[], ' | fold -w1 | LC_ALL=C sort -u | tr -d '\n')
+all_letters=$(LC_ALL=C grep -oE '\[[A-Z](, [A-Z])*\]' "$WT/selfhost/zebra_rt.v" | tr -d '[], ' | fold -w1 | LC_ALL=C sort -u | tr -d '\n')
+em_letters=$(grep -A1 '^def runtimeGenericLetters' "$WT/selfhost/CodeGenV.zbr" | grep -oE '"[A-Z]+"' | tr -d '"')
+{ [ -n "$rt_letters" ] && [ "$rt_letters" = "$em_letters" ]; } || tl_bad="$tl_bad the-emitter-holds-the-letters-[$em_letters]-and-zebra_rt.v's-generic-functions-are-written-over-[$rt_letters]"
+[ "$all_letters" = "ABDKTV" ] || tl_bad="$tl_bad zebra_rt.v-writes-generics-over-[$all_letters]-where-the-row-knows-ABDKTV(put-the-new-letter-in-tl_abd-or-in-the-emitter's-list)"
+# `struct A`, `class B`, `struct D` (the letters of the runtime's TUPLES): refused by name. V
+# reads a type of the name where the generic struct's parameter stands (vlang/v#33210), so
+# beside them a tuple of OTHER types fails where an element is used by its type: `print(q.0)`
+# was a C error under "nothing refused". (2026-12-02: these three were let through for a
+# day's build on a matrix of 120 programs that never printed such an element; this is the
+# program that matrix lacked.) Held: the three refusals, and the same file with the three
+# names lengthened as its Zig run's under both collectors -- the names are all that is wrong.
+tp_letters=$(grep -A1 '^def runtimeTupleLetters' "$WT/selfhost/CodeGenV.zbr" | grep -oE '"[A-Z]+"' | tr -d '"')
+[ "$(printf '%s%s' "$em_letters" "$tp_letters" | fold -w1 | LC_ALL=C sort -u | tr -d '\n')" = "$all_letters" ] || tl_bad="$tl_bad the-emitter's-two-lists-[$em_letters]+[$tp_letters]-are-not-the-runtime's-letters-[$all_letters]"
+cat > "$OUT/tl_abd.zbr" <<'ZBR'
+struct A
+    var n: int
+
+class B
+    var n: int
+    cue init(n: int)
+        .n = n
+
+struct D
+    var n: int
+
+def other(): (int, str)
+    return (4, "x")
+
+def other3(): (str, float, int)
+    return ("y", 1.5, 6)
+
+def twice(n: int): int
+    return n * 2
+
+def shout(s: str): str
+    return s + "!"
+
+def main()
+    var a = A(1)
+    var b = B(2)
+    var d = D(3)
+    var q = other()
+    var r = other3()
+    print(q.0)
+    print(q.1)
+    print(r.2)
+    var xs = List(int)()
+    xs.add(q.0)
+    xs.add(r.2)
+    var ss = [q.1, r.0]
+    var o: int? = q.0
+    var os: str? = q.1
+    var m = HashMap(str, int)()
+    m.set(q.1, q.0)
+    print("l ${xs} ${ss} ${xs.contains(q.0)} ${ss.contains(q.1)}")
+    print("c ${twice(q.0)} ${shout(q.1)} ${q.0.toString()} ${q.1.len} ${q.0 == 4} ${q.1 == "x"} ${r.1 > 1.0}")
+    print("o ${o orelse 0} ${os orelse "none"} ${m.get("x") orelse 0}")
+    var f = q.0
+    var g = q.1
+    var h = r.2
+    print(f)
+    print(g)
+    print(h)
+    print("k ${a.n} ${b.n} ${d.n}")
+ZBR
+rm -f "$OUT/tl_abd.v"
+(cd "$OUT" && "$ZEBRA" --target v tl_abd.zbr > tl_abd_emit.txt 2>&1); tlbrc=$?
+tlbn=$(refusal_lines "$OUT/tl_abd_emit.txt" | grep -cF 'a name the runtime of this route writes a parameter of its tuples under')
+{ [ "$tlbrc" = 1 ] && [ ! -f "$OUT/tl_abd.v" ] && [ "$tlbn" = 3 ] && [ "$(refusal_lines "$OUT/tl_abd_emit.txt" | wc -l | tr -d ' ')" = 3 ] && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct A: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'class B: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct D: '; } || tl_bad="$tl_bad struct-A-class-B-struct-D-are-not-refused-by-name(exit-$tlbrc,$tlbn-of-3)"
+refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'vlang/v#33210' || tl_bad="$tl_bad the-tuple-letter-refusal-does-not-name-the-V-issue"
+sed -E 's/\bA\b/Aaa/g; s/\bB\b/Bee/g; s/\bD\b/Dee/g' "$OUT/tl_abd.zbr" > "$OUT/tl_abd_long.zbr"
+{ grep -q '^struct Aaa$' "$OUT/tl_abd_long.zbr" && grep -q '^class Bee$' "$OUT/tl_abd_long.zbr" && grep -q '^struct Dee$' "$OUT/tl_abd_long.zbr"; } || tl_bad="$tl_bad the-sed-did-not-lengthen-A-B-D"
+compare tl_abd_long "$OUT" tl_abd_long.zbr "$OUT/control_tl_abd_long.txt" "$OUT/tl_abd_long.v"
+printf '4\nx\n6\nl [4, 6] ["x", "y"] true true\nc 8 x! 4 1 true true true\no 4 x 4\n4\nx\n6\nk 1 2 3\n' > "$OUT/tl_abd_want.txt"
+diff -q "$OUT/control_tl_abd_long.txt" "$OUT/tl_abd_want.txt" > /dev/null 2>&1 || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-print-the-ten-lines-of-the-lengthened-A-B-D-file)"
+if [ -f "$OUT/tl_abd_long.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$OUT/tl_abd_long.v" > "$OUT/tl_abd_long_boehm_v_out.txt" 2> "$OUT/tl_abd_long_boehm_v_err.txt")
+  diff -q "$OUT/tl_abd_long_boehm_v_out.txt" "$OUT/tl_abd_want.txt" > /dev/null || tl_bad="$tl_bad the-lengthened-A-B-D-file-differs-under-boehm"
+  diff -q "$OUT/tl_abd_long_v_out.txt" "$OUT/tl_abd_want.txt" > /dev/null 2>&1 || tl_bad="$tl_bad the-lengthened-A-B-D-file-does-not-print-its-ten-lines"
+else tl_bad="$tl_bad the-lengthened-A-B-D-file-is-not-emitted"; fi
+# ... and a SIG of a tuple's letter the same: a V alias is read where the parameter stands
+# (`sig A` beside a `(int, str)`: `t.0` printed as `fn (i64) i64`, silently)
+printf 'sig A(x: int): int\nsig B(x: int): int\nsig D(x: int): int\n\ndef pair(): (int, str)\n    return (4, "x")\n\ndef run(f: A, g: B, h: D): int\n    return f(1) + g(2) + h(3)\n\ndef main()\n    var f: A = def(x: int): int = x + 1\n    var g: B = def(x: int): int = x + 1\n    var h: D = def(x: int): int = x + 1\n    var t = pair()\n    print("sigabd ${run(f, g, h)} ${t.0} ${t.1}")\n' > "$OUT/tl_sigabd.zbr"
+rm -f "$OUT/tl_sigabd.v"
+(cd "$OUT" && "$ZEBRA" tl_sigabd.zbr > tl_sigabd_zig_out.txt 2> tl_sigabd_zig_err.txt)
+grep -qxF 'sigabd 9 4 x' "$OUT/tl_sigabd_zig_out.txt" || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-run-the-sig-A-B-D-file)"
+(cd "$OUT" && "$ZEBRA" --target v tl_sigabd.zbr > tl_sigabd_emit.txt 2>&1); tlarc=$?
+tlan=$(refusal_lines "$OUT/tl_sigabd_emit.txt" | grep -cF 'a name the runtime of this route writes a parameter of its tuples under')
+{ [ "$tlarc" = 1 ] && [ ! -f "$OUT/tl_sigabd.v" ] && [ "$tlan" = 3 ] && [ "$(refusal_lines "$OUT/tl_sigabd_emit.txt" | wc -l | tr -d ' ')" = 3 ]; } || tl_bad="$tl_bad sig-A-B-D-are-not-refused-by-name(exit-$tlarc,$tlan-of-3)"
+# what V itself does today, said and never failed on
+printf 'struct A {\n\tn int\n}\n\nstruct Box[A] {\n\tv A\n}\n\nfn main() {\n\tb := Box[f64]{\n\t\tv: 4.5\n\t}\n\tprintln(b.v)\n}\n' > "$OUT/tl_v_33210s.v"
+if (cd "$OUT/scratch" && "$V" -gc none run "$OUT/tl_v_33210s.v" > "$OUT/tl_v_33210s_out.txt" 2>&1) && grep -qxF '4.5' "$OUT/tl_v_33210s_out.txt"; then tl_note="$tl_note; NOTE: vlang/v#33210's struct case no longer reproduces under this V -- the refusal of a struct or class named A, B or D can be looked at again"; fi
+printf 'type A = int\n\nstruct Box[A] {\n\tv A\n}\n\nfn main() {\n\tb := Box[f64]{\n\t\tv: 4.5\n\t}\n\tprintln(b.v)\n}\n' > "$OUT/tl_v_33210a.v"
+if (cd "$OUT/scratch" && "$V" -gc none run "$OUT/tl_v_33210a.v" > "$OUT/tl_v_33210a_out.txt" 2>&1) && grep -qxF '4.5' "$OUT/tl_v_33210a_out.txt"; then tl_note="$tl_note; NOTE: vlang/v#33210's alias case no longer reproduces under this V -- the refusal of a sig named A, B or D can be looked at again"; fi
+printf 'enum E {\n\ta\n}\n\nfn main() {\n\tprintln(E.a)\n}\n' > "$OUT/tl_v_enum.v"
+if (cd "$OUT/scratch" && "$V" -gc none run "$OUT/tl_v_enum.v" > "$OUT/tl_v_enum_out.txt" 2>&1); then tl_note="$tl_note; NOTE: this V builds a one-letter enum -- the refusal of enum, union and interface can be looked at again"; fi
+printf 'struct T {\n\tx int\n}\n\nfn id[T](x T) T {\n\treturn x\n}\n\nfn main() {\n\ta := id(T{\n\t\tx: 3\n\t})\n\tprintln(a.x)\n}\n' > "$OUT/tl_v_33201.v"
+if (cd "$OUT/scratch" && "$V" -gc none run "$OUT/tl_v_33201.v" > "$OUT/tl_v_33201_out.txt" 2>&1); then tl_note="$tl_note; NOTE: vlang/v#33201 no longer reproduces under this V -- the refusal of a struct or class named over the runtime's letters can be lifted"; fi
+# a sig is a type too (`sig T`: V's "cannot use `f64` as `fn (i64) i64`" inside the runtime;
+# `sig K`: a C error) -- refused over the runtime's letters, built over any other
+printf 'sig T(x: int): int\nsig K(x: int): int\n\ndef run(f: T, g: K): int\n    return f(1) + g(2)\n\ndef main()\n    var f: T = def(x: int): int = x + 1\n    var g: K = def(x: int): int = x * 2\n    print("sig ${run(f, g)}")\n' > "$OUT/tl_sig.zbr"
+rm -f "$OUT/tl_sig.v"
+(cd "$OUT" && "$ZEBRA" tl_sig.zbr > tl_sig_zig_out.txt 2> tl_sig_zig_err.txt)
+grep -qxF 'sig 6' "$OUT/tl_sig_zig_out.txt" || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-run-the-sig-file)"
+(cd "$OUT" && "$ZEBRA" --target v tl_sig.zbr > tl_sig_emit.txt 2>&1); tlsrc=$?
+tlsn=$(refusal_lines "$OUT/tl_sig_emit.txt" | wc -l | tr -d ' ')
+{ [ "$tlsrc" = 1 ] && [ ! -f "$OUT/tl_sig.v" ] && [ "$tlsn" = 2 ] && refusal_lines "$OUT/tl_sig_emit.txt" | grep -qF 'sig T: a name the runtime of this route' && refusal_lines "$OUT/tl_sig_emit.txt" | grep -qF 'sig K: a name the runtime of this route'; } || tl_bad="$tl_bad sig-T-and-sig-K-are-not-refused-by-name(exit-$tlsrc,$tlsn-refusals)"
+# (`sig C`: V keeps `C` for its C namespace where a type is declared -- "expected name")
+sed -E 's/\bT\b/C/g; s/\bK\b/G/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigc.zbr"
+rm -f "$OUT/tl_sigc.v"
+(cd "$OUT" && "$ZEBRA" --target v tl_sigc.zbr > tl_sigc_emit.txt 2>&1); tlcrc=$?
+{ [ "$tlcrc" = 1 ] && [ ! -f "$OUT/tl_sigc.v" ] && [ "$(refusal_lines "$OUT/tl_sigc_emit.txt" | wc -l | tr -d ' ')" = 1 ] && refusal_lines "$OUT/tl_sigc_emit.txt" | grep -qF 'sig C: the name V keeps for its C namespace'; } || tl_bad="$tl_bad sig-C-is-not-refused-by-name(exit-$tlcrc)"
+sed -E 's/\bT\b/F/g; s/\bK\b/G/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigf.zbr"
+compare tl_sigf "$OUT" tl_sigf.zbr "$OUT/control_tl_sigf.txt" "$OUT/tl_sigf.v"
+grep -qxF 'sig 6' "$OUT/control_tl_sigf.txt" || tl_bad="$tl_bad NO-CONTROL(sig-F-and-sig-G-do-not-run-on-the-Zig-route)"
+# ... and V takes a type's name only with a capital first, where Zebra takes any: refused by
+# name for every kind V writes a type for (a `type n = int` is written away, and builds)
+printf 'enum tone\n    low\n    high\n\nstruct pt\n    var n: int = 1\n\nclass box\n    var n: int\n    cue init()\n        .n = 2\n\ninterface shape\n    def area(): int\n\nunion val\n    num: int\n    word: str\n\nsig fn1(x: int): int\n\ntype n = int\n\ndef main()\n    var p = pt()\n    var b = box()\n    var k: n = 3\n    var v = val.num(4)\n    var f: fn1 = def(x: int): int = x + 1\n    branch v\n        on val.num as i\n            print("lower ${p.n} ${b.n} ${k} ${i} ${f(4)} ${tone.low == tone.low}")\n        else\n            print("else")\n' > "$OUT/tl_lower.zbr"
+rm -f "$OUT/tl_lower.v"
+(cd "$OUT" && "$ZEBRA" tl_lower.zbr > tl_lower_zig_out.txt 2> tl_lower_zig_err.txt)
+grep -qxF 'lower 1 2 3 4 5 true' "$OUT/tl_lower_zig_out.txt" || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-run-the-lowercase-file:$(grep -m1 -oE 'error: .*' "$OUT/tl_lower_zig_err.txt" | cut -c1-60 | tr ' ' '_'))"
+(cd "$OUT" && "$ZEBRA" --target v tl_lower.zbr > tl_lower_emit.txt 2>&1); tllrc=$?
+tlln=$(refusal_lines "$OUT/tl_lower_emit.txt" | grep -cF 'a type name that does not begin with a capital letter')
+{ [ "$tllrc" = 1 ] && [ ! -f "$OUT/tl_lower.v" ] && [ "$tlln" = 6 ] && [ "$(refusal_lines "$OUT/tl_lower_emit.txt" | wc -l | tr -d ' ')" = 6 ]; } || tl_bad="$tl_bad the-six-lowercase-types-are-not-refused-by-name(exit-$tllrc,$tlln-of-6)"
+if [ -n "$tl_bad" ]; then echo "type-letter: FAILED --$tl_bad"; fail=1
+else echo "type-letter: ok -- struct T, class K, enum E, union U and interface I are refused by name (five, and not struct S); the same file with the names lengthened is its Zig run's under both collectors; sig T, sig K and sig C are refused and sig F, sig G build; struct A, class B, struct D and sig A, sig B, sig D (the letters of the runtime's tuples, vlang/v#33210) are refused by name, and the struct file with the three names lengthened prints its ten lines under both collectors; six types named without a capital first are refused by name (an alias is not); the emitter's letters [$em_letters] are the runtime's$tl_note"; fi
+echo "── a default argument is written in its DECLARATION's scope (the ruling of 2026-12-02; this route's half) ──"
+# A default is part of the signature: its names are the declaration's -- the callee's module (a
+# namespace's own), its class's statics -- never the caller's. It is written at the call, and
+# until 2026-12-02 it was written in the CALLER's scope on both routes: `def byScale(w: int =
+# scale)` beside a module `scale` of 100, called from a def with a local `scale` of 7, got 7.
+# This route now renders a default by an emitter that stands where the declaration stands.
+# The program below has a local, a field, a parameter and a module var of the caller under
+# every name a default reads; each line is worked by hand (100 is the declaring module's
+# scale, 3 the namespace's unit, 4 the library's rate). The Zig route's half of the ruling is
+# open, so its run is no control here: the row SAYS what the Zig route does with the program
+# and never fails on it, and the day it prints these lines the program belongs in a fixture of
+# both routes. The POSITION stays the caller's: a default in a `while` condition is read on
+# every turn (`while 3`: the first cut hoisted its line out of the loop and the loop ran to its
+# guard), and a caller's local that lives in a cell is the caller's (`cell`: the first cut wrote
+# the module var's read as the cell's). The RECEIVER is the type's: an instance method's
+# default names its fields and methods, and from a method of the same type on its own `this`
+# the text is right (`receiver`: `.grow()` and `grow()` with `by: int = .step`, a bare field
+# past a module var of its name, a bare method). Everything else a call cannot give a default
+# is refused once, by name, and never by reading the rendered text: the receiver on another
+# value (V said "undefined ident: `self`", or read the CALLER's field of the name from a method
+# of another type, without a word); a parameter of the same def; a caller's local of a name the
+# default's text would meet; a default that comes back to itself; the shared `.name` entry of a
+# method when the receiver's type is not known and two types' defaults differ (a Dog's `grow()`
+# was filled with Cat's). And what looks like one of these and is none runs: a module var named
+# `self`, a lambda local the emitter renamed beside the def a default calls, a typed receiver.
+# The second adversarial pass added: a CALL of a parameter is naming it (`n: int = h(1)` called
+# the module's `h`); a struct field's initializer that names a sibling field is refused in the
+# program's words (it said "the parameter h of new_box"); an inner default's receiver is the
+# inner's refusal alone (the outer def was refused beside it, for a receiver it never named); a
+# constructor's body has a `this` (`.n = .grow()` was refused as "another value"); a default is
+# an ARGUMENT, converted into its parameter's type as a written one is (a struct default at an
+# interface parameter was passed uncopied and the module's struct changed; an int default at a
+# float parameter was V's "cannot use i64 as f64"); and a `this`-rooted chain is typed by its
+# own object (`.k.pet.grow()` took the default of the ENCLOSING class's `pet`).
+rows=$((rows + 1)); ds_bad=""; ds_zig_note=""
+rm -rf "$OUT/ds"; mkdir -p "$OUT/ds"
+cat > "$OUT/ds/ds.zbr" <<'ZBR'
+use ds_lib exposing priced, taxed
+
+var scale: int = 100
+var unit: int = 900
+var rate: int = 9000
+
+def base(): int
+    return 40
+
+def byScale(w: int = scale): int
+    return w
+
+def plus(n: int = base() + 2): int
+    return n
+
+def mix(a: int, b: int = scale, c: int = 2): int
+    return a + b + c
+
+def lit(a: int = 3, s: str = "s", ok: bool = true): str
+    return "${a} ${s} ${ok}"
+
+namespace Geo
+    var unit: int = 3
+    def side(n: int = unit): int
+        return n
+    def twice(n: int = side() * 2): int
+        return n
+
+class Box
+    static var made: int = 5
+    var n: int
+    cue init(n0: int = scale)
+        .n = n0
+    static def bump(by: int = made): int
+        return by + 1
+    def grow(by: int = scale): int
+        return .n + by
+
+struct Rgb
+    var r: int = scale
+    var g: int = 2
+
+class Caller
+    var scale: int
+    var unit: int
+    cue init()
+        .scale = 55
+        .unit = 66
+    def run(): str
+        return "${byScale()} ${Geo.side()} ${mix(1)} ${Box().n}"
+
+def viaParam(scale: int): int
+    return byScale() + scale
+
+def filled(xs: List(int), extra: int): int
+    xs.add(4)
+    return xs.count() + extra
+
+def size(n: int = filled(List(int)(), scale)): int
+    return n
+
+def both(a: int = filled(List(int)(), 1), b: int = filled(List(int)(), 2)): int
+    return a * 10 + b
+
+var tick: int = 60
+
+def byTick(t: int = tick): int
+    return t
+
+class Node
+    var val: int
+    cue init(v: int)
+        .val = v
+
+var cur: Node? = Node(3)
+
+def valOf(n: int = cur?.val orelse 0): int
+    return n
+
+class Tank
+    var step: int
+    var n: int
+    var scale: int
+    cue init(s: int)
+        .step = s
+        .n = 0
+        .scale = 5
+    def grow(by: int = .step): int
+        .n = .n + by
+        return .n
+    def twice(): int
+        return .grow() + grow()
+    def wide(by: int = scale): int
+        return by
+    def wider(): int
+        return .wide() + wide()
+    def half(by: int = halfStep()): int
+        return by
+    def halfStep(): int
+        return .step / 2
+    def halves(): int
+        return .half() + half()
+
+def main()
+    var scale = 7
+    var unit = 8
+    var rate = 9
+    var made = 10
+    var base = 11
+    print("local ${byScale()} ${scale}")
+    print("field ${Caller().run()}")
+    print("param ${viaParam(1)}")
+    print("namespace ${Geo.side()} ${Geo.twice()} ${unit}")
+    print("call ${plus()} ${base}")
+    print("named ${mix(1)} ${mix(1, c: 5)} ${mix(1, 2)} ${mix(1, b: 20, c: 30)}")
+    print("literal ${lit()}")
+    print("static ${Box.bump()} ${made}")
+    var b = Box()
+    print("ctor ${b.n} ${b.grow()} ${Box(1).grow(2)}")
+    var c = Rgb()
+    var c9 = Rgb(9)
+    print("struct ${c.r} ${c.g} ${c9.r}")
+    print("module ${priced(10)} ${ds_lib.priced(10)} ${taxed(100)} ${rate}")
+    print("temporary ${size()} ${size(9)} ${both()} ${both(1)}")
+    var steps = 0
+    while valOf() > 0 and steps < 10
+        steps = steps + 1
+        if cur as nd
+            if nd.val > 1
+                cur = Node(nd.val - 1)
+            else
+                cur = nil
+    print("while ${steps}")
+    var tick = 1
+    var bump = def(): int
+        tick = tick + 1
+        return tick
+    print("cell ${bump()} ${byTick()} ${tick}")
+    var tk = Tank(4)
+    print("receiver ${tk.twice()} ${tk.wider()} ${tk.halves()}")
+    print("default_scope: OK")
+ZBR
+cat > "$OUT/ds/ds_lib.zbr" <<'ZBR'
+var rate: int = 4
+
+def half(n: int): int
+    return n / 2
+
+def priced(n: int, r: int = rate): int
+    return n * r
+
+def taxed(n: int, t: int = half(rate)): int
+    return n + t
+ZBR
+cat > "$OUT/ds_expected.txt" <<'TXT'
+local 100 7
+field 100 3 103 100
+param 101
+namespace 3 6 8
+call 42 11
+named 103 106 5 51
+literal 3 s true
+static 6 10
+ctor 100 200 3
+struct 100 2 9
+module 40 40 102 9
+temporary 101 9 23 13
+while 3
+cell 2 60 2
+receiver 12 10 4
+default_scope: OK
+TXT
+(cd "$OUT/ds" && "$ZEBRA" ds.zbr > "$OUT/ds_zig_out.txt" 2> "$OUT/ds_zig_err.txt"); dszrc=$?
+(cd "$OUT/ds" && "$ZEBRA" --target v ds.zbr > "$OUT/ds_emit.txt" 2>&1); dserc=$?
+if [ "$dszrc" = 0 ] && [ -s "$OUT/ds_zig_out.txt" ]; then
+  if diff -q "$OUT/ds_zig_out.txt" "$OUT/ds_expected.txt" > /dev/null; then ds_zig_note="the Zig route prints the same lines NOW: move the program into a fixture of both routes"
+  else ds_zig_note="the Zig route builds the program and prints other lines, its half being open (first: $(diff "$OUT/ds_zig_out.txt" "$OUT/ds_expected.txt" | sed -n 2p | cut -c3-60))"; fi
+else ds_zig_note="the Zig route does not build the program yet ($(grep -m1 -oE 'error: .*' "$OUT/ds_zig_err.txt" | cut -c1-70))"; fi
+if [ "$dserc" != 0 ] || [ ! -f "$OUT/ds/ds.v" ]; then ds_bad="$ds_bad the-program-is-not-emitted($(tail -1 "$OUT/ds_emit.txt" | cut -c1-120 | tr ' ' '_'))"
+else
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$OUT/ds/ds.v" > "$OUT/ds_${gc}_v_out.txt" 2> "$OUT/ds_${gc}_v_err.txt")
+    diff -q "$OUT/ds_${gc}_v_out.txt" "$OUT/ds_expected.txt" > /dev/null || ds_bad="$ds_bad $gc-is-not-the-hand-worked-lines($(diff "$OUT/ds_${gc}_v_out.txt" "$OUT/ds_expected.txt" | sed -n 2p | cut -c1-60 | tr ' ' '_')$(grep -m1 -E 'error|panic' "$OUT/ds_${gc}_v_err.txt" | cut -c1-100 | tr ' ' '_'))"
+  done
+fi
+# a default that names the receiver: there is none where a default is written
+printf 'class Tank\n    var step: int\n    var n: int\n    cue init(s: int)\n        .step = s\n        .n = 0\n    def grow(by: int = .step): int\n        .n = .n + by\n        return .n\n\ndef main()\n    var t = Tank(5)\n    print(t.grow())\n' > "$OUT/ds_recv.zbr"
+rm -f "$OUT/ds_recv.v"
+(cd "$OUT" && "$ZEBRA" --target v ds_recv.zbr > ds_recv_emit.txt 2>&1); dsrrc=$?
+{ [ "$dsrrc" = 1 ] && [ ! -f "$OUT/ds_recv.v" ] && refusal_lines "$OUT/ds_recv_emit.txt" | grep -qF 'the default of the parameter by of' && refusal_lines "$OUT/ds_recv_emit.txt" | grep -qF 'names the receiver'; } || ds_bad="$ds_bad a-default-that-names-the-receiver-is-not-refused-by-name(exit-$dsrrc)"
+# ... and the same def called WITH its argument is no refusal: the default is never written
+printf 'class Tank\n    var step: int\n    var n: int\n    cue init(s: int)\n        .step = s\n        .n = 0\n    def grow(by: int = .step): int\n        .n = .n + by\n        return .n\n\ndef main()\n    var t = Tank(5)\n    print(t.grow(2))\n' > "$OUT/ds_recv_arg.zbr"
+rm -f "$OUT/ds_recv_arg.v"
+(cd "$OUT" && "$ZEBRA" --target v ds_recv_arg.zbr > ds_recv_arg_emit.txt 2>&1)
+if [ -f "$OUT/ds_recv_arg.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/ds_recv_arg.v" > "$OUT/ds_recv_arg_v_out.txt" 2> "$OUT/ds_recv_arg_v_err.txt")
+  [ "$(cat "$OUT/ds_recv_arg_v_out.txt")" = 2 ] || ds_bad="$ds_bad the-def-called-with-its-argument-does-not-print-2"
+else ds_bad="$ds_bad the-def-called-with-its-argument-is-refused-too"; fi
+# what else a call cannot give a default: each refused ONCE and by name; then the look-alikes
+ds_case() {   # ds_case <name> <needle>: $OUT/ds_<name>.zbr is refused, once, by the needle
+  rm -f "$OUT/ds_$1.v"
+  (cd "$OUT" && "$ZEBRA" --target v "ds_$1.zbr" > "ds_$1_emit.txt" 2>&1); local rc=$?
+  local n; n=$(refusal_lines "$OUT/ds_$1_emit.txt" | wc -l | tr -d ' ')
+  { [ "$rc" = 1 ] && [ ! -f "$OUT/ds_$1.v" ] && [ "$n" = 1 ] && refusal_lines "$OUT/ds_$1_emit.txt" | grep -qF "$2"; } || ds_bad="$ds_bad $1-is-not-refused-once-by-name(exit-$rc,$n-refusals)"
+}
+ds_runs() {   # ds_runs <name> <line>: $OUT/ds_<name>.zbr is emitted whole and prints the line
+  rm -f "$OUT/ds_$1.v"
+  (cd "$OUT" && "$ZEBRA" --target v "ds_$1.zbr" > "ds_$1_emit.txt" 2>&1)
+  if [ -f "$OUT/ds_$1.v" ]; then
+    (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/ds_$1.v" > "$OUT/ds_$1_v_out.txt" 2> "$OUT/ds_$1_v_err.txt")
+    [ "$(cat "$OUT/ds_$1_v_out.txt")" = "$2" ] || ds_bad="$ds_bad $1-does-not-print-its-line($(head -1 "$OUT/ds_$1_v_out.txt" | cut -c1-40 | tr ' ' '_')$(grep -m1 error "$OUT/ds_$1_v_err.txt" | cut -c1-80 | tr ' ' '_'))"
+  else ds_bad="$ds_bad $1-is-refused($(refusal_lines "$OUT/ds_$1_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
+}
+cat > "$OUT/ds_other.zbr" <<'ZBR'
+class Tank
+    var step: int
+    cue init(s: int)
+        .step = s
+    def grow(by: int = step): int
+        return by
+
+class Pump
+    var step: int
+    var t: Tank
+    cue init()
+        .step = 9
+        .t = Tank(5)
+    def run(): int
+        return .t.grow()
+
+def main()
+    print(Pump().run())
+ZBR
+cat > "$OUT/ds_param.zbr" <<'ZBR'
+def f(a: int, b: int = a): int
+    return a + b
+
+def main()
+    var a = 50
+    print("earlier ${f(1)} ${a}")
+ZBR
+cat > "$OUT/ds_outer.zbr" <<'ZBR'
+def f(b: int = zz): int
+    return b
+
+def main()
+    var zz = 50
+    print("undef ${f()} ${zz}")
+ZBR
+cat > "$OUT/ds_outerfn.zbr" <<'ZBR'
+def base(): int
+    return 40
+
+def plus(n: int = base() + 2): int
+    return n
+
+def viaParam(base: int): int
+    return plus() + base
+
+def main()
+    print("paramfn ${viaParam(1)}")
+ZBR
+cat > "$OUT/ds_rec.zbr" <<'ZBR'
+def a(x: int = b()): int
+    return x
+
+def b(y: int = a()): int
+    return y
+
+def main()
+    print("rec ${a()}")
+ZBR
+cat > "$OUT/ds_shared.zbr" <<'ZBR'
+class Cat
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = 5): int
+        return .n + by
+
+class Dog
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = 50): int
+        return .n + by
+
+def main()
+    var mk = def(): Dog = Dog()
+    print("shared ${mk().grow()}")
+ZBR
+cat > "$OUT/ds_paramcall.zbr" <<'ZBR'
+sig F(x: int): int
+
+def h(x: int): int
+    return x + 1000
+
+def f(h: F, n: int = h(1)): int
+    return n
+
+def main()
+    var dbl = def(x: int): int = x * 2
+    print("paramcall ${f(dbl)}")
+ZBR
+cat > "$OUT/ds_field.zbr" <<'ZBR'
+var w: int = 9
+
+struct Box
+    var w: int = 2
+    var h: int = w + 1
+
+def main()
+    var b = Box()
+    print("field ${b.w} ${b.h}")
+ZBR
+cat > "$OUT/ds_inner.zbr" <<'ZBR'
+class Dog
+    var step: int
+    cue init()
+        .step = 3
+    def grow(by: int = .step): int
+        return by + 1
+
+var d0: Dog = Dog()
+
+def f(n: int = d0.grow()): int
+    return n
+
+def main()
+    print("inner ${f()}")
+ZBR
+ds_case other 'of Tank.grow (ds_other.zbr:5) names the receiver'
+ds_case paramcall 'of f (ds_paramcall.zbr:6) names the parameter h of the same def'
+ds_case field 'the initializer of the field h of Box (ds_field.zbr:5) names the field w of the same struct'
+ds_case inner 'of Dog.grow (ds_inner.zbr:5) names the receiver'
+ds_case param 'of f (ds_param.zbr:1) names the parameter a of the same def'
+ds_case outer 'of f (ds_outer.zbr:1) names zz, and the def that makes this call has a local of that name'
+ds_case outerfn 'of plus (ds_outerfn.zbr:4) names base, and the def that makes this call has a local of that name'
+ds_case rec 'needs itself'
+ds_case shared 'of the method grow: Cat, Dog each declare a method of this name'
+# Sean's decision of 2026-12-02 on what a declaration's scope holds: the receiver, an EARLIER
+# parameter and an EARLIER sibling field are the language's (their refusal here says NOT YET
+# SUPPORTED on this route, never that the program is wrong); a LATER parameter or field is
+# refused by the language, and never read as the outer name (`scale` read the module's 100).
+for nys in recv other inner param paramcall field; do
+  refusal_lines "$OUT/ds_${nys}_emit.txt" | grep -qF 'not yet supported on this route' || ds_bad="$ds_bad the-refusal-of-$nys-does-not-say-not-yet-supported"
+done
+printf 'var scale: int = 100\n\ndef f(w: int = scale, scale: int = 5): int\n    return w + scale\n\ndef main()\n    print(f())\n' > "$OUT/ds_later.zbr"
+ds_case later 'of f (ds_later.zbr:3) names the parameter scale of the same def, which is not declared before it'
+printf 'def f(a: int = a): int\n    return a\n\ndef main()\n    print(f())\n' > "$OUT/ds_selfp.zbr"
+ds_case selfp 'of f (ds_selfp.zbr:1) names the parameter a of the same def, which is not declared before it'
+printf 'var w: int = 100\n\nstruct Box\n    var h: int = w\n    var w: int = 2\n\ndef main()\n    var b = Box()\n    print(b.h + b.w)\n' > "$OUT/ds_fieldlater.zbr"
+ds_case fieldlater 'the initializer of the field h of Box (ds_fieldlater.zbr:4) names the field w of the same struct, which is not declared before it'
+for fin in later selfp fieldlater; do
+  refusal_lines "$OUT/ds_${fin}_emit.txt" | grep -qF 'not yet supported' && ds_bad="$ds_bad the-refusal-of-$fin-says-not-yet-supported(it-is-the-language's-refusal)"
+done
+cat > "$OUT/ds_selfname.zbr" <<'ZBR'
+var self: int = 3
+
+def a(n: int = self + 1): int
+    return n
+
+def say(s: str = "self.x ${self}"): str
+    return s
+
+def main()
+    print("selfname ${a()} ${say()} ${self}")
+ZBR
+cat > "$OUT/ds_lamlocal.zbr" <<'ZBR'
+def base(): int
+    return 40
+
+def plus(n: int = base() + 2): int
+    return n
+
+def main()
+    var base = def(): int = 11
+    print("lamlocal ${plus()} ${base()}")
+ZBR
+cat > "$OUT/ds_typed.zbr" <<'ZBR'
+class Cat
+    static var made: int = 5
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = made): int
+        return .n + by
+    def same(by: int = 2): int
+        return .n + by
+
+class Dog
+    static var made: int = 50
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = made): int
+        return .n + by
+    def same(by: int = 2): int
+        return .n + by
+
+def main()
+    var mk = def(): Dog = Dog()
+    var d: Dog = mk()
+    var c = Cat()
+    print("typed ${d.grow()} ${c.grow()} ${mk().same()} ${mk().grow(1)}")
+ZBR
+cat > "$OUT/ds_ctorself.zbr" <<'ZBR'
+var scale: int = 100
+
+class Dog
+    var step: int
+    var n: int
+    cue init(s: int = scale)
+        .step = s
+        .n = .grow()
+    def grow(by: int = .step * 2): int
+        return by + 1
+
+def main()
+    var scale = 7
+    print("ctorself ${Dog().n} ${Dog(4).n} ${scale}")
+ZBR
+cat > "$OUT/ds_asarg.zbr" <<'ZBR'
+interface Animal
+    def noise(): int
+    def bump()
+
+struct Ant implements Animal
+    var n: int = 3
+    def noise(): int
+        return .n
+    def bump()
+        .n = .n + 1
+
+var ant: Ant = Ant()
+var scale: int = 100
+
+def hearAnt(a: Animal = ant): int
+    a.bump()
+    return a.noise()
+
+def half(x: float = scale): float
+    return x / 2.0
+
+def main()
+    print("asarg ${hearAnt()} ${ant.n} ${half()}")
+ZBR
+cat > "$OUT/ds_chain.zbr" <<'ZBR'
+class Cat
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = 10): int
+        return .n + by
+
+class Dog
+    var n: int
+    cue init()
+        .n = 1
+    def grow(by: int = 500): int
+        return .n + by
+
+class Kennel
+    var pet: Dog
+    cue init()
+        .pet = Dog()
+
+class Home
+    var pet: Cat
+    var k: Kennel
+    cue init()
+        .pet = Cat()
+        .k = Kennel()
+    def run(): str
+        return "${.pet.grow()} ${.k.pet.grow()}"
+
+def main()
+    print("chain ${Home().run()}")
+ZBR
+ds_runs ctorself 'ctorself 201 9 7'
+ds_runs asarg 'asarg 4 3 50.0'
+ds_runs chain 'chain 11 501'
+ds_runs selfname 'selfname 4 self.x 3 3'
+ds_runs lamlocal 'lamlocal 42 11'
+ds_runs typed 'typed 51 6 3 2'
+if [ -n "$ds_bad" ]; then echo "default-scope: FAILED --$ds_bad"; fail=1
+else echo "default-scope: ok -- sixteen lines worked by hand under both collectors: a default reads its declaration's module, namespace and statics past a caller's local, field, parameter and module var of the name; one that binds a temporary keeps its line, two of them two names; in a while condition it is read every turn; a caller's cell stays the caller's; an instance method's default names its own fields and methods on the caller's own this. Refused once and by name (twelve programs): the receiver on another value, an earlier parameter of the same def named or called and an earlier sibling field in an initializer (each as NOT YET SUPPORTED: the language allows them), a later parameter, a default naming itself and a later sibling field (the language's refusal, and never the outer name), a caller's local of the name, a default that needs itself, two types' differing defaults on an untyped receiver. Six look-alikes run: a constructor's own this, a default converted as an argument, a this-rooted chain typed by its own object, a module var named self, a renamed lambda local, a typed receiver; $ds_zig_note"; fi
 echo "── sys.targetOs() / sys.targetArch() on the V route: the Zig route's words, against uname ──"
 # The target the program was built for, spelled as Zig spells it on both routes (zebra_rt.v
 # maps V's $if names). The expected words come from `uname`, the oracle outside both

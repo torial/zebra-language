@@ -50,6 +50,42 @@ confirmed via `tools/bootstrap_check.sh`.
   program ran with one variable where it declared two. A prefixed def named like a function
   of V's builtin, or like a class's constructor, is moved aside as a bare one is (a private
   builtin's body ran in its place).
+- **Fixed:** V route: a type named with one capital letter is refused by name, with the fix
+  (BUG-807). V keeps such names for generic parameters: it refuses an enum, a union or an
+  interface of one, and a struct, class or sig it takes and then misreads where the runtime's
+  generics have a parameter of the name: over `T`, `K`, `V` (its generic functions) it built
+  no specialization for an inferred call (vlang/v#33201), and over `A`, `B`, `D` (its tuples)
+  it read the type where the tuple's parameter stood (vlang/v#33210: beside `sig A`, `t.0` of
+  an `(int, str)` printed as `fn (i64) i64`, silently; beside `struct A`, `print(t.0)` failed
+  in the C compiler). Such a program was emitted without a word. All six letters are refused
+  for a struct, class or sig, and `sig C` (V's C namespace); a struct or class of any other
+  letter builds. So is refused a type of any kind named without a capital
+  first (`struct pt`, `enum tone`, `sig fn1`: Zebra takes the name, V does not; a `type n =
+  int` is written away and builds).
+- **Changed:** V route: a default argument reads its DECLARATION's scope -- the callee's module
+  (a namespace's own), its class's statics, an instance method's own fields and methods --
+  not the caller's. `def byScale(w: int = scale)` beside a module `scale` of 100, called from
+  a def with a local `scale` of 7, got 7; it gets 100. The same holds for a struct field's
+  initializer at an implicit constructor. The declaration's scope holds the receiver, the
+  parameters declared BEFORE the default and (for a field initializer) the fields before it
+  (Sean, 2026-12-02). Three of those this route does not write yet, and refuses by name as
+  NOT YET SUPPORTED: the receiver (`by: int = .step`, a bare field, a bare method) on any
+  value but the caller's own `this` in a method of the same type (V said "undefined ident:
+  `self`", or read the caller's field of the name without a word); an earlier parameter of
+  the same def (`b: int = a`); an earlier sibling field in an initializer. Refused by the
+  language, and never read as an outer name: a default naming a LATER parameter or itself, an
+  initializer naming a later field (`def f(w: int = scale, scale: int = 5)` beside a module
+  `scale` read the module's). Refused as before: a name the caller has a local of and V
+  would read there; a default that comes back to itself; and, when the receiver's type is
+  not known, a method name two types declare with different defaults (the first type's was
+  written for both). A default is also converted
+  into its parameter's type as a written argument is: a struct default at an interface
+  parameter is a copy (it was passed as it stood, and the module's struct changed through the
+  parameter), an int default at a float parameter is said. (The Zig route's half of the same
+  ruling is open.)
+- **Fixed:** V route: a field read through a `this`-rooted chain (`.k.pet`) is typed by its
+  own object. It was typed by the ENCLOSING class's field of the last name, so a method on it
+  was called by another type's entry (and filled with that type's default).
 - **Fixed:** V route: a class's `static var` -- read and written bare inside its class, as
   `Class.name` anywhere -- is one variable of the program; it was emitted as a field of the
   struct and V refused every use (BUG-856).

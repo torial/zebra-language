@@ -3860,6 +3860,142 @@ Zig route does not build yet (an interface and an enum in a namespace, `Ns.Class
 and against the Zig run's the day there is one; the five refusals. Watched red with the
 compiler from before the lowering.
 
+## A type named with one capital letter (BUG-807, 2026-12-02)
+
+V keeps a name of one capital letter for a generic parameter. It refuses an enum, a union or an
+interface of such a name; a struct or a class it takes, and then a generic function whose
+parameter has that name gets no specialization when the call infers the type (vlang/v#33201:
+`struct T` beside `fn id[T]`, `id(T{})`). The emitter calls its runtime by inference, and the
+runtime's generic functions are written over K, T and V -- so `struct T` with a `List(T)` and
+a `T?` was emitted without a word and died in the C compiler. The runtime cannot step aside:
+V says "generic parameter name needs to be exactly one char".
+
+The runtime's generic STRUCTS -- the tuples, `ZTuple3[A, B, D]` -- carry three more letters,
+and V has a second fault there (vlang/v#33210): a type named like a generic struct's parameter
+is read where the parameter stands, in every instantiation, explicit ones too. Beside `sig A`
+the first element of any `(int, str)` printed as `fn (i64) i64`, silently; beside `struct A`,
+`print(t.0)` of one was a C error.
+
+`checkTypeLetters` refuses by name with the fix: a struct, class or sig named over one of those
+six letters, an enum, union or interface of any one capital letter. `struct S` and `sig F` go
+through, since V takes them and nothing in the runtime is written over S or F.
+
+- **A refusal narrowed on a measurement, and widened again the same day.** The first cut
+  refused all six on the runtime's text. The V tier then showed three programs that had run
+  with a `struct K`, and a matrix of 120 programs (six letters, struct and class, ten uses)
+  found a failure behind T, K and V and none behind A, B or D; those three were let through.
+  The matrix used each type in tuples of *itself*. The fault is in tuples of *other* types,
+  when an element is used by its type -- which the row written to pin the narrowing found
+  through a `sig D`, and the upstream review found for a struct. A measurement says what the
+  measured programs do; the runtime's text said what V could confuse, and was the better
+  guide. The row keeps that program now, and a NOTE fires the day V builds either case.
+- **K is refused at the declaration** although `List(K)` and `K?` build: it fails as a map's
+  value, and a name that builds until it meets a map is worse than one refused where it is
+  written.
+
+`sig C` is refused for another reason: `type C = fn ...` is V's "expected name", `C` being its C
+namespace there (a struct or class C builds). The same pass refuses a type of
+any kind named without a capital first: Zebra takes `struct pt`, V says "struct name `pt` must
+begin with capital letter". A `type n = int` is written away before V sees a name, and builds.
+
+- **Why not rename the type in the emitted file.** The entry offered a mangle. The emitter keys
+  several tables by the V spelling of a type (`isUnionName(core)` on a spelled `?&Name`), so the
+  rename has to happen in the tree before every pass, a walker over every expression that names
+  a type. For a name almost nobody gives a type, a refusal that says "a longer name" is the
+  step in proportion; the mangle is still open if a program ever needs it.
+- **The seam.** The six letters are written in the emitter and used in `zebra_rt.v`. v_check's
+  `type-letter` row derives the runtime's from its text and holds the two equal, so a runtime
+  generic over a new letter turns the row red instead of bringing the old failure back.
+- **Lifting it.** The row builds two hand-written V files on every run -- a one-letter enum,
+  and #33201's repro -- and says in its line the day either builds. It never fails on them: a
+  V that fixed its bug must not turn our gate red.
+
+## A default argument stands where it is declared (2026-12-02)
+
+A default is written at the call (named arguments are reordered there and the missing ones
+filled), so it was rendered by the emitter as it stood at the call: the CALLER's locals, fields,
+class and module. `def byScale(w: int = scale)` beside a module `scale` of 100, called from a
+def with a local `scale` of 7, got 7 -- dynamic scope, on both routes. The ruling is the
+declaration's scope; this is the V half.
+
+- **How.** `noteSigs` records with every signature where it was declared (`FnSig.home`: the
+  module -- a namespace's own once lowered -- the class with its static defs, and for an
+  INSTANCE method the type's fields and methods). At the call, `defaultStr` renders the default
+  in a nested emitter moved there (`enterModule(home)`, the class, no local, no parameter). A
+  literal needs no scope and takes the old path.
+- **Scope is the declaration's; position is the caller's.** The nested emitter takes the
+  caller's `in_cond` (a default in a `while` condition hoists no line: the first cut hoisted
+  it and the default was read once for the whole loop), the caller's temporary numbers (two
+  defaults of one statement get two names) and puts a temporary's line where the caller's
+  would go. It takes none of the caller's cells: a local a lambda shares is the caller's.
+- **What has no home.** A lambda's parameter default: the lambda is declared inside the def
+  that calls it, and its default keeps that def's scope.
+- **A constructor's and a static's default have no receiver**, so a bare name there goes past
+  the fields (as a static's body does): `cue init(n0: int = scale)` in a class with a field
+  `scale` reads the module's.
+- **A default is an argument.** It goes through `coerced` into its parameter's type, as a
+  written argument does, in the declaration's scope: a struct default at an interface
+  parameter is a copy (`def hear(a: Animal = ant)` passed the module's `ant` itself, and the
+  def changed it), an int default at a float parameter is said (V: "cannot use `i64` as
+  `f64`").
+- **What a call cannot give a default is refused by name** -- decided by FLAGS the nested
+  emitter sets where a name is resolved, never by reading the rendered text (the first cut
+  looked for the word `self` in it, and refused a module var named `self`, a field named
+  `self` and a string that said it):
+  - *the receiver* (`by: int = .step`, a bare field, a bare method call). The text says
+    `self`, which is right exactly when the call is on the caller's own `this` from a method
+    of the same type (`.grow()`, `grow()`): written then, refused on any other receiver. V
+    said "undefined ident: `self`" from a def without one, and from a method of another type
+    it read the CALLER's field of that name without a word. The language allows it (Sean,
+    2026-12-02: `.step` in a default is the callee's receiver, whoever calls), so the refusal
+    says NOT YET SUPPORTED on this route; writing the receiver's own text in (`b.grow()` ->
+    `b.step`) needs the receiver bound once, and is the next cut's.
+  - *a parameter of the same def*, named or called (`def f(a: int, b: int = a)`, `n: int =
+    h(1)` beside a parameter `h`): the parameter has no name at the call. Both routes read the
+    caller's `a` or failed. Ruled the same day: a default sees the parameters declared BEFORE
+    it and no other. An EARLIER one is the language's, refused here as NOT YET SUPPORTED (it
+    needs the earlier argument bound once; the next cut's). A LATER one, or the default's
+    own parameter, is refused by the language -- and never read as the outer name in its
+    place (`def f(w: int = scale, scale: int = 5)` beside a module `scale` read the
+    module's before). A struct field's initializer that names a sibling field is the same
+    pair at an implicit constructor, said in the program's words ("the initializer of the
+    field h of Box names the field w"): an earlier field not yet supported, a later one
+    refused. The two wordings are held apart by the row: the first three must say "not yet
+    supported", the last three must not.
+  - *a caller's local of the name*: a name the declaration's scope lacks (`-c` accepts
+    `def f(b: int = zz)` with no `zz` in sight), or a def the default calls that the caller
+    shadows (a parameter `base` beside `def base()`: V's "ambiguous call"). A local the
+    emitter RENAMED (`base_v`, a lambda local beside the def) is no such name.
+  - *itself*: `def a(x: int = b())` beside `def b(y: int = a())` has no end; the emitter kept
+    a stack of the defaults it is inside. (`zebra -c` and the Zig route overflow their stack
+    on the pair.)
+  - *the wrong type's*: a method's shared `.name` entry is the first declaring type's. With
+    the receiver's type unknown (`mk().grow()` through a lambda) a Dog's `grow()` was filled
+    with Cat's default. Refused when two types that could take the call have defaults that
+    are not one literal; a typed receiver uses its own entry and is not refused. (What the
+    emitter believes about a receiver's type can still be wrong: a lambda local that shadows
+    a def is typed by the def's return, and a name bound a second time in a sibling block
+    keeps the first binding's type. Both stand without any default and are filed.)
+- **A refusal speaks the program's names**: `Box.grow`, `Box's constructor`, the field of a
+  struct -- not `new_box` or `box_make` -- with the declaring file and the line of the def (a
+  parameter carries no line of its own). One whose cause is the declaration alone (a
+  parameter, itself) is said once; one that depends on the call names the calling file.
+- **Not this batch, and silent.** A reference argument built in place is bound to a temporary
+  on a line BEFORE the statement, a default's as a written one's -- so in a `while` condition,
+  after `and` / `or`, in an `orelse`, a `catch` or the untaken side of an `if(c, a, b)` it is
+  built once, or built when it should not be (`while i < 3 and total() > 0` with `xs:
+  List(int) = mk()`: `mk()` runs once). The default's own lines obey `in_cond`; this hoist is
+  `argsBySig`'s, and the same with the argument written out.
+- **Not this batch.** A default of a `sig` type's parameter is not filled at a call through
+  the value (V: "expected 2 arguments, but got 1"); a binder that is no `var` (a loop
+  variable, an `as` binding) named like a module var is not renamed ("variable `scale`
+  shadows a global variable"); an argument that binds a temporary inside an expression-bodied
+  lambda has its line hoisted out of the closure. All three stand without any default.
+- **The row** (`default-scope`) holds a program with a caller's local, field, parameter and
+  module var under every name a default reads, against sixteen lines worked by hand, then nine
+  programs refused once by name and six look-alikes that must run. The Zig route is no
+  control until its half lands: the row says what the Zig route does and never fails on it.
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since
