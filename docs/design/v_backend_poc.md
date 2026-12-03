@@ -4028,11 +4028,96 @@ binds goes inside that test. **An `if` whose condition leads with an if-expressi
 refuses it at any depth of parentheses ("assign it to a variable first"), though it takes
 the same text in a `for` and after `!`; the condition is bound.
 
-**Still open (SILENT, reported 2026-12-03):** a temporary outside the places above is still
-bound before its statement, and so before the operands that stand to its LEFT in it. `note("a",
-1) + push(mkNote("b"), 2)`, where both calls write a log, logs `ab` on the Zig route and `ba`
-here. The cure is to bind every earlier operand of the statement that has an effect once any
-later one binds a line; nothing does that yet.
+**The operand to the LEFT** of a bound line (reported 2026-12-03 as still open: `note("a", 1) +
+push(mkNote("b"), 2)` logged `ba`) is BUG-881, fixed the same day: the next section.
+
+## One expression, no order: operands bound where the order matters (BUG-881, BUG-882, 2026-12-03)
+
+Zebra evaluates an expression left to right: operands, a receiver before its arguments,
+arguments in parameter order, a store's target before its value. V does not. It writes one
+Zebra expression as one C expression and the C compiler chooses; V's own manual says so
+("Parameter evaluation order": not guaranteed, may change in V 1.0). Measured on V 0.5.2:
+
+| | tcc | clang | gcc 13.3 |
+|---|---|---|---|
+| `add(note('a'), note('b'))`: the calls run | a b | a b | **b a** |
+| three arguments | a b c | a b c | **c b a** |
+| a receiver and its argument | receiver first | receiver first | **argument first** |
+| `g + bump()`, bump changes g: g is read | **after** | before | **after** |
+
+So the first report -- a line bound before its statement runs before the operands to its LEFT
+-- was the visible corner of a wider thing: under gcc every call with two effects in its
+arguments ran them backwards with no bound line anywhere, and under tcc (the Windows gates'
+compiler) a module var read to the left of a call that changes it was read late. The Windows
+gates could see neither. The emitter now relies on NO order inside one V expression.
+
+**The rule.** Every operand of a site that has an order (an operator's two sides, a call's
+arguments, a receiver and its arguments, a literal's elements, an interpolation's holes, an
+index store's object / index / value, a slice's bounds, a chained comparison) has a kind:
+
+| kind | what it is | examples |
+|---|---|---|
+| inert | nothing later in the statement can change what it reads, and it changes nothing | a literal, a lambda, `this`, a local no lambda shares, a name of reference type, a module const, a struct local whose type has no changing method (and a field of one), arithmetic and read-only builtins on those |
+| a read | reads a place a call could change | a field of an object, an element, a module VAR, a static, a local a lambda shares, a struct local whose own method may change it, a builtin that only reads (`count`, `at`, `substring`, ...) on a runtime type |
+| an effect | may run the program's code or change a container | any other call, an operator or an index on a type of the program's (a cue is a call), a hole that shows such a type, anything not known |
+
+An effect standing open is bound to a temporary (`zoN := ...`) before any later operand that
+is not inert; a read standing open is bound before any later effect; reads among themselves
+and inert operands are never bound; a line written for any other reason binds whatever is
+open. A receiver, and the object a field is stored into, is bound `mut`. `opHow` computes the
+kind in one walk of the expression and asks a type only of leaves (the first form asked the
+type of both sides at every level of an operator chain: cubic in a long `a + b + c + ...`).
+A site's LAST operand is asked its kind only when something stands open that the answer could
+bind (`seqLive`); a name is answered first (`identHow`); and the emitter's name predicates
+(`isClassName` and its four siblings), which the walk asks of every leaf, read an index beside
+each list where they walked the list.
+
+`seqOpen` / `seqSee` / `seqFlush` are the mechanism: a site opens each operand's text as it
+renders it, and what it reads back (`seqText`) is the text or, once bound, the temporary's
+name. Text built with holes for operands not yet settled carries marks (`opStr`), replaced by
+`opsDone`; a mark that reaches a written line is refused by name (the emitter's own
+bookkeeping), never emitted. `lazyStr` gives a place that may not run its own base, so a line
+caught there binds nothing outside it.
+
+**What else the order needed.**
+
+- A compound assignment reads its target first: `g += bump()` is `zo := g` / `g = zadd(zo,
+  bump())` when the target is a place a call can change. V's own `x op= e` reads x after e.
+- A store into a field of something computed (`box("a", b).v = e`, `bs[i()].v = e`) has that
+  something first.
+- A string or a number that stands in a changeable place and is a receiver is read before its
+  arguments run (`gs.indexOf(chg("o"))`).
+- A numeric range's bound is fixed when the loop begins (`for i in a.to(b)`, `a..b`): V's
+  `for i := a; i < b;` tests b on every pass, the Zig route writes `const _stop_i = b`. A body
+  that grew the bound never ended. A literal and a constant's name stay in the head.
+- A value with no statement of its own: a module var's and a static var's lines go where the
+  value is set (`zglobals_init`); a field default's, and a const's, into a function called
+  where the value stands (`f1 i64 = fn () i64 { zo1 := ...; return ... }()`). Before, the
+  line landed at the file's top level or inside the struct's body and V refused the file
+  under "nothing refused".
+- A default argument that binds a line flushes what stands open before its own lines.
+
+**BUG-882** rode along because the same statement-level binding exposed it: a long `and` /
+`or` chain whose later operand bound a line. (Its entry has the account.)
+
+**The cost in emitted code**, the engine's game through the V route (`mm_gui_demo` with
+physics and render_system): 49,018 lines before, 49,864 after; 827 operand temporaries (`zoN`) and 41 fixed loop bounds (`zhN`), none before. The emit itself costs 8.5 percent more CPU (`bench_ab.py`, two pairs each way so the launch order cannot be read as the build; 12 percent by the minima): a cost per site, not a walk that grows with the expression -- 30,000 two-operand statements cost 13 percent more, half as many the same, and the engine's own emit was the first place a superlinear walk would have shown. Most of the 827 stand before a call to one of the program's own functions or constructors, which the rule must take for an effect because nothing says otherwise. A purity table for the program's functions (reads no changeable place, calls only such functions) would remove most of them; it is not built.
+
+**Witnesses.** `tools/v_check.sh` rows `operand-order` and `long-chain` (seven fixtures,
+each with hand-worked lines: the Zig route's output is the comparison, the hand-worked lines
+are the control on both). The Windows rows run tcc, which runs arguments left to right, so
+the gcc half of this is NOT gated here: it is witnessed by hand in WSL (`tools/v_order_witness.sh`, gcc 13.3 and clang, V 0.5.2: all seven fixtures as the Zig route's under both; pointed at 96f4c4c's compiler the same tool is red on every one under gcc -- 24 of 30, 10 of 14, 14 of 20, 12 of 21, 17 of 19, 1 of 6, 4 of 5 lines -- and its own control, a plain V program that must log `ba` under gcc and `ab` under clang, runs first every time). A gate under
+gcc is the armour this seam still lacks.
+
+**Not covered** (each reported):
+
+- a name of reference type that a later call REASSIGNS (`cnt(gl, reset(0))` with `gl` a module
+  list): a plain reference place is inert by rule, since V wants the place and not a copy for
+  `mut`; the read is late.
+- a struct in a plain place as a receiver whose argument changes it.
+- a struct built by named fields: V runs the fields in the struct's declaration order, so
+  effectful arguments and effectful defaults interleave differently from the Zig route.
+- a three-tuple read by position on this route (a separate failure: `ZTuple3`'s `f2`).
 
 ## If the branch ever merges to main
 

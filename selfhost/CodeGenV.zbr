@@ -262,6 +262,12 @@ class VGen
     var depth: int
     var refused: List(str)
     var class_names: List(str)
+    # an index beside each list of type names (the predicates ask it; the lists keep their order)
+    var class_ix: HashMap(str, bool)
+    var struct_ix: HashMap(str, bool)
+    var enum_ix: HashMap(str, bool)
+    var union_ix: HashMap(str, bool)
+    var iface_ix: HashMap(str, bool)
     var struct_names: List(str)   # value types: V structs by value
     var enum_names: List(str)
     var union_names: List(str)    # V sum types over per-variant structs
@@ -324,6 +330,7 @@ class VGen
     var fn_region_base: int           # region_depth at the enclosing function's entry: a return / raise pops down to it
     var loop_region_base: int         # region_depth at the innermost loop's entry: a break / continue pops down to it
     var global_modules: HashMap(str, List(str))   # a module-level var's name -> the module stems that declare it
+    var var_globals: HashMap(str, bool)           # a module-level name that some module declares as a VAR (a const is in global_modules too)
     var iface_names: List(str)        # the interfaces: V interfaces, their values pointers to classes
     var sig_names: List(str)          # the sig types: a lambda passed as one is cast to its name
     var emitted_globals: List(str)    # every module-level const / var as emitted: a local of that name is renamed (V's one namespace)
@@ -334,6 +341,10 @@ class VGen
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var captured: List(str)           # the body's lines while capturing
     var lazy_lines: List(str)         # BUG-869: the lines the last lazyStr() caught (read before the next render)
+    var seq_texts: List(str)          # BUG-881: the operands rendered and not yet used, in the order they are evaluated
+    var seq_names: List(str)          # each one's temporary once bound; "" / "v" / "+" / "w" not yet (an effect / a read / an effect bound `mut` / a read bound `mut`), "-" never
+    var seq_base: int                 # operands below this stand outside the place being caught (lazyStr)
+    var pair_l: str                   # pairStr's left operand, as it must be read after the right was rendered
     var all_field_types: HashMap(str, str)  # `Name.field` -> the V type, every class and struct
     var local_names: List(str)        # the params and locals declared so far in the enclosing def (they shadow a field)
     var fn_locals: List(str)          # the locals of the enclosing def declared with a lambda: a bare call of one calls IT
@@ -391,6 +402,11 @@ class VGen
         .depth = 0
         .refused = List(str)()
         .class_names = List(str)()
+        .class_ix = HashMap(str, bool)()
+        .struct_ix = HashMap(str, bool)()
+        .enum_ix = HashMap(str, bool)()
+        .union_ix = HashMap(str, bool)()
+        .iface_ix = HashMap(str, bool)()
         .struct_names = List(str)()
         .enum_names = List(str)()
         .union_names = List(str)()
@@ -447,12 +463,17 @@ class VGen
         .capturing = false
         .captured = List(str)()
         .lazy_lines = List(str)()
+        .seq_texts = List(str)()
+        .seq_names = List(str)()
+        .seq_base = 0
+        .pair_l = ""
         .fn_names = List(str)()
         .global_inits = List(str)()
         .region_depth = 0
         .fn_region_base = 0
         .loop_region_base = 0
         .global_modules = HashMap(str, List(str))()
+        .var_globals = HashMap(str, bool)()
         .iface_names = List(str)()
         .sig_names = List(str)()
         .emitted_globals = List(str)()
@@ -606,6 +627,14 @@ class VGen
         return r
 
     def line(s: str)
+        if .seq_texts.count() > .seq_base
+            .seqFlush()
+        .lineBare(s)
+
+    def lineBare(s: str)
+        if s.contains("\x01")
+            # an operand's mark (opStr) that no opsDone replaced: the text was written early
+            .refuseOnce("the emitter's own bookkeeping (BUG-881): an operand's mark reached a written line in " + .current_file)
         var out: str = ""
         var i: int = 0
         while i < .depth
@@ -626,6 +655,348 @@ class VGen
         else
             .sb.append(out)
 
+    # BUG-881. The operands of one expression are evaluated left to right, and a line one
+    # of them binds is written BEFORE the statement: without more, it runs before every
+    # operand to its left. `three(note("a"), note("b"), push(mk("c"), 2))` logged c a b;
+    # `log + "|" + push(mk("b"), 2).toString()` read `log` after mk had written it. So a
+    # site that renders several operands OPENS each one as it is rendered (seqOpen), and
+    # the first line written while operands are open (line -> seqFlush) binds every open
+    # one to a temporary, in order, before itself. The site reads each operand back
+    # (seqText: the temporary, or the text as rendered) and closes them (seqCut). Nothing
+    # is bound in a statement that binds no line, which is nearly all of them.
+    # A literal, a lambda and `this` are never bound ("-"), nor a plain place holding a
+    # reference (the same object whenever it is read). A place that may not run (lazyStr)
+    # raises seq_base: a line caught inside it binds nothing outside it.
+    def seqOpen(s: str, how: str): int
+        .seqSee(how)
+        .seq_texts.add(s)
+        .seq_names.add(how)
+        return .seq_texts.count() - 1
+
+    # An operand has just been rendered (how: its kind) and wrote no line of its own, or
+    # the open operands would be bound already. V leaves a call's arguments to the C
+    # compiler's order and C leaves an operator's operands the same way (gcc runs arguments
+    # right to left; tcc reads a variable after a call to its right), so what must come
+    # first is bound here: an effect standing open before any read or effect, a read
+    # standing open before an effect. Reads among themselves need no order.
+    def seqSee(how: str)
+        if how == "-"
+            return
+        var i: int = .seq_base
+        while i < .seq_texts.count()
+            var h: str = .seq_names.at(i)
+            if h == "" or h == "+" or ((h == "v" or h == "w") and how != "v")
+                .seqFlush()
+                return
+            i = i + 1
+
+    # whether anything stands open that a later operand could cause to be bound: when
+    # nothing does, that operand's kind decides nothing and is not asked
+    def seqLive(): bool
+        var i: int = .seq_base
+        while i < .seq_texts.count()
+            var h: str = .seq_names.at(i)
+            if h == "" or h == "+" or h == "v" or h == "w"
+                return true
+            i = i + 1
+        return false
+
+    # a receiver, or the object a field is stored into: seen as what it is, bound as `mut`
+    # (a method may change it; V stores a field through a `mut` name only)
+    def seqOpenRecv(s: str, e: Expr): int
+        var how: str = .opHow(e)
+        if how == "-"
+            how = "v"
+        .seqSee(how)
+        .seq_texts.add(s)
+        if how == "v"
+            .seq_names.add("w")
+        else
+            .seq_names.add("+")
+        return .seq_texts.count() - 1
+
+    def seqText(i: int): str
+        var nm: str = .seq_names.at(i)
+        if nm != "" and nm != "-" and nm != "+" and nm != "v" and nm != "w"
+            return nm
+        return .seq_texts.at(i)
+
+    def seqCut(mark: int)
+        if .seq_texts.count() <= mark
+            return
+        if mark == 0
+            .seq_texts.clear()
+            .seq_names.clear()
+            return
+        var kt = List(str)()
+        var kn = List(str)()
+        var i: int = 0
+        while i < mark
+            kt.add(.seq_texts.at(i))
+            kn.add(.seq_names.at(i))
+            i = i + 1
+        .seq_texts = kt
+        .seq_names = kn
+
+    def seqFlush()
+        var i: int = .seq_base
+        while i < .seq_texts.count()
+            var how: str = .seq_names.at(i)
+            if how == "" or how == "+" or how == "v" or how == "w"
+                .tmpN = .tmpN + 1
+                var zn: str = "zo" + .tmpN.toString()
+                .seq_names.set(i, zn)   # before the line is written: it must not flush again
+                if how == "+" or how == "w"
+                    .lineBare("mut " + zn + " := " + .seq_texts.at(i))
+                else
+                    .lineBare(zn + " := " + .seq_texts.at(i))
+                .local_names.add(zn)
+            i = i + 1
+
+    # An operand's kind. "-" inert: nothing that runs later in the statement can change what
+    # it reads, and it changes nothing (a literal, a lambda, a local no call can reach,
+    # arithmetic on those) -- never bound. "" an effect: it may call into the program or
+    # change a container (any call but a builtin that only reads; an operator or an index
+    # on a type of the program's, since a cue is a call; a hole that shows one). "v" a
+    # read: a field, an element, a module var, a builtin that only reads. What is not
+    # known is an effect, which costs a temporary and is never wrong. One walk, and no
+    # type asked of an operator chain (its type walks the chain again).
+    def opHow(e: Expr): str
+        branch e
+            on Expr.ident as id0
+                return .identHow(id0.name, e)
+            else
+                pass
+        if isLiteralExpr(e) or isLambdaExpr(e) or isThisExpr(e)
+            return "-"
+        if isPlainPlace(e)
+            var pt: str = .vTypeOf(e)
+            if pt.startsWith("&") or pt.startsWith("?&")
+                return "-"   # the reference itself (and V wants the place, not a copy, for `mut`)
+        branch e
+            on Expr.ident as id
+                return .identHow(id.name, e)
+            on Expr.member as m
+                var owner: str = .staticOwner(m.object)
+                if .isEnumName(owner) or .isUnionName(owner)
+                    return "-"
+                var mot: str = .vTypeOf(m.object)
+                if (.isStructName(mot) and not .isHeapName(mot)) or (m.member == "len" and isValueV(mot))
+                    return .opHow(m.object)   # a field of a struct VALUE, a string's length: as changeable as the value, no more
+                return kindJoin("v", .opHow(m.object))
+            on Expr.call as c
+                var k: str = ""
+                var pure: bool = false
+                branch c.callee
+                    on Expr.member as cm
+                        var cowner: str = .staticOwner(cm.object)
+                        if cowner == "Math"
+                            pure = true
+                            k = "-"
+                        else if .isClassName(cowner) or .isStructName(cowner) or .isModuleIdent(cm.object)
+                            pure = false
+                        else
+                            var rt: str = .vTypeOf(cm.object)
+                            if rt != "" and not .userTypeV(rt) and not anyLambdaArg(c.args) and isReadMethod(cm.member)
+                                pure = true
+                                if isValueV(rt)
+                                    k = .opHow(cm.object)   # of a string or a number: the value alone decides it
+                                else
+                                    k = kindJoin("v", .opHow(cm.object))
+                    else
+                        pass
+                if not pure
+                    return ""
+                for a in c.args
+                    k = kindJoin(k, .opHow(a.value))
+                return k
+            on Expr.index as ix
+                var ixt: str = .vTypeOf(ix.object)
+                if .userTypeV(ixt)
+                    return ""
+                if isValueV(ixt)
+                    return kindJoin(.opHow(ix.object), .opHow(ix.index))   # a string's element
+                return kindJoin("v", kindJoin(.opHow(ix.object), .opHow(ix.index)))
+            on Expr.slice as sl
+                var sk: str = .opHow(sl.object)
+                if not isValueV(.vTypeOf(sl.object))
+                    sk = kindJoin("v", sk)
+                if sl.start as st
+                    sk = kindJoin(sk, .opHow(st))
+                if sl.stop_ as sp
+                    sk = kindJoin(sk, .opHow(sp))
+                return sk
+            on Expr.binary as b
+                return kindJoin(.operandHow(b.left), .operandHow(b.right))
+            on Expr.unary as u
+                return .operandHow(u.operand)
+            on Expr.cast as ca
+                return .opHow(ca.expr)
+            on Expr.to_non_nil as tn
+                return .opHow(tn.expr)
+            on Expr.is_nil as isn
+                return .opHow(isn.expr)
+            on Expr.type_check as tc
+                return .opHow(tc.expr)
+            on Expr.orelse_ as oe
+                return kindJoin(.opHow(oe.expr), .opHow(oe.fallback))
+            on Expr.catch_ as ce
+                return kindJoin(.opHow(ce.expr), .opHow(ce.fallback))
+            on Expr.if_expr as ie
+                return kindJoin(.opHow(ie.cond), kindJoin(.opHow(ie.then_expr), .opHow(ie.else_expr)))
+            on Expr.string_interp as si
+                var ik: str = "-"
+                for part in si.parts
+                    branch part
+                        on StringPart.expr_ as ex
+                            ik = kindJoin(ik, .operandHow(ex))   # (a hole shows its value: a toString of the program's is a call)
+                        else
+                            pass
+                return ik
+            on Expr.list_lit as ll
+                var lk: str = "-"
+                for el in ll.elems
+                    lk = kindJoin(lk, .opHow(el))
+                return lk
+            on Expr.tuple_lit as tl
+                var tk: str = "-"
+                for el in tl.elems
+                    tk = kindJoin(tk, .opHow(el))
+                return tk
+            on Expr.set_lit as sl2
+                var stk: str = "-"
+                for el in sl2.elems
+                    stk = kindJoin(stk, .opHow(el))
+                return stk
+            on Expr.chained_cmp as cc
+                var ck: str = "-"
+                for el in cc.operands
+                    ck = kindJoin(ck, .operandHow(el))
+                return ck
+            else
+                return ""
+
+    # a name's kind
+    def identHow(name: str, e: Expr): str
+        var pt: str = .vTypeOf(e)
+        if pt.startsWith("&") or pt.startsWith("?&")
+            return "-"   # the reference itself (and V wants the place, not a copy, for `mut`)
+        if .isLocalName(name)
+            if .isCell(name) or .isMutStruct(pt)
+                return "v"   # a local a lambda shares; a struct local whose own method may change it
+            return "-"
+        if (.isGlobalName(name) and .var_globals.get(name) != nil) or .staticVarOf(.current_class, name) != ""
+            return "v"
+        return "-"   # a function's name, a constant
+
+    # an operator's operand: a value of a type of the program's makes the operator a call
+    # (a cue); asked of the leaves only, never of a chain
+    def operandHow(e: Expr): str
+        branch e
+            on Expr.binary
+                return .opHow(e)
+            on Expr.unary
+                return .opHow(e)
+            on Expr.cast
+                return .opHow(e)
+            on Expr.int_lit
+                return "-"
+            on Expr.float_lit
+                return "-"
+            on Expr.bool_lit
+                return "-"
+            on Expr.char_lit
+                return "-"
+            on Expr.string_lit
+                return "-"
+            on Expr.nil_
+                return "-"
+            else
+                if .userTypeV(.vTypeOf(e))
+                    return ""
+                return .opHow(e)
+
+    def userTypeV(t0: str): bool
+        var t: str = t0
+        if t.startsWith("?")
+            t = t.substring(1, t.len)
+        if t.startsWith("&")
+            t = t.substring(1, t.len)
+        return .isClassName(t) or .isStructName(t) or .isIfaceName(t)
+
+    # the strongest kind among a call's arguments: what a receiver must come before
+    def argsHow(args: List(Arg)): str
+        var out: str = "-"
+        for a in args
+            var h: str = .opHow(a.value)
+            if h == ""
+                return ""
+            if h == "v"
+                out = "v"
+        return out
+
+    # a call to user code is about to be written: an open operand that reads a place the
+    # call could change is bound now (and every open operand with it, to keep their order)
+    def seqCall()
+        .seqSee("")
+
+    # a numeric range's head. The start, then the bound, each once: V's `for i := a; i < b;`
+    # tests b on every pass, where Zebra's range has its bound when the loop begins (a body
+    # that grew the bound never ended; a bound with an effect ran it every pass). BUG-881.
+    def rangeHead(v: str, lo: Expr, hi: Expr)
+        var rm: int = .seq_texts.count()
+        var los: str = .exprStr(lo)
+        .seqOpen(los, .opHow(lo))
+        var his: str = .exprStr(hi)
+        var hk: str = .opHow(hi)
+        .seqSee(hk)
+        los = .seqText(rm)
+        .seqCut(rm)
+        # (the Zig route: `const _stop_i: i64 = n`. Left in the head: a literal, and a
+        # constant's name -- a local is not one, the body may assign it)
+        var keep: bool = isLiteralExpr(hi)
+        if not keep and hk == "-"
+            branch hi
+                on Expr.ident as hid
+                    keep = not .isLocalName(hid.name)
+                else
+                    pass
+        if not keep
+            .tmpN = .tmpN + 1
+            var zh: str = "zh" + .tmpN.toString()
+            .line(zh + " := " + his)
+            his = zh
+        .line("for " + v + " := i64(" + los + "); " + v + " < " + his + "; " + v + "++ {")
+
+    # two operands in order: the right one's text returned, the left one's in .pair_l
+    # (read it before the next render)
+    def pairStr(l: Expr, r: Expr): str
+        var ls: str = .exprStr(l)
+        var k: int = .seqOpen(ls, .opHow(l))
+        var rs: str = .exprStr(r)
+        if .seqLive()
+            .seqSee(.opHow(r))
+        .pair_l = .seqText(k)
+        .seqCut(k)
+        return rs
+
+    # an operand written into a text still being built (a literal's elements, an
+    # interpolation's holes): opened, and a mark returned in its place; opsDone puts each
+    # operand's text, or its temporary, where its mark stands. The text between must not
+    # be read for its content before then.
+    def opStr(s: str, e: Expr): str
+        var k: int = .seqOpen(s, .opHow(e))
+        return "\x01" + k.toString() + "\x02"
+
+    def opsDone(text: str, mark: int): str
+        var out: str = text
+        var i: int = mark
+        while i < .seq_texts.count()
+            out = out.replace("\x01" + i.toString() + "\x02", .seqText(i))
+            i = i + 1
+        .seqCut(mark)
+        return out
+
     # BUG-869. An expression rendered for a place that may not run, or may run again: a
     # loop's condition, the fallback of `orelse` / `catch`, an arm of `if(c, a, b)`, a
     # lambda's expression body, an assert's message. A render may bind a temporary on a
@@ -640,12 +1011,15 @@ class VGen
     def lazyStr(e: Expr): str
         var outer: List(str) = .captured
         var was: bool = .capturing
+        var base0: int = .seq_base
+        .seq_base = .seq_texts.count()   # BUG-881: a line caught here binds no operand outside the place
         .captured = List(str)()
         .capturing = true
         var r: str = .exprStr(e)
         .lazy_lines = .captured
         .captured = outer
         .capturing = was
+        .seq_base = base0
         return r
 
     # a function's body: captured, and replaced by a stub when any construct
@@ -790,16 +1164,10 @@ class VGen
         return name
 
     def isStructName(name: str): bool
-        for sn in .struct_names
-            if sn == name
-                return true
-        return false
+        return .struct_ix.get(name) orelse false
 
     def isEnumName(name: str): bool
-        for en in .enum_names
-            if en == name
-                return true
-        return false
+        return .enum_ix.get(name) orelse false
 
     # whether a V type reaches the union `un` by value: the union itself, an
     # option of it, or a value struct whose fields do -- a reference (`&`), a
@@ -839,16 +1207,10 @@ class VGen
         return ""
 
     def isUnionName(name: str): bool
-        for un in .union_names
-            if un == name
-                return true
-        return false
+        return .union_ix.get(name) orelse false
 
     def isClassName(name: str): bool
-        for cn in .class_names
-            if cn == name
-                return true
-        return false
+        return .class_ix.get(name) orelse false
 
     def isSigName(name: str): bool
         for n in .sig_names
@@ -1149,10 +1511,7 @@ class VGen
             .refuse("a method with type parameters called on a struct parameter (" + sname + "." + mname + " on `" + recv + "`: copy the parameter to a local first)", span)
 
     def isIfaceName(name: str): bool
-        for n in .iface_names
-            if n == name
-                return true
-        return false
+        return .iface_ix.get(name) orelse false
 
     def isModuleName(name: str): bool
         for mn in .module_names
@@ -1789,11 +2148,13 @@ class VGen
             branch d
                 on Decl.class_ as c
                     .class_names.add(c.name)
+                    .class_ix.set(c.name, true)
                     if vHasCue(c.members, "equals")
                         .cue_equals.set(c.name, true)
                     .noteImpls(c.name, c.ifaces, c.type_params.count() > 0)
                 on Decl.struct_ as st
                     .struct_names.add(st.name)
+                    .struct_ix.set(st.name, true)
                     .struct_decls.set(st.name, st)
                     .noteImpls(st.name, st.ifaces, false)   # (a struct has no type parameters)
                     if vHasCue(st.members, "equals")
@@ -1802,9 +2163,11 @@ class VGen
                         .derived_eq.set(st.name, true)
                 on Decl.enum_ as en
                     .enum_names.add(en.name)
+                    .enum_ix.set(en.name, true)
                     .member_counts.set(en.name, en.members.count())
                 on Decl.union_ as un
                     .union_names.add(un.name)
+                    .union_ix.set(un.name, true)
                     .member_counts.set(un.name, un.variants.count())
                     var uvs = List(str)()
                     for uv in un.variants
@@ -1812,6 +2175,7 @@ class VGen
                     .union_variants.set(un.name, uvs)
                 on Decl.interface_ as di
                     .iface_names.add(di.name)
+                    .iface_ix.set(di.name, true)
                     .iface_decls.set(di.name, di)
                 on Decl.sig_ as sgn
                     .sig_names.add(sgn.name)
@@ -1962,7 +2326,14 @@ class VGen
                     .struct_names.remove(i)   # (Zebra's List.remove takes an index)
                     i = .struct_names.count()
                 i = i + 1
+            # (the index says what the list says: another module's struct of this name stays one)
+            var still: bool = false
+            for sn2 in .struct_names
+                if sn2 == name
+                    still = true
+            .struct_ix.set(name, still)
             .class_names.add(name)
+            .class_ix.set(name, true)
 
     def isHeapName(name: str): bool
         for h in .heap_names
@@ -2006,6 +2377,8 @@ class VGen
                         fresh.add(stem)
                         .def_modules.set(mth.name, fresh)
                 on Decl.var_ as gv
+                    if not gv.is_const
+                        .var_globals.set(gv.name, true)
                     if .global_modules.get(gv.name) as have2
                         have2.add(stem)
                     else
@@ -2124,6 +2497,11 @@ class VGen
     def cloneContext(): VGen
         var g = VGen()
         g.class_names = .class_names
+        g.class_ix = .class_ix
+        g.struct_ix = .struct_ix
+        g.enum_ix = .enum_ix
+        g.union_ix = .union_ix
+        g.iface_ix = .iface_ix
         g.struct_names = .struct_names
         g.enum_names = .enum_names
         g.union_names = .union_names
@@ -2179,6 +2557,7 @@ class VGen
         g.fn_region_base = .fn_region_base
         g.loop_region_base = .loop_region_base
         g.global_modules = .global_modules
+        g.var_globals = .var_globals
         g.iface_names = .iface_names
         g.iface_decls = .iface_decls
         g.ifc_names = .ifc_names
@@ -2529,7 +2908,10 @@ class VGen
 
     def genGlobal(v: DeclVar)
         if v.init_expr != nil
-            var rhs: str = .exprStr(v.init_expr!)
+            # (BUG-881: lazily -- a line the value binds has no statement here, at the file's
+            # top level; it goes where the value is computed)
+            var rhs: str = .lazyStr(v.init_expr!)
+            var glines: List(str) = .lazy_lines
             var gname: str = .globalName(v.name)
             if v.type_ as t
                 var gt: str = .vType(t)
@@ -2537,6 +2919,14 @@ class VGen
                 if gt == "i64" and isIntLit(v.init_expr!)
                     rhs = "i64(" + rhs + ")"
             if v.is_const
+                if glines.count() > 0
+                    # a function called where the value stands: V runs a const's value once
+                    var ct: str = .global_types.get(gname) orelse ""
+                    if ct == ""
+                        ct = .vTypeOf(v.init_expr!)
+                    if ct == ""
+                        .refuse("const " + v.name + " whose value needs a statement of its own and whose type the emitter cannot name (declare it)", v.span)
+                    rhs = "fn () " + ct + " {\n" + joinCaught(glines) + "\treturn " + rhs + "\n}()"
                 .line("const " + gname + " = " + rhs)
             else
                 # a mutable module-level var: V's __global, which the run must
@@ -2570,6 +2960,8 @@ class VGen
                 else
                     .line("\t" + gname + " " + gt2)
                 .line(")")
+                for gl in glines
+                    .global_inits.add(gl.substring(0, gl.len - 1))   # (a caught line is ended; zglobals_init ends it again)
                 .global_inits.add(gname + " = " + rhs)
                 .has_globals = true
         else if .static_decl.get(v.name) as sdn3
@@ -2866,6 +3258,8 @@ class VGen
         .matchN = g.matchN
         var lines: str = g.sb.build()
         if lines != ""
+            if .seq_texts.count() > .seq_base
+                .seqFlush()   # BUG-881: the arguments before this default, before the lines it bound
             if .capturing
                 .captured.add(lines)
             else
@@ -2964,21 +3358,23 @@ class VGen
             # default of an interface-typed field ("field is not reference but default value
             # is reference"), plain or optional: the value is cast to the field's type
             var fdt: str = .vType(f.type_)
+            # (BUG-881: lazily -- a struct's body has no statement for a line the value binds)
+            var dflt: str = .lazyStr(ie)
+            var dlines: List(str) = .lazy_lines
             if .isIfaceSlot(fdt) and .isClassValue(ie)
-                return " = " + fdt + "(" + .exprStr(ie) + ")"
+                return " = " + fieldValueFn(fdt + "(" + dflt + ")", dlines, fdt)
             if .isIfaceSlot(fdt) and .structValueOf(ie) != ""
                 # `var s: Shape = Rect(1, 1)` as a field default: a copy, converted (ifaceBox)
-                var fbox: str = .ifaceBox(fdt, ie, .exprStr(ie))
+                var fbox: str = .ifaceBox(fdt, ie, dflt)
                 if fdt.startsWith("?")
-                    return " = " + fdt + "(" + fbox + ")"
-                return " = " + fbox
+                    return " = " + fieldValueFn(fdt + "(" + fbox + ")", dlines, fdt)
+                return " = " + fieldValueFn(fbox, dlines, fdt)
             # a default that is the type's own zero is left out: V calls it an "unnecessary
             # default value", a warning that -prod makes an error, and no default at all is
             # the same value. (An optional field keeps it: its zero is none, not 0.)
-            var dflt: str = .exprStr(ie)
             if not fdt.startsWith("?") and (dflt == "0" or dflt == "false" or dflt == "''")
                 return ""
-            return " = " + dflt
+            return " = " + fieldValueFn(dflt, dlines, fdt)
         # a container field without an initializer: the empty container, as
         # Zebra's zero value (V wants every reference field initialized; the
         # IDE's GateSpec.argv, 2026-10-15)
@@ -3945,6 +4341,9 @@ class VGen
         var saved_rn = .renames.copy()
         var i: int = 0
         for s in stmts
+            if .seq_texts.count() > .seq_base
+                .refused.add("the emitter's own bookkeeping (BUG-881): an operand was left open across a statement in " + .current_file)
+                .seqCut(.seq_base)
             .genStmt(s)
             # a statement after a return or a raise never runs, and V refuses it
             # ("unreachable code"): not emitted, as the Zig backend does not emit
@@ -4135,9 +4534,17 @@ class VGen
                     on Expr.index as aix
                         var aixt: str = .vTypeOf(aix.object)
                         if aixt.startsWith("&ZList[") or aixt.startsWith("&ZMap[")
+                            var as_m: int = .seq_texts.count()   # BUG-881
                             var aobj: str = .exprStr(aix.object)
+                            .seqOpen(aobj, .opHow(aix.object))
                             var aidx: str = .exprStr(aix.index)
+                            .seqOpen(aidx, .opHow(aix.index))
                             var arhs: str = .coerced(a.value, tt)
+                            if .seqLive()
+                                .seqSee(.opHow(a.value))
+                            aobj = .seqText(as_m)
+                            aidx = .seqText(as_m + 1)
+                            .seqCut(as_m)
                             var aop: str = assignOpV(a.op)
                             var acfn: str = checkedFnFor(compoundBase(a.op))
                             var asized: str = ""
@@ -4168,34 +4575,82 @@ class VGen
                 else if isBareCtor(a.value) and tt != ""
                     .line(.exprStr(a.target) + " " + assignOpV(a.op) + " " + .zeroOf(tt))   # `out = List()`: the target's type
                 else
+                    # BUG-881: the target's own object first (`mk().v = e`), then for a compound
+                    # the target's value (`g += bump()` is g + bump(), g read first), then the
+                    # value. V leaves all three to the C compiler's order.
+                    var compound: bool = assignOpV(a.op) != "="
+                    var tg_m: int = -1
+                    var tg_mem: str = ""   # the target's member, while its object stands open at tg_m
+                    var tgt: str = ""
+                    branch a.target
+                        on Expr.member as tm
+                            var tmt: str = .vTypeOf(tm.object)
+                            if not isPlainPlace(a.target) and tmt.startsWith("&") and .isClassName(tmt.substring(1, tmt.len)) and not isDigits(tm.member)
+                                tg_m = .seqOpenRecv(.exprStr(tm.object), tm.object)   # (`mut`: a field of it is stored)
+                                if compound
+                                    # read and then written: bound, and a place from here on
+                                    .seqFlush()
+                                    tgt = .seqText(tg_m) + "." + vSafe(tm.member)
+                                    .seqCut(tg_m)
+                                else
+                                    tg_mem = vSafe(tm.member)
+                        else
+                            pass
+                    # the place is a name or a field path (or was just made one), so reading
+                    # it and then writing it is the same place twice
+                    var two: bool = isPlainPlace(a.target) or tgt != ""
+                    var rd_m: int = -1
+                    if compound and two and isValueV(tt)
+                        if tgt == ""
+                            tgt = .exprStr(a.target)
+                        var rk: str = "v"
+                        if isPlainPlace(a.target)
+                            rk = .opHow(a.target)
+                        rd_m = .seqOpen(tgt, rk)
                     var rhs: str = .coerced(a.value, tt)
+                    if .seqLive()
+                        .seqSee(.opHow(a.value))
+                    var tread: str = ""    # the target's value as the compound reads it
+                    if rd_m >= 0
+                        tread = .seqText(rd_m)
+                        .seqCut(rd_m)
+                    if tg_mem != ""
+                        tgt = .seqText(tg_m) + "." + tg_mem
+                        .seqCut(tg_m)
+                    if tgt == ""
+                        tgt = .exprStr(a.target)
+                    if tread == ""
+                        tread = tgt
                     if .isRefParamName(a.value) and (tt.startsWith("&") or tt.startsWith("?&"))
                         rhs = "unsafe { " + rhs + " }"   # a reference parameter kept in a field: V's escape rule refuses it plain
                     var cfn: str = checkedFnFor(compoundBase(a.op))
-                    if cfn != "" and tt == "i64" and .vTypeOf(a.value) == "i64" and isPlainPlace(a.target)
-                        # BUG-667: `x += e` is `x = zadd(x, e)`; the place is a name or a
-                        # field path, so reading it twice reads the same thing
-                        var tgt: str = .exprStr(a.target)
-                        .line(tgt + " = " + cfn + "(" + tgt + ", " + rhs + ")")
+                    if cfn != "" and tt == "i64" and .vTypeOf(a.value) == "i64" and two
+                        # BUG-667: `x += e` is `x = zadd(x, e)`
+                        .line(tgt + " = " + cfn + "(" + tread + ", " + rhs + ")")
                     else
                         var csized: str = ""
-                        if cfn != "" and isPlainPlace(a.target)
+                        if cfn != "" and two
                             # BUG-761: `x += e` on a sized x, or with a sized e: checked in the join
                             # (rhs is rendered and, when the value is an integer, already of the
                             # target's type: coerced() widened it -- never render twice)
                             var cvt: str = .vTypeOf(a.value)
                             if vIntKind(cvt) != 0
                                 cvt = tt
-                            csized = intArithStr(cfn, tt, cvt, .exprStr(a.target), rhs, false, isIntLit(a.value))
+                            csized = intArithStr(cfn, tt, cvt, tread, rhs, false, isIntLit(a.value))
                         if csized != ""
-                            .line(.exprStr(a.target) + " = " + csized)
-                        else if vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod and isPlainPlace(a.target)
+                            .line(tgt + " = " + csized)
+                        else if vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod and two
                             .needs_math = true
-                            .line(.exprStr(a.target) + " = " + floatModStr(.exprStr(a.target), rhs, tt))   # BUG-768: V has no `%` on a float
+                            .line(tgt + " = " + floatModStr(tread, rhs, tt))   # BUG-768: V has no `%` on a float
                         else
                             if cfn != "" and (tt == "" or vIntKind(tt) != 0)
                                 .arith_unchecked = .arith_unchecked + 1
-                            .line(.exprStr(a.target) + " " + assignOpV(a.op) + " " + rhs)
+                            if tread != tgt
+                                # the read was bound before the value ran: V's own `x op= e` reads x after e
+                                var aop2: str = assignOpV(a.op)
+                                .line(tgt + " = " + tread + " " + aop2.substring(0, aop2.len - 1) + " (" + rhs + ")")
+                            else
+                                .line(tgt + " " + assignOpV(a.op) + " " + rhs)
             on Stmt.expr as e
                 .genExprStmt(e)
             on Stmt.if_ as i
@@ -5043,7 +5498,7 @@ class VGen
         branch fi.iter
             on Expr.binary as rb
                 if rb.op == BinaryOp.dotdot
-                    .line("for " + v + " := i64(" + .exprStr(rb.left) + "); " + v + " < " + .exprStr(rb.right) + "; " + v + "++ {")
+                    .rangeHead(v, rb.left, rb.right)
                     .depth = .depth + 1
                     .genFilteredBody(fi)
                     .depth = .depth - 1
@@ -5058,7 +5513,7 @@ class VGen
                 branch c.callee
                     on Expr.member as m
                         if m.member == "to" and c.args.count() == 1
-                            .line("for " + v + " := i64(" + .exprStr(m.object) + "); " + v + " < " + .exprStr(c.args.at(0).value) + "; " + v + "++ {")
+                            .rangeHead(v, m.object, c.args.at(0).value)
                             .depth = .depth + 1
                             .genFilteredBody(fi)
                             .depth = .depth - 1
@@ -5128,12 +5583,14 @@ class VGen
             return
         var parts: str = ""
         var first: bool = true
+        var pr_m: int = .seq_texts.count()   # BUG-881: the arguments are operands, left to right
         for a in p.args
             if not first
                 parts = parts + " "
             first = false
-            parts = parts + "\${" + .charText(a, .exprStr(a)) + "}"
-        .line(fnname + "('" + parts + "')")
+            parts = parts + "\${" + .opStr(.charText(a, .exprStr(a)), a) + "}"
+        var pr_all: str = .opsDone(fnname + "('" + parts + "')", pr_m)
+        .line(pr_all)
 
     # A char where text is written (print, an interpolation hole): its text through the
     # runtime, never V's own rune.str() -- that would write an escape char as three bytes.
@@ -5592,11 +6049,12 @@ class VGen
                     if kt == "string"
                         return "zjson_idx(" + jobj + ", " + .exprStr(ix.index) + ")"   # Zebra's j[key]: a result
                     return "zjson_idx_at(" + jobj + ", " + .exprStr(ix.index) + ")"
+                var ix_i: str = .pairStr(ix.object, ix.index)   # BUG-881: the container, then the index
                 if ixt.startsWith("&ZList[")
-                    return .exprStr(ix.object) + ".at(" + .exprStr(ix.index) + ")"   # the runtime's list
+                    return .pair_l + ".at(" + ix_i + ")"   # the runtime's list
                 if ixt.startsWith("&ZMap[")
-                    return .exprStr(ix.object) + ".fetch(" + .exprStr(ix.index) + ")"
-                return .exprStr(ix.object) + "[" + .exprStr(ix.index) + "]"
+                    return .pair_l + ".fetch(" + ix_i + ")"
+                return .pair_l + "[" + ix_i + "]"
             on Expr.binary as b
                 return .binaryStr(b)
             on Expr.unary as u
@@ -5667,11 +6125,15 @@ class VGen
             on Expr.slice as sl
                 var a: str = ""
                 var b: str = ""
+                var sl_m: int = .seq_texts.count()
+                var sl_o: str = .opStr(.exprStr(sl.object), sl.object)   # BUG-881: the object, the start, the stop
                 if sl.start as st
-                    a = .exprStr(st)
+                    a = .opStr(.exprStr(st), st)
                 if sl.stop_ as sp
                     b = .exprStr(sp)
-                return .exprStr(sl.object) + "[int(" + a + ")..int(" + b + ")]"   # int bounds: an i64 bound panics in range under MSVC, with or without -prod (vlang/v#30352)
+                    if .seqLive()
+                        .seqSee(.opHow(sp))
+                return .opsDone(sl_o + "[int(" + a + ")..int(" + b + ")]", sl_m)   # int bounds: an i64 bound panics in range under MSVC, with or without -prod (vlang/v#30352)
             on Expr.cast as ca
                 if .vTypeOf(ca.expr) == "&ZJson"
                     return .coerced(ca.expr, .vType(ca.target))
@@ -5686,12 +6148,13 @@ class VGen
                     return "0"
                 var fields: str = ""
                 var fi: int = 0
+                var tl_m: int = .seq_texts.count()
                 for el in tl.elems
                     if fi > 0
                         fields = fields + ", "
-                    fields = fields + "f" + fi.toString() + ": " + .exprStr(el)
+                    fields = fields + "f" + fi.toString() + ": " + .opStr(.exprStr(el), el)
                     fi = fi + 1
-                return "ZTuple" + tl.elems.count().toString() + "{" + fields + "}"   # (V infers the type arguments from the fields)
+                return .opsDone("ZTuple" + tl.elems.count().toString() + "{" + fields + "}", tl_m)   # (V infers the type arguments from the fields)
             on Expr.set_lit as stl
                 # `{4, 5}`: the runtime's boxed set of the declared element type,
                 # else the first element's when the emitter knows it
@@ -5712,12 +6175,13 @@ class VGen
                     return "new_zset[i64]()"
                 var set_out: str = "zset_of[" + set_t + "](["
                 var set_first: bool = true
+                var set_m: int = .seq_texts.count()
                 for sel in stl.elems
                     if not set_first
                         set_out = set_out + ", "
                     set_first = false
-                    set_out = set_out + .coerced(sel, set_t)
-                return set_out + "])"
+                    set_out = set_out + .opStr(.coerced(sel, set_t), sel)
+                return .opsDone(set_out + "])", set_m)
             on Expr.array_lit as al
                 .refuse("an array literal", al.span)
                 return "0"
@@ -6170,7 +6634,7 @@ class VGen
                     fmt = fmt + "%" + spec
                     if vals != ""
                         vals = vals + ", "
-                    vals = vals + "f64(" + .exprStr(ex) + ")"
+                    vals = vals + "f64(" + .opStr(.exprStr(ex), ex) + ")"
                     i = i + 1
                 on StringPart.format
                     pass
@@ -6198,7 +6662,7 @@ class VGen
     # test/v_format_specs_test.zbr is the witness, compared line for line across the routes.
     def vSpecHole(ex: Expr, spec: str): str
         var t: str = .vTypeOf(ex)
-        var e: str = .exprStr(ex)
+        var e: str = .opStr(.exprStr(ex), ex)   # (vInterp's hole: a mark, never read for its content here)
         var parts = parseFmtSpec(spec)
         var fill: str = parts.at(0)
         var align: str = parts.at(1)
@@ -6290,9 +6754,11 @@ class VGen
     # block's (zr_s); a literal with no hole is static and is not
     def vInterp(si: ExprStringInterp): str
         if .vInterpFloatsOnly(si)
-            return "zr_s(" + .vInterpFmt(si) + ")"
+            var ff_m: int = .seq_texts.count()
+            return .opsDone("zr_s(" + .vInterpFmt(si) + ")", ff_m)
         var out: str = "'"
         var holes: int = 0
+        var in_m: int = .seq_texts.count()   # BUG-881: the holes are operands, left to right
         var i: int = 0
         var n: int = si.parts.count()
         while i < n
@@ -6316,46 +6782,49 @@ class VGen
                     # a spec'd hole of a known number, str or char type is text the runtime
                     # builds (vSpecHole): V's own interpolation drops a spec it does not know
                     var held: str = ""
+                    var hole_m: int = .seq_texts.count()
                     if spec != ""
                         held = .vSpecHole(ex, spec)
+                    if held == ""
+                        .seqCut(hole_m)   # (not this hole's text after all: rendered again below)
                     if held != ""
                         out = out + "\${" + held + "}"
                         i = i + 1   # the spec, taken with its hole
                     else if .vTypeOf(ex) == "f64"
                         # a bare float hole: the Zig backend's _zbr_show_float spelling (the
                         # shortest digits, never an exponent, ".0" when whole), not V's str()
-                        out = out + "\${zshow_f(" + .exprStr(ex) + ")}"
+                        out = out + "\${zshow_f(" + .opStr(.exprStr(ex), ex) + ")}"
                     else if .vTypeOf(ex) == "f32"
-                        out = out + "\${zshow_f32(" + .exprStr(ex) + ")}"   # BUG-768: the float32's own shortest digits
+                        out = out + "\${zshow_f32(" + .opStr(.exprStr(ex), ex) + ")}"   # BUG-768: the float32's own shortest digits
                     else if spec == "c" and .vTypeOf(ex) == "i64"
                         # `${n:c}` on an int: ONE byte, n as toUint8 would take it (BUG-713:
                         # V's own :c writes the int as a codepoint, UTF-8 encoded)
-                        out = out + "\${zbyte_str(" + .exprStr(ex) + ")}"
+                        out = out + "\${zbyte_str(" + .opStr(.exprStr(ex), ex) + ")}"
                         i = i + 1
                     else if .vTypeOf(ex) == "rune" and (spec == "" or spec == "c")
-                        out = out + "\${zchar_str(" + .exprStr(ex) + ")}"
+                        out = out + "\${zchar_str(" + .opStr(.exprStr(ex), ex) + ")}"
                         if spec != ""
                             i = i + 1
                     else if .vTypeOf(ex) == "rune" and (spec == "x" or spec == "X" or spec == "d")
-                        out = out + "\${i64(" + .exprStr(ex) + "):" + spec + "}"   # the codepoint, as a number (i64: V refuses :d on a u32)
+                        out = out + "\${i64(" + .opStr(.exprStr(ex), ex) + "):" + spec + "}"   # the codepoint, as a number (i64: V refuses :d on a u32)
                         i = i + 1
                     else if .vTypeOf(ex) == "rune"
                         .refused.add("a format spec (" + spec + ") on a char (mapped: none, c, x, X, d and a width)")
-                        out = out + "\${zchar_str(" + .exprStr(ex) + ")}"
+                        out = out + "\${zchar_str(" + .opStr(.exprStr(ex), ex) + ")}"
                         i = i + 1
                     else if spec == "" and .vTypeOf(ex) == "&ZJson"
-                        out = out + "\${zjson_stringify(" + .exprStr(ex) + ")}"   # a JsonValue in a hole: its JSON text
+                        out = out + "\${zjson_stringify(" + .opStr(.exprStr(ex), ex) + ")}"   # a JsonValue in a hole: its JSON text
                     else if spec == "" and .isContainerType(.vTypeOf(ex))
                         # a container in a hole: the Zig route's spelling (BUG-723)
-                        out = out + "\${" + .showContainer(.vTypeOf(ex), .exprStr(ex)) + "}"
+                        out = out + "\${" + .opStr(.showContainer(.vTypeOf(ex), .exprStr(ex)), ex) + "}"
                     else if spec == "" and .isShownType(.vTypeOf(ex))
                         # a class or a struct in a hole: its text, never V's `&` before a reference (BUG-746)
-                        out = out + "\${" + .showValue(.vTypeOf(ex), .exprStr(ex)) + "}"
+                        out = out + "\${" + .opStr(.showValue(.vTypeOf(ex), .exprStr(ex)), ex) + "}"
                     else if spec == "" and .isShownOptional(.vTypeOf(ex))
                         # an optional in a hole: `nil` or the value's own text, never V's `Option(...)`
-                        out = out + "\${" + .showFn(.vTypeOf(ex), false) + "(" + .exprStr(ex) + ")}"
+                        out = out + "\${" + .showFn(.vTypeOf(ex), false) + "(" + .opStr(.exprStr(ex), ex) + ")}"
                     else
-                        out = out + "\${" + .exprStr(ex) + "}"
+                        out = out + "\${" + .opStr(.exprStr(ex), ex) + "}"
                 on StringPart.format as f
                     # a format spec FOLLOWS its expression in the parts: spliced
                     # into the `${...}` just emitted (V's own spelling, `${x:.4f}`)
@@ -6365,8 +6834,8 @@ class VGen
                         .refused.add("a format spec (" + f + ") with no expression before it")
             i = i + 1
         if holes > 0
-            return "zr_s(" + out + "')"
-        return out + "'"
+            return .opsDone("zr_s(" + out + "')", in_m)
+        return .opsDone(out + "'", in_m)
 
     # a list literal's element type: the declared one, else the first
     # element's when the emitter knows it; "" when neither
@@ -6428,6 +6897,7 @@ class VGen
                     return "new_zlist[" + et + "]()"
                 var out: str = "zlist_of[" + et + "](["
                 var first: bool = true
+                var ll_m: int = .seq_texts.count()
                 for el in ll.elems
                     if not first
                         out = out + ", "
@@ -6435,10 +6905,10 @@ class VGen
                     if et == "i64" and isIntLit(el)
                         out = out + "i64(" + .exprStr(el) + ")"
                     else if .isUnionName(et)
-                        out = out + et + "(" + .exprStr(el) + ")"   # a sum type's element: cast, or V infers the first variant
+                        out = out + et + "(" + .opStr(.exprStr(el), el) + ")"   # a sum type's element: cast, or V infers the first variant
                     else
-                        out = out + .exprStr(el)
-                return out + "])"
+                        out = out + .opStr(.exprStr(el), el)
+                return .opsDone(out + "])", ll_m)
             else
                 return .exprStr(e)
 
@@ -6527,14 +6997,15 @@ class VGen
         # an unknown callee (the stdlib, a method the pass did not see): by position
         var out: str = ""
         var first: bool = true
+        var un_m: int = .seq_texts.count()
         for a in args
             if not first
                 out = out + ", "
             first = false
             if a.name != nil
                 .refuse("a named argument (" + a.name! + ") to a callee the emitter has no signature for", a.span)
-            out = out + .exprStr(a.value)
-        return out
+            out = out + .opStr(.exprStr(a.value), a.value)
+        return .opsDone(out, un_m)
 
     # the arguments in the callee's order: a named argument to its parameter,
     # the unnamed ones in sequence to the rest, a missing one from its default
@@ -6546,46 +7017,54 @@ class VGen
         # callee, so the arguments go by position
         if not .sigFits(args, fsig)
             return .positionalArgs(args, fsig)
-        var slots = List(str)()
-        var filled = List(bool)()
+        # which written argument each parameter takes (-1: none), before anything is
+        # rendered: the arguments are then rendered in PARAMETER order, which is the order
+        # they are evaluated in on both routes (`named(a(), xs: c(), b: b())` runs a b c)
+        var slot_arg = List(int)()
         for n in fsig.names
-            slots.add("")
-            filled.add(false)
+            slot_arg.add(-1)
         var pos: int = 0
+        var ai: int = 0
         for a in args
             if a.name as an
                 var k: int = 0
                 var found: bool = false
                 for n in fsig.names
                     if n == an
-                        slots.set(k, .coerced(a.value, fsig.types.at(k)))
-                        filled.set(k, true)
+                        slot_arg.set(k, ai)
                         found = true
                     k = k + 1
                 if not found
                     .refuse("a named argument (" + an + ") the callee has no parameter for", a.span)
             else
-                while pos < fsig.names.count() and filled.at(pos)
+                while pos < fsig.names.count() and slot_arg.at(pos) >= 0
                     pos = pos + 1
                 if pos < fsig.names.count()
-                    slots.set(pos, .coerced(a.value, fsig.types.at(pos)))
-                    filled.set(pos, true)
+                    slot_arg.set(pos, ai)
                     pos = pos + 1
                 else
                     .refuse("more arguments than the callee has parameters", a.span)
-        var out: str = ""
+            ai = ai + 1
+        # BUG-881: each argument is an open operand once rendered, so a line a later one
+        # binds (a reference built in place, just below; a default that builds one) is
+        # written after the earlier arguments were evaluated
+        var mark: int = .seq_texts.count()
         var i: int = 0
         while i < fsig.names.count()
-            if i > 0
-                out = out + ", "
-            if not filled.at(i)
-                if fsig.has_default.at(i)
-                    slots.set(i, .defaultStr(fsig, i, callee, self_call))
-                else
-                    .refused.add("a missing argument (" + fsig.names.at(i) + ") with no default in a call to " + callee + " (" + .current_file + ")")
-                    slots.set(i, "0")
+            var slot: str = "0"
+            var how: str = "-"
+            if slot_arg.at(i) >= 0
+                var av: Expr = args.at(slot_arg.at(i)).value
+                slot = .coerced(av, fsig.types.at(i))
+                if i < fsig.names.count() - 1 or .seqLive()
+                    how = .opHow(av)   # (the last argument with nothing open before it: nothing to decide)
+            else if fsig.has_default.at(i)
+                slot = .defaultStr(fsig, i, callee, self_call)
+                if not isNumberText(slot) and slot != "true" and slot != "false" and slot != "none"
+                    how = ""
+            else
+                .refused.add("a missing argument (" + fsig.names.at(i) + ") with no default in a call to " + callee + " (" + .current_file + ")")
             if fsig.refs.at(i)
-                var slot: str = slots.at(i)
                 if slot.indexOf("(") >= 0 or slot.indexOf("[") >= 0 or (slot.indexOf(".") >= 0 and not slot.startsWith("self."))
                     # V takes `mut` on an lvalue only: a call's result (a fresh
                     # container, an element) is bound first; the line lands
@@ -6596,10 +7075,20 @@ class VGen
                     .tmpN = .tmpN + 1
                     var t = "zt" + .tmpN.toString()
                     .line("mut " + t + " := " + slot)
-                    slots.set(i, t)
-                out = out + "mut "
-            out = out + slots.at(i)
+                    slot = t
+                how = "-"   # a name, passed `mut`: read where it stands
+            .seqOpen(slot, how)
             i = i + 1
+        var out: str = ""
+        i = 0
+        while i < fsig.names.count()
+            if i > 0
+                out = out + ", "
+            if fsig.refs.at(i)
+                out = out + "mut "
+            out = out + .seqText(mark + i)
+            i = i + 1
+        .seqCut(mark)
         return out
 
     # an expression rendered for a place of a known type: a Json value
@@ -6677,15 +7166,18 @@ class VGen
     def positionalArgs(args: List(Arg), fsig: FnSig): str
         var out: str = ""
         var i: int = 0
+        var po_m: int = .seq_texts.count()
         for a in args
             if i > 0
                 out = out + ", "
             var s: str = .exprStr(a.value)
             if i < fsig.refs.count() and fsig.refs.at(i) and isNameExpr(a.value)
-                out = out + "mut "
-            out = out + s
+                out = out + "mut " + s
+                .seqOpen(s, "-")   # (keeps the operands' numbers in step with the arguments)
+            else
+                out = out + .opStr(s, a.value)
             i = i + 1
-        return out
+        return .opsDone(out, po_m)
 
     def callStr(c: ExprCall): str
         branch c.callee
@@ -6737,6 +7229,7 @@ class VGen
     # a function-typed local that happens to share the name -- each of which
     # identCallStr rightly tries first for a BARE name.
     def moduleCallStr(stem: str, name: str, args: List(Arg)): str
+        .seqCall()
         if .isClassName(name) or .isStructName(name)
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         var fname: str = .freeFnNameIn(stem, name)
@@ -6747,6 +7240,7 @@ class VGen
     # a call on a bare name: a class or a struct constructed (Name(args) ->
     # new_name(args)), else a free function
     def identCallStr(name: str, args: List(Arg)): str
+        .seqCall()
         if .in_default and not .isLocalName(name) and strIn(.default_params, name)
             .saw_param = name   # (`def f(h: F, n: int = h(1))`: the module's `h` was called, or V's "unknown function")
         if .isClassName(name) or .isStructName(name)
@@ -6813,8 +7307,27 @@ class VGen
                 .refused.add("a type argument the subset does not spell")
                 return "voidptr"
 
-    # the stdlib surface the subset maps by hand: str, List, Math, the conversions
+    # BUG-881: the receiver is evaluated before the arguments. methodCallStr0 opens it as
+    # an operand; when a line an argument bound made a temporary of it, the temporary is
+    # put where the receiver's text stands in the call written (its first occurrence: the
+    # receiver is written before any argument).
     def methodCallStr(m: ExprMember, args: List(Arg), span: Span): str
+        var mark: int = .seq_texts.count()
+        var r: str = .methodCallStr0(m, args, span)
+        if .seq_texts.count() > mark
+            var nm: str = .seqText(mark)
+            var was: str = .seq_texts.at(mark)
+            if nm != was
+                var at_: int = r.indexOf(was)
+                if at_ < 0
+                    .refuse("the emitter's own bookkeeping (BUG-881): a receiver bound before its arguments is not in the call written", span)
+                else
+                    r = r.substring(0, at_) + nm + r.substring(at_ + was.len, r.len)
+            .seqCut(mark)
+        return r
+
+    # the stdlib surface the subset maps by hand: str, List, Math, the conversions
+    def methodCallStr0(m: ExprMember, args: List(Arg), span: Span): str
         var name = m.member
         var isMath: bool = false
         var owner: str = .staticOwner(m.object)
@@ -6822,6 +7335,7 @@ class VGen
             isMath = true
         # a static method: Class.method(args) -> class_method(args)
         if .isClassName(owner) or .isStructName(owner)
+            .seqCall()
             var skey2: str = snakeCase(owner) + "_" + vSafe(name)
             if .sigs.get(skey2) == nil
                 # no such static declared: a builtin namespace of the same name
@@ -6860,6 +7374,35 @@ class VGen
             return .rtFree(statics, span)
         var obj = .exprStr(m.object)
         var rtype: str = .vTypeOf(m.object)
+        var recv_m: int = .seq_texts.count()
+        var own0: str = rtype
+        if own0.startsWith("&")
+            own0 = own0.substring(1, own0.len)
+        if .isClassName(own0) or .isStructName(own0) or .isIfaceName(own0) or anyLambdaArg(args)
+            .seqCall()   # the program's own method, or a builtin that runs a lambda of the program's
+        var recv_bound: bool = false
+        if args.count() > 0 and not isPlainPlace(m.object) and not isLiteralExpr(m.object)
+            .seqOpenRecv(obj, m.object)   # BUG-881 (methodCallStr reads it back); `mut`, for a method that changes it
+            .seqSee(.argsHow(args))       # ... and before its arguments, whichever path below writes them
+            if .seqText(recv_m) != obj
+                # bound already: it is its temporary from here on, an lvalue of the same type
+                obj = .seqText(recv_m)
+                .seqCut(recv_m)
+                recv_bound = true
+                if rtype != ""
+                    .local_types.set(obj, rtype)
+        if args.count() > 0 and isPlainPlace(m.object) and isValueV(rtype) and .opHow(m.object) == "v"
+            # a string or a number in a place a call can change (a module var, a field, a
+            # local a lambda shares): read before its arguments run. Not left open: the
+            # call's text is searched for a receiver bound later, and a short name is
+            # found in the wrong place.
+            .seqOpen(obj, "v")
+            .seqSee(.argsHow(args))
+            if .seqText(recv_m) != obj
+                obj = .seqText(recv_m)
+                recv_bound = true
+                .local_types.set(obj, rtype)
+            .seqCut(recv_m)
         if .isIfaceName(rtype) and (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not (name == "toString" and args.count() == 0)
             # BUG-796: an interface value that is no lvalue -- through its by-value helper
             # (a flow-narrowed optional local is one: its read is an unwrap expression)
@@ -6888,11 +7431,12 @@ class VGen
                 if sargs != ""
                     return sfh + "(" + obj + ", " + sargs + ")"
                 return sfh + "(" + obj + ")"
-        if (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not .in_cond and .mutatesReceiver(rtype, name)
+        if not recv_bound and (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not .in_cond and .mutatesReceiver(rtype, name)
             # V takes a mutating call on an lvalue only: the receiver (a call's
             # result, an unwrap) is bound first, on a line before the statement
             .tmpN = .tmpN + 1
             var tr = "zt" + .tmpN.toString()
+            .seqCut(recv_m)   # bound here itself, before any argument is rendered
             .line("mut " + tr + " := " + obj)
             .local_names.add(tr)
             if rtype != ""
@@ -6953,7 +7497,14 @@ class VGen
         if rtype == "&ZSqliteDb" and name == "lastErrorCode" and args.count() == 0
             return obj + ".last_error_code()"
         if rtype == "&ZSqliteDb" and (name == "exec" or name == "query") and args.count() == 2
-            return obj + "." + name + "(" + .exprStr(args.at(0).value) + ", " + .sqliteParamsStr(args.at(1).value) + ")"
+            var sq_q: str = .exprStr(args.at(0).value)   # BUG-881: the statement's text, then its parameters
+            var sq_k: int = .seqOpen(sq_q, .opHow(args.at(0).value))
+            var sq_p: str = .sqliteParamsStr(args.at(1).value)
+            if .seqLive()
+                .seqSee(.opHow(args.at(1).value))
+            sq_q = .seqText(sq_k)
+            .seqCut(sq_k)
+            return obj + "." + name + "(" + sq_q + ", " + sq_p + ")"
         if rtype == "&ZSqliteDb" and (name == "exec" or name == "query") and args.count() == 1
             return obj + "." + name + "(" + .argsStr(args) + ", new_zlist[string]())"   # without parameters
         if rtype == "string" and name == "toInt" and args.count() == 0
@@ -6991,26 +7542,32 @@ class VGen
                 # a lambda into a list of a sig type: cast to the name (see coerced)
                 var cargs: str = ""
                 var ci: int = 0
+                var c_m: int = .seq_texts.count()   # BUG-881
                 for a in args
                     if ci > 0
                         cargs = cargs + ", "
-                    cargs = cargs + .coerced(a.value, .elemOf(rtype))
+                    cargs = cargs + .opStr(.coerced(a.value, .elemOf(rtype)), a.value)
                     ci = ci + 1
-                return obj + "." + name + "(" + cargs + ")"
+                return obj + "." + name + "(" + .opsDone(cargs, c_m) + ")"
             if (name == "add" or name == "append" or name == "set" or name == "insert") and args.count() >= 1 and .isIfaceSlot(.elemOf(rtype)) and .structValueOf(args.at(args.count() - 1).value) != ""
                 # `xs.add(r)` on a List(Shape): the struct goes in as a copy, converted
                 # (ifaceBox). The element is the LAST argument; an index before it is as written.
                 var bargs: str = ""
                 var bi: int = 0
+                var b_m: int = .seq_texts.count()   # BUG-881
                 for a in args
                     if bi > 0
                         bargs = bargs + ", "
                     if bi == args.count() - 1
-                        bargs = bargs + .ifaceBox(.elemOf(rtype), a.value, .exprStr(a.value))
+                        # (the last: seen, never bound -- ifaceBox reads its text)
+                        var b_last: str = .exprStr(a.value)
+                        if .seqLive()
+                            .seqSee(.opHow(a.value))
+                        bargs = bargs + .ifaceBox(.elemOf(rtype), a.value, b_last)
                     else
-                        bargs = bargs + .exprStr(a.value)
+                        bargs = bargs + .opStr(.exprStr(a.value), a.value)
                     bi = bi + 1
-                return obj + "." + name + "(" + bargs + ")"
+                return obj + "." + name + "(" + .opsDone(bargs, b_m) + ")"
             # the list's own, where the string's would be taken by name (the
             # comparing ones are free functions: see zebra_rt.v)
             if (name == "indexOf" or name == "contains") and args.count() == 1 and .eqRuled(.elemOf(rtype))
@@ -7151,7 +7708,9 @@ class VGen
             .refuse("Dir." + name, span)
             return "zdir_" + snakeCase(name) + "(" + a + ")"
         if ns == "Terminal"
-            if name == "write" and args.count() == 2: return "print(" + .exprStr(args.at(0).value) + " + " + .exprStr(args.at(1).value) + ")"
+            if name == "write" and args.count() == 2
+                var wr_b: str = .pairStr(args.at(0).value, args.at(1).value)
+                return "print(" + .pair_l + " + " + wr_b + ")"
             if name == "write": return "print(" + a + ")"
             if name == "writeln": return "println(" + a + ")"
             .refuse("Terminal." + name, span)
@@ -7312,7 +7871,9 @@ class VGen
         if name == "contains" and args.count() == 1: return obj + ".contains(" + .argsStr(args) + ")"
         if name == "startsWith" and args.count() == 1: return obj + ".starts_with(" + .argsStr(args) + ")"
         if name == "endsWith" and args.count() == 1: return obj + ".ends_with(" + .argsStr(args) + ")"
-        if name == "substring" and args.count() == 2: return "zr_s(" + obj + "[int(" + .exprStr(args.at(0).value) + ")..int(" + .exprStr(args.at(1).value) + ")])"   # int bounds: MSVC (vlang/v#30352); a copy in V master (the probe of 2026-11-09)
+        if name == "substring" and args.count() == 2
+            var sub_b: str = .pairStr(args.at(0).value, args.at(1).value)   # BUG-881: the start, then the end
+            return "zr_s(" + obj + "[int(" + .pair_l + ")..int(" + sub_b + ")])"   # int bounds: MSVC (vlang/v#30352); a copy in V master (the probe of 2026-11-09)
         if name == "split" and args.count() == 1: return obj + ".split(" + .argsStr(args) + ")"
         if name == "trim" and args.count() == 0: return "zr_s(" + obj + ".trim_space())"
         if (name == "upper" or name == "toUpper") and args.count() == 0: return "zr_s(zstr_upper(" + obj + "))"   # ASCII letters only, as the Zig route (V's to_upper goes through runes)
@@ -7342,15 +7903,22 @@ class VGen
             # decided before any operand is rendered: rendering binds temporaries,
             # and the chain renders its operands itself
             if b.op != BinaryOp.add and .chainLen(b) > 30
-                var terms = List(str)()
-                .chainTerms(b, terms)
-                var fn_: str = "zany"
-                if b.op == BinaryOp.and_
-                    fn_ = "zall"
-                return fn_ + "([" + zjoinStr(terms, ", ") + "])"
+                return .longChainStr(b)
             return "(" + .chainStr(b) + ")"
-        var l = .exprStr(b.left)
-        var r = .exprStr(b.right)
+        var l: str = ""
+        var r: str = ""
+        if b.op == BinaryOp.in_ and not isLiteralExpr(b.left) and not isIdentExpr(b.left) and not isPlainPlace(b.right) and not isLiteralExpr(b.right)
+            # BUG-881: `a in b` is written contains(b, a), so a is bound first when b is
+            # more than a name -- or b would be evaluated before it
+            l = .exprStr(b.left)
+            var in_k: int = .seqOpen(l, "")
+            .seqFlush()
+            r = .exprStr(b.right)
+            l = .seqText(in_k)
+            .seqCut(in_k)
+        else
+            r = .pairStr(b.left, b.right)
+            l = .pair_l
         if b.op == BinaryOp.pow
             .needs_math = true
             return "math.pow(" + l + ", " + r + ")"
@@ -7419,9 +7987,8 @@ class VGen
             .refused.add("a .. range expression")
             return l
         # (a chain of or / and / + was returned above, before the operands were
-        # rendered: flat, and past thirty terms through zany / zall -- V's
-        # checker gives up at forty nested levels, and every term is evaluated
-        # there, no short-circuit)
+        # rendered: flat, and past thirty terms in runs of thirty -- V's checker
+        # gives up at forty nested levels: longChainStr)
         var mixed: str = .intMixedStr(b, l, r)
         if mixed != ""
             return mixed
@@ -7454,8 +8021,9 @@ class VGen
             return ""
         if l_lit and r_lit and b.op != BinaryOp.mod
             return ""
-        var ls: str = vFloatAs(.exprStr(b.left), lt, j)
-        var rs: str = vFloatAs(.exprStr(b.right), rt, j)
+        var f_r: str = .pairStr(b.left, b.right)
+        var ls: str = vFloatAs(.pair_l, lt, j)
+        var rs: str = vFloatAs(f_r, rt, j)
         if b.op == BinaryOp.mod
             .needs_math = true
             return floatModStr(ls, rs, j)
@@ -7514,8 +8082,10 @@ class VGen
             t = .vTypeOf(b.right)
         if isIntLit(b.left) and isIntLit(b.right)
             t = "i64"
-        var ls: str = .exprStr(b.left)
-        var rs: str = .exprStr(b.right)
+        var rs: str = .pairStr(b.left, b.right)
+        var ls: str = .pair_l
+        var ls0: str = ls   # as rendered, once: the wrapping form below reads these
+        var rs0: str = rs
         if not isIntLit(b.left) and not isIntLit(b.right)
             var rt0: str = .vTypeOf(b.right)
             if rt0 != t and (t == "i64" or rt0 == "i64") and (t == "u8" or t == "byte" or rt0 == "u8" or rt0 == "byte")
@@ -7536,7 +8106,7 @@ class VGen
             # it with its sign, and the cast back keeps the join's low bits
             var wj: str = vIntJoin(.vTypeOf(b.left), .vTypeOf(b.right), isIntLit(b.left), isIntLit(b.right))
             if wj != ""
-                return wj + "(u64(" + .exprStr(b.left) + ") " + wop + " u64(" + .exprStr(b.right) + "))"
+                return wj + "(u64(" + ls0 + ") " + wop + " u64(" + rs0 + "))"
             .refused.add("a wrapping operator on an operand of V type `" + t + "` (an integer of 8 to 64 bits is mapped)")
             return "0"
         var sfn: str = ""
@@ -7566,7 +8136,8 @@ class VGen
         if lt == "i64" and rt == "i64"
             if isIntLit(b.left) and isIntLit(b.right)
                 return ""   # a constant: V folds it at compile time
-            return fn_ + "(" + .exprStr(b.left) + ", " + .exprStr(b.right) + ")"
+            var ck_r: str = .pairStr(b.left, b.right)
+            return fn_ + "(" + .pair_l + ", " + ck_r + ")"
         # Asked BEFORE an operand is rendered. Rendering binds temporaries, and a temporary
         # may hold a call's result: the operands were rendered here for every pair, an
         # integer pair or not, and when it was not (a str `+`) the caller rendered them
@@ -7575,7 +8146,8 @@ class VGen
         var l_lit: bool = isIntLit(b.left)
         var r_lit: bool = isIntLit(b.right)
         if vIntJoin(lt, rt, l_lit, r_lit) != ""
-            var sized: str = intArithStr(fn_, lt, rt, .exprStr(b.left), .exprStr(b.right), l_lit, r_lit)
+            var sz_r: str = .pairStr(b.left, b.right)
+            var sized: str = intArithStr(fn_, lt, rt, .pair_l, sz_r, l_lit, r_lit)
             if sized != ""
                 return sized   # BUG-761: two integers of any mapped width, in their join
         if lt == "" or rt == ""
@@ -7659,16 +8231,57 @@ class VGen
         .line("}")
         return cn
 
-    def chainTerms(b: ExprBinary, out: List(str))
-        branch b.left
-            on Expr.binary as lb
-                if lb.op == b.op
-                    .chainTerms(lb, out)
-                else
-                    out.add(.exprStr(b.left))
+    # An `and` / `or` chain of more than thirty terms. V's checker gives up at forty nested
+    # levels and a flat chain nests one level a term, so the chain is cut into runs of at
+    # most thirty: the first run is bound to a boolean, and each later run is evaluated
+    # inside an `if` on it -- the short circuit, kept. A term that binds lines (chainStr's
+    # case) starts a run of its own, its lines inside that `if`. Until 2026-12-03 such a
+    # chain went through zall([...]) / zany([...]): EVERY term evaluated (thirty-one calls
+    # where the language makes two; `i < n and xs[i] == 7 and ...` read the index).
+    def longChainStr(b: ExprBinary): str
+        var es = List(Expr)()
+        chainExprs(b, es)
+        .tmpN = .tmpN + 1
+        var cn: str = "zc" + .tmpN.toString()
+        var opv: str = binaryOpV(b.op)
+        var text: str = .exprStr(es.at(0))
+        var lines = List(str)()
+        var n: int = 1
+        var first: bool = true
+        var i: int = 1
+        while i < es.count()
+            var r: str = .lazyStr(es.at(i))
+            var mine: List(str) = .lazy_lines
+            if mine.count() == 0 and n < 30
+                text = text + " " + opv + " " + r
+                n = n + 1
             else
-                out.add(.exprStr(b.left))
-        out.add(.exprStr(b.right))
+                .chainRun(cn, first, b.op, lines, text)
+                first = false
+                lines = mine
+                text = r
+                n = 1
+            i = i + 1
+        .chainRun(cn, first, b.op, lines, text)
+        return cn
+
+    # one run of a long chain: the first binds the boolean, a later one is read only when
+    # the chain so far has not decided (true for `and`, false for `or`)
+    def chainRun(cn: str, first: bool, op: BinaryOp, lines: List(str), text: str)
+        if first
+            .line("mut " + cn + " := " + text)
+            .local_names.add(cn)
+            return
+        if op == BinaryOp.and_
+            .line("if " + cn + " {")
+        else
+            .line("if !" + cn + " {")
+        .depth = .depth + 1
+        for ml in lines
+            .lineRaw(ml)
+        .line(cn + " = " + text)
+        .depth = .depth - 1
+        .line("}")
 
     def chainStr(b: ExprBinary): str
         var l: str = ""
@@ -7681,7 +8294,13 @@ class VGen
             else
                 l = .exprStr(b.left)
         if b.op == BinaryOp.add
-            var joined: str = l + " " + binaryOpV(b.op) + " " + .exprStr(b.right)
+            var lk: int = .seqOpen(l, .opHow(b.left))   # BUG-881: everything so far, before a line the next term binds
+            var add_r: str = .exprStr(b.right)
+            if .seqLive()
+                .seqSee(.opHow(b.right))
+            l = .seqText(lk)
+            .seqCut(lk)
+            var joined: str = l + " " + binaryOpV(b.op) + " " + add_r
             if b.op == BinaryOp.add and .vTypeOf(b.left) == "string"
                 return "zr_s(" + joined + ")"   # a concatenation is the open allocate block's
             return joined
@@ -7693,14 +8312,8 @@ class VGen
         # lines caught, the chain so far is a bound boolean and the right term
         # is evaluated inside an if on it, its lines there. (In a loop's condition
         # too since BUG-869: the loop puts whatever is bound at its own top.)
-        var outer: List(str) = .captured
-        var was: bool = .capturing
-        .captured = List(str)()
-        .capturing = true
-        var r: str = .exprStr(b.right)
-        var mine: List(str) = .captured
-        .captured = outer
-        .capturing = was
+        var r: str = .lazyStr(b.right)
+        var mine: List(str) = .lazy_lines
         if mine.count() == 0
             return l + " " + binaryOpV(b.op) + " " + r
         .tmpN = .tmpN + 1
@@ -7718,6 +8331,71 @@ class VGen
         .depth = .depth - 1
         .line("}")
         return cn
+
+# the terms of a chain of one operator, left to right
+def chainExprs(b: ExprBinary, out: List(Expr))
+    branch b.left
+        on Expr.binary as lb
+            if lb.op == b.op
+                chainExprs(lb, out)
+            else
+                out.add(b.left)
+        else
+            out.add(b.left)
+    out.add(b.right)
+
+# a builtin method that reads its receiver and changes nothing (on a type of the runtime's:
+# the caller has ruled the program's own types out). A name not here is taken for an effect,
+# which costs a temporary and is never wrong.
+def isReadMethod(name: str): bool
+    if name.startsWith("to") or name.startsWith("is") or name.startsWith("starts") or name.startsWith("ends")
+        return true
+    if name == "count" or name == "len" or name == "at" or name == "get" or name == "contains" or name == "containsKey" or name == "has" or name == "hasKey"
+        return true
+    if name == "indexOf" or name == "lastIndexOf" or name == "substring" or name == "upper" or name == "lower" or name == "trim" or name == "trimLeft" or name == "trimRight"
+        return true
+    if name == "split" or name == "join" or name == "keys" or name == "values" or name == "first" or name == "last" or name == "copy" or name == "chars" or name == "bytes"
+        return true
+    if name == "abs" or name == "floor" or name == "ceil" or name == "round" or name == "sqrt" or name == "min" or name == "max" or name == "clamp"
+        return true
+    return name == "repeat" or name == "replace" or name == "padLeft" or name == "padRight" or name == "find" or name == "slice" or name == "reversed" or name == "sorted" or name == "charAt"
+
+# two operands' kinds as one: an effect over a read over inert
+def kindJoin(a: str, b: str): str
+    if a == "" or b == ""
+        return ""
+    if a == "v" or b == "v"
+        return "v"
+    return "-"
+
+def anyLambdaArg(args: List(Arg)): bool
+    for a in args
+        if isLambdaExpr(a.value)
+            return true
+    return false
+
+# a number as V writes it (digits, a point, a sign): never worth a temporary
+def isNumberText(t: str): bool
+    if t.len == 0
+        return false
+    var i: int = 0
+    while i < t.len
+        var ch = t[i]
+        if not ((ch >= '0' and ch <= '9') or ch == '.' or ch == '-' or ch == '_')
+            return false
+        i = i + 1
+    return true
+
+# a field's default whose value binds lines: a function called where the value stands, once
+# for each value built (BUG-881)
+def fieldValueFn(value: str, lines: List(str), vt: str): str
+    if lines.count() == 0
+        return value
+    return "fn () " + vt + " {\n" + joinCaught(lines) + "\treturn " + value + "\n}()"
+
+# a string or a number: copied when read, so a temporary of it is the value it had
+def isValueV(t: str): bool
+    return t == "string" or t == "bool" or t == "rune" or vIsFloat(t) or vIntKind(t) != 0
 
 # lines lazyStr caught (each indented and ended), as one text
 def joinCaught(ls: List(str)): str

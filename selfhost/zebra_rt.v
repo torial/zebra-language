@@ -1555,26 +1555,6 @@ pub mut:
 
 pub const zbr_version = 'zebra (V backend, proof of concept)'
 
-// a long `or` / `and` chain (V's checker gives up at forty nested levels);
-// every term is evaluated: no short-circuit past thirty terms
-pub fn zany(zr_xs []bool) bool {
-	for zr_x in zr_xs {
-		if zr_x {
-			return true
-		}
-	}
-	return false
-}
-
-pub fn zall(zr_xs []bool) bool {
-	for zr_x in zr_xs {
-		if !zr_x {
-			return false
-		}
-	}
-	return true
-}
-
 pub fn zsort_i64(mut zr_l ZList[i64]) {
 	zr_l.items.sort()
 }

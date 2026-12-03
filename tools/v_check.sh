@@ -3765,6 +3765,58 @@ if [ -f "$WT/test/v_read_once_test_prog.v" ]; then
 else ro_bad="$ro_bad not-emitted"; fi
 if [ -n "$ro_bad" ]; then echo "read-once: FAILED --$ro_bad"; fail=1
 else echo "read-once: ok -- a counted loop reads its start, bound and step once and a chained comparison each operand once, in the Zig route's order ($(wc -l < "$OUT/control_v_read_once_test.txt") lines, under both collectors)"; fi
+echo "── operands left to right, whatever one of them binds first (BUG-881); a long and/or chain keeps its short circuit (BUG-882) ──"
+# BUG-881: a temporary the V route must bind on a line of its own (a list argument built in
+# place) was bound before the STATEMENT, so before every operand standing to its left: `note("a",
+# 1) - push(mk("b"), 2)` logged "ba". Each site with more than one operand now opens them in
+# order, and the first line written while any is open binds the open ones first. Six
+# fixtures whose every line prints the order its operands ran in: the kinds of place
+# (operators, arguments in PARAMETER order, receivers, index reads and stores, literals,
+# interpolation), the statements and hand-written forms, receivers and fallbacks, and reads
+# of a place standing left of a call that changes it -- which V leaves to the C compiler (in V
+# itself `g + bump()` is 22 under tcc, 12 under clang), so the emitter binds the read.
+# Hand-worked below: b1 (1 - 4, "ab"), c2 (named arguments run in parameter order), c3 (a
+# default that builds a list runs last: "abd"), v2 (1 + 11 + 4), e1 (an else-if not reached
+# logs nothing), w1 (both operands every pass), q10 / q11 (a fallback runs only when needed),
+# q17 (a lambda's own operands: 1 + 25 + 35), r1 (1 + 11, not 22), o4 ("b!" + "-" + "b!!").
+# The fifth: what an assignment and a range put in order -- c1 (`g += bump()` reads g first:
+# 1 + 11), c5 (12 - (22 - 1)), t2 (a store's object before its value), r1 (a string receiver
+# read before its argument changes it: the o at 4), f2 (a range's bound is fixed when the
+# loop begins: three passes), f3 (two passes over a list the body grows to 4). The sixth: a
+# value with no statement of its own (a module var's, a static's, a field default's), whose
+# bound lines landed at the file's top level or in a struct's body: V's error under "nothing
+# refused" -- lg ("abcdefgh": the module vars in order, each value's calls left to right).
+oo_bad=""
+for t in bug881_v_operand_order_test bug881_v_operand_places_test bug881_v_operand_receivers_test bug881_v_reads_before_calls_test bug881_v_stores_and_ranges_test bug881_v_no_statement_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+  if [ -f "$WT/test/${t}_prog.v" ]; then
+    (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/${t}_prog.v" > "$OUT/${t}_boehm_v_out.txt" 2> "$OUT/${t}_boehm_v_err.txt")
+    diff -q "$OUT/${t}_boehm_v_out.txt" "$OUT/control_$t.txt" > /dev/null || oo_bad="$oo_bad $t-differs-under-boehm"
+  else oo_bad="$oo_bad $t-not-emitted"; fi
+done
+rows=$((rows + 1))
+{ grep -qxF 'b1 -3 ab' "$OUT/control_bug881_v_operand_order_test.txt" && grep -qxF 'c2 6 abc' "$OUT/control_bug881_v_operand_order_test.txt" && grep -qxF 'c3 6 abd' "$OUT/control_bug881_v_operand_order_test.txt" && grep -qxF 'v2 16 b' "$OUT/control_bug881_v_operand_order_test.txt" && grep -qxF 'operand_order: OK' "$OUT/control_bug881_v_operand_order_test.txt" \
+  && grep -qxF 'e1 a!' "$OUT/control_bug881_v_operand_places_test.txt" && grep -qxF 'w1 wx.wx.wx' "$OUT/control_bug881_v_operand_places_test.txt" && grep -qxF 'operand_places: OK' "$OUT/control_bug881_v_operand_places_test.txt" \
+  && grep -qxF 'q10 6 ab' "$OUT/control_bug881_v_operand_receivers_test.txt" && grep -qxF 'q11 5 abc' "$OUT/control_bug881_v_operand_receivers_test.txt" && grep -qxF 'q17 61 opqrpqr' "$OUT/control_bug881_v_operand_receivers_test.txt" && grep -qxF 'operand_receivers: OK' "$OUT/control_bug881_v_operand_receivers_test.txt" \
+  && grep -qxF 'r1 12' "$OUT/control_bug881_v_reads_before_calls_test.txt" && grep -qxF 'o4 b!-b!!' "$OUT/control_bug881_v_reads_before_calls_test.txt" && grep -qxF 'reads_before_calls: OK' "$OUT/control_bug881_v_reads_before_calls_test.txt" \
+  && grep -qxF 'c1 12' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 'c5 -9' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 't2 4 ab' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 'r1 4' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 'f2 3 1' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 'f3 2 4' "$OUT/control_bug881_v_stores_and_ranges_test.txt" && grep -qxF 'stores_and_ranges: OK' "$OUT/control_bug881_v_stores_and_ranges_test.txt" \
+  && grep -qxF 'g1 3 7 5-6 [1, 2, 3]' "$OUT/control_bug881_v_no_statement_test.txt" && grep -qxF 'lg abcdefgh' "$OUT/control_bug881_v_no_statement_test.txt" && grep -qxF 'f1 3 3 7 8' "$OUT/control_bug881_v_no_statement_test.txt" && grep -qxF 'no_statement: OK' "$OUT/control_bug881_v_no_statement_test.txt"; } || oo_bad="$oo_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -n "$oo_bad" ]; then echo "operand-order: FAILED --$oo_bad"; fail=1
+else echo "operand-order: ok -- operands run left to right whatever one binds first, and a read stands before a call that changes it ($(cat "$OUT/control_bug881_v_operand_order_test.txt" "$OUT/control_bug881_v_operand_places_test.txt" "$OUT/control_bug881_v_operand_receivers_test.txt" "$OUT/control_bug881_v_reads_before_calls_test.txt" "$OUT/control_bug881_v_stores_and_ranges_test.txt" "$OUT/control_bug881_v_no_statement_test.txt" | wc -l) lines over six fixtures as the Zig route's, under both collectors)"; fi
+# BUG-882: over thirty terms, an `and` / `or` chain was handed to a helper as a LIST of its
+# terms, every one evaluated. Hand-worked: l1 / l2 (the second term settles it: two calls of
+# thirty-one), l4 (the guard is false, so index nine of a list of three is never read).
+compare bug882_v_long_chain_test "$WT" test/bug882_v_long_chain_test.zbr "$OUT/control_bug882_v_long_chain_test.txt" "$WT/test/bug882_v_long_chain_test_prog.v"
+rows=$((rows + 1))
+lc_bad=""
+{ grep -qxF 'l1 true 2' "$OUT/control_bug882_v_long_chain_test.txt" && grep -qxF 'l2 false 2' "$OUT/control_bug882_v_long_chain_test.txt" && grep -qxF 'l4 false' "$OUT/control_bug882_v_long_chain_test.txt" && grep -qxF 'long_chain: OK' "$OUT/control_bug882_v_long_chain_test.txt"; } || lc_bad="$lc_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug882_v_long_chain_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug882_v_long_chain_test_prog.v" > "$OUT/bug882_boehm_v_out.txt" 2> "$OUT/bug882_boehm_v_err.txt")
+  diff -q "$OUT/bug882_boehm_v_out.txt" "$OUT/control_bug882_v_long_chain_test.txt" > /dev/null || lc_bad="$lc_bad differs-under-boehm"
+  grep -qE 'zany\(|zall\(' "$WT/test/bug882_v_long_chain_test_prog.v" && lc_bad="$lc_bad the-eager-helper-is-still-called"
+else lc_bad="$lc_bad not-emitted"; fi
+if [ -n "$lc_bad" ]; then echo "long-chain: FAILED --$lc_bad"; fail=1
+else echo "long-chain: ok -- an and/or chain of more than thirty terms stops at the term that settles it ($(wc -l < "$OUT/control_bug882_v_long_chain_test.txt") lines as the Zig route's, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee

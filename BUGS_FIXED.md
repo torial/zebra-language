@@ -6,6 +6,84 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-881: V route: one expression's operands ran in the C compiler's order, not left to right -- FIXED 2026-12-03
+
+- **Status:** FIXED 2026-12-03 (found 2026-12-03 by Fable attacking BUG-869's fix; V route;
+  found and fixed by Fable). SILENT while it stood: the right values in the wrong order, exit 0.
+- **Repro:** `note("a", 1) - push(mk("b"), 2)`, where `note` and `mk` write a log: `ab` on the
+  Zig route, `ba` here (the list built in place is bound on a line before the statement, so
+  before the operand to its left). That was the report. Attacking it found the wider thing:
+  V fixes NO order inside one expression (its manual: "Parameter evaluation order" is not
+  guaranteed), it writes one C expression and the C compiler chooses. Under gcc
+  `add(note("a", 1), note("b", 2))` logs `ba` with no bound line anywhere (three arguments:
+  `cba`; a receiver after its arguments); under tcc and gcc `g + bump()`, bump changing g,
+  reads g after the call (22 for 12). The Windows gates build with tcc, which runs arguments
+  left to right, and saw none of the first kind.
+- **Cause:** the emitter wrote Zebra's left-to-right expression as one V expression and took
+  V's order for Zebra's.
+- **Fix:** the emitter relies on no order inside one V expression. Each operand of a site that
+  has an order has a kind -- inert, a read, an effect (`opHow`, one walk) -- and an effect
+  standing open is bound to a temporary before any later operand that is not inert, a read
+  before any later effect; reads among themselves and inert operands are never bound
+  (`seqOpen` / `seqSee` / `seqFlush`; a receiver and a store's object are bound `mut`). The
+  sites: an operator's sides, a call's arguments (in parameter order), a receiver and its
+  arguments, list / tuple / set literals, an interpolation's holes, an index store, a slice's
+  bounds, a chained comparison, the SQLite calls' arguments, `set` / `add` on a list of sigs
+  or of interface values. With it:
+  - a compound assignment reads its target first (`g += bump()`: V's own `x op= e` reads x
+    after e);
+  - a store into a field of something computed has that something first (`box("a", b).v = e`);
+  - a string or a number in a changeable place, as a receiver, is read before its arguments;
+  - a numeric range's bound is fixed when the loop begins (`for i in a.to(b)`: V tested b on
+    every pass, and a body that grew it never ended);
+  - a value with no statement of its own -- a module var's, a static var's, a field
+    default's, a const's -- has its bound lines where the value is computed (`zglobals_init`;
+    a function called where the value stands). Before, the line was written at the file's
+    top level or inside the struct's body: V's error under "nothing refused".
+  A mark the emitter leaves for an operand not yet settled is refused by name if it ever
+  reaches a written line.
+- **Fixtures:** `test/bug881_v_operand_order_test.zbr`, `..._operand_places_test.zbr`,
+  `..._operand_receivers_test.zbr`, `..._reads_before_calls_test.zbr`,
+  `..._stores_and_ranges_test.zbr`, `..._no_statement_test.zbr` (v_check's `operand-order`
+  row, both collectors, each with hand-worked lines). Red before, on 96f4c4c: 26 of 30, 10 of
+  14, 14 of 20 and 13 of 21 lines differ in the first four; 16 of 19 in `stores_and_ranges`. `no_statement` is NOT red under tcc on 96f4c4c (nothing bound a line there to misplace: it guards where this fix's own lines go) and is red under gcc, 1 of 6 (`lg badcefgh`).
+- **Witnessed once, not gated:** the gcc half, in WSL (`tools/v_order_witness.sh`, gcc 13.3 and clang, V 0.5.2: all seven fixtures as the Zig route's under both; pointed at 96f4c4c's compiler the same tool is red on every one under gcc -- 24 of 30, 10 of 14, 14 of 20, 12 of 21, 17 of 19, 1 of 6, 4 of 5 lines -- and its own control, a plain V program that must log `ba` under gcc and `ab` under clang, runs first every time). A v_check row under gcc is
+  the armour this seam lacks; the Windows rows cannot see an argument order.
+- **Not fixed here (reported; the seat numbers them):** on THIS route -- a name of reference
+  type read to the left of a call that REASSIGNS it (`cnt(gl, reset(0))`, `gl.at(reset(0))`:
+  the reference is read late, since a plain reference place is inert by rule); a struct in a
+  plain place as a receiver whose argument changes it; a struct built by named fields runs its
+  arguments and its defaults in the struct's declaration order, not the call's; a three-tuple
+  read by position (`ZTuple3`'s `f2` unknown to V); `for i, x in <a List>` written as a map
+  walk; `"x" * n`; a module var named `log` beside `Math.*` (V's "ambiguous call"). On the ZIG
+  route -- `s.repeat(n)` evaluates its receiver and its count once per repetition;
+  `[..].join(sep)` evaluates the separator first; `gs.repeat(f())` and `gs.substring(f(), n)`
+  read the receiver after the argument; a class field default with an effect runs twice for
+  each object built; and, passing `-c` and failing inside zig, `fs.set(i, f)` on a List of
+  sigs, an int expression into a float parameter, and a const whose value calls functions
+  (three more of that kind are BUG-889, 890 and 891).
+
+---
+
+### BUG-882: V route: an `and` / `or` chain of more than thirty terms evaluated every term -- FIXED 2026-12-03
+
+- **Status:** FIXED 2026-12-03 (found 2026-12-03 by Fable; V route; found and fixed by Fable).
+  SILENT, or a panic the Zig route does not have.
+- **Repro:** thirty-one terms of `or` whose second is true: two calls on the Zig route,
+  thirty-one here. `i < xs.count() and xs[i] == 7 and ...` past thirty terms read index nine of
+  a list of three.
+- **Cause:** V's checker gives up at forty nested levels of `&&` / `||`, so a chain past thirty
+  terms was handed to a runtime helper (`zany` / `zall`) as a LIST of its terms -- every term
+  evaluated to build the list. The helper's own comment said so ("no short-circuit past thirty
+  terms"); nothing said it to the program's author.
+- **Fix:** the chain is written in runs of thirty, each later run inside an `if` on the result
+  so far; the helpers are gone from `zebra_rt.v`. A term that binds a line keeps it inside its
+  own test (BUG-869's form).
+- **Fixture:** `test/bug882_v_long_chain_test.zbr` (v_check's `long-chain` row). Red before, on
+  96f4c4c: 4 of 5 lines differ and the V program exits 1.
+
+---
+
 ### BUG-869: V route: a line an expression bound before its statement ran once, or when it should not -- FIXED 2026-12-03
 
 - **Status:** FIXED 2026-12-03 (found 2026-12-02 by Fable on 822e050; V route; found and fixed

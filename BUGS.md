@@ -114,29 +114,6 @@
   (`er.len`) -- V "type `IError` has no field named `len`". The Zig route takes both.
 - **Control when fixing:** both print what the Zig route prints.
 
-### BUG-882: an `and` / `or` chain of more than thirty terms evaluates EVERY term on the V route -- SILENT, and a crash
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route; Fable's, next in its queue -- a patch is written: runs of thirty, each later run inside an
-  `if` on the bound boolean). The emitter's own comment named the limit; no ledger entry did.
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t73_long/`): 31 calls where the Zig route makes 2;
-  `i < xs.count() and at(xs, i) and ...` reads past the end (V panics).
-- **Control when fixing:** the repro makes the Zig route's two calls; a 30-term chain is unchanged.
-
-### BUG-881: a line hoisted for an operand runs before whatever stands to its LEFT in the same statement on the V route -- SILENT, wide
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route; Fable's, next in its queue).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t75_order3/` is the map): 27 of its 31 lines differ from the Zig route's. Call
-  arguments (`three(note("a",1), note("b",1), push(mk("c"),2))` logs `cab`, Zig `abc`), every
-  arithmetic and comparison operator, a method's and a constructor's arguments, an index against
-  the stored value, list and tuple literals, interpolation parts, nested calls (`bdac` for
-  `abcd`), and a value read before a call that changes it: `n + bump() + push(mk("b"), n)` gives
-  26 where the Zig route gives 16 -- a wrong NUMBER.
-- **Plan (Fable):** operands opened in order; the first line bound inside a later operand binds
-  every operand still open to its left (a frame per lazy place, so an untaken arm binds nothing
-  outside it). Named arguments in PARAMETER order, as the Zig route evaluates them
-  (`named(note("a",1), xs: mk("c"), b: note("b",2))` logs `abc`).
-- **Control when fixing:** t75_order3 prints the Zig route's 31 lines.
-
 ### BUG-880: tuple `==` is refused inside zig on the Zig route
 
 - **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day, while probing BUG-807's type letters).

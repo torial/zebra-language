@@ -1,0 +1,56 @@
+# BUG-881 (V route), the sixth fixture: a value that has no statement of its own. A line the
+# emitter binds for an operand goes BEFORE the statement being written -- and a module var's
+# value, a static var's and a field's default are written where there is no statement: the
+# line landed at the file's top level, or inside the struct's body, and V refused the file
+# under "nothing refused". A module var's and a static's lines go where the value is set
+# (zglobals_init); a field default's into a function called where the value stands.
+# Worked by hand:
+#   g1: 1 + 2. g2: 1 + 3 + 3. g3: both holes. g4: the two notes and g1.
+#   lg: the module vars in the order declared, each value's calls left to right.
+#   f1: a field default runs once for each object built (its calls are kept out of lg: the
+#       Zig route runs a class's default with effects twice, a finding of its own).
+var lg: str = ""
+var quiet: str = ""
+
+def note(tag: str, v: int): int
+    lg = lg + tag
+    return v
+
+def qnote(tag: str, v: int): int
+    quiet = quiet + tag
+    return v
+
+def add(a: int, b: int): int
+    return a + b
+
+def three(a: int, b: int, c: int): int
+    return a + b + c
+
+var g1: int = add(note("a", 1), note("b", 2))
+var g2: int = three(note("c", 1), g1, note("d", 3))
+var g3: str = "${note("e", 5)}-${note("f", 6)}"
+var g4: List(int) = [note("g", 1), note("h", 2), g1]
+
+class Cfg
+    var f1: int = add(qnote("a", 1), qnote("b", 2))
+    var z: int
+    cue init(z: int)
+        .z = z
+
+class Plain
+    var f: int = three(qnote("c", 1), 10, qnote("d", 100))
+    var label: str = "p"
+
+class Tally
+    static var s1: int = add(qnote("i", 10), qnote("j", 20))
+
+def main()
+    print("g1 ${g1} ${g2} ${g3} ${g4}")
+    print("lg ${lg}")
+    print("s1 ${Tally.s1}")
+    var c = Cfg(7)
+    var d = Cfg(8)
+    print("f1 ${c.f1} ${d.f1} ${c.z} ${d.z}")
+    var p = Plain()
+    print("p1 ${p.f} ${p.label}")
+    print("no_statement: OK")

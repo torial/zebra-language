@@ -1,0 +1,104 @@
+# BUG-881 (V route), the fourth fixture: a place read to the LEFT of a call that changes it
+# is read first. V, like Go, leaves the order of a variable read against a call to the C
+# compiler: `g + bump()` in V itself is 22 under tcc and 12 under clang. The emitter binds
+# such a read before the call. A module var (r1..r11), a field through its object and from
+# inside it (o1..o5), a static (o6), a local a lambda shares (c1, c2), and a local nothing
+# else can reach, which is read where it stands (c3).
+#   r1: g is 1, bump() makes it 11: 1 + 11 = 12 (22 would be the read after the call).
+#   r4: "x" + "xy". o1: 1 + 11. c1: 1 + 11.
+var g: int = 1
+var s: str = "x"
+var f: float = 1.0
+
+def bump(): int
+    g = g + 10
+    return g
+
+def sbump(): str
+    s = s + "y"
+    return s
+
+def fbump(): float
+    f = f + 10.0
+    return f
+
+def add(a: int, b: int): int
+    return a + b
+
+def cat(a: str, b: str): str
+    return a + "/" + b
+
+class Box
+    var n: int
+    var name: str
+    static var made: int = 0
+    cue init()
+        .n = 1
+        .name = "b"
+    def inc(): int
+        .n = .n + 10
+        return .n
+    def rename(): str
+        .name = .name + "!"
+        return .name
+    def both(): int
+        return .n + .inc()
+    def label(): str
+        return .name + "-" + .rename()
+    def cmp(): bool
+        return .n == .inc()
+    static def make(): int
+        Box.made = Box.made + 1
+        return Box.made
+
+def reset()
+    g = 1
+    s = "x"
+    f = 1.0
+
+def main()
+    # a module var read, then a call that changes it
+    print("r1 ${g + bump()}")
+    reset()
+    print("r2 ${add(g, bump())}")
+    reset()
+    print("r3 ${g == bump()}")
+    reset()
+    print("r4 ${s + sbump()}")
+    reset()
+    print("r5 ${cat(s, sbump())}")
+    reset()
+    print("r6 ${f + fbump()}")
+    reset()
+    print("r7 ${f * 2.0 + fbump()}")
+    reset()
+    var xs = [g, bump(), g]
+    print("r8 ${xs}")
+    reset()
+    print("r9 ${g} ${bump()} ${g}")
+    reset()
+    var tp = (g, bump())
+    print("r10 ${tp.0} ${tp.1}")
+    reset()
+    print("r11 ${g < bump() < 100}")
+    reset()
+    # a field, through the object and from inside it
+    var b = Box()
+    print("o1 ${b.n + b.inc()}")
+    print("o2 ${b.both()}")
+    print("o3 ${b.name + b.rename()}")
+    print("o4 ${b.label()}")
+    print("o5 ${b.cmp()}")
+    print("o6 ${Box.made + Box.make()}")
+    # a local a lambda shares
+    var n = 1
+    var up = def(): int
+        n = n + 10
+        return n
+    print("c1 ${n + up()}")
+    print("c2 ${add(n, up())}")
+    # a local nothing else can reach: read where it stands
+    var k = 5
+    print("c3 ${k + bump()}")
+    reset()
+    print("reads_before_calls: OK")

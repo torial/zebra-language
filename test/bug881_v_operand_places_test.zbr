@@ -1,0 +1,105 @@
+# BUG-881 (V route), the second fixture: the same rule (operands left to right) in the places
+# a statement puts an expression, and in the forms that write their operands by hand.
+#   e1, e2: an else-if's condition is not evaluated when the first branch is taken ("a!"),
+#           and in order when it is ("abc?": 1 + 4 is 5).
+#   w1:     a loop's condition, both operands every pass.
+#   f1:     a lambda's expression body keeps its own lines.
+#   g1:     an if-expression's arm.
+#   h1:     a chain of methods, each receiver before its arguments.
+#   s1, s2: string methods with two arguments (replace, substring).
+#   p1:     print's arguments.
+#   c1..c3: BUG-882's long chains with a term that binds a line in the middle, as a
+#           condition inside an expression, and as a loop's condition.
+var log: str = ""
+var left: int = 3
+
+def note(tag: str, v: int): int
+    log = log + tag
+    return v
+
+def snote(tag: str): str
+    log = log + tag
+    return tag
+
+def mk(tag: str): List(int)
+    log = log + tag
+    return [1, 2, 3]
+
+def push(xs: List(int), v: int): int
+    xs.add(v)
+    return xs.count()
+
+def t(tag: str, v: bool): bool
+    log = log + tag
+    return v
+
+def tick(): int
+    left = left - 1
+    return left
+
+class Acc
+    var total: int
+    cue init()
+        .total = 0
+    def take(a: int, b: int): Acc
+        .total = .total + a + b
+        return this
+    def sum(): int
+        return .total
+
+def acc(tag: str): Acc
+    log = log + tag
+    return Acc()
+
+def flush(label: str)
+    print("${label} ${log}")
+    log = ""
+
+def main()
+    # an else-if whose condition binds a line: not evaluated when the first branch is taken
+    if note("a", 1) == 1
+        log = log + "!"
+    else if note("b", 1) + push(mk("c"), 2) == 5
+        log = log + "?"
+    flush("e1")
+    if note("a", 0) == 1
+        log = log + "!"
+    else if note("b", 1) + push(mk("c"), 2) == 5
+        log = log + "?"
+    else
+        log = log + "-"
+    flush("e2")
+    # a loop's condition: both operands every pass, in order
+    while note("w", tick()) + push(mk("x"), 0) > 4
+        log = log + "."
+    flush("w1")
+    # a lambda's expression body
+    var f = def(k: int): int = note("p", k) + push(mk("q"), k)
+    var r = note("o", 1) + f(2)
+    flush("f1 ${r}")
+    # an if-expression's arm: operands inside it, and one outside
+    var g = note("a", 1) + if(note("b", 1) == 1, note("c", 1) + push(mk("d"), 2), 0)
+    flush("g1 ${g}")
+    # a chain of methods: each receiver before its arguments
+    var h = acc("a").take(note("b", 1), push(mk("c"), 2)).take(note("d", 1), push(mk("e"), 2)).sum()
+    flush("h1 ${h}")
+    # a string method with two arguments, a receiver that is a call
+    var s1 = snote("a").replace(snote("b"), push(mk("c"), 2).toString())
+    flush("s1 ${s1}")
+    var s2 = snote("abc").substring(note("b", 0), push(mk("c"), -2) - 2)
+    flush("s2 ${s2}")
+    # print's arguments
+    print("p1", note("a", 1), push(mk("b"), 2))
+    flush("p1")
+    # a long chain with a term that binds a line in the middle of it
+    var lc = t("a", true) and t("b", true) and t("c", true) and t("d", true) and t("e", true) and t("f", true) and t("g", true) and t("h", true) and t("i", true) and t("j", true) and t("k", true) and t("l", true) and t("m", true) and t("n", true) and t("o", true) and push(mk("p"), 2) == 4 and t("q", true) and t("r", true) and t("s", true) and t("t", true) and t("u", true) and t("v", true) and t("w", true) and t("x", true) and t("y", true) and t("z", true) and t("A", true) and t("B", true) and t("C", true) and t("D", true) and t("E", true) and t("F", true) and t("G", false) and t("H", true) and push(mk("I"), 2) == 4
+    flush("c1 ${lc}")
+    var lo = note("L", 1) + if(t("a", false) or t("b", false) or t("c", false) or t("d", false) or t("e", false) or t("f", false) or t("g", false) or t("h", false) or t("i", false) or t("j", false) or t("k", false) or t("l", false) or t("m", false) or t("n", false) or t("o", false) or t("p", false) or t("q", false) or t("r", false) or t("s", false) or t("t", false) or t("u", false) or t("v", false) or t("w", false) or t("x", false) or t("y", false) or t("z", false) or t("A", false) or t("B", false) or t("C", false) or t("D", false) or t("E", false) or t("F", true) or t("G", false), 1, 0)
+    flush("c2 ${lo}")
+    # a long chain as a loop's condition
+    left = 3
+    var passes = 0
+    while tick() >= 0 and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true
+        passes = passes + 1
+    print("c3 ${passes} ${left}")
+    print("operand_places: OK")

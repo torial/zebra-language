@@ -1,0 +1,144 @@
+# BUG-881 (V route), the fifth fixture: what an ASSIGNMENT and a RANGE put in order.
+#   - a compound assignment reads its target first: `g += bump()` is g + bump() with g read
+#     before bump runs (c1..c7). V's own `g += bump()` reads g after the call.
+#   - a target that is a field of something computed has that something first: `box("a", b).v
+#     = note("b", 4)` runs a then b (t1, t2).
+#   - a string in a place a call can change, as a receiver, is read before its arguments run
+#     (r1..r4).
+#   - `set` on a list of interface values takes its arguments in order (h1).
+#   - a range's start runs before its bound, and the bound is fixed when the loop begins
+#     (f1..f4): V's `for i := a; i < b;` tests b on every pass.
+# Worked by hand:
+#   c1: g is 1; read 1, bump() makes it 11 and returns 11: 12 (22 is the read after the call).
+#   c2: "a" + "ab". c3: 1 + 11. c4: 1 + 11.
+#   c5: g is 12; 12 - (22 - 1) = -9 (the value keeps its own parentheses).
+#   c6: b.v is 1, + 5. c7: b.v is 6; read 6, grow() makes it 16 and returns 16: 22.
+#   r1: "hello world".indexOf("o") is 4 (the changed string has its o at 6).
+#   f2: three passes whatever the body does to n: 0 + 1 + 2. f3: two passes, the list grown to 4.
+var lg: str = ""
+var g: int = 1
+var gs: str = "a"
+var hs: str = "hello world"
+
+def note(tag: str, v: int): int
+    lg = lg + tag
+    return v
+
+def bump(): int
+    g = g + 10
+    return g
+
+def sbump(): str
+    gs = gs + "b"
+    return gs
+
+def chg(s: str): str
+    hs = "zzzzz-o-zzzzzzzz"
+    return s
+
+def mk(tag: str): List(int)
+    lg = lg + tag
+    return [1, 2, 3]
+
+def push(xs: List(int), v: int): int
+    xs.add(v)
+    return xs.count()
+
+class Box
+    var v: int
+    var name: str
+    cue init(v: int)
+        .v = v
+        .name = "hello world"
+    def grow(): int
+        .v = .v + 10
+        return .v
+    def inc(): int
+        .v += .grow()
+        return .v
+    def rename(s: str): str
+        .name = "zzzzz-o-zzzzzzzz"
+        return s
+    def find(): int
+        return .name.indexOf(.rename("o"))
+
+def box(tag: str, bx: Box): Box
+    lg = lg + tag
+    return bx
+
+interface Shape
+    def area(): int
+
+struct Rect implements Shape
+    var w: int
+    var h: int
+    def area(): int
+        return .w * .h
+
+def flush(label: str)
+    print("${label} ${lg}")
+    lg = ""
+
+def main()
+    # a compound assignment: the target read first
+    g += bump()
+    print("c1 ${g}")
+    gs += sbump()
+    print("c2 ${gs}")
+    print("c3 ${Box(1).inc()}")
+    var n = 1
+    var up = def(): int
+        n = n + 10
+        return n
+    n += up()
+    print("c4 ${n}")
+    g -= bump() - 1
+    print("c5 ${g}")
+    var b = Box(1)
+    box("a", b).v += note("b", 5)
+    flush("c6 ${b.v}")
+    box("a", b).v += b.grow()
+    flush("c7 ${b.v}")
+    # a target computed: its object, then the value
+    box("a", b).v = push(mk("b"), 2)
+    flush("t1 ${b.v}")
+    var bs = [Box(1), Box(2)]
+    bs[note("a", 1)].v = push(mk("b"), 2)
+    flush("t2 ${bs[1].v}")
+    # a string receiver in a place its argument changes
+    print("r1 ${hs.indexOf(chg("o"))}")
+    hs = "hello world"
+    print("r2 ${hs.replace(chg("o"), "0")}")
+    print("r3 ${Box(1).find()}")
+    var s = "hello world"
+    var ch = def(x: str): str
+        s = "zzzzz-o-zzzzzzzz"
+        return x
+    print("r4 ${s.startsWith(ch("he"))}")
+    # a list of interface values
+    var shapes = List(Shape)()
+    shapes.add(Rect(1, 1))
+    shapes.set(note("a", 0), Rect(push(mk("b"), 2), 2))
+    flush("h1 ${shapes[0].area()}")
+    # a range: the start, then the bound, each once
+    var t = 0
+    for i in note("a", 0).to(note("b", 3))
+        t = t + i
+    flush("f1 ${t}")
+    t = 0
+    var m = 3
+    for i in 0.to(m)
+        m = 1
+        t = t + i
+    print("f2 ${t} ${m}")
+    var xs = [1, 2]
+    var passes = 0
+    for i in 0..xs.count()
+        xs.add(9)
+        passes = passes + 1
+    print("f3 ${passes} ${xs.count()}")
+    t = 0
+    for i in 0.to(note("c", 2))
+        t = t + 1
+    flush("f4 ${t}")
+    print("stores_and_ranges: OK")

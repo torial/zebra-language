@@ -1,0 +1,133 @@
+# BUG-881 (V route): the operands of one expression are evaluated left to right, as the Zig
+# route does, whatever any of them needs written on a line of its own first. A list argument
+# built in place (`push(mk("b"), 2)`) is bound to a variable on a line before the statement;
+# until this fix that line ran BEFORE the operands to its left, so `note("a", 1) -
+# push(mk("b"), 2)` logged "ba". Every line below logs the order its operands ran in:
+# `note`, `fnote`, `snote` and `mk` each add their tag to the log.
+#   b1..b6: binary operators (arithmetic, float, string, comparison, `in` with `and`).
+#   c1..c3: a call's arguments, in PARAMETER order when named (c2) and with a default
+#           that builds a list (c3: "abd").
+#   m1..m3: a receiver before its arguments; a constructor.
+#   i1..i4: an index read, an index store (the index, then the value), a field store.
+#   l1..l5: a list, a tuple, an interpolation, a returned tuple.
+#   h1..h4: a chained comparison's middle and an `and`'s right side beside an outer operand.
+#   z1, z2: a place that may not run binds nothing outside itself.
+#   v1, v2: a value read before a call that changes it (v2: 1 + 11 + 4).
+#   n1, n2: nested calls.
+var log: str = ""
+
+def note(tag: str, v: int): int
+    log = log + tag
+    return v
+
+def fnote(tag: str, v: float): float
+    log = log + tag
+    return v
+
+def snote(tag: str): str
+    log = log + tag
+    return tag
+
+def mk(tag: str): List(int)
+    log = log + tag
+    return [1, 2, 3]
+
+def push(xs: List(int), v: int): int
+    xs.add(v)
+    return xs.count()
+
+def three(a: int, b: int, c: int): int
+    return a + b + c
+
+def named(a: int, b: int = 10, xs: List(int) = mk("d")): int
+    return a + b + xs.count()
+
+class Box
+    var v: int
+    cue init(v: int, w: int)
+        .v = v + w
+    def add(n: int, m: int): int
+        return .v + n + m
+
+def box(tag: str): Box
+    log = log + tag
+    return Box(1, 0)
+
+def show(label: str, v: int)
+    print("${label} ${v} ${log}")
+    log = ""
+
+def flush(label: str)
+    print("${label} ${log}")
+    log = ""
+
+def pair(): (int, int)
+    return (note("a", 1), push(mk("b"), 2))
+
+def main()
+    # ── the kinds of place two operands stand in ───────────────────────────────
+    show("b1", note("a", 1) - push(mk("b"), 2))
+    show("b2", note("a", 6) * note("b", 2) + push(mk("c"), 2))
+    var f = fnote("a", 1.5) + push(mk("b"), 2).toFloat()
+    flush("b3 ${f}")
+    var s = snote("a") + snote("b") + push(mk("c"), 2).toString()
+    flush("b4 ${s}")
+    var c1 = note("a", 9) == push(mk("b"), 2)
+    flush("b5 ${c1}")
+    var c2 = note("a", 4) in mk("b") and push(mk("c"), 2) == 4
+    flush("b6 ${c2}")
+    # a call: every argument, a named one, a default that binds a line
+    show("c1", three(note("a", 1), note("b", 1), push(mk("c"), 2)))
+    show("c2", named(note("a", 1), xs: mk("c"), b: note("b", 2)))
+    show("c3", named(note("a", 1), note("b", 2)))
+    # a method: the receiver, then each argument; a constructor
+    show("m1", box("a").add(note("b", 1), push(mk("c"), 2)))
+    var bx = Box(note("a", 1), push(mk("b"), 2))
+    show("m2", bx.v)
+    show("m3", mk("a").count() + push(mk("b"), 2))
+    # an index: the list, the index; a store: the index, then the value
+    var xs = [0, 0, 0, 0, 0]
+    show("i1", mk("a")[note("b", 1)] + push(mk("c"), 2))
+    xs[note("a", 1)] = push(mk("b"), 2)
+    show("i2", xs[1])
+    bx.v = note("a", 1) + push(mk("b"), 2)
+    show("i4", bx.v)
+    # literals and an interpolation
+    var ys = [note("a", 1), push(mk("b"), 2), note("c", 3)]
+    show("l1", ys.count())
+    var tp = (note("a", 1), push(mk("b"), 2))
+    show("l2", tp.0 + tp.1)
+    var st = "${note("a", 1)}-${push(mk("b"), 2)}-${note("c", 3)}"
+    flush("l4 ${st}")
+    var pr = pair()
+    show("l5", pr.0 + pr.1)
+    # ── the other things that bind a line ──────────────────────────────────────
+    # a chained comparison's middle
+    var k1 = note("a", 1) + if(0 < note("b", 1) < 5, 1, 0)
+    show("h1", k1)
+    var k2 = three(note("a", 1), 0, 0) == 1 and 0 < note("b", 1) < 5
+    flush("h2 ${k2}")
+    var k3 = (note("a", 1) < 5) == (0 < note("b", 1) < 5)
+    flush("h3 ${k3}")
+    # an `and` whose right side binds one
+    var k4 = note("a", 1) + if(note("b", 1) == 1 and push(mk("c"), 2) == 4, 1, 0)
+    show("h4", k4)
+    # ── a place that may not run binds nothing outside it ──────────────────────
+    var z1 = note("a", 1) + if(note("b", 0) == 1, push(mk("c"), 2), note("d", 5))
+    show("z1", z1)
+    var z2 = note("a", 1) == 1 or push(mk("b"), 2) == 4
+    flush("z2 ${z2}")
+    # ── a value read before a call that changes it ─────────────────────────────
+    var t = log + "|" + push(mk("b"), 2).toString()
+    print("v1 ${t}")
+    log = ""
+    var n = 1
+    var bump = def(): int
+        n = n + 10
+        return n
+    var w = n + bump() + push(mk("b"), n)
+    show("v2", w)
+    # nested: the inner call's argument after the outer's first
+    show("n1", three(note("a", 1), three(note("b", 1), push(mk("c"), 2), 0), note("d", 1)))
+    show("n2", three(three(note("a", 1), 0, push(mk("b"), 2)), note("c", 1), push(mk("d"), 2)))
+    print("operand_order: OK")

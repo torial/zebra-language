@@ -23,6 +23,26 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** V route: the operands of one expression run left to right, as on the Zig route
+  (BUG-881; SILENT). V fixes no order inside an expression and its C compiler chooses: under
+  gcc `add(note("a"), note("b"))` ran b first, a receiver after its arguments, and under every
+  C compiler a module var read to the left of a call that changes it (`g + bump()`) was read
+  after the call -- 22 where the Zig route says 12. An operand that has an effect, or reads a
+  place a later operand could change, is now bound to a temporary before that later operand
+  runs; operands that cannot be seen to move are left as they were. With it: a compound
+  assignment reads its target before its value (`g += bump()`); a store into a field of
+  something computed evaluates that something first; a numeric range's bound is read once,
+  when the loop begins (`for i in 0.to(n)` over a body that grew `n` did not end); and a
+  module var's, a static's, a field default's or a const's value that needs a line of its own
+  builds (it was V's error under "nothing refused").
+- **Fixed:** V route: an `and` / `or` chain of more than thirty terms stops at the term that
+  settles it (BUG-882; SILENT, or a panic). Past thirty terms every term was evaluated: 31
+  calls where the Zig route makes 2, and `i < xs.count() and xs[i] == 7 and ...` read past the
+  end of the list.
+- **Added:** `tools/v_order_witness.sh` runs the operand-order fixtures under gcc and clang in
+  WSL. The Windows V rows build with tcc, which runs a call's arguments left to right, so they
+  cannot see an order that leans on the C compiler; gcc runs them right to left. A witness to
+  run after touching the V emitter's operand order, not a gate.
 - **Fixed:** V route: an expression that had to bind a temporary bound it on a line before
   its STATEMENT, so from a place that may not run, or runs again, it ran at the wrong times
   (BUG-869; SILENT). `while left() > 0`, with a list argument built in place, built the list

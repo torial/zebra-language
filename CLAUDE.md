@@ -312,6 +312,11 @@ ee6d62a), then 964 s as the tier's first run, at 21. WHY IT EXISTS: it sat in no
 run. CANNOT SEE: the corpus (the census in `docs/design/v_backend_poc.md` is not a gate),
 any `-prod` build, and every OS but Windows. Run it after a `CodeGenV.zbr` or
 `zebra_rt.v` edit.
+It also cannot see an evaluation ORDER that leans on the C compiler: its rows build with
+tcc, which runs a call's arguments left to right, and gcc runs them right to left (BUG-881).
+`bash tools/v_order_witness.sh` runs the operand-order fixtures under gcc and clang in WSL
+(its own control first: a plain V program must log `ba` under gcc or it refuses, exit 3);
+run it by hand after touching the emitter's operand order (`seqOpen` / `seqSee` / `opHow`).
 
 **The gate counts carry `doc-gen` oracles as of 2026-08-22.** They did not before, and four
 of the five went stale the moment one gate was registered (`bug302-control`) — silently,
@@ -2773,7 +2778,7 @@ than "what do we know":
 | **a bug number resolves to exactly one bug** | `lint_bug_numbers` (+ allocator line) | 199 slots, 2 ledgers |
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
-| **our own tools are not lying** | `hazard_lint` (+ its controls) | 127 scripts | <!-- doc-gen: 127 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
+| **our own tools are not lying** | `hazard_lint` (+ its controls) | 128 scripts | <!-- doc-gen: 128 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
 | docs' checkable claims still resolve | `doc_lint` | 47 tracked documents <!-- doc-gen: 47 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |
@@ -3843,7 +3848,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1130** <!-- doc-gen: 1130 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1137** <!-- doc-gen: 1137 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

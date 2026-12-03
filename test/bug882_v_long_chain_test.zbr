@@ -1,0 +1,36 @@
+# BUG-882 (V route): an `and` / `or` chain of more than thirty terms was handed to a helper
+# as a list of its terms, so every term was evaluated: no short circuit. `i < xs.count() and
+# xs[i] == 7 and ...` read past the list's end; a term that was a call ran when the Zig
+# route never called it. The chain is written in runs of thirty now, each later run inside
+# an `if` on the result so far.
+#   l1: thirty-one terms of `or`, the second true: two calls.
+#   l2: thirty-one terms of `and`, the second false: two calls.
+#   l3: thirty terms, under the limit: the same two.
+#   l4: a guard leads a long chain; the index nine of a list of three is never read.
+var calls: int = 0
+
+def t(v: bool): bool
+    calls = calls + 1
+    return v
+
+def at(xs: List(int), i: int): bool
+    return xs[i] == 7
+
+def main()
+    # 31 terms: the second is true, so `or` reads two
+    var a = t(false) or t(true) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false) or t(false)
+    print("l1 ${a} ${calls}")
+    calls = 0
+    # 31 terms: the second is false, so `and` reads two
+    var b = t(true) and t(false) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true)
+    print("l2 ${b} ${calls}")
+    calls = 0
+    # 30 terms: the same, under the limit
+    var c = t(true) and t(false) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true) and t(true)
+    print("l3 ${c} ${calls}")
+    # a guard in a long chain: the index is read only when the guard holds
+    var xs = [1, 2, 3]
+    var i = 9
+    var d = i < xs.count() and at(xs, i) and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true and true
+    print("l4 ${d}")
+    print("long_chain: OK")

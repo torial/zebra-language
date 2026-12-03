@@ -1,0 +1,139 @@
+# BUG-881 (V route), the third fixture: receivers that are calls, elements and operator
+# results; negative literals and defaults beside a bound line; holes with a format spec;
+# fallbacks (`orelse`, `catch`) that run only when needed; a return, a loop's iterable, an
+# assert whose message must not run; a lambda's expression body; calls nested three deep;
+# an `if` / `else if` pair of conditions.
+var log: str = ""
+
+def note(tag: str, v: int): int
+    log = log + tag
+    return v
+
+def fnote(tag: str, v: float): float
+    log = log + tag
+    return v
+
+def snote(tag: str): str
+    log = log + tag
+    return tag
+
+def mk(tag: str): List(int)
+    log = log + tag
+    return [1, 2, 3]
+
+def push(xs: List(int), v: int): int
+    xs.add(v)
+    return xs.count()
+
+def scale(a: float, n: int, b: float = -1.5): float
+    return a * n.toFloat() + b
+
+def risky(a: int, b: int): int throws
+    if a + b > 100
+        raise "big"
+    return a + b
+
+def maybe(tag: str, v: int): int?
+    log = log + tag
+    if v < 0
+        return nil
+    return v
+
+def pick(a: int, b: int): int
+    return a * 10 + b
+
+struct Vec
+    var x: int
+    var y: int
+    def dot(o: Vec, k: int): int
+        return (.x * o.x + .y * o.y) * k
+
+def vec(tag: str, x: int): Vec
+    log = log + tag
+    return Vec(x, x)
+
+class Tally
+    var n: int
+    cue init()
+        .n = 0
+    def add(a: int, b: int): int
+        .n = .n + a + b
+        return .n
+
+def tally(tag: str): Tally
+    log = log + tag
+    return Tally()
+
+def flush(label: str)
+    print("${label} ${log}")
+    log = ""
+
+def total(xs: List(int)): int
+    var t = 0
+    for x in xs
+        t = t + x
+    return t
+
+def early(): int
+    return note("a", 1) + pick(note("b", 2), push(mk("c"), 2))
+
+def main()
+    # a receiver whose text is also an argument's
+    var r1 = mk("a").count() + pick(mk("a").count(), push(mk("a"), 2))
+    flush("q1 ${r1}")
+    # a struct receiver that is a call, an argument that is one too
+    var r2 = vec("a", 2).dot(vec("b", 3), push(mk("c"), 2))
+    flush("q2 ${r2}")
+    # a class receiver that is a call, a method that changes it
+    var r3 = tally("a").add(note("b", 1), push(mk("c"), 2))
+    flush("q3 ${r3}")
+    # a receiver that is an element
+    var vs = [Vec(1, 1), Vec(2, 2)]
+    var r4 = vs[note("a", 1)].dot(vec("b", 3), push(mk("c"), 2))
+    flush("q4 ${r4}")
+    # a string receiver built by an operator
+    var r5 = (snote("a") + snote("b")).replace(snote("a"), push(mk("c"), 2).toString())
+    flush("q5 ${r5}")
+    # a negative literal and a float beside a bound line; a default
+    var r6 = scale(-2.0, push(mk("a"), 2))
+    flush("q6 ${r6}")
+    var r7 = scale(fnote("a", -2.0), push(mk("b"), 2), -0.5)
+    flush("q7 ${r7}")
+    var r8 = pick(-1, push(mk("a"), 2))
+    flush("q8 ${r8}")
+    # holes with a format spec
+    var r9 = "${note("a", 7):>3}|${fnote("b", 1.5):.2f}|${push(mk("c"), 2)}|${snote("d"):<3}|"
+    flush("q9 ${r9}")
+    # a fallback is not evaluated when it is not needed, and binds nothing outside it
+    var r10 = note("a", 1) + (maybe("b", 5) orelse push(mk("c"), 2))
+    flush("q10 ${r10}")
+    var r11 = note("a", 1) + (maybe("b", -1) orelse push(mk("c"), 2))
+    flush("q11 ${r11}")
+    var r12 = note("a", 1) + (risky(note("b", 2), push(mk("c"), 2)) catch push(mk("d"), 9))
+    flush("q12 ${r12}")
+    var r13 = note("a", 1) + (risky(note("b", 200), push(mk("c"), 2)) catch push(mk("d"), 9))
+    flush("q13 ${r13}")
+    # a return, a loop's iterable, an assert
+    var r14 = early()
+    flush("q14 ${r14}")
+    var seen = 0
+    for v in [note("a", 1), push(mk("b"), 2), note("c", 3)]
+        seen = seen + v
+    flush("q15 ${seen}")
+    assert note("a", 1) + push(mk("b"), 2) == 5, "sum " + snote("never")
+    flush("q16")
+    # a lambda's expression body: its own operands, its own lines
+    var f = def(k: int): int = pick(note("p", k), push(mk("q"), k)) + note("r", 1)
+    var r17 = note("o", 1) + f(2) + f(3)
+    flush("q17 ${r17}")
+    # nested three deep
+    var r18 = pick(pick(note("a", 1), pick(note("b", 1), push(mk("c"), 2))), pick(note("d", 1), push(mk("e"), 2)))
+    flush("q18 ${r18}")
+    # a condition: the same order in an if, a while and an else-if
+    var hits = 0
+    if pick(note("a", 1), push(mk("b"), 2)) == 14
+        hits = hits + 1
+    else if pick(note("x", 1), push(mk("y"), 2)) == 14
+        hits = hits + 10
+    flush("q19 ${hits}")
+    print("operand_receivers: OK")
