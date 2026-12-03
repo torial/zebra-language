@@ -333,6 +333,7 @@ class VGen
     var aliases: HashMap(str, TypeRef)   # `type Alias = Base`: resolved to the base wherever named
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var captured: List(str)           # the body's lines while capturing
+    var lazy_lines: List(str)         # BUG-869: the lines the last lazyStr() caught (read before the next render)
     var all_field_types: HashMap(str, str)  # `Name.field` -> the V type, every class and struct
     var local_names: List(str)        # the params and locals declared so far in the enclosing def (they shadow a field)
     var fn_locals: List(str)          # the locals of the enclosing def declared with a lambda: a bare call of one calls IT
@@ -445,6 +446,7 @@ class VGen
         .current_uses = List(str)()
         .capturing = false
         .captured = List(str)()
+        .lazy_lines = List(str)()
         .fn_names = List(str)()
         .global_inits = List(str)()
         .region_depth = 0
@@ -623,6 +625,28 @@ class VGen
             .captured.add(out)
         else
             .sb.append(out)
+
+    # BUG-869. An expression rendered for a place that may not run, or may run again: a
+    # loop's condition, the fallback of `orelse` / `catch`, an arm of `if(c, a, b)`, a
+    # lambda's expression body, an assert's message. A render may bind a temporary on a
+    # line BEFORE the statement being built (a reference argument built in place wants a
+    # variable: argsStr; a default is such an argument). Written before the statement,
+    # that line ran once where the expression runs every time round (`while left() > 0`
+    # with a defaulted list argument built the list once and never ended), or ran where
+    # the expression does not (an untaken arm, a fallback not needed). So the lines are
+    # caught here and left in .lazy_lines; the caller puts them where the expression
+    # itself is evaluated. Read .lazy_lines before the next render: a nested lazyStr
+    # replaces it. (`and` / `or` have had this since 2026-10-15: chainStr.)
+    def lazyStr(e: Expr): str
+        var outer: List(str) = .captured
+        var was: bool = .capturing
+        .captured = List(str)()
+        .capturing = true
+        var r: str = .exprStr(e)
+        .lazy_lines = .captured
+        .captured = outer
+        .capturing = was
+        return r
 
     # a function's body: captured, and replaced by a stub when any construct
     # in it was refused -- the program compiles and runs, and the gap names
@@ -4178,10 +4202,23 @@ class VGen
                 .genIf(i)
             on Stmt.while_ as w
                 .in_cond = true
-                var wcond: str = condStr(.exprStr(w.cond))
+                var wcond: str = condStr(.lazyStr(w.cond))
+                var wlines: List(str) = .lazy_lines
                 .in_cond = false
-                .line("for " + wcond + " {")
-                .depth = .depth + 1
+                if wlines.count() == 0
+                    .line("for " + wcond + " {")
+                    .depth = .depth + 1
+                else
+                    # BUG-869: the condition binds a temporary, and the binding is part of
+                    # the test -- at the loop's top, before every test (a `continue` comes
+                    # back to it, as it comes back to the condition)
+                    .line("for {")
+                    .depth = .depth + 1
+                    for wl in wlines
+                        .lineRaw(wl)
+                    .line("if !(" + wcond + ") {")
+                    .line("\tbreak")
+                    .line("}")
                 var wlb: int = .loop_region_base
                 .loop_region_base = .region_depth
                 .genStmts(w.stmts)
@@ -4197,15 +4234,36 @@ class VGen
                 var v = vSafe(fnum.var_)
                 .local_names.add(fnum.var_)
                 .uncell(fnum.var_)
-                var step: str = "++"
-                if fnum.step != nil
-                    step = " += " + .exprStr(fnum.step!)
                 .local_types.set(fnum.var_, "i64")   # the loop variable is always an int (the checker's rule): `i.toInt16()` in the body is typed by it
+                # The start, the bound and the step are each read ONCE, before the loop, as
+                # the Zig route reads them. V's three-part `for` reads its test and its step
+                # on every pass, so until 2026-12-03 `for i in 0..xs.count()` over a body
+                # that added to xs never ended here (3 passes on the Zig route), a bound
+                # that was a call was called every pass, and a step the body changed changed
+                # the loop. A literal needs no line.
+                var start_s: str = "i64(" + .exprStr(fnum.start) + ")"
+                if not isIntLit(fnum.start)
+                    .tmpN = .tmpN + 1
+                    .line("zfa" + .tmpN.toString() + " := " + start_s)
+                    start_s = "zfa" + .tmpN.toString()
                 var stop_s: str = .exprStr(fnum.stop_)
                 var stop_t: str = .vTypeOf(fnum.stop_)
                 if vIntKind(stop_t) != 0 and stop_t != "i64" and stop_t != "u64" and not isIntLit(fnum.stop_)
                     stop_s = "i64(" + stop_s + ")"   # BUG-761: a sized bound, compared as the int the variable is
-                .line("for " + v + " := i64(" + .exprStr(fnum.start) + "); " + v + " < " + stop_s + "; " + v + step + " {")
+                if not isIntLit(fnum.stop_)
+                    .tmpN = .tmpN + 1
+                    .line("zfs" + .tmpN.toString() + " := " + stop_s)
+                    stop_s = "zfs" + .tmpN.toString()
+                var step: str = "++"
+                if fnum.step != nil
+                    var step_e: Expr = fnum.step!
+                    var step_s: str = .exprStr(step_e)
+                    if not isIntLit(step_e)
+                        .tmpN = .tmpN + 1
+                        .line("zfp" + .tmpN.toString() + " := " + step_s)
+                        step_s = "zfp" + .tmpN.toString()
+                    step = " += " + step_s
+                .line("for " + v + " := " + start_s + "; " + v + " < " + stop_s + "; " + v + step + " {")
                 .depth = .depth + 1
                 var nlb: int = .loop_region_base
                 .loop_region_base = .region_depth
@@ -4266,11 +4324,15 @@ class VGen
                 var place: str = .vStringLit("assert failed at " + .current_file + ":" + asrt.span.line.toString() + ": ")
                 var cs: str = .exprStr(asrt.cond)   # (rendered once: a render binds temporaries)
                 var what: str = ""
+                var what_lines = List(str)()
                 if asrt.message as msg
-                    what = .exprStr(msg)
+                    what = .lazyStr(msg)   # BUG-869: the message is evaluated when the assert fails, its lines with it
+                    what_lines = .lazy_lines
                 else
                     what = .vStringLit(cs)
                 .line("if !(" + cs + ") {")
+                for wml in what_lines
+                    .lineRaw(wml)
                 .line("\tzbr_panic(" + place + " + " + what + ")")
                 .line("}")
             on Stmt.print_ as p
@@ -4774,7 +4836,16 @@ class VGen
         else
             ne_name = .nilCmpLocal(i.cond, true)
             eq_name = .nilCmpLocal(i.cond, false)
-            .line("if " + condStr(.exprStr(i.cond)) + " {")
+            var if_cs: str = condStr(.exprStr(i.cond))
+            if leadsWithIf(if_cs)
+                # `if if(a, b, c) > 0`: V takes no `if` whose condition starts with a
+                # parenthesized if-expression ("assign it to a variable first"), at any
+                # depth of parentheses -- "nothing refused" and then V's error until
+                # 2026-12-03. A `for` takes one, and so does `!(...)`.
+                .tmpN = .tmpN + 1
+                .line("zcd" + .tmpN.toString() + " := " + if_cs)
+                if_cs = "zcd" + .tmpN.toString()
+            .line("if " + if_cs + " {")
         .depth = .depth + 1
         if ne_name != ""
             .narrowed.add(ne_name)   # `if x != nil`: Zebra reads x as its inner type in the block
@@ -4839,6 +4910,8 @@ class VGen
                 .absorb(probe)
                 if probe.sb.build() != ""
                     return false
+                if leadsWithIf(condStr(cs))
+                    return false   # V's `else if` takes no leading if-expression either: the nested form, where it is bound
                 .line("} else if " + condStr(cs) + " {")
                 .depth = .depth + 1
                 .genStmts(ni.then_stmts)
@@ -5540,7 +5613,15 @@ class VGen
             on Expr.list_lit as ll
                 return .listLitStr(ll)
             on Expr.if_expr as ie
-                return "(if " + condStr(.exprStr(ie.cond)) + " { " + .exprStr(ie.then_expr) + " } else { " + .exprStr(ie.else_expr) + " })"
+                var ie_c: str = condStr(.exprStr(ie.cond))
+                var ie_a: str = .lazyStr(ie.then_expr)
+                var ie_al: List(str) = .lazy_lines
+                var ie_b: str = .lazyStr(ie.else_expr)
+                var ie_bl: List(str) = .lazy_lines
+                if ie_al.count() == 0 and ie_bl.count() == 0
+                    return "(if " + ie_c + " { " + ie_a + " } else { " + ie_b + " })"
+                # BUG-869: an arm that binds a temporary binds it in the arm (the untaken arm's ran too)
+                return "(if " + ie_c + " {\n" + joinCaught(ie_al) + ie_a + "\n} else {\n" + joinCaught(ie_bl) + ie_b + "\n})"
             on Expr.type_check as tc
                 if tc.variant_name as vn
                     if .isEnumName(tc.type_name)
@@ -5551,7 +5632,11 @@ class VGen
             on Expr.nil_
                 return "none"
             on Expr.orelse_ as oe
-                return "(" + .ownedStr(oe.expr) + " or { " + .exprStr(oe.fallback) + " })"
+                var oe_x: str = .ownedStr(oe.expr)
+                var oe_f: str = .lazyStr(oe.fallback)
+                if .lazy_lines.count() == 0
+                    return "(" + oe_x + " or { " + oe_f + " })"
+                return "(" + oe_x + " or {\n" + joinCaught(.lazy_lines) + oe_f + "\n})"   # BUG-869: the fallback's lines run when the fallback does
             on Expr.to_non_nil as tnn
                 # a helper: V smart-casts a name after a nil check and refuses `or`
                 # on it; and a smart-cast sum type passed to the helper's `?T`
@@ -5592,15 +5677,7 @@ class VGen
                     return .coerced(ca.expr, .vType(ca.target))
                 return .vType(ca.target) + "(" + .exprStr(ca.expr) + ")"
             on Expr.chained_cmp as cc
-                # a < b < c -> (a < b) && (b < c); the middle operands are spelled twice
-                var out: str = "("
-                var i: int = 0
-                while i < cc.ops.count()
-                    if i > 0
-                        out = out + " && "
-                    out = out + "(" + .exprStr(cc.operands.at(i)) + " " + cc.ops.at(i) + " " + .exprStr(cc.operands.at(i + 1)) + ")"
-                    i = i + 1
-                return out + ")"
+                return .chainedCmpStr(cc)
             on Expr.lambda as lam
                 return .lambdaStr(lam)
             on Expr.tuple_lit as tl
@@ -5744,13 +5821,17 @@ class VGen
                         .catch_bindings.add(vSafe(ev2))
                         bind = vSafe(ev2) + " := err\n_ = " + vSafe(ev2) + "\n"
                         bound = true
-                    var wrapped = "zopt_of(" + .ownedStr(c.expr) + " or {\n" + bind + "zopt_from[" + inner + "](" + .exprStr(c.fallback) + ")\n})"
+                    var cw_x: str = .ownedStr(c.expr)
+                    var cw_f: str = .lazyStr(c.fallback)   # BUG-869: the fallback's lines inside the or block, after the binding
+                    var wrapped = "zopt_of(" + cw_x + " or {\n" + bind + joinCaught(.lazy_lines) + "zopt_from[" + inner + "](" + cw_f + ")\n})"
                     if bound
                         .catch_bindings = dropLast(.catch_bindings)
                     return wrapped
                 if c.err_var as ev
                     .catch_bindings.add(vSafe(ev))
-                    var out = "(" + .ownedStr(c.expr) + " or {\n" + vSafe(ev) + " := err\n_ = " + vSafe(ev) + "\n" + .exprStr(c.fallback) + "\n})"
+                    var ce_x: str = .ownedStr(c.expr)
+                    var ce_f: str = .lazyStr(c.fallback)
+                    var out = "(" + ce_x + " or {\n" + vSafe(ev) + " := err\n_ = " + vSafe(ev) + "\n" + joinCaught(.lazy_lines) + ce_f + "\n})"
                     .catch_bindings = dropLast(.catch_bindings)
                     return out
                 if isNilLit(c.fallback)
@@ -5783,7 +5864,11 @@ class VGen
                     if nilable
                         return "(if " + zr + "v := " + .ownedStr(c.expr) + " { zopt_of(" + zr + "v) } else { none })"
                     return "(if " + zr + " := " + .ownedStr(c.expr) + " { " + zr + " } else { none })"
-                return "(" + .ownedStr(c.expr) + " or { " + .exprStr(c.fallback) + " })"
+                var cp_x: str = .ownedStr(c.expr)
+                var cp_f: str = .lazyStr(c.fallback)
+                if .lazy_lines.count() == 0
+                    return "(" + cp_x + " or { " + cp_f + " })"
+                return "(" + cp_x + " or {\n" + joinCaught(.lazy_lines) + cp_f + "\n})"
             else
                 .refused.add("an expression kind the subset does not spell")
                 return "0"
@@ -5927,7 +6012,11 @@ class VGen
         var body: str = ""
         branch lam.body_
             on LambdaBody.expr_ as e
-                body = "\n\treturn " + .exprStr(e) + "\n"
+                # BUG-873: a line the expression binds is the closure's own -- before the
+                # statement holding the lambda it ran once, when the lambda was made, and
+                # could not name the lambda's parameters
+                var lam_x: str = .lazyStr(e)
+                body = "\n" + joinCaught(.lazy_lines) + "\treturn " + lam_x + "\n"
             on LambdaBody.stmts as sts
                 # the statements through a nested writer: the lines are joined
                 var inner = .cloneContext()
@@ -7517,6 +7606,59 @@ class VGen
             else
                 return 2
 
+    # `a < b < c` -> (a < b) && (b < c), every operand evaluated once and in the Zig
+    # route's order: the MIDDLE operands first and whatever the first comparison says
+    # (that route binds them in a block before it compares), then the first, and the last
+    # only when every comparison before it held. Until 2026-12-03 a middle operand was
+    # spelled twice -- `0 < next() < 10` called next() twice -- and a line the last
+    # operand bound (BUG-869) ran whatever the comparisons said. A literal or a name is
+    # read where it stands; anything else is bound on a line before the statement.
+    def chainedCmpStr(cc: ExprChainedCmp): str
+        var n: int = cc.ops.count()
+        var mids = List(str)()
+        var i: int = 1
+        while i < n
+            var mo: Expr = cc.operands.at(i)
+            var ms: str = .exprStr(mo)
+            if not isLiteralExpr(mo) and not isNameExpr(mo)
+                .tmpN = .tmpN + 1
+                var mn: str = "zcm" + .tmpN.toString()
+                .line(mn + " := " + ms)
+                .local_names.add(mn)
+                ms = mn
+            mids.add(ms)
+            i = i + 1
+        var left: str = .exprStr(cc.operands.at(0))
+        var head: str = ""
+        i = 0
+        while i < n - 1
+            if i > 0
+                head = head + " && "
+            head = head + "(" + left + " " + cc.ops.at(i) + " " + mids.at(i) + ")"
+            left = mids.at(i)
+            i = i + 1
+        var last: str = .lazyStr(cc.operands.at(n))
+        var mine: List(str) = .lazy_lines
+        var tail: str = "(" + left + " " + cc.ops.at(n - 1) + " " + last + ")"
+        if head == ""
+            head = "true"
+        if mine.count() == 0
+            return "(" + head + " && " + tail + ")"
+        # the last operand binds a line: the comparisons so far are a bound boolean, and
+        # the last is made inside an if on it, its line there (chainStr's form)
+        .tmpN = .tmpN + 1
+        var cn: str = "zc" + .tmpN.toString()
+        .line("mut " + cn + " := " + head)
+        .local_names.add(cn)
+        .line("if " + cn + " {")
+        .depth = .depth + 1
+        for ml in mine
+            .lineRaw(ml)
+        .line(cn + " = " + tail)
+        .depth = .depth - 1
+        .line("}")
+        return cn
+
     def chainTerms(b: ExprBinary, out: List(str))
         branch b.left
             on Expr.binary as lb
@@ -7538,7 +7680,7 @@ class VGen
                     l = .exprStr(b.left)
             else
                 l = .exprStr(b.left)
-        if b.op == BinaryOp.add or .in_cond
+        if b.op == BinaryOp.add
             var joined: str = l + " " + binaryOpV(b.op) + " " + .exprStr(b.right)
             if b.op == BinaryOp.add and .vTypeOf(b.left) == "string"
                 return "zr_s(" + joined + ")"   # a concatenation is the open allocate block's
@@ -7549,7 +7691,8 @@ class VGen
         # effects and outside the short-circuit (character_test: play("lunge")
         # and then tracks.get("swing")!; the get ran first, 2026-10-15). With
         # lines caught, the chain so far is a bound boolean and the right term
-        # is evaluated inside an if on it, its lines there.
+        # is evaluated inside an if on it, its lines there. (In a loop's condition
+        # too since BUG-869: the loop puts whatever is bound at its own top.)
         var outer: List(str) = .captured
         var was: bool = .capturing
         .captured = List(str)()
@@ -7575,6 +7718,13 @@ class VGen
         .depth = .depth - 1
         .line("}")
         return cn
+
+# lines lazyStr caught (each indented and ended), as one text
+def joinCaught(ls: List(str)): str
+    var out: str = ""
+    for l in ls
+        out = out + l
+    return out
 
 def isWrapSatV(op: BinaryOp): bool
     return op == BinaryOp.add_wrap or op == BinaryOp.sub_wrap or op == BinaryOp.mul_wrap or op == BinaryOp.add_sat or op == BinaryOp.sub_sat or op == BinaryOp.mul_sat or op == BinaryOp.shl_sat
@@ -8276,6 +8426,13 @@ def condStr(s: str): str
                 return s   # the first pair closes before the end: not an outer pair
         i = i + 1
     return s.substring(1, s.len - 1)
+
+# a rendered condition whose first thing, through any parentheses, is an if-expression
+def leadsWithIf(s: str): bool
+    var i: int = 0
+    while i < s.len and s.substring(i, i + 1) == "("
+        i = i + 1
+    return s.substring(i, s.len).startsWith("if ")
 
 # the builtin namespaces a static access may name
 def startsUpper(name: str): bool

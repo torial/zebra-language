@@ -3726,6 +3726,45 @@ grep -qxF '1 3' "$OUT/sv_clash_zig_out.txt" || sv_bad="$sv_bad NO-CONTROL(the-Zi
 { [ "$svrc" = 1 ] && refusal_lines "$OUT/sv_clash_emit.txt" | grep -qF 'static var Reg.n: its V name `reg_n` is already a module-level var'; } || sv_bad="$sv_bad a-clashing-name-is-not-refused-by-name(exit-$svrc)"
 if [ -n "$sv_bad" ]; then echo "static-var: FAILED --$sv_bad"; fail=1
 else echo "static-var: ok -- every read and write of a static var ($(wc -l < "$OUT/control_bug856_v_static_var_test.txt") lines) as the Zig route's under both collectors, declared as one global; a static whose V name is a module var's is refused by name"; fi
+echo "── a line bound from a place that may not run, or runs again (BUG-869; BUG-873's first half) ──"
+# A reference argument built in place (`total(mk())`, a default that builds a list) wants a
+# variable here, and the variable was bound on a line BEFORE the statement: once for a `while`
+# condition that runs every pass (`while left() > 0` never ended), always for an arm, a
+# fallback or an assert's message that may not run, and outside the closure for a lambda's
+# expression body (V's error). test/bug869's fixture counts the lists built at every such
+# place, with `continue`, `break`, nested loops, both sides of `and` / `or`, a default inside
+# a default, and an `if` whose condition leads with an if-expression. Against the Zig route
+# under both collectors; three lines of the control are worked by hand below.
+compare bug869_v_lazy_places_test "$WT" test/bug869_v_lazy_places_test.zbr "$OUT/control_bug869_v_lazy_places_test.txt" "$WT/test/bug869_v_lazy_places_test_prog.v"
+rows=$((rows + 1))
+lz_bad=""
+# w1: left() is 3 - hits; three lists built, two passes. l1: a lambda made once and called
+# three times builds three. c2: the fallback of a catch that was needed builds one, after c1's none.
+{ grep -qxF 'w1 2 3' "$OUT/control_bug869_v_lazy_places_test.txt" && grep -qxF 'l1 4 5 6 3' "$OUT/control_bug869_v_lazy_places_test.txt" && grep -qxF 'c1 50 0' "$OUT/control_bug869_v_lazy_places_test.txt" && grep -qxF 'c2 3 1' "$OUT/control_bug869_v_lazy_places_test.txt" && grep -qxF 'bug869: OK' "$OUT/control_bug869_v_lazy_places_test.txt"; } || lz_bad="$lz_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug869_v_lazy_places_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug869_v_lazy_places_test_prog.v" > "$OUT/bug869_boehm_v_out.txt" 2> "$OUT/bug869_boehm_v_err.txt")
+  diff -q "$OUT/bug869_boehm_v_out.txt" "$OUT/control_bug869_v_lazy_places_test.txt" > /dev/null || lz_bad="$lz_bad differs-under-boehm"
+else lz_bad="$lz_bad not-emitted"; fi
+if [ -n "$lz_bad" ]; then echo "lazy-places: FAILED --$lz_bad"; fail=1
+else echo "lazy-places: ok -- a line bound from a loop's condition, an arm, a fallback, a lambda's expression or an assert's message runs where the expression runs ($(wc -l < "$OUT/control_bug869_v_lazy_places_test.txt") lines as the Zig route's, under both collectors)"; fi
+echo "── read once: a counted loop's start, bound and step; a chained comparison's operands ──"
+# V's three-part `for` reads its test and its step on every pass, and the emitter wrote the
+# bound and the step into it: `for i in 0..xs.count()` over a body that adds to xs never ended
+# (3 passes on the Zig route), a bound that was a call was called every pass. And `0 < next()
+# < 10` spelled next() twice. test/v_read_once's fixture counts the calls. Hand-worked: f1 (a
+# bound of 3 the body raises: 3 passes, the bound 6 after), f3 (start, bound, step called once
+# each: 0 + 2 + 4), k1 (the middle operand once). k7 is the Zig route's ORDER, not arithmetic:
+# it reads every middle operand before it compares (`1 < bump() < bump() < bump()` calls two).
+compare v_read_once_test "$WT" test/v_read_once_test.zbr "$OUT/control_v_read_once_test.txt" "$WT/test/v_read_once_test_prog.v"
+rows=$((rows + 1))
+ro_bad=""
+{ grep -qxF 'f1 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f2 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f3 6 3' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k1 true 1' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k7 false 2' "$OUT/control_v_read_once_test.txt" && grep -qxF 'read_once: OK' "$OUT/control_v_read_once_test.txt"; } || ro_bad="$ro_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/v_read_once_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/v_read_once_test_prog.v" > "$OUT/read_once_boehm_v_out.txt" 2> "$OUT/read_once_boehm_v_err.txt")
+  diff -q "$OUT/read_once_boehm_v_out.txt" "$OUT/control_v_read_once_test.txt" > /dev/null || ro_bad="$ro_bad differs-under-boehm"
+else ro_bad="$ro_bad not-emitted"; fi
+if [ -n "$ro_bad" ]; then echo "read-once: FAILED --$ro_bad"; fail=1
+else echo "read-once: ok -- a counted loop reads its start, bound and step once and a chained comparison each operand once, in the Zig route's order ($(wc -l < "$OUT/control_v_read_once_test.txt") lines, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee

@@ -107,7 +107,9 @@
 
 ### BUG-873: an argument binding a temporary inside an expression-bodied lambda is hoisted out of the closure; a lambda parameter's default naming a caller local is not captured
 
-- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day). First half V only; second half both routes.
+- **Status:** OPEN -- the SECOND half only. The first half (V only: the temporary's line outside
+  the closure) was fixed 2026-12-03 with BUG-869, whose fixture holds it (`l1`, `l2`, `l4`, `m6`).
+  Found 2026-12-02 by Fable on 822e050. The second half is both routes.
 - **Repros:** `C:/Projects/.zebra-tmp/b855/z_lam_tmp.zbr` (V: the temp's line lands outside the lambda);
   `C:/Projects/.zebra-tmp/b855/adv4/t56c_lamnest/` -- a lambda's own parameter default naming a caller local, called from
   inside another lambda, is not captured: the Zig route fails inside `zebra_rt.zig` ("expected 1
@@ -135,13 +137,6 @@
 - **Related:** BUG-858 (the Zig route's closure state leaking across functions) -- a different
   table, the same lesson: a local is a fact about one scope.
 - **Control when fixing:** the repro prints what the Zig route prints.
-
-### BUG-869: a reference argument built in place is bound on a line before its statement on the V route, so a `while` condition, `and`/`or`, `orelse`/`catch` or an untaken `if(c, a, b)` builds it once or when it should not -- SILENT
-
-- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix). Silent; Fable's next after the default lifts.
-- **Repros:** `C:/Projects/.zebra-tmp/b855/adv4/t09_short/` (V `while 3 2`, Zig `while 3 4`); `C:/Projects/.zebra-tmp/b855/adv4/t09b_while/` (never
-  ends on V). The same with the argument written out: not a default's doing.
-- **Control when fixing:** both print what the Zig route prints; the second ends.
 
 ### BUG-868: mutually recursive defaults overflow the compiler's stack and the program's
 

@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** V route: an expression that had to bind a temporary bound it on a line before
+  its STATEMENT, so from a place that may not run, or runs again, it ran at the wrong times
+  (BUG-869; SILENT). `while left() > 0`, with a list argument built in place, built the list
+  once and never ended; an untaken arm of `if(c, a, b)`, the fallback of an `orelse` or a
+  `catch` that was not needed, and an assert's message each built theirs anyway; a lambda's
+  expression body bound its line outside the closure (V's error; BUG-873's first half). Each
+  now binds where the expression runs.
+- **Fixed:** V route: a counted loop reads its start, its bound and its step once, as the Zig
+  route does (SILENT). V's three-part `for` reads the test and the step on every pass, so
+  `for i in 0..xs.count()` over a body that adds to xs did not end there, and a bound that
+  was a call was called on every pass.
+- **Fixed:** V route: a chained comparison reads each operand once (SILENT). `0 < next() < 10`
+  called next() twice. The order is the Zig route's: the middle operands first, the last only
+  when every comparison before it held.
+- **Fixed:** V route: `if if(a, b, c) > 0` (a condition that leads with an if-expression)
+  builds; it was V's error under "nothing refused".
 - **Added:** `sys.targetOs()` and `sys.targetArch()` return the operating system and CPU
   architecture the program was built for, as Zig names them (`"windows"`, `"linux"`,
   `"macos"`; `"x86_64"`, `"aarch64"`). A run-time value, not a compile-time fence. On the V

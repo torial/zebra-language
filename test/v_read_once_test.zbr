@@ -1,0 +1,219 @@
+# The V route reads once what the Zig route reads once (found 2026-12-03, attacking BUG-869's fix).
+#
+# A counted loop: `for i in a : b : c` reads its start, its bound and its step ONCE, before
+# the loop. V's three-part `for` reads the test and the step on every pass, and the emitter
+# wrote the expressions into it: `for i in 0..xs.count()` over a body that adds to xs never
+# ended on the V route (3 passes on the Zig route), a bound that was a call was called on
+# every pass, and a step the body changed changed the loop.
+#
+# A chained comparison: `0 < next() < 10` reads next() once. The emitter spelled the middle
+# operand twice, `(0 < next()) && (next() < 10)`. The Zig route binds the middle operands
+# first, whatever the first comparison says, and reads the last only when every comparison
+# before it held; this route now does the same, in the same order.
+#
+# The Zig route is the control (tools/v_check.sh's `read-once` row compares the two).
+
+var hits: int = 0
+var calls: int = 0
+
+def mk(): List(int)
+    hits = hits + 1
+    return [1, 2, 3]
+
+def total(xs: List(int) = mk()): int
+    return xs.count()
+
+def bump(): int
+    calls = calls + 1
+    return calls
+
+def five(): int
+    calls = calls + 1
+    return 5
+
+def two(): int
+    calls = calls + 1
+    return 2
+
+def zero(): int
+    calls = calls + 1
+    return 0
+
+def f3(): float
+    calls = calls + 1
+    return 3.5
+
+def name(): str
+    calls = calls + 1
+    return "m"
+
+def small(): byte
+    calls = calls + 1
+    return 4
+
+def maybe(w: bool): int?
+    if w
+        return 4
+    return nil
+
+class Box
+    var n: int = 3
+
+    def run(): int
+        var c = 0
+        for i in 0..n
+            .n = .n + 1
+            c = c + 1
+            if c > 20
+                break
+        return c
+
+def comparisons()
+    # the middle operand is evaluated once
+    var a = 0 < bump() < 10
+    print("k1 ${a} ${calls}")
+    calls = 0
+    var b = 0 < five() <= 5 < 9
+    print("k2 ${b} ${calls}")
+    # the last operand is not evaluated when the first comparison fails
+    calls = 0
+    var lo = 5
+    var c = lo < 2 < bump()
+    print("k3 ${c} ${calls}")
+    var d = lo < 2 < total()
+    print("k4 ${d} ${hits}")
+    var e = 1 < lo < total() + 9
+    print("k5 ${e} ${hits}")
+    # three comparisons: the third's operand after the second fails
+    calls = 0
+    hits = 0
+    var f = 1 < lo < 3 < total()
+    print("k6 ${f} ${hits}")
+    var g = 1 < bump() < bump() < bump()
+    print("k7 ${g} ${calls}")
+    # in a loop's condition
+    calls = 0
+    hits = 0
+    var i = 0
+    while 0 <= i < total()
+        i = i + 1
+    print("k8 ${i} ${hits}")
+    # a counted loop's bound and step are read once
+    calls = 0
+    var n = 0
+    for j in 0..five()
+        n = n + 1
+    print("k9 ${n} ${calls}")
+
+def countedLoops()
+    # the bound is read once: a body that moves it does not move the loop
+    var n = 3
+    var c = 0
+    for i in 0..n
+        n = n + 1
+        c = c + 1
+        if c > 20
+            break
+    print("f1 ${c} ${n}")
+    # a list grown inside its own counted loop
+    var xs = [1, 2, 3]
+    var d = 0
+    for i in 0..xs.count()
+        xs.add(i)
+        d = d + 1
+        if d > 20
+            break
+    print("f2 ${d} ${xs.count()}")
+    # start, stop and step each called once
+    calls = 0
+    var e = 0
+    for i in zero() : five() : two()
+        e = e + i
+    print("f3 ${e} ${calls}")
+    # a field as the bound
+    var b = Box()
+    print("f4 ${b.run()} ${b.n}")
+    # a step that is a local the body changes
+    var st = 1
+    var f = 0
+    for i in 0 : 10 : st
+        st = st + 1
+        f = f + 1
+    print("f5 ${f} ${st}")
+    # nested, the inner bound depending on the outer variable
+    var g = 0
+    for i in 0..4
+        for j in 0..i
+            g = g + 1
+    print("f6 ${g}")
+
+def types()
+    # chained comparisons over other types, each middle read once
+    var a = 1.0 < f3() < 4.0
+    print("t1 ${a} ${calls}")
+    calls = 0
+    var b = "a" < name() < "z"
+    print("t2 ${b} ${calls}")
+    calls = 0
+    var x: float = 2.5
+    var c = 0 < x < 3
+    var d = 0 < x <= f3() < 9
+    print("t3 ${c} ${d} ${calls}")
+    calls = 0
+    var e = c'a' <= c'm' < c'z'
+    var ch: char = c'q'
+    var g = c'a' <= ch <= c'z'
+    print("t4 ${e} ${g}")
+    var m = maybe(true)
+    if m != nil
+        var h = 0 < m < 10
+        print("t5 ${h}")
+    var sm = small()
+    var k = 0 < sm < 9
+    print("t6 ${k}")
+    calls = 0
+    var k2 = 0 < small() < 9
+    print("t7 ${k2} ${calls}")
+    # counted loops over sized bounds, a narrowed bound, a float turned int
+    calls = 0
+    var n = 0
+    for i in 0..small()
+        n = n + 1
+    print("t8 ${n} ${calls}")
+    var q = 0
+    if m != nil
+        for i in 0..m
+            q = q + i
+    print("t9 ${q}")
+    var from: byte = 2
+    var r = 0
+    for i in from..small()
+        r = r + i
+    print("t10 ${r}")
+    # a counted loop inside a lambda's statements, its bound a call
+    calls = 0
+    var lam = def(lim: int): int
+        var t = 0
+        for i in 0..lim + small()
+            t = t + 1
+        return t
+    print("t11 ${lam(1)} ${lam(2)} ${calls}")
+    # a loop variable changed in its own body
+    var w = 0
+    for i in 0..10
+        if i == 2
+            continue
+        w = w + 1
+    print("t12 ${w}")
+
+def main()
+    hits = 0
+    calls = 0
+    comparisons()
+    hits = 0
+    calls = 0
+    countedLoops()
+    hits = 0
+    calls = 0
+    types()
+    print("read_once: OK")

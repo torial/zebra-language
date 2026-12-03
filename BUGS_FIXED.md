@@ -6,6 +6,54 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-869: V route: a line an expression bound before its statement ran once, or when it should not -- FIXED 2026-12-03
+
+- **Status:** FIXED 2026-12-03 (found 2026-12-02 by Fable on 822e050; V route; found and fixed
+  by Fable). SILENT while it stood: a wrong count, exit 0, or a loop that never ended. With it,
+  the first half of BUG-873, and three faults the attack on the fix found (below).
+- **Repro:** `def left(xs: List(int) = mk()): int` (mk counts its calls) and `while left() > 0`.
+  The Zig route builds a list on every pass; this route built one before the loop and never
+  left it. `if no() and total() > 0` was right already (chainStr, 2026-10-15); `if(no(),
+  total(), 7)`, `maybe() orelse total()`, `risky() catch total()` each built the list whatever
+  the condition said; `assert ok(), "got ${total()}"` built it for a message never shown;
+  `var f = def(n: int): int = total() + n` was V's "`zt1` must be explicitly listed as
+  inherited variable" under "nothing refused" (BUG-873's first half).
+- **Cause:** V takes `mut` on a variable only, so a reference argument built in place (a call's
+  result, a default that makes a list) is bound on a line first, and that line was written
+  before the STATEMENT being built -- wherever in the statement the argument stood.
+- **Fix:** `lazyStr` renders an expression with the lines it binds caught, and each place that
+  may not run, or may run again, puts them where the expression itself runs: a `while`
+  condition's at the loop's top (`for { <lines>; if !(cond) { break } ... }`: a `continue`
+  comes back to them), an arm's in its arm, a fallback's in the `or` block after the error's
+  binding, a lambda's expression's inside the closure, an assert's message's inside the failed
+  branch. `and` / `or` in a loop's condition now take chainStr's bound form (they kept the
+  inline one there, since nothing could be bound before a condition).
+- **Found by attacking the fix, and fixed with it:**
+  - **a counted loop read its bound and its step on every pass** (SILENT): `for i in
+    0..xs.count()` over a body that adds to xs ran until something else stopped it (3 passes
+    on the Zig route); a bound that was a call was called every pass; a step the body changed
+    changed the loop. Start, bound and step are bound once before the loop, in that order (a
+    literal needs no line).
+  - **a chained comparison spelled its middle operand twice** (SILENT): `0 < next() < 10`
+    called next() twice. Every operand is read once and in the Zig route's order: the middle
+    ones first, whatever the first comparison says, then the first, and the last only when
+    every comparison before it held.
+  - **an `if` whose condition leads with an if-expression** (`if if(a, b, c) > 0`) was V's
+    "the condition of an `if` cannot start with a parenthesized `if` expression" under
+    "nothing refused": the condition is bound first (an `else if` takes the nested form).
+- **Fixtures:** `test/bug869_v_lazy_places_test.zbr` (62 lines against the Zig route, v_check's
+  `lazy-places` row) and `test/v_read_once_test.zbr` (28 lines, the `read-once` row), both
+  under both collectors. Red before: on bfab888 the first never ends and the second prints
+  `k1 true 2`, `f1 21 24`, `f3 6 8`.
+- **Not fixed here (reported):** a temporary bound before its statement still runs before the
+  operands to its LEFT in that statement (`note("a", 1) + push(mkNote("b"), 2)` logs `ab` on
+  the Zig route and `ba` here: SILENT); a catch capture named `err` is V's "redefinition of `err`";
+  a catch capture read as a string (`er.len`) is V's "type `IError` has no field named
+  `len`" (the Zig route takes both); on the ZIG route, a lambda whose expression is a lambda
+  and a counted loop whose bound is a `uint` each pass `-c` and fail inside zig.
+
+---
+
 ### BUG-858: a capturing lambda local in one function made a LATER function's bare call of the same name a call through it -- FIXED 2026-12-02
 
 - **Status:** FIXED 2026-12-02 (found 2026-12-02 by Fable's BUG-850 attacker; exposed by BUG-852).

@@ -3996,6 +3996,44 @@ declaration's scope; this is the V half.
   programs refused once by name and six look-alikes that must run. The Zig route is no
   control until its half lands: the row says what the Zig route does and never fails on it.
 
+## A line bound before its statement, and where the expression really runs (BUG-869, 2026-12-03)
+
+V takes `mut` on a variable only. So an argument for a reference parameter that is built in
+place -- a call's result, a default that makes a list -- is bound to a temporary first, and
+the emitter wrote that binding on a line before the statement it was building. That is right
+when the argument is evaluated exactly once, with the statement. It is wrong from:
+
+| the place | what the line did | where it goes now |
+|---|---|---|
+| a `while` condition | ran once, before the loop | the loop's top: `for { <lines>; if !(cond) { break }; ... }` |
+| the right of `and` / `or` in a loop's condition | ran whatever the left said | inside an `if` on the left's bound value (chainStr's form, outside a loop since 2026-10-15) |
+| an arm of `if(c, a, b)` | ran for the untaken arm | in its arm |
+| the fallback of `orelse` / `catch` | ran when no fallback was needed | in the `or` block, after the error's binding |
+| a lambda's expression body | ran once, outside the closure (V's error) | inside the closure, before its `return` |
+| an assert's message | ran when the assert held | inside the failed branch |
+
+`lazyStr(e)` is the one mechanism: it renders e with the emitter's own line-catching on (the
+one a function body is caught with) and leaves the caught lines in `.lazy_lines`; the caller
+places them. It nests, because whatever the caller writes with `.line` is itself caught by a
+lazy place around it. A `continue` in a loop of the second form comes back to the lines, as
+it comes back to the condition.
+
+Three more of the same family, found by attacking that fix. **A counted loop**: V's
+`for i := a; i < b; i += c` reads b and c on every pass and Zebra's `for i in a : b : c` reads
+them once, so the three are bound before the loop (literals excepted). **A chained
+comparison**: `a < b < c` was `(a < b) && (b < c)` with b spelled twice; the middle operands
+are bound first (the Zig route's order: before the first operand, and whatever the first
+comparison says), the last is read only if the comparisons before it held, and a line it
+binds goes inside that test. **An `if` whose condition leads with an if-expression**: V
+refuses it at any depth of parentheses ("assign it to a variable first"), though it takes
+the same text in a `for` and after `!`; the condition is bound.
+
+**Still open (SILENT, reported 2026-12-03):** a temporary outside the places above is still
+bound before its statement, and so before the operands that stand to its LEFT in it. `note("a",
+1) + push(mkNote("b"), 2)`, where both calls write a log, logs `ab` on the Zig route and `ba`
+here. The cure is to bind every earlier operand of the statement that has an effect once any
+later one binds a line; nothing does that yet.
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since

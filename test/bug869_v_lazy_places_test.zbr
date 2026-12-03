@@ -1,0 +1,380 @@
+# BUG-869 (V route), and the first half of BUG-873: a line an expression binds before its
+# statement, from a place that may not run or may run again.
+#
+# A reference argument built in place (`total(mk())`, or a default that builds one) wants a
+# variable on the V route, and the variable was bound on a line BEFORE the statement. From a
+# `while` condition that line ran once: `while left() > 0` built its list once and never
+# ended. From an untaken arm of `if(c, a, b)`, the fallback of an `orelse` or a `catch` that
+# was not needed, an assert's message, it ran when the expression did not. From a lambda's
+# expression body it ran once, where the lambda was made, outside the closure: V's "must be
+# explicitly listed as inherited variable". Every line here counts the lists built (`hits`),
+# so a binding that runs once too often, or once too seldom, prints another number.
+#
+# Also here, found by the same attack: an `if` whose condition leads with an if-expression
+# (V takes none: it was V's error under "nothing refused"); the ORDER operands are read in.
+#
+# The Zig route is the control (tools/v_check.sh's `lazy-places` row compares the two).
+
+var hits: int = 0
+var log: str = ""
+
+def mk(): List(int)
+    hits = hits + 1
+    return [1, 2, 3]
+
+def mkN(n: int): List(int)
+    hits = hits + 1
+    var xs = List(int)()
+    for i in 0..n
+        xs.add(i)
+    return xs
+
+def left(xs: List(int) = mk()): int
+    return xs.count() - hits
+
+def total(xs: List(int) = mk()): int
+    return xs.count()
+
+def push(xs: List(int), v: int): int
+    xs.add(v)
+    return xs.count()
+
+def note(tag: str, v: int): int
+    log = log + tag
+    return v
+
+def yes(): bool
+    return true
+
+def no(): bool
+    return false
+
+def twice(n: int): int
+    return n * 2
+
+def plus(n: int): int
+    return n + 1
+
+def pick(w: bool): int
+    return if(w, total(), 1)
+
+def maybe(w: bool): int?
+    if w
+        return 40
+    return nil
+
+def risky(w: bool): int throws
+    if w
+        raise "no"
+    return 50
+
+def both(w: int): int? throws
+    if w == 0
+        raise "no"
+    if w == 1
+        return nil
+    return 60
+
+def deep(a: int = total(), b: int = if(no(), total(), 2)): int
+    return a + b
+
+sig IntFn(n: int): int
+
+class Counter
+    var n: int = 10
+    var xs: List(int) = [7, 8]
+
+    def adder(): IntFn
+        return def(k: int): int = .n + k + push(.xs.copy(), k)
+
+    def maker(): IntFn
+        var f = def(a: int): int
+            var g = def(b: int): int = a + b + .n
+            return g(1)
+        return f
+
+    def late(): IntFn
+        return def(k: int): int = (risky(k > 0) catch nil) orelse total()
+
+def apply(f: IntFn, v: int): int
+    return f(v)
+
+def loops()
+    var i = 0
+    while left() > 0
+        i = i + 1
+    print("w1 ${i} ${hits}")
+    hits = 0
+    var j = 0
+    while j < 5 and left() > 0
+        j = j + 1
+    print("w2 ${j} ${hits}")
+    hits = 0
+    var k = 0
+    while left() > 0 and k < 5
+        k = k + 1
+    print("w3 ${k} ${hits}")
+    # continue comes back to the binding
+    hits = 0
+    var n = 0
+    var odd = 0
+    while total() > n
+        n = n + 1
+        if n % 2 == 0
+            continue
+        odd = odd + 1
+    print("w4 ${n} ${odd} ${hits}")
+    # a written argument built in place, both sides of an or
+    hits = 0
+    var m = 0
+    while push(mk(), m) > 9 or m < 2 or push(mk(), 0) > 9
+        m = m + 1
+    print("w5 ${m} ${hits}")
+    # nested loops, each with its own
+    hits = 0
+    var a = 0
+    var b = 0
+    while total() > a
+        a = a + 1
+        var c = 0
+        while total() - 1 > c
+            c = c + 1
+            b = b + 1
+    print("w6 ${a} ${b} ${hits}")
+    # break leaves it
+    hits = 0
+    var z = 0
+    while total() > 0
+        z = z + 1
+        if z == 4
+            break
+    print("w7 ${z} ${hits}")
+
+def arms()
+    var a = if(no(), total(), 7)
+    print("i1 ${a} ${hits}")
+    var b = if(yes(), total(), push(mk(), 1))
+    print("i2 ${b} ${hits}")
+    var c = if(no(), total(), push(mk(), 1))
+    print("i3 ${c} ${hits}")
+    # as an argument
+    hits = 0
+    var d = twice(if(no(), total(), 5))
+    print("i4 ${d} ${hits}")
+    # in an interpolation
+    print("i5 ${if(no(), total(), 9)} ${hits}")
+    # nested
+    hits = 0
+    var e = if(yes(), if(no(), total(), 4), total())
+    print("i6 ${e} ${hits}")
+    # in a return and a condition
+    hits = 0
+    if if(no(), total(), 0) > 0
+        print("never")
+    print("i7 ${hits}")
+    print("i8 ${pick(false)} ${pick(true)} ${hits}")
+    # a string arm
+    hits = 0
+    var s = if(no(), "n${total()}", "plain")
+    print("i9 ${s} ${hits}")
+
+def fallbacks()
+    var a = maybe(true) orelse total()
+    print("o1 ${a} ${hits}")
+    var b = maybe(false) orelse total()
+    print("o2 ${b} ${hits}")
+    hits = 0
+    var c = risky(false) catch total()
+    print("c1 ${c} ${hits}")
+    var d = risky(true) catch total()
+    print("c2 ${d} ${hits}")
+    hits = 0
+    var e = risky(false) catch |er| total() + er.message.len
+    print("c3 ${e} ${hits}")
+    var f = risky(true) catch |er| total() + er.message.len
+    print("c4 ${f} ${hits}")
+    hits = 0
+    var g = both(2) catch maybe(false)
+    print("c5 ${g orelse -1} ${hits}")
+    var h: int? = both(0) catch if(total() > 2, maybe(true), nil)
+    print("c6 ${h orelse -1} ${hits}")
+    var k: int? = both(2) catch if(total() > 2, maybe(true), nil)
+    print("c7 ${k orelse -1} ${hits}")
+    # an orelse inside an orelse, an orelse in an argument
+    hits = 0
+    var m = maybe(false) orelse (maybe(true) orelse total())
+    print("o3 ${m} ${hits}")
+    print("o4 ${plus(maybe(true) orelse total())} ${hits}")
+    print("o5 ${plus(maybe(false) orelse total())} ${hits}")
+
+def lambdas()
+    # made once, called three times: three lists
+    var f = def(n: int): int = total() + n
+    print("l0 ${hits}")
+    print("l1 ${f(1)} ${f(2)} ${f(3)} ${hits}")
+    # a temporary that names the lambda's own parameter
+    hits = 0
+    var g = def(n: int): int = push(mkN(n), 9)
+    print("l2 ${g(2)} ${g(5)} ${hits}")
+    # a lambda never called builds nothing
+    hits = 0
+    var h = def(n: int): int = push(mk(), n)
+    print("l3 ${hits}")
+    # a lambda in a lambda
+    hits = 0
+    var outer = def(a: int): int
+        var inner = def(b: int): int = push(mkN(a), b) + b
+        return inner(1) + inner(2)
+    print("l4 ${outer(3)} ${hits}")
+    # a lazy place inside a lambda's expression
+    hits = 0
+    var k = def(w: bool): int = if(w, total(), 0)
+    print("l5 ${k(false)} ${k(true)} ${k(false)} ${hits}")
+
+def lambdasMore()
+    var c = Counter()
+    var ad = c.adder()
+    print("m1 ${ad(1)} ${ad(2)} ${c.xs.count()}")
+    c.n = 20
+    print("m2 ${ad(1)}")
+    var mk2 = c.maker()
+    print("m3 ${mk2(5)}")
+    var lt = c.late()
+    print("m4 ${lt(0)} ${hits}")
+    print("m5 ${lt(1)} ${hits}")
+    # a lambda written in an argument, its body binding a line
+    hits = 0
+    print("m6 ${apply(def(n: int): int = push(mk(), n) + n, 4)} ${hits}")
+    # a lambda returning a lambda, each an expression
+    # an optional chain and an unwrap in a lambda's expression
+    var oc = def(w: bool): int = (maybe(w) orelse 0) + (maybe(true) orelse total())
+    hits = 0
+    print("m8 ${oc(true)} ${oc(false)} ${hits}")
+    # captured local changed after the lambda is made
+    var base = 100
+    var rd = def(k: int): int = base + push(mk(), k)
+    base = 200
+    print("m9 ${rd(1)}")
+
+def others()
+    # an assert that holds does not build its message
+    assert yes(), "failed with ${total()}"
+    print("a1 ${hits}")
+    # a counted loop's bound
+    hits = 0
+    var n = 0
+    for i in 0..total()
+        n = n + 1
+    print("f1 ${n} ${hits}")
+    # else if
+    hits = 0
+    var a = 0
+    if yes()
+        a = 1
+    else if total() > 5
+        a = 2
+    print("e1 ${a} ${hits}")
+    if no()
+        a = 1
+    else if total() > 5
+        a = 2
+    else if total() > 2
+        a = 3
+    else
+        a = 4
+    print("e2 ${a} ${hits}")
+    # and / or outside a loop
+    hits = 0
+    var b = no() and total() > 0
+    var c = yes() or total() > 0
+    var d = yes() and total() > 0
+    print("s1 ${b} ${c} ${d} ${hits}")
+    # a chained comparison
+    hits = 0
+    var lo = 5
+    var e = lo < 2 < total()
+    print("k1 ${e} ${hits}")
+    # a lazy place in a lazy place, in a loop's condition
+    hits = 0
+    var i2 = 0
+    while i2 < 3 and if(i2 == 1, total(), 1) > 0
+        i2 = i2 + 1
+    print("n1 ${i2} ${hits}")
+
+def mixed()
+    # a default whose own default binds a line, under a lazy place
+    var a = if(no(), deep(), 1)
+    print("x1 ${a} ${hits}")
+    var b = if(yes(), deep(), 1)
+    print("x2 ${b} ${hits}")
+    # an if whose condition leads with an if-expression, alone, in an else-if, negated
+    hits = 0
+    var r = 0
+    if if(no(), total(), 0) > 0
+        r = 1
+    else if if(yes(), total(), 0) > 2
+        r = 2
+    else
+        r = 3
+    print("x3 ${r} ${hits}")
+    if if(yes(), true, false)
+        r = 7
+    if not if(no(), true, false)
+        r = r + 1
+    print("x4 ${r}")
+    # the order operands are read in, where each binds a line
+    hits = 0
+    var s = note("a", push(mk(), 1)) + note("b", push(mk(), 2))
+    print("x5 ${s} ${log} ${hits}")
+    log = ""
+    var t = note("a", 1) < note("b", 2) < note("c", 3)
+    print("x6 ${t} ${log}")
+    log = ""
+    var u = note("a", 5) < note("b", 2) < note("c", 3)
+    print("x7 ${u} ${log}")
+    # a counted loop's three parts, in order
+    log = ""
+    var n = 0
+    for i in note("s", 0) : note("e", 6) : note("p", 2)
+        n = n + 1
+    print("x8 ${n} ${log}")
+    # an assert whose condition and message both bind a line
+    hits = 0
+    assert push(mk(), 1) == 4, "got ${push(mk(), 2)}"
+    print("x9 ${hits}")
+    # a loop inside an if-expression's arm, through a lambda
+    var lam = def(k: int): int = if(k > 0, total() + k, 0)
+    hits = 0
+    var acc = 0
+    var i2 = 0
+    while i2 < 4 and lam(i2) >= 0
+        acc = acc + lam(i2)
+        i2 = i2 + 1
+    print("x10 ${acc} ${hits}")
+    # orelse inside a loop's condition, the fallback binding a line
+    hits = 0
+    var j = 0
+    while (maybe(j > 1) orelse total()) < 10
+        j = j + 1
+    print("x11 ${j} ${hits}")
+    # a statement after a lazy place still binds before itself
+    hits = 0
+    var z = push(mk(), 1)
+    print("x12 ${z} ${hits}")
+
+def main()
+    hits = 0
+    loops()
+    hits = 0
+    arms()
+    hits = 0
+    fallbacks()
+    hits = 0
+    lambdas()
+    hits = 0
+    lambdasMore()
+    hits = 0
+    others()
+    hits = 0
+    mixed()
+    print("bug869: OK")
