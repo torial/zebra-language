@@ -63,12 +63,12 @@
 
 ### BUG-878: a bare call `hook(1)` in a method, with a fn-typed FIELD `hook` and a module def `hook`, means different things on the two routes
 
-- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day). Needs a ruling before a fix.
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
+- **Ruling (Sean, 2026-12-03):** the FIELD. "Nearness from a scope acts as implicit shadowing":
+  the class body is nearer than the module, so a member shadows a module name of the same spelling.
 - **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t54d_fieldctl/`): the V route calls the module's def (prints 1001); the Zig
   route takes the field and fails inside zig ("not a function").
-- **Proposed answer:** the FIELD -- a class body is a nearer scope than the module (BUG-859's ruling,
-  which already settles the same question for a static's initializer). Then the Zig route owes a
-  call through the field and the V route a different lookup order.
+- **So:** the Zig route owes a call through the field; the V route a different lookup order (Fable's).
 - **Control when fixing:** the repro prints the field's answer on both routes; a method with no such
   field still calls the module def.
 
