@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-860. Next new bug: BUG-861.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-867. Next new bug: BUG-868.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,105 @@
 > measured in.
 
 ---
+
+### BUG-867: a default argument is evaluated in the CALLER's scope on the Zig route
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). The V route's half is Fable's 822e050 (declaration scope; cases 1, 2 and 4 refused as not yet supported there, 3 refused).
+- **Ruling (Sean, 2026-12-02):** a default is part of the function's signature and is resolved
+  where the function is DECLARED, never in the caller. Four further cases, decided the same day:
+  1. a default may read a field of the RECEIVER (`def bump(by: int = .step)`): the callee's
+     receiver, whoever calls;
+  2. a default may read an EARLIER parameter (`def f(a: int, b: int = a)`);
+  3. a default naming a LATER parameter, or its own (`def f(w: int = scale, scale: int = 5)`,
+     `def f(a: int = a)`), is REFUSED by name -- never the outer name in its place;
+  4. a field initializer may read an EARLIER sibling field (`var h: int = w` after `w`); a later
+     one is refused, as 3.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/z_default_scope2.zbr`): module `var scale = 100`, `def byScale(w: int = scale)`,
+  `main` with a local `var scale = 7` calls `byScale()` -- prints 7 (should be 100). With the
+  caller a method of a class with a field `scale` (`C:/Projects/.zebra-tmp/b855/z_default_scope.zbr`), the Zig route fails
+  inside zig ("pointless discard of function parameter"). Case 4 today fails inside zig ("unable
+  to resolve comptime value", `C:/Projects/.zebra-tmp/b855/adv4/t35b_fieldparam/`).
+- **Why:** the default expression is emitted at the call site, by the caller's emitter.
+- **Control when fixing:** both repros print 100; cases 1, 2, 4 build and print the ruled values;
+  3 is refused at the default with the same words as the V route.
+
+### BUG-866: a field read off a struct built in place in an argument, `print(Pt(5).w)`, fails inside zig
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's, while writing BUG-807's fixture).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/z_ctor_field.zbr`): `struct Pt` with `var w: int`; `print(Pt(5).w)` -- zig
+  "expected ',' after initializer". The V route prints 5.
+- **Related:** CLAUDE.md's language notes say expression-position chains on struct temporaries
+  are not materialized; a field READ is the case to cover first.
+- **Control when fixing:** the repro prints 5; `var p = Pt(5)` then `p.w` unchanged.
+
+### BUG-865: a module var of a `sig` type called bare fails inside zig
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv2/r2_varcall0.zbr`): `sig IntFn(x: int): int`, `def twice`, module
+  `var pick: IntFn = twice`, `print("${pick(3)}")` -- zig "type '_ZbrFn(...)' not a function".
+  A LOCAL of a sig type called bare works (it goes through `_zbr_invoke`).
+- **Control when fixing:** the repro prints 6.
+
+### BUG-864: a loop variable or lambda parameter named like a lowercase namespace fails inside zig
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv/adv_lower.zbr`): `namespace stats` beside `class Stats`; `for stats in xs`
+  and `def(stats: Stats)` -- zig "capture shadows declaration of 'stats'". BUG-852's reserved
+  spelling covers members of the ENCLOSING container, not a top-level namespace's name.
+- **Control when fixing:** the repro prints its three lines; `stats.mean()` outside the loop still
+  calls the namespace.
+
+### BUG-863: a module's own `var count`, read in that module, resolves to ANOTHER module's `def count`
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv2/r2_zig_varfn/` -- three files): `lc` declares `def count()`, `ld` declares
+  `var count: int = 9` and `var twice: int = count * 2`; the main file uses both. `-c` refuses
+  `ld`'s own read: "`count` is a function -- to use its result, call it". A module's names are
+  looked up in another module's table.
+- **Control when fixing:** the main file prints `6 18 13 3 9`.
+
+### BUG-862: the checker types a namespace's members against TOP-LEVEL declarations of the same name
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). Beside BUG-854 (namespace bodies are not checked at all); fix
+  together.
+- **Repros:**
+  - (a) `C:/Projects/.zebra-tmp/b855/z_ns_type_shadow.zbr`: top-level `struct Pt` (x) and `namespace Geo` with its own
+    `struct Pt` (x, y); `Geo.origin()` returns `Pt(0, 0)`. `-c` reads the TOP-LEVEL type: "'Pt'
+    has no field 'y'". `C:/Projects/.zebra-tmp/b855/ns_clash_type.zbr` (no `.y`) fails inside zig ("expected field
+    initializer"). The V route refuses the shape by name; the Zig route's answer is BUG-853's
+    rule (the namespace's own type, bare inside it).
+  - (b) `C:/Projects/.zebra-tmp/b855/adv/adv_iface.zbr`: a namespaced class implementing a TOP-LEVEL interface -- `-c`:
+    "type mismatch: expected Named, found Cat (which does not implement Named)".
+- **Control when fixing:** both repros build; (a) prints `1`.
+
+### BUG-861: a namespace's types and defs reached BY PATH fail on the Zig route
+
+- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). Every repro passes `-c` and fails inside zig; the V route builds
+  every one. Not yet diagnosed -- filed as one entry because each is a `Ns.X` (or `Ns.X.Y`) path
+  the Zig emitter does not resolve to the member BUG-853 made a scope; split it if the causes
+  turn out separate.
+- **Repros** (all under `C:/Projects/.zebra-tmp/b855/`):
+  - (a) `z_ns_iface.zbr` -- an interface in a namespace + `implements`: "use of undeclared
+    identifier 'Shape'" (V prints 4).
+  - (b) `z_ns_enum.zbr` -- `Geo.Color.green`: "struct 'Geo' has no member named 'Color'".
+  - (c) `z_ns_static.zbr` -- `Geo.Sq.howMany()` / `Geo.Sq.made`: "struct 'Geo' has no member
+    named 'Sq'" (V prints 1, 1).
+  - (d) `z_ns_pt.zbr` -- `Geo.Pt(1, 2)` on a two-field struct: "type 'Geo.Pt' does not support
+    array initialization syntax"; `List(Geo.Pt)()`: "no member named 'Pt'" (V prints 3, 7, 3).
+  - (e) `z_ns_default.zbr` -- a namespace def with a defaulted parameter, called without it:
+    "expected 1 argument(s), found 0" (and its default must read the namespace's `scale`, per
+    BUG-867's ruling).
+  - (f) `z_ns_all.zbr` -- a def named `all` three namespaces deep, called by path: "expected 1
+    argument(s), found 0" -- read as the builtin. Two deep works.
+  - (g) `adv/adv_nsmain.zbr` -- a namespace def named `main`: "expected 1 argument(s), found 0" at
+    the program's own `main` (the V route refuses the def by name).
+  - (h) `adv2/r2_dotblock.zbr` -- `namespace Outer` beside `namespace Outer.Inner`: "duplicate
+    struct member name".
+  - (i) `adv2/r2_zig_ambig.zbr` -- a module var `inner` beside a child `namespace inner`:
+    "ambiguous reference".
+- **Control when fixing:** each repro prints what the V route prints; Fable's v_check namespace row
+  holds (a)-(e) against hand-written lines with a branch that switches to the Zig run as the
+  control the day it builds -- move those into the fixture then.
 
 ### BUG-859: a `static var` initializer that reads a sibling static bare reads a same-named MODULE var instead
 
