@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-880. Next new bug: BUG-881.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-891. Next new bug: BUG-892.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,97 @@
 > measured in.
 
 ---
+
+### BUG-891: an index assignment `gl[0] = 5` to a MODULE-level List passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z1/`): zig error in `_zbr_set` (`std.meta.Elem` on `*array_list.Aligned(i64,null)`).
+  The V route prints 5; `gl.set(0, 5)` works on both routes, and a LOCAL list takes `xs[0] = 5`.
+- **Control when fixing:** the repro prints 5 on the Zig route.
+
+### BUG-890: a changing method called on a struct that is a list element, `vs[0].bump(10)` -- zig error on the Zig route, a SILENT copy on V
+
+- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). Same ruling as BUG-889.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z2/`): Zig route passes `-c` and fails inside zig ("expected type '*Pt', found
+  '*const Pt'"); V changes a copy (prints `11 1`).
+- **Control when fixing:** per BUG-889's ruling, on both routes.
+
+### BUG-889: a field assignment through a list element, `vs[1].x = 7` on a List of structs -- zig error on the Zig route, a SILENT copy on V
+
+- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). Needs a ruling: change the element IN
+  PLACE, or refuse at `-c` on both routes (read it as a copy, change it, set it back).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z3/`): Zig route passes `-c` and fails inside zig ("cannot assign to constant");
+  V writes a copy (prints 2).
+- **Control when fixing:** the ruled behaviour on both routes, in one fixture with BUG-890's.
+
+### BUG-888: a chained comparison whose last operand is a `bool` passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
+- **Repro:** `note("a", 1) < 5 == (0 < n < 5)` -- zig "incompatible types: 'comptime_int' and
+  'bool'". The checker does not type a chain's operands pairwise, so `int == bool` inside a chain
+  reaches zig.
+- **Control when fixing:** `-c` refuses the chain at the `==`, naming the two types; a chain of
+  ints and a parenthesised bool compared with `==` to a bool are unchanged.
+
+### BUG-887: a compound assignment evaluates its target's index (and the object it indexes) more than once -- SILENT, both routes
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)). Both routes agree with each other, so no differential gate sees it.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t76_twice/`): `xs[at(1)] += 5` calls `at()` twice; `box(b).xs[at(0)] += 7` calls
+  `box()` twice and `at()` four times. A field target (`box(b).v += 4`) is read once.
+- **Control when fixing:** each call in a compound target runs once (counted in the fixture), and
+  the stored value is unchanged.
+
+### BUG-886: how many times does a chained comparison evaluate its later operands when an earlier comparison fails?
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)). Needs a ruling before a fix; both routes move together.
+- **Repro:** `1 < bump() < bump() < bump()` calls `bump` twice when the first comparison already
+  fails -- the middles are bound before any comparison runs. Python would call it once.
+- **Proposed answer:** Python's -- a chain is `a < b and b < c ...` with each middle evaluated at
+  most once, and evaluation stops at the first false comparison, as `and` does.
+- **Control when fixing:** the repro calls `bump` once; a chain that holds calls each operand once.
+
+### BUG-885: a counted loop whose bound is a `uint` passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t71_uintfor/`): zig "expected type 'i64', found 'u64'". The V route prints `u1 6`.
+- **Control when fixing:** the repro prints `u1 6` on the Zig route.
+
+### BUG-884: a lambda whose expression is a lambda passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t70_curry/`): zig "expected type '_ZbrFn(fn (i64) i64)', found ...call__struct".
+  The V route prints `m7 34 56`.
+- **Control when fixing:** the repro prints `m7 34 56` on the Zig route.
+
+### BUG-883: a `catch` capture named `err`, or read as a string, fails on the V route
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route, Fable's).
+- **Repro:** a capture named `err` -- V "redefinition of `err`"; a capture read as a string
+  (`er.len`) -- V "type `IError` has no field named `len`". The Zig route takes both.
+- **Control when fixing:** both print what the Zig route prints.
+
+### BUG-882: an `and` / `or` chain of more than thirty terms evaluates EVERY term on the V route -- SILENT, and a crash
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route; Fable's, next in its queue -- a patch is written: runs of thirty, each later run inside an
+  `if` on the bound boolean). The emitter's own comment named the limit; no ledger entry did.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t73_long/`): 31 calls where the Zig route makes 2;
+  `i < xs.count() and at(xs, i) and ...` reads past the end (V panics).
+- **Control when fixing:** the repro makes the Zig route's two calls; a 30-term chain is unchanged.
+
+### BUG-881: a line hoisted for an operand runs before whatever stands to its LEFT in the same statement on the V route -- SILENT, wide
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route; Fable's, next in its queue).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t75_order3/` is the map): 27 of its 31 lines differ from the Zig route's. Call
+  arguments (`three(note("a",1), note("b",1), push(mk("c"),2))` logs `cab`, Zig `abc`), every
+  arithmetic and comparison operator, a method's and a constructor's arguments, an index against
+  the stored value, list and tuple literals, interpolation parts, nested calls (`bdac` for
+  `abcd`), and a value read before a call that changes it: `n + bump() + push(mk("b"), n)` gives
+  26 where the Zig route gives 16 -- a wrong NUMBER.
+- **Plan (Fable):** operands opened in order; the first line bound inside a later operand binds
+  every operand still open to its left (a frame per lazy place, so an untaken arm binds nothing
+  outside it). Named arguments in PARAMETER order, as the Zig route evaluates them
+  (`named(note("a",1), xs: mk("c"), b: note("b",2))` logs `abc`).
+- **Control when fixing:** t75_order3 prints the Zig route's 31 lines.
 
 ### BUG-880: tuple `==` is refused inside zig on the Zig route
 
