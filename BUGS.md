@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-867. Next new bug: BUG-868.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-880. Next new bug: BUG-881.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,6 +46,113 @@
 
 ---
 
+### BUG-880: tuple `==` is refused inside zig on the Zig route
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day, while probing BUG-807's type letters).
+- **Repro:** two `(int, str)` tuples compared with `==` -- zig "operator == not allowed for type
+  'struct { A, B }'". Either a front-end refusal by name or an element-wise comparison; the
+  equality row (BUG-789) is the place to decide which.
+- **Control when fixing:** equal and unequal tuples print the right answers, or the refusal names `==`.
+
+### BUG-879: tuples on the V route print as V structs, and `List((A, B))` is refused
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix).
+- **Repro:** `print(t)` of a tuple prints V's struct text, not the Zig route's tuple text; a
+  `List((A, B))` is refused as "a type argument the subset does not spell".
+- **Control when fixing:** both routes print a tuple the same way; a list of tuples builds.
+
+### BUG-878: a bare call `hook(1)` in a method, with a fn-typed FIELD `hook` and a module def `hook`, means different things on the two routes
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day). Needs a ruling before a fix.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t54d_fieldctl/`): the V route calls the module's def (prints 1001); the Zig
+  route takes the field and fails inside zig ("not a function").
+- **Proposed answer:** the FIELD -- a class body is a nearer scope than the module (BUG-859's ruling,
+  which already settles the same question for a static's initializer). Then the Zig route owes a
+  call through the field and the V route a different lookup order.
+- **Control when fixing:** the repro prints the field's answer on both routes; a method with no such
+  field still calls the module def.
+
+### BUG-877: a module-qualified call `lib.viaTri()` beside a caller parameter named like a def of that module fails on both routes
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t55_modcall/`): zig "use of undeclared identifier 't55_lib2'"; V "ambiguous
+  call". A qualified call must not be resolved through the caller's locals.
+- **Control when fixing:** the repro prints its value on both routes.
+
+### BUG-876: a bare method call inside a block lambda fails on both routes
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t02d_barelam/`): a method declares a block lambda that calls a sibling method
+  bare. Zig: '"self" not accessible from inner function'; V: 'must be explicitly listed as inherited
+  variable'. Either the lambda captures `this` (as a `.field` read inside one already must) or the
+  front end refuses it by name.
+- **Control when fixing:** the repro prints its value, or is refused at the call with a reason.
+
+### BUG-875: a reference temporary in a module-level or static initializer lands outside any function on the V route
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t32_ginit/`): the Zig route prints `ginit 13 23 33 43 4`; V fails to build.
+- **Control when fixing:** both routes print the Zig line.
+
+### BUG-874: a default of a `sig`-typed parameter is not filled at a call through the value; a method name two types declare with different parameter names drops its default
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
+- **Repros:** `C:/Projects/.zebra-tmp/b855/adv3/e_sig/` -- V "expected 2 arguments, but got 1"; the Zig route does not build
+  the file either ("pointless discard of local constant" at its line 15), so neither route is a
+  control yet. Second shape: a method name two types declare with different PARAMETER NAMES is
+  called by position and its default is not filled (V route).
+- **Note:** whether a `sig` may carry a default at all is a language question; refusing it by name
+  at the `sig` is a fix too.
+- **Control when fixing:** the repro prints its value on both routes, or the `sig` default is refused.
+
+### BUG-873: an argument binding a temporary inside an expression-bodied lambda is hoisted out of the closure; a lambda parameter's default naming a caller local is not captured
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day). First half V only; second half both routes.
+- **Repros:** `C:/Projects/.zebra-tmp/b855/z_lam_tmp.zbr` (V: the temp's line lands outside the lambda);
+  `C:/Projects/.zebra-tmp/b855/adv4/t56c_lamnest/` -- a lambda's own parameter default naming a caller local, called from
+  inside another lambda, is not captured: the Zig route fails inside `zebra_rt.zig` ("expected 1
+  argument(s), found 0"). The second half is BUG-867's subject (where a default is resolved) reached
+  through a lambda.
+- **Control when fixing:** both repros print their values on both routes.
+
+### BUG-872: a binder that is not a `var` (loop variable, `if x as y`, arm binding) named like a module var is not renamed on the V route
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix).
+- **Repros:** `C:/Projects/.zebra-tmp/b855/adv3/a_arm/`, `a_forin/`, `a_fornum/`, `a_ifas/` -- V "variable shadows a global
+  variable". A `var` of the same name is renamed already.
+- **Control when fixing:** the four print what the Zig route prints.
+
+### BUG-871: a name bound a second time in a sibling block keeps the first binding's type on the V route -- SILENT
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix). Silent: a wrong value, exit 0.
+- **Repros:** `C:/Projects/.zebra-tmp/b855/adv4/t44_stale/`, `t44b_stalefor/`, `t44c_staleas/`.
+- **Control when fixing:** each prints what the Zig route prints.
+
+### BUG-870: a lambda local that shadows a def is typed by the def's return on the V route -- SILENT
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix). Silent.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv4/t29_lamret/`): Dog's `grow()` is filled with Cat's default.
+- **Related:** BUG-858 (the Zig route's closure state leaking across functions) -- a different
+  table, the same lesson: a local is a fact about one scope.
+- **Control when fixing:** the repro prints what the Zig route prints.
+
+### BUG-869: a reference argument built in place is bound on a line before its statement on the V route, so a `while` condition, `and`/`or`, `orelse`/`catch` or an untaken `if(c, a, b)` builds it once or when it should not -- SILENT
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day; V route; Fable's to fix). Silent; Fable's next after the default lifts.
+- **Repros:** `C:/Projects/.zebra-tmp/b855/adv4/t09_short/` (V `while 3 2`, Zig `while 3 4`); `C:/Projects/.zebra-tmp/b855/adv4/t09b_while/` (never
+  ends on V). The same with the argument written out: not a default's doing.
+- **Control when fixing:** both print what the Zig route prints; the second ends.
+
+### BUG-868: mutually recursive defaults overflow the compiler's stack and the program's
+
+- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv3/i_rec/`): `def a(x: int = b())` beside `def b(y: int = a())`, called as
+  `a()`. `zebra -c` and the Zig route overflow their stack (Fable saw exit 127; on bfab888 `-c` prints
+  "Stack overflow" after "resolved OK" and exits 139 -- the checker); with `a(1)` both
+  are fine. The V route refuses the pair by name (822e050).
+- **Control when fixing:** `-c` refuses at the default, naming the cycle, as the V route does; a
+  default that calls a def with no default of its own is unchanged.
+
 ### BUG-867: a default argument is evaluated in the CALLER's scope on the Zig route
 
 - **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). The V route's half is Fable's 822e050 (declaration scope; cases 1, 2 and 4 refused as not yet supported there, 3 refused).
@@ -64,6 +171,13 @@
   inside zig ("pointless discard of function parameter"). Case 4 today fails inside zig ("unable
   to resolve comptime value", `C:/Projects/.zebra-tmp/b855/adv4/t35b_fieldparam/`).
 - **Why:** the default expression is emitted at the call site, by the caller's emitter.
+- **The checker half** (Fable's (r), `C:/Projects/.zebra-tmp/b855/adv3/b_undef/`): `-c` accepts a default that names
+  NOTHING in the declaration's scope (`def f(b: int = zz)`); the Zig route then reads the caller's
+  local `zz`, and with no such local fails inside zig ("use of undeclared identifier"). Resolving
+  defaults where they are declared refuses it at the default.
+- **Oracle** (Fable's (t)): the `default-scope` row of `tools/v_check.sh` -- sixteen hand-worked
+  lines; its line says what the Zig route does today. The (3)-cases are `ds_later` / `ds_selfp` /
+  `ds_fieldlater` there. Move them into a Zig fixture with the fix.
 - **Control when fixing:** both repros print 100; cases 1, 2, 4 build and print the ruled values;
   3 is refused at the default with the same words as the V route.
 
