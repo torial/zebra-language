@@ -1,0 +1,77 @@
+# BUG-858: a lambda local is a fact about ONE function. A capturing lambda local `step`
+# in one def made a LATER def's bare `step()` -- a call to its sibling method -- emit as a
+# call through the earlier def's closure (`_zbr_l_step.call()`, undeclared there).
+# Both orders, a free-function twin, and the property the fix must keep: a lambda inside
+# a function still calls a closure of that function.
+
+class Box
+    var k: int
+
+    cue init(k: int)
+        .k = k
+
+    def step(): int
+        return 100
+
+    def localOverMethod(): str
+        var j = .k
+        var step = def(): int = j + 1
+        return "local over method ${step()}"
+
+    def methodAlone(): str
+        return "method alone ${step()}"
+
+    def methodAloneAgain(): int
+        var r = step()
+        return r + 1
+
+class Box2
+    var k: int
+
+    cue init(k: int)
+        .k = k
+
+    def step(): int
+        return 200
+
+    def methodFirst(): str
+        return "method first ${step()}"
+
+    def localAfter(): str
+        var j = .k
+        var step = def(): int = j * 10
+        return "local after ${step()}"
+
+def scale(): int
+    return 7
+
+def usesLocalScale(n: int): int
+    var scale = def(): int = n * 3
+    return scale()
+
+def usesFreeScale(): int
+    return scale() + 1
+
+def nested(base: int): int
+    var add = def(x: int): int = x + base
+    var twice = def(x: int): int = add(add(x))
+    return twice(1)
+
+def main()
+    var b = Box(2)
+    var b2 = Box2(4)
+    var got = [b.localOverMethod(), b.methodAlone(), b.methodAloneAgain().toString(),
+        b2.methodFirst(), b2.localAfter(), usesLocalScale(5).toString(),
+        usesFreeScale().toString(), nested(10).toString()]
+    var want = ["local over method 3", "method alone 100", "101",
+        "method first 200", "local after 40", "15", "8", "21"]
+    var bad = 0
+    var i = 0
+    while i < want.len
+        print(got[i])
+        if got[i] != want[i]
+            print("  WRONG: expected ${want[i]}")
+            bad += 1
+        i += 1
+    if bad == 0
+        print("bug858: OK")

@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-857. Next new bug: BUG-858.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-860. Next new bug: BUG-861.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,56 @@
 > measured in.
 
 ---
+
+### BUG-859: a `static var` initializer that reads a sibling static bare reads a same-named MODULE var instead
+
+- **Status:** OPEN (found 2026-12-02 by Fable, writing BUG-856's V-route fixture).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/z_static_init.zbr`):
+  ```zebra
+  var n: int = 900
+
+  class Reg
+      static var n: int = 3
+      static var twice: int = n * 2
+
+      static def bare(): int
+          return n
+
+  def main()
+      print("twice ${Reg.twice}  bare ${Reg.bare()}  module ${n}")
+  ```
+  Zig route prints `twice 1800  bare 3  module 900`: the initializer reads the module's `n`,
+  every method body of the same class reads the static's. One name, two answers in one class.
+  The V route prints `twice 6  bare 3`.
+- **Ruling (Sean, 2026-12-02):** the static's. A class body is a nearer scope than the module,
+  as it already is in every method body.
+- **Related:** Fable's `adv/adv_initorder2.zbr` -- a computed static initializer in a NAMESPACED
+  class reads undefined memory on the Zig route (prints `-6148914691236517206`, exit 0). Same
+  subject (where and when a static initializer is evaluated); check it with this fix.
+- **Control when fixing:** the repro prints `twice 6  bare 3  module 900`; a static initializer
+  that names `Reg.n` and one that names the module var through a module alias are unchanged.
+
+### BUG-860: a `static var` initializer `make() + Reg.base` (a bare static call in an operand) is refused on the Zig route
+
+- **Status:** OPEN (found 2026-12-02 by Fable, beside BUG-859).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/z_static_init2.zbr`):
+  ```zebra
+  class Reg
+      static var base: int = 4
+      static var made: int = make() + Reg.base
+
+      static def make(): int
+          return 500
+
+  def main()
+      print("made ${Reg.made}")
+  ```
+  `zebra` refuses at 7:28: "cannot infer the type of the result of `make(...)`, an operand of
+  `+`". `make()` alone as the initializer builds; the same sum inside a method builds. The V
+  route prints `made 504`.
+- **Likely cause:** the initializer is typed outside its class's scope, so the bare `make` does
+  not resolve to the class's static def. If so it is BUG-859's root; fix them together.
+- **Control when fixing:** the repro prints `made 504`.
 
 ### BUG-854: the checker never checks a namespace's bodies -- a type error inside one passes `-c` and `zebra diagnostics`
 

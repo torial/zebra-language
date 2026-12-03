@@ -9182,8 +9182,16 @@ struct Generator
         # BUG-629: sig_lambda_locals is per FUNCTION -- a module var or a later function's
         # local may share the name, and a stale entry turned its plain `h = 5` into `.from(5)`.
         var saved_sll: StrSet = sig_lambda_locals
+        # BUG-858: so are closure_vars / closure_lambdas. A lambda local `step` in one method
+        # made a LATER method's bare `step()` (its sibling method) emit `<step>.call()`.
+        # A nested lambda's body is not a new function (fn_mut_all is set), so it still sees
+        # the closures of the function around it.
+        var saved_cv: StrSet = closure_vars
+        var saved_cl: HashMap(str, ExprLambda) = closure_lambdas
         if fn_mut_all == nil
             sig_lambda_locals = StrSet()
+            closure_vars = StrSet()
+            closure_lambdas = HashMap(str, ExprLambda)()
         var saved_fma = fn_mut_all
         if fn_mut_all == nil
             fn_mut_all = ms
@@ -9281,6 +9289,8 @@ struct Generator
                     decl_pending.removeOne(dpn)
         fn_mut_all = saved_fma
         sig_lambda_locals = saved_sll
+        closure_vars = saved_cv
+        closure_lambdas = saved_cl
         fn_boxed = saved_fb
 
     # BUG-569 step 4. `var counter = 0` shared with a closure becomes

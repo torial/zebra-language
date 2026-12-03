@@ -1711,6 +1711,7 @@ smoke_tc_fail test/fail_fixtures/bug844_struct_param_change_test.zbr 'bug844_str
 smoke_run test/bug846_capture_named_call_test.zbr "bug846: OK"
 smoke_run test/bug847_closure_calls_captured_closure_test.zbr "bug847: OK"
 smoke_run test/bug848_this_lambda_called_by_lambda_test.zbr "bug848: OK"
+smoke_run test/bug858_closure_var_per_function_test.zbr "bug858: OK"
 smoke_run test/bug852_binder_named_like_member_test.zbr "bug852: OK"
 smoke_run test/bug851_v_builtin_public_names_test.zbr "names_pub: OK"
 smoke_run test/bug850_fn_local_before_member_test.zbr "bug850: OK"

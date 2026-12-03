@@ -83,6 +83,9 @@ confirmed via `tools/bootstrap_check.sh`.
   parameter is a copy (it was passed as it stood, and the module's struct changed through the
   parameter), an int default at a float parameter is said. (The Zig route's half of the same
   ruling is open.)
+- **Fixed:** a capturing lambda local in one function no longer captures a LATER function's
+  bare call of the same name: a sibling method `step()` called after another method declared
+  `var step = def ...` failed inside zig ("undeclared identifier '_zbr_l_step'") (BUG-858).
 - **Fixed:** V route: a field read through a `this`-rooted chain (`.k.pet`) is typed by its
   own object. It was typed by the ENCLOSING class's field of the last name, so a method on it
   was called by another type's entry (and filled with that type's default).

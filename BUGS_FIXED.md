@@ -6,6 +6,26 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-858: a capturing lambda local in one function made a LATER function's bare call of the same name a call through it -- FIXED 2026-12-02
+
+- **Status:** FIXED 2026-12-02 (found 2026-12-02 by Fable's BUG-850 attacker; exposed by BUG-852).
+- **Repro:** a class with `def step(): int`; one method declares `var step = def(): int = j + 1`
+  (capturing a local), and a LATER method calls `step()` bare -- meaning the method. Zig route:
+  `error: use of undeclared identifier '_zbr_l_step'` at the later call. With the methods in the
+  other order it built. The same with two free functions.
+- **Cause:** CodeGen's `closure_vars` (and its parallel `closure_lambdas`), which send a call of a
+  capturing lambda local to `<local>.call()`, were filled by `genLocalVar` and never cleared
+  between functions, so the earlier function's closure answered for the later function's name.
+  `sig_lambda_locals` had the same leak and got a per-function reset for BUG-629. Before BUG-852
+  the repro could not build at all (a local named like a method was a Zig shadowing error), so
+  BUG-852 exposed it rather than introduced it.
+- **Fix:** `genStmts` saves both and starts a function's outermost body with empty ones, beside
+  `sig_lambda_locals`, restoring them after. A nested lambda's body is not a new function
+  (`fn_mut_all` is set), so a lambda still calls a closure of the function around it.
+- **Fixture:** `test/bug858_closure_var_per_function_test.zbr` (smoke_run): both method orders, a
+  bare call as an initializer, a free-function twin, and a lambda calling a closure of its function
+  twice (`add(add(x))`). Red with the pre-fix compiler at its line 22 (`_zbr_l_step`).
+
 ### BUG-807: V route: a type named with one capital letter broke the V build (now refused by name) -- FIXED 2026-12-02
 
 - **Status:** FIXED 2026-12-02 as a named refusal (filed 2026-11-18; found and fixed by Fable).
