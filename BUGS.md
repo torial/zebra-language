@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-907. Next new bug: BUG-908.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-909. Next new bug: BUG-910.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,31 @@
 > measured in.
 
 ---
+
+### BUG-909: an instance field with no initializer that no `cue init` sets is read as undefined memory -- passes `-c`
+
+- **Status:** OPEN (found 2026-12-04 building BUG-867: two new `str` fields of CodeGen, declared
+  without a value and not set in its `cue init`, made the compiler segfault on every default --
+  `_intern` hashing a slice of undefined bytes).
+- **Repro** (`C:/Projects/.zebra-tmp/b846/leak/l3.zbr`): `class C` with `var name: str` and `var n: int`; `cue init()` sets only
+  `.n`. `print(c.name.len)` passes `-c` and the program panics "integer does not fit in destination
+  type" (a `str` field's length is undefined bytes). An `int` field read the same way prints
+  whatever the bytes held (BUG-859's related note saw `-6148914691236517206` for a static).
+- **Fix shape:** at `-c`, an instance field with no initializer must be assigned on every path of
+  every `cue init` (or the class has none and its implicit constructor takes it), or it is refused
+  at the field, naming it and both fixes (an initializer, or a line in the init). Measure the
+  corpus and the compiler's own classes first.
+- **Control when fixing:** the repro refused at its field; the same class with `var name: str = ""`
+  runs; a field every init sets is unchanged.
+
+### BUG-908: `for k, _ in m` (a discarded map value) passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-04 building BUG-867: the compiler's own Resolver.zbr wrote
+  `for sk, _ in seen`).
+- **Repro** (`C:/Projects/.zebra-tmp/b846/leak/l1.zbr`): `for k, _ in m` over a `HashMap(str, int)` emits `const _ =
+  _ent.value_ptr.*;` and zig refuses it ("'_' used as an identifier without @\"_\" syntax"). BUG-151
+  fixed the same shape for `var _ = ...`; the loop binding was not covered.
+- **Control when fixing:** the repro prints `2`; `for _, v in m` and a tuple loop with `_` build too.
 
 ### BUG-907: a method-level capture read inside a postfix catch within its own catch clause fails inside zig
 
@@ -327,19 +352,27 @@
   table, the same lesson: a local is a fact about one scope.
 - **Control when fixing:** the repro prints what the Zig route prints.
 
-### BUG-868: mutually recursive defaults overflow the compiler's stack and the program's
-
-- **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv3/i_rec/`): `def a(x: int = b())` beside `def b(y: int = a())`, called as
-  `a()`. `zebra -c` and the Zig route overflow their stack (Fable saw exit 127; on bfab888 `-c` prints
-  "Stack overflow" after "resolved OK" and exits 139 -- the checker); with `a(1)` both
-  are fine. The V route refuses the pair by name (822e050).
-- **Control when fixing:** `-c` refuses at the default, naming the cycle, as the V route does; a
-  default that calls a def with no default of its own is unchanged.
-
 ### BUG-867: a default argument is evaluated in the CALLER's scope on the Zig route
 
-- **Status:** OPEN (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). The V route's half is Fable's 822e050 (declaration scope; cases 1, 2 and 4 refused as not yet supported there, 3 refused).
+- **Status:** OPEN, PARTLY FIXED 2026-12-04 (found 2026-12-02 by Fable writing the V route's namespaces (efe4977), reproduced on that compiler, whose Zig route is 0164f2c's). The V route's half is Fable's 822e050 (declaration scope; cases 1, 2 and 4 refused as not yet supported there, 3 refused).
+- **Done 2026-12-04 (Zig route and front end):**
+  - every def's defaults (top-level, method, init, namespace) are RESOLVED where the def is
+    declared, before any call: a name declared nowhere there is "undefined name" at the default;
+    case 3 (a later parameter or the parameter itself) is refused by name; case 2 (an earlier
+    parameter) is refused as "not yet supported" on both routes until both build it;
+  - a TOP-LEVEL def's default that reads a name or makes a call is computed by a getter emitted
+    beside the def (`_zbr_dflt_<def>__<param>`), called where the argument is left out, through the
+    def's module alias from another module -- so a caller's local, field or parameter of the name no
+    longer stands in for it (the original repro prints 100). Literal defaults are inlined as before.
+  - fixtures: `test/bug867_default_decl_scope_test.zbr` (+ `_lib`), four `test/fail_fixtures/bug867_*`;
+    `tools/v_check.sh`'s six `ds_*` front-end rows (red-checked against 8848f28's compiler: all six).
+- **Still open:** a METHOD's, an INIT's or a NAMESPACE def's default that reads a name is still
+  emitted at the call site, so case 1 (`def grow(by: int = step)` called from another class with a
+  `step`) and the caller-local shape through a method still read the caller's name, and a caller's
+  same-named local consumed only by the inline default fails inside zig ("pointless discard of local
+  constant"; `C:/Projects/.zebra-tmp/b846/seg/m1.zbr`). The getter there needs the receiver, read
+  once and in order (BUG-881's rule). Case 4 (field initializers) is untouched. Case 2 needs the
+  getter to take the earlier parameters (agreed with Fable: lifted on both routes in one hash).
 - **Ruling (Sean, 2026-12-02):** a default is part of the function's signature and is resolved
   where the function is DECLARED, never in the caller. Four further cases, decided the same day:
   1. a default may read a field of the RECEIVER (`def bump(by: int = .step)`): the callee's
@@ -600,6 +633,9 @@
 - **Struck again 2026-12-01 (BUG-853):** the compiler's own Resolver.zbr named `PNamespace` in a
   parameter without taking it from `use Parser exposing ...`; `-c` passed and the regeneration
   stopped inside zig ("use of undeclared identifier 'PNamespace'").
+- **Struck a third time 2026-12-04 (BUG-867):** Resolver.zbr named `PCall` in a new helper's
+  parameter without exposing it; `-c` passed and the regeneration stopped inside zig. Repro with a
+  struct: `C:/Projects/.zebra-tmp/b846/leak/l2/`.
 
 ---
 

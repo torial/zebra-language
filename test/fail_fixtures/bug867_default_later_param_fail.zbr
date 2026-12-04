@@ -1,0 +1,8 @@
+# BUG-867 rule 3: a default naming a LATER parameter is refused -- never the module var of the name.
+var scale: int = 1
+
+def f(w: int = scale, scale: int = 5): int
+    return w + scale
+
+def main()
+    print(f())

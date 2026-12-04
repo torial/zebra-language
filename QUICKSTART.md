@@ -627,12 +627,22 @@ open(path: "data.txt", mode: "w")       # all named
   `open("data.txt", mode: "w")` is fine; `open(mode: "w", "data.txt")` is a parse error.
 - Named args after the last positional may appear in **any order**:
   `open("f.txt", buffered: false, mode: "w")` is the same as `open("f.txt", mode: "w", buffered: false)`.
-- Default expressions are evaluated at the **call site** (not at definition time).  You can
-  use runtime values as defaults:
+- A default is evaluated **each time a call leaves the argument out** (not once at definition
+  time), so runtime values work as defaults:
   ```zebra
   def show(msg: str, width: int = Terminal.width())
       ...
   ```
+- A default is part of the def's signature, and its names mean what they mean **where the def is
+  declared**, never in the caller (Sean's ruling, BUG-867): `def byScale(w: int = scale)` reads the
+  module's `scale` even when the caller has a local `scale`. A name declared nowhere there is
+  refused at the default. A default may not name a LATER parameter or its own -- that is refused
+  by name, never resolved to an outer name in its place. Naming an EARLIER parameter
+  (`def f(a: int, b: int = a)`) is ruled legal but **not yet supported**: it is refused, saying so,
+  on both routes. Defaults that need each other (`def a(x: int = b())` beside `def b(y: int = a())`)
+  are refused. *Known gap (BUG-867):* on the Zig route a method's, `cue init`'s or namespace def's
+  default that reads a name is still emitted at the call, so a caller's same-named local can stand
+  in for it; top-level defs are fixed.
 - Type annotation on the default is required — `name = "r"` without `: str` is a
   parser error.
 - Methods on classes use the same syntax; `cue init` constructors also support

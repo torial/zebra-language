@@ -1712,6 +1712,13 @@ smoke_run test/bug846_capture_named_call_test.zbr "bug846: OK"
 smoke_run test/bug847_closure_calls_captured_closure_test.zbr "bug847: OK"
 smoke_run test/bug848_this_lambda_called_by_lambda_test.zbr "bug848: OK"
 smoke_run test/bug858_closure_var_per_function_test.zbr "bug858: OK"
+smoke_run test/bug867_default_decl_scope_test.zbr "bug867: OK"
+# BUG-867/868: a default is checked where it is declared; each refusal at its default, once.
+smoke_tc_fail test/fail_fixtures/bug867_default_later_param_fail.zbr 'bug867_default_later_param_fail.zbr:4:16: error: the default of the parameter w names the parameter scale of the same def, which is not declared before it'
+smoke_tc_fail test/fail_fixtures/bug867_default_self_param_fail.zbr 'bug867_default_self_param_fail.zbr:4:16: error: the default of the parameter a names the parameter a of the same def, which is not declared before it'
+smoke_tc_fail test/fail_fixtures/bug867_default_earlier_param_fail.zbr 'bug867_default_earlier_param_fail.zbr:2:24: error: the default of the parameter b names the parameter a of the same def: not yet supported'
+smoke_tc_fail test/fail_fixtures/bug867_default_undefined_fail.zbr "bug867_default_undefined_fail.zbr:3:16: error: undefined name: 'zz'"
+smoke_tc_fail test/fail_fixtures/bug868_default_cycle_fail.zbr 'bug868_default_cycle_fail.zbr:2:16: error: the default of the parameter x of a needs itself'
 smoke_run test/bug852_binder_named_like_member_test.zbr "bug852: OK"
 smoke_run test/bug851_v_builtin_public_names_test.zbr "names_pub: OK"
 smoke_run test/bug850_fn_local_before_member_test.zbr "bug850: OK"

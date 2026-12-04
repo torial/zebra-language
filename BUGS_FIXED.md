@@ -6,6 +6,22 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-868: mutually recursive defaults overflowed the compiler's stack and the program's -- FIXED 2026-12-04
+
+- **Status:** FIXED 2026-12-04 (found 2026-12-02 by Fable on 822e050).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv3/i_rec/`): `def a(x: int = b())` beside `def b(y: int =
+  a())`, called as `a()`. `zebra -c` overflowed its stack ("Stack overflow" after "resolved OK", exit
+  139) -- `-c` runs codegen, which emitted each default INLINE at its call, so `a()`'s default `b()`
+  emitted `b`'s default `a()`, without end. The V route refused the pair by name (822e050).
+- **Fix:** two halves. The Resolver records, while it resolves a top-level def's defaults, an edge
+  from that parameter to each parameter a call in the default leaves to ITS default; after pass 2 it
+  walks the edges in source order and refuses each cycle once, at the first call that closes it:
+  "the default of the parameter x of a needs itself: it calls a def whose own default comes back to
+  it, without end (pass an argument somewhere on the way)". And codegen no longer inlines a
+  top-level def's non-literal default at all (BUG-867's getters), so nothing recursive is emitted.
+- **Fixture:** `test/fail_fixtures/bug868_default_cycle_fail.zbr` (smoke_tc_fail, 2:16, one error);
+  the V route's `ds_rec` row of `tools/v_check.sh` now asserts the same refusal from the front end.
+
 ### BUG-883: V route: a `catch` capture named `err`, or read as the string it is, did not build -- FIXED 2026-12-03
 
 - **Status:** FIXED 2026-12-03 (found 2026-12-03 by Fable attacking BUG-869's fix; V route;

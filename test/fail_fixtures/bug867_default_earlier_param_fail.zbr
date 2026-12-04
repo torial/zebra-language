@@ -1,0 +1,6 @@
+# BUG-867 rule 2: an EARLIER parameter in a default is the language's, and not yet either route's.
+def f(a: int, b: int = a): int
+    return a + b
+
+def main()
+    print(f(1))

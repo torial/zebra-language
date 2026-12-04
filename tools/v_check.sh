@@ -4452,6 +4452,17 @@ ds_case() {   # ds_case <name> <needle>: $OUT/ds_<name>.zbr is refused, once, by
   local n; n=$(refusal_lines "$OUT/ds_$1_emit.txt" | wc -l | tr -d ' ')
   { [ "$rc" = 1 ] && [ ! -f "$OUT/ds_$1.v" ] && [ "$n" = 1 ] && refusal_lines "$OUT/ds_$1_emit.txt" | grep -qF "$2"; } || ds_bad="$ds_bad $1-is-not-refused-once-by-name(exit-$rc,$n-refusals)"
 }
+ds_front() {   # ds_front <name> <needle> <line>: the FRONT END refuses $OUT/ds_<name>.zbr -- once, at <line>, by the needle
+  # BUG-867 (2026-12-03): a default is resolved where it is declared, so a later or earlier
+  # parameter, an unknown name and a default that needs itself are refused before either
+  # emitter runs -- `-c` and `--target v` alike, in one error line, and no .v is written.
+  # The V route prefixes its line with `zebra --target v: `; `-c` writes it bare. Both are anchored.
+  rm -f "$OUT/ds_$1.v"
+  (cd "$OUT" && "$ZEBRA" --target v "ds_$1.zbr" > "ds_$1_emit.txt" 2>&1); local rc=$?
+  (cd "$OUT" && "$ZEBRA" -c "ds_$1.zbr" > "ds_$1_c.txt" 2>&1); local crc=$?
+  local n; n=$(grep -c 'error: ' "$OUT/ds_$1_emit.txt" | tr -d ' ')
+  { [ "$rc" = 1 ] && [ "$crc" = 1 ] && [ ! -f "$OUT/ds_$1.v" ] && [ "$n" = 1 ] && grep 'error: ' "$OUT/ds_$1_emit.txt" | grep -qE "^(zebra --target v: )?ds_$1[.]zbr:$3:" && grep 'error: ' "$OUT/ds_$1_c.txt" | grep -qE "^ds_$1[.]zbr:$3:" && grep 'error: ' "$OUT/ds_$1_emit.txt" | grep -qF "$2" && grep 'error: ' "$OUT/ds_$1_c.txt" | grep -qF "$2"; } || ds_bad="$ds_bad $1-is-not-refused-once-by-the-front-end(exit-$rc/-c-$crc,$n-errors:$(grep -m1 'error: ' "$OUT/ds_$1_emit.txt" | cut -c1-90 | tr ' ' '_'))"
+}
 ds_runs() {   # ds_runs <name> <line>: $OUT/ds_<name>.zbr is emitted whole and prints the line
   rm -f "$OUT/ds_$1.v"
   (cd "$OUT" && "$ZEBRA" --target v "ds_$1.zbr" > "ds_$1_emit.txt" 2>&1)
@@ -4579,29 +4590,32 @@ def main()
     print("inner ${f()}")
 ZBR
 ds_case other 'of Tank.grow (ds_other.zbr:5) names the receiver'
-ds_case paramcall 'of f (ds_paramcall.zbr:6) names the parameter h of the same def'
+ds_front paramcall 'the default of the parameter n names the parameter h of the same def: not yet supported' 6
 ds_case field 'the initializer of the field h of Box (ds_field.zbr:5) names the field w of the same struct'
 ds_case inner 'of Dog.grow (ds_inner.zbr:5) names the receiver'
-ds_case param 'of f (ds_param.zbr:1) names the parameter a of the same def'
-ds_case outer 'of f (ds_outer.zbr:1) names zz, and the def that makes this call has a local of that name'
+ds_front param 'the default of the parameter b names the parameter a of the same def: not yet supported' 1
+ds_front outer "undefined name: 'zz'" 1
 ds_case outerfn 'of plus (ds_outerfn.zbr:4) names base, and the def that makes this call has a local of that name'
-ds_case rec 'needs itself'
+ds_front rec 'the default of the parameter x of a needs itself' 1
 ds_case shared 'of the method grow: Cat, Dog each declare a method of this name'
 # Sean's decision of 2026-12-02 on what a declaration's scope holds: the receiver, an EARLIER
 # parameter and an EARLIER sibling field are the language's (their refusal here says NOT YET
 # SUPPORTED on this route, never that the program is wrong); a LATER parameter or field is
 # refused by the language, and never read as the outer name (`scale` read the module's 100).
-for nys in recv other inner param paramcall field; do
+for nys in recv other inner field; do
   refusal_lines "$OUT/ds_${nys}_emit.txt" | grep -qF 'not yet supported on this route' || ds_bad="$ds_bad the-refusal-of-$nys-does-not-say-not-yet-supported"
 done
+for nys in param paramcall; do   # the front end's, for both routes (BUG-867)
+  grep 'error: ' "$OUT/ds_${nys}_emit.txt" | grep -qF 'not yet supported' || ds_bad="$ds_bad the-refusal-of-$nys-does-not-say-not-yet-supported"
+done
 printf 'var scale: int = 100\n\ndef f(w: int = scale, scale: int = 5): int\n    return w + scale\n\ndef main()\n    print(f())\n' > "$OUT/ds_later.zbr"
-ds_case later 'of f (ds_later.zbr:3) names the parameter scale of the same def, which is not declared before it'
+ds_front later 'the default of the parameter w names the parameter scale of the same def, which is not declared before it' 3
 printf 'def f(a: int = a): int\n    return a\n\ndef main()\n    print(f())\n' > "$OUT/ds_selfp.zbr"
-ds_case selfp 'of f (ds_selfp.zbr:1) names the parameter a of the same def, which is not declared before it'
+ds_front selfp 'the default of the parameter a names the parameter a of the same def, which is not declared before it' 1
 printf 'var w: int = 100\n\nstruct Box\n    var h: int = w\n    var w: int = 2\n\ndef main()\n    var b = Box()\n    print(b.h + b.w)\n' > "$OUT/ds_fieldlater.zbr"
 ds_case fieldlater 'the initializer of the field h of Box (ds_fieldlater.zbr:4) names the field w of the same struct, which is not declared before it'
-for fin in later selfp fieldlater; do
-  refusal_lines "$OUT/ds_${fin}_emit.txt" | grep -qF 'not yet supported' && ds_bad="$ds_bad the-refusal-of-$fin-says-not-yet-supported(it-is-the-language's-refusal)"
+for fin in later selfp fieldlater; do   # later / selfp are the front end's error line (BUG-867); fieldlater CodeGenV's
+  { refusal_lines "$OUT/ds_${fin}_emit.txt"; grep 'error: ' "$OUT/ds_${fin}_emit.txt"; } | grep -qF 'not yet supported' && ds_bad="$ds_bad the-refusal-of-$fin-says-not-yet-supported(it-is-the-language's-refusal)"
 done
 cat > "$OUT/ds_selfname.zbr" <<'ZBR'
 var self: int = 3

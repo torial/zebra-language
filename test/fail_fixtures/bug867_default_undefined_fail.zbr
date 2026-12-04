@@ -1,0 +1,8 @@
+# BUG-867 (Fable's (r)): a default naming nothing in its declaration's scope is refused there,
+# not read from the caller's local of the name.
+def f(b: int = zz): int
+    return b
+
+def main()
+    var zz = 50
+    print("${f()} ${zz}")

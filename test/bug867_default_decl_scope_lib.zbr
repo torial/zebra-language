@@ -1,0 +1,11 @@
+# Helper module for bug867_default_decl_scope_test: its defaults name THIS module's names.
+var base: int = 1000
+
+def fromLib(n: int = base + 5): int
+    return n
+
+def libScale(): int
+    return 3
+
+def chain(k: int = libScale() * base): int
+    return k

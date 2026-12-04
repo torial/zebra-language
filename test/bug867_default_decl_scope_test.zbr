@@ -1,0 +1,61 @@
+# BUG-867 (Sean, 2026-12-02): a default is part of its def's signature and is resolved
+# where the def is DECLARED, never in the caller. The Zig route emitted it at the call
+# site, so a caller's local, field or parameter of the same name was read in its place,
+# and a default naming the declaring module's var failed from another module.
+use bug867_default_decl_scope_lib
+
+var scale: int = 100
+var calls: int = 0
+
+def byScale(w: int = scale): int
+    return w
+
+def counted(): int
+    calls += 1
+    return 40
+
+# A default with an effect: runs once per call that leaves it out, never when it is given.
+def withEffect(a: int, b: int = counted() + 2): int
+    return a + b
+
+# A default calling a def whose own default is taken: each from its own declaration.
+def outer(q: int = byScale() + 1): int
+    return q
+
+class Holder
+    var scale: int
+
+    cue init()
+        .scale = 7
+
+    def fromMethod(): int
+        return byScale()
+
+def withParam(scale: int): int
+    return byScale()
+
+def main()
+    var got = List(str)()
+    var scale = 7
+    got.add(byScale().toString())                       # a caller's local of the name
+    got.add(Holder().fromMethod().toString())            # a caller's field of the name
+    got.add(withParam(9).toString())                     # a caller's parameter of the name
+    got.add(byScale(3).toString())                       # given: the default is not read
+    got.add(outer().toString())
+    got.add(withEffect(1).toString())
+    got.add(withEffect(1, 5).toString())
+    got.add(calls.toString())
+    got.add(bug867_default_decl_scope_lib.fromLib().toString())   # the lib's `base`, from here
+    got.add(bug867_default_decl_scope_lib.chain().toString())
+    got.add(scale.toString())
+    var want = ["100", "100", "100", "3", "101", "43", "6", "1", "1005", "3000", "7"]
+    var bad = 0
+    var i = 0
+    while i < want.len
+        print(got[i])
+        if got[i] != want[i]
+            print("  WRONG: expected ${want[i]}")
+            bad += 1
+        i += 1
+    if bad == 0
+        print("bug867: OK")

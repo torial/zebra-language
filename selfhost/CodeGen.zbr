@@ -1247,6 +1247,52 @@ def getXmUnionParts(callee: Expr): List(str)?
 # expr-walker-ok: zig_lit — identifiers inside a raw `zig"…"` literal live in a STRING,
 #   so no structural walk can see them (the BUG-267 shape). A zig literal that touches
 #   `self` is already outside what this analysis can model.
+# BUG-867 (Sean, 2026-12-02): a parameter's default is part of its def's signature and is
+# resolved where the def is DECLARED, never in the caller. It was emitted at the call site,
+# by the CALLER's emitter, so `def byScale(w: int = scale)` called from a def with a local
+# `scale` read the local, and a default naming the declaring module's var failed from
+# another module. A default that reads names is therefore emitted ONCE, as a getter
+# function beside its def (`_zbr_dflt_<def>__<param>`), and a call leaving it out calls
+# the getter. A plain literal -- most defaults, 1,962 of 1,971 measured across this repo,
+# the engine, zebra-sci and zebra-ide -- reads no name and stays inline, so its emit does
+# not move. A default that reads the receiver stays inline too (the first cut: a getter is
+# a free function and has no `self`), as does one of a def that is not top-level.
+# Both ends -- the declaration and every call -- ask this one predicate.
+def defaultTakesGetter(p: Param): bool
+    if p.default_ == nil or p.type_ == nil
+        return false
+    var d: Expr = p.default_!
+    branch d
+        on Expr.int_lit
+            return false
+        on Expr.float_lit
+            return false
+        on Expr.bool_lit
+            return false
+        on Expr.char_lit
+            return false
+        on Expr.string_lit
+            return false
+        on Expr.nil_
+            return false
+        on Expr.unary as du
+            if du.operand is Expr.int_lit or du.operand is Expr.float_lit
+                return false
+        on Expr.member as dm
+            # `Color.red`, `Easing.Out`: a type's member, the same text in any scope
+            if dm.object is Expr.ident as doid
+                if isUpperCase(doid.name)
+                    return false
+        on Expr.list_lit as dl
+            if dl.elems.len == 0
+                return false
+        else
+            pass
+    return not exprMentionsThis(d)
+
+def defaultGetterName(fname: str, pname: str): str
+    return "_zbr_dflt_" + fname + "__" + pname
+
 def exprMentionsThis(e: Expr): bool
     branch e
         on Expr.this_
@@ -2096,6 +2142,7 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
                 # module-level `_ZbrClosure_<fn>` type so the fn can name it.
                 g.emitHoistedFactoryType(mth.name)
                 g.genMethod(mth)
+                g.genDefaultGetters(mth)                # BUG-867
             on Decl.var_ as v
                 g.genFieldDecl(v)
             on Decl.sig_ as s2
@@ -4611,6 +4658,12 @@ struct Generator
     var sig_lambda_locals    : StrSet   # BUG-629: unannotated lambda locals declared as a sig value
     var decl_pending         : StrSet   # BUG-834: a local not yet declared here, named like a free fn / module var
     var decl_live            : StrSet   # BUG-834: such a local, declared and in scope
+    # BUG-867: the call whose argument list is being emitted, when it calls a TOP-LEVEL def --
+    # its Zebra name, and the module binding it is reached through ("" = this module). An
+    # omitted argument whose default takes a getter calls the getter beside that def; "" in
+    # dflt_call_fn = no such call, and the default is emitted inline as before.
+    var dflt_call_fn         : str
+    var dflt_call_mod        : str
     # Phase 16c additions — ModuleTypes for this module and merged deps.
     # Plumbed now, consumed incrementally: heuristics retire (16c..17).
     var module_types         : ModuleTypes
@@ -4750,6 +4803,8 @@ struct Generator
         .sig_lambda_locals     = StrSet()
         .decl_pending          = StrSet()
         .decl_live             = StrSet()
+        .dflt_call_fn          = ""
+        .dflt_call_mod         = ""
         .module_types          = module_types
         .dep_types             = dep_types
         .infer_ctx             = nil
@@ -18799,9 +18854,20 @@ struct Generator
         genCalleeExpr(c.callee)
         w.emit("(")
         var reg_params: List(Param)? = nil
+        var saved_dcf: str = .dflt_call_fn
+        var saved_dcm: str = .dflt_call_mod
+        .dflt_call_fn = ""
         if c.callee is Expr.ident as reg_id
             reg_params = lookupFnParams(reg_id.name)
+            # BUG-867: a call of this module's own top-level def fills an omitted default
+            # through the def's getter. Inside a namespace a bare name may be the namespace's
+            # own def (BUG-853), which has no getter: that default stays inline.
+            if not in_namespace and isOwnTopLevelDef(reg_id.name) and not isLocalOrParamName(reg_id.name)
+                .dflt_call_fn = reg_id.name
+                .dflt_call_mod = ""
         genArgListFull(c.args, reg_params)
+        .dflt_call_fn = saved_dcf
+        .dflt_call_mod = saved_dcm
         w.emit(")")
         if reg_throws and try_block_label != nil and not in_try_expr
             emitTryBlockCatch()
@@ -18848,7 +18914,13 @@ struct Generator
                         else if dep_throws and try_block_label != nil and not in_try_expr
                             w.emit("(")                            # BUG-729: catch binds looser than `.m()`
                         w.emit(modAliasSymbol(mod_id.name) + "." + zbrFnSymbol(mname, false) + "(")
+                        var saved_ddf: str = .dflt_call_fn      # BUG-867: the dep's own getters
+                        var saved_ddm: str = .dflt_call_mod
+                        .dflt_call_fn = mname
+                        .dflt_call_mod = modAliasSymbol(mod_id.name)
                         genArgListFull(args, dep_ps)
+                        .dflt_call_fn = saved_ddf
+                        .dflt_call_mod = saved_ddm
                         w.emit(")")
                         if dep_throws and try_block_label != nil and not in_try_expr
                             emitTryBlockCatch()
@@ -22974,18 +23046,23 @@ struct Generator
         return nil
 
     def genArgListFull(args: List(Arg), params: List(Param)?)
+        # BUG-867: the getter owner was set by THIS call's emitter; it is taken here and cleared,
+        # so a call written inside an argument never fills its defaults through it
+        var my_dfn: str = .dflt_call_fn
+        var my_dmod: str = .dflt_call_mod
+        .dflt_call_fn = ""
         if params == nil
             genArgList(args)
             return
         # Delegate to a typed-parameter helper so .count()/.at() rewrite correctly
         # (the bootstrap compiler only rewrites list methods on function parameters).
-        genArgListNamed(args, params!)
+        genArgListNamed(args, params!, my_dfn, my_dmod)
 
     # Inner worker for genArgListFull — ps is a proper parameter so list rewrites apply.
     # Uses `for p in ps` (no .count()/.at() on ps) to avoid selfhost list-rewrite gaps.
     # Full algorithm: for each param, try named match, then positional, then default.
     # This produces byte-identical output to genArgList for purely positional calls.
-    def genArgListNamed(args: List(Arg), ps: List(Param))
+    def genArgListNamed(args: List(Arg), ps: List(Param), dfn: str, dmod: str)
         var first = true
         var pos_idx: int = 0
         for p in ps
@@ -23028,7 +23105,35 @@ struct Generator
                         found = true
                         break
             if not found
+                .dflt_call_fn = dfn                 # BUG-867: this call's own getter owner
+                .dflt_call_mod = dmod
                 genParamDefault(p)
+                .dflt_call_fn = ""
+
+    # BUG-867: `name` is a top-level def declared in this module (not a namespace's, a class's
+    # or a dependency's) -- the defs genDefaultGetters gives getters to.
+    def isOwnTopLevelDef(name: str): bool
+        for decl in module_decls
+            if decl is Decl.method as m
+                if m.name == name
+                    return not m.mods.is_extern
+        return false
+
+    # BUG-867: the getters of a TOP-LEVEL def's defaults, emitted beside it at file scope as
+    # ordinary top-level defs (`pub fn _zbr_fn__zbr_dflt_<def>__<param>() T`), so each
+    # default is compiled once, in the declaring module, by the emitter that compiles the
+    # def: the module's vars and defs are the ones it names, whoever calls. A dependency's
+    # getter is `pub` like every top-level def, so a call from another module reaches it.
+    def genDefaultGetters(m: DeclMethod)
+        if m.mods.is_extern
+            return
+        for p in m.params
+            if defaultTakesGetter(p)
+                var body: List(Stmt) = List(Stmt)()
+                body.add(Stmt.return_(StmtReturn(m.span, p.default_)))
+                var gmods = m.mods except is_once = false, is_export = false, is_node_export = false, is_profile = false, is_cue = false, is_static = false, is_private = false, is_public = true
+                var gm = DeclMethod(m.span, gmods, defaultGetterName(m.name, p.name), List(str)(), List(Param)(), p.type_, body, false, false, List(Expr)(), List(Expr)(), List(str)(), "")
+                genMethod(gm)
 
     # Emit the default expression for an omitted argument to parameter p. With a
     # declared default, emit it. Otherwise emit a deterministic zero value
@@ -23038,7 +23143,14 @@ struct Generator
     # when the parameter has no type to zero.
     # p must be a named-type parameter so opt_ptr_field_bindings is seeded for p.default_.
     def genParamDefault(p: Param)
-        if p.default_ != nil
+        if .dflt_call_fn != "" and defaultTakesGetter(p)
+            # BUG-867: the default is the declaration's, computed by its getter
+            var gname: str = defaultGetterName(.dflt_call_fn, p.name)
+            if .dflt_call_mod != ""
+                w.emit(.dflt_call_mod + "." + zbrFnSymbol(gname, false) + "()")
+            else
+                w.emit(topLevelFnZigName(gname) + "()")
+        else if p.default_ != nil
             genExpr(p.default_!)
         else if p.type_ != nil
             w.emit("std.mem.zeroes(")

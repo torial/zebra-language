@@ -29,6 +29,17 @@ confirmed via `tools/bootstrap_check.sh`.
   under "nothing refused".
 - **Fixed:** V route: a struct with a field named like a module-level var builds (it was V's
   "variable shadows a global variable" under "nothing refused").
+- **Changed:** a parameter's default is resolved where its def is DECLARED (BUG-867, Sean's
+  ruling of 2026-12-02), and checked there: a name that exists nowhere in the declaration's
+  scope is refused at the default (it read the CALLER's local of the name), as is a default
+  naming its own or a LATER parameter (never an outer name in its place). A default naming an
+  EARLIER parameter is refused as not yet supported on either route -- this is new where every
+  call passed that argument, since the declaration is now checked when declared. A
+  top-level def's default that reads a name is computed by a getter beside the def, so a
+  caller's local, field or parameter of that name no longer stands in for it, and a default
+  naming its module's var works from another module. Literal defaults are emitted as before.
+- **Fixed:** defaults that need each other (`def a(x: int = b())` beside `def b(y: int =
+  a())`) overflowed the compiler's stack; they are refused by name, once (BUG-868).
 - **Fixed:** V route: the operands of one expression run left to right, as on the Zig route
   (BUG-881; SILENT). V fixes no order inside an expression and its C compiler chooses: under
   gcc `add(note("a"), note("b"))` ran b first, a receiver after its arguments, and under every

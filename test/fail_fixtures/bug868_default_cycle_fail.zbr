@@ -1,0 +1,9 @@
+# BUG-868: defaults that need each other have no value; -c overflowed its stack on this.
+def a(x: int = b()): int
+    return x
+
+def b(y: int = a()): int
+    return y
+
+def main()
+    print("${a()}")

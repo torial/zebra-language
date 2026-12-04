@@ -22,7 +22,7 @@
 #   - Recursive tree walking: resolveStmt - resolveExpr
 #   - ^T field auto-deref: c.name, m.stmts etc. work through *PClass/*PMethod
 
-use Parser exposing cueDeclName, PNode, PNamespace, PParam, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
+use Parser exposing cueDeclName, PNode, PNamespace, PParam, PCall, POptChain, PIfExpr, PCaptureVar, PExprId, PPos, useBindName
 use CgHelpers exposing isStdlibNs, isBuiltinTypeName
 
 # -- Symbol kind encoding (stored: int in scope HashMaps) -------------------
@@ -111,6 +111,24 @@ class Resolver
     # name is a "duplicate struct member" inside zig. 0 = declared without a position.
     var member_lines: HashMap(str, int)
     var top_lines: HashMap(str, int)
+    # BUG-867 (Sean, 2026-12-02): a parameter's default is resolved where the def is
+    # DECLARED, seeing the parameters before it. While one is walked, `dflt_later` holds
+    # its own name and every later parameter's -- a bare read of one is refused, never
+    # resolved to an outer name in its place -- and `dflt_param` is the parameter's name.
+    var dflt_later: HashMap(str, int)
+    var dflt_param: str
+    # ... the parameters declared before it (rule 2: the language allows reading one; neither
+    # route does yet, so it is refused by name, in the V route's words, until both do).
+    var dflt_earlier: HashMap(str, int)
+    # BUG-868: the top-level def whose default is being walked ("" for a method's), each
+    # top-level def's parameters, and the edges "f.p" -> "g.q": f's default for p calls g
+    # leaving q to ITS default. A cycle among them is a default that needs itself.
+    var dflt_fn: str
+    var top_params: HashMap(str, List(PParam))
+    var dflt_edges: HashMap(str, List(str))
+    var dflt_srcs: List(str)              # the edges' sources in the order first met
+    var dflt_line: HashMap(str, int)
+    var dflt_col: HashMap(str, int)
 
     cue init(file_name: str, source: str = "")
         .module_scope  = HashMap()
@@ -132,6 +150,15 @@ class Resolver
         .this_kind = 0
         .member_lines = HashMap()
         .top_lines = HashMap()
+        .dflt_later = HashMap()
+        .dflt_param = ""
+        .dflt_earlier = HashMap()
+        .dflt_fn = ""
+        .top_params = HashMap()
+        .dflt_edges = HashMap()
+        .dflt_srcs = List(str)()
+        .dflt_line = HashMap()
+        .dflt_col = HashMap()
 
     # `file:line:col: error: msg`, plus the offending source line and a `^` under
     # the column when the source is available (li/col are 1-based).
@@ -184,6 +211,41 @@ class Resolver
     def resolve(root: PNode) throws
         .bindPass1(root)?
         .resolvePass2(root)?
+        .refuseDefaultCycles()
+
+    # BUG-868: `def a(x: int = b())` beside `def b(y: int = a())`, called as `a()`, overflowed
+    # the compiler's stack (each default was pasted into the other, without end); a default
+    # that needs itself has no value at all. A cycle is refused ONCE, at the first of its
+    # defaults in source order, in the V route's words.
+    def refuseDefaultCycles()
+        var done: HashMap(str, int) = HashMap()
+        for src in .dflt_srcs
+            if done.contains(src)
+                continue
+            var seen: HashMap(str, int) = HashMap()
+            var todo: List(str) = List(str)()
+            for n0 in .dflt_edges.fetch(src)
+                todo.add(n0)
+            var cyclic: bool = false
+            var ti: int = 0
+            while ti < todo.len
+                var n: str = todo.at(ti)
+                ti = ti + 1
+                if n == src
+                    cyclic = true
+                    break
+                if seen.contains(n)
+                    continue
+                seen.put(n, 1)
+                if .dflt_edges.contains(n)
+                    for nx in .dflt_edges.fetch(n)
+                        todo.add(nx)
+            if cyclic
+                done.put(src, 1)
+                for sk in seen.keys()
+                    done.put(sk, 1)
+                var dot: int = src.indexOf(".")
+                .errors.add(ResolveError(.fmtErrAt(.dflt_line.fetch(src), .dflt_col.fetch(src), "the default of the parameter " + src.substring(dot + 1, src.len) + " of " + src.substring(0, dot) + " needs itself: it calls a def whose own default comes back to it, without end (pass an argument somewhere on the way)")))
 
     # -- Pass 1: Bind - hoist all top-level names ------------------------------
 
@@ -240,6 +302,7 @@ class Resolver
             on PNode.method_ as m
                 .declareTop("fn", m.name, m.line, m.col)
                 .module_scope.put(m.name, 1)
+                .top_params.put(m.name, m.params)               # BUG-868
                 .symbol_count = .symbol_count + 1
             on PNode.stmt_var as v
                 .declareTop("var", v.name, v.line, v.col)
@@ -277,7 +340,10 @@ class Resolver
                 .enterClass(s.name, s.members, s.type_params)?
                 .this_kind = 0
             on PNode.method_ as m
+                if .ns_scope.count() == 0
+                    .dflt_fn = m.name                   # BUG-868: a top-level def's defaults are tracked
                 .enterMethod(m.params, m.stmts)?
+                .dflt_fn = ""
             on PNode.stmt_var as mv
                 # A MODULE var's initializer: only module scope is visible. It was never
                 # resolved, so `var q = undefinedThing + 2` passed `-c` and failed in Zig.
@@ -418,11 +484,64 @@ class Resolver
         .fn_written_col = HashMap()
         .fn_vars = HashMap()
         .foldable = HashMap()
+        # BUG-867: each default is resolved in turn, seeing only the parameters declared
+        # before it (and the def's own module, namespace and class); its own name and every
+        # later one's are refused by name in it. Before, defaults were never resolved here,
+        # so `def f(b: int = zz)` passed `-c` and read the CALLER's `zz` (Fable's (r)).
+        var later: HashMap(str, int) = HashMap()
+        var earlier: HashMap(str, int) = HashMap()
         for p in params
+            later.put(p.name, 1)
+        for p in params
+            if p.default_expr.len > 0
+                .dflt_later = later
+                .dflt_earlier = earlier
+                .dflt_param = p.name
+                for de in p.default_expr
+                    .resolveExpr(de)?
+                .dflt_later = HashMap()
+                .dflt_earlier = HashMap()
+                .dflt_param = ""
+            later.remove(p.name)
+            earlier.put(p.name, 1)
             .declare(p.name, 3)
             .symbol_count = .symbol_count + 1
         .resolveStmts(stmts)?
         .finishCaptures()
+
+    # BUG-868: a call of a top-level def inside the default being walked, leaving parameters
+    # with defaults of their own unsupplied: an edge from this default to each of those.
+    def noteDefaultEdge(c: PCall)
+        if c.callee.len != 1
+            return
+        if c.callee.at(0) is PNode.expr_id as gid
+            if .method_scope.contains(gid.name) or not .top_params.contains(gid.name)
+                return
+            var named: HashMap(str, int) = HashMap()
+            var positional: int = 0
+            for a in c.args
+                if a is PNode.expr_named_arg as na
+                    named.put(na.name, 1)
+                else
+                    positional = positional + 1
+            var src: str = .dflt_fn + "." + .dflt_param
+            var qi: int = 0
+            for q in .top_params.fetch(gid.name)
+                if qi >= positional and not named.contains(q.name) and q.default_expr.len > 0
+                    if not .dflt_edges.contains(src)
+                        .dflt_edges.put(src, List(str)())
+                        .dflt_srcs.add(src)
+                        .dflt_line.put(src, gid.line)
+                        .dflt_col.put(src, gid.col)
+                    .dflt_edges.fetch(src).add(gid.name + "." + q.name)
+                qi = qi + 1
+
+    # A name one of the lambdas being walked declared itself (a parameter or a local).
+    def lambdaOwns(name: str): bool
+        for lf in .lam_stack
+            if lf.own.contains(name)
+                return true
+        return false
 
     # A name bound in the current scope -- and, inside a lambda, one of the lambda's own.
     def declare(name: str, kind: int)
@@ -785,7 +904,13 @@ class Resolver
                     plm_this = 1
                 .last_lambda_captures = plm.captures.len + plm_frame.implicit.len + plm_this
             on PNode.expr_id as id
-                if not .isInScope(id.name)
+                if .dflt_later.contains(id.name) and not .method_scope.contains(id.name)
+                    # BUG-867 rule 3: the words are the V route's (CodeGenV), so both routes say one thing
+                    .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "the default of the parameter " + .dflt_param + " names the parameter " + id.name + " of the same def, which is not declared before it: a default sees only the parameters before it, and never an outer name in a later one's place (move the parameter up, or pass the argument)")))
+                else if .dflt_earlier.contains(id.name) and not .lambdaOwns(id.name)
+                    # BUG-867 rule 2: the language's, not yet either route's (V refuses it in these words)
+                    .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "the default of the parameter " + .dflt_param + " names the parameter " + id.name + " of the same def: not yet supported (a default is written at the call, where a parameter has no name yet: until it is supported, pass the argument, or read the parameter in the body)")))
+                else if not .isInScope(id.name)
                     .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "undefined name: '" + id.name + "'")))
                 else
                     .noteCapture(id.name, id.line, id.col)
@@ -798,6 +923,8 @@ class Resolver
                 for e in u.operand
                     .resolveExpr(e)?
             on PNode.expr_call as c
+                if .dflt_fn != "" and .dflt_param != ""
+                    .noteDefaultEdge(c)                 # BUG-868
                 for e in c.callee
                     .resolveExpr(e)?
                 # BUG-338: the arguments of a builtin GENERIC constructor are TYPES, not
