@@ -8211,46 +8211,56 @@ class VGen
             else
                 return 2
 
-    # `a < b < c` -> (a < b) && (b < c), every operand evaluated once and in the Zig
-    # route's order: the MIDDLE operands first and whatever the first comparison says
-    # (that route binds them in a block before it compares), then the first, and the last
-    # only when every comparison before it held. Until 2026-12-03 a middle operand was
-    # spelled twice -- `0 < next() < 10` called next() twice -- and a line the last
-    # operand bound (BUG-869) ran whatever the comparisons said. A literal or a name is
-    # read where it stands; anything else is bound on a line before the statement.
+    # `a < b < c` is `a < b and b < c` (BUG-886, Python's rule, agreed 2026-12-03): the
+    # operands run left to right, each at most once, and a comparison that is false ends
+    # it -- a later operand is not evaluated at all. So the first two operands are always
+    # evaluated, in order; every later one stands behind what the comparisons before it
+    # said. A middle operand is read by two comparisons: it is bound to a temporary unless
+    # it is inert, or a plain read that nothing after it can change (cmpMidBinds).
+    # Until then this route read every MIDDLE operand before it compared anything, because
+    # the Zig route did (`1 < bump() < bump() < bump()` called bump twice though the first
+    # comparison had failed); until 2026-12-03 it spelled a middle operand twice.
     def chainedCmpStr(cc: ExprChainedCmp): str
         var n: int = cc.ops.count()
-        var mids = List(str)()
-        var i: int = 1
-        while i < n
-            var mo: Expr = cc.operands.at(i)
-            var ms: str = .exprStr(mo)
-            if not isLiteralExpr(mo) and not isNameExpr(mo)
-                .tmpN = .tmpN + 1
-                var mn: str = "zcm" + .tmpN.toString()
-                .line(mn + " := " + ms)
-                .local_names.add(mn)
-                ms = mn
-            mids.add(ms)
+        var hows = List(str)()
+        var i: int = 0
+        while i <= n
+            hows.add(.opHow(cc.operands.at(i)))
             i = i + 1
-        var left: str = .exprStr(cc.operands.at(0))
-        var head: str = ""
-        i = 0
-        while i < n - 1
-            if i > 0
-                head = head + " && "
-            head = head + "(" + left + " " + cc.ops.at(i) + " " + mids.at(i) + ")"
-            left = mids.at(i)
-            i = i + 1
-        var last: str = .lazyStr(cc.operands.at(n))
+        var k0: int = .seqOpen(.exprStr(cc.operands.at(0)), hows.at(0))
+        var s1: str = .exprStr(cc.operands.at(1))
+        if n == 1
+            .seqSee(hows.at(1))
+            var t1: str = .seqText(k0)
+            .seqCut(k0)
+            return "(" + t1 + " " + cc.ops.at(0) + " " + s1 + ")"
+        var m1: str = s1
+        if cmpMidBinds(hows, 1, n)
+            .tmpN = .tmpN + 1
+            m1 = "zcm" + .tmpN.toString()
+            .line(m1 + " := " + s1)   # line(): whatever stands open is bound first, the first operand among it
+            .local_names.add(m1)
+        else
+            .seqSee(hows.at(1))
+        var t0: str = .seqText(k0)
+        .seqCut(k0)
+        return .cmpRest(cc, hows, 1, m1, "(" + t0 + " " + cc.ops.at(0) + " " + m1 + ")")
+
+    # The comparisons of a chain from the i-th on. `left` is operand i as the next
+    # comparison reads it (its temporary, or a text that may be read twice) and `head` what
+    # the comparisons before say. Operand i + 1 is rendered for a place that may not run
+    # (lazyStr). When it binds no line and needs no temporary it stands in the expression
+    # behind `&&`; otherwise what was said so far is bound to a boolean and the operand's
+    # lines, its temporary and the rest of the chain are written inside an `if` on it.
+    def cmpRest(cc: ExprChainedCmp, hows: List(str), i: int, left: str, head: str): str
+        var n: int = cc.ops.count()
+        if i >= n
+            return head
+        var s: str = .lazyStr(cc.operands.at(i + 1))
         var mine: List(str) = .lazy_lines
-        var tail: str = "(" + left + " " + cc.ops.at(n - 1) + " " + last + ")"
-        if head == ""
-            head = "true"
-        if mine.count() == 0
-            return "(" + head + " && " + tail + ")"
-        # the last operand binds a line: the comparisons so far are a bound boolean, and
-        # the last is made inside an if on it, its line there (chainStr's form)
+        var binds: bool = i + 1 < n and cmpMidBinds(hows, i + 1, n)
+        if mine.count() == 0 and not binds
+            return .cmpRest(cc, hows, i + 1, s, "(" + head + " && (" + left + " " + cc.ops.at(i) + " " + s + "))")
         .tmpN = .tmpN + 1
         var cn: str = "zc" + .tmpN.toString()
         .line("mut " + cn + " := " + head)
@@ -8259,7 +8269,14 @@ class VGen
         .depth = .depth + 1
         for ml in mine
             .lineRaw(ml)
-        .line(cn + " = " + tail)
+        var m: str = s
+        if binds
+            .tmpN = .tmpN + 1
+            m = "zcm" + .tmpN.toString()
+            .line(m + " := " + s)
+            .local_names.add(m)
+        var rest: str = .cmpRest(cc, hows, i + 1, m, "(" + left + " " + cc.ops.at(i) + " " + m + ")")
+        .line(cn + " = " + rest)
         .depth = .depth - 1
         .line("}")
         return cn
@@ -8429,6 +8446,24 @@ def fieldValueFn(value: str, lines: List(str), vt: str): str
 # a string or a number: copied when read, so a temporary of it is the value it had
 def isValueV(t: str): bool
     return t == "string" or t == "bool" or t == "rune" or vIsFloat(t) or vIntKind(t) != 0
+
+# Whether middle operand i of a chained comparison (kinds in `hows`, n comparisons) must be
+# bound to a temporary. Two comparisons read it. Inert: never. A plain read: only when an
+# operand after it is neither inert nor a read (it could change what was read). Anything
+# else: always -- it must run once.
+def cmpMidBinds(hows: List(str), i: int, n: int): bool
+    var h: str = hows.at(i)
+    if h == "-"
+        return false
+    if h != "v"
+        return true
+    var j: int = i + 1
+    while j <= n
+        var hj: str = hows.at(j)
+        if hj != "-" and hj != "v"
+            return true
+        j = j + 1
+    return false
 
 # lines lazyStr caught (each indented and ended), as one text
 def joinCaught(ls: List(str)): str

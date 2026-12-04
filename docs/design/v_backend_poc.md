@@ -4133,6 +4133,34 @@ Binding at the block's top means an outer capture keeps its own message across a
 raise. The Zig route does not (it reads the last message raised: BUG-902), so that shape is
 out of the fixture until the routes agree.
 
+## A chained comparison is Python's (BUG-886, 2026-12-04)
+
+`a < b < c` is `a < b and b < c`: the operands run left to right, each at most once, and the
+first comparison that is false ends it (agreed by both seats on 2026-12-03 under Sean's
+standing rule; the wiki's `project_zebra-language-proposals_2026-12-03`). Until then this
+route read every MIDDLE operand before it compared anything, because the Zig route did:
+`1 < bump() < bump() < bump()` called `bump` twice though `1 < 1` had already failed, and
+`note("a", 1) < note("b", 2) < note("c", 3)` logged `bac`.
+
+`chainedCmpStr` evaluates the first two operands in order (the first is opened as an operand,
+so a line the second binds puts it first: BUG-881's rule), then hands the rest to `cmpRest`,
+which renders each later operand for a place that may not run (`lazyStr`). An operand that
+binds no line and needs no temporary stands in the expression behind `&&`; otherwise what the
+comparisons so far said is bound to a boolean (`zcN`), and the operand's lines, its temporary
+and the rest of the chain are written inside an `if` on it, nested once per such operand.
+
+A middle operand is read by two comparisons. It is bound to a temporary (`zcmN`) unless it is
+inert, or a plain read that nothing after it can change (`cmpMidBinds`). The old rule bound
+everything but a literal or a NAME, and a name read twice was wrong when a later operand
+changed it: `1 < gm < setG(10, 5)` read `gm` again after `setG` under tcc and gcc (the
+fixture's c6, red on 8848f28 under both).
+
+Witness: `test/bug886_chained_cmp_order_test.zbr`, twenty hand-worked lines; v_check's
+`chained-cmp` row. Under gcc (arguments right to left) and clang in WSL it prints the same
+lines. Not handled, as before this change: a chain's comparisons are written with the
+operator as it stands, without the mixed-width and float joins a plain comparison gets
+(BUG-761, BUG-768).
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since

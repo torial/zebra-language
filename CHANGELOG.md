@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** V route: a chained comparison is Python's (BUG-886): `a < b < c` runs its
+  operands left to right, each at most once, and stops at the first comparison that is
+  false. `1 < bump() < bump() < bump()` calls `bump` once where it called it twice; a name
+  in the middle of a chain is read once even when a later operand changes it. (The Zig
+  route's half is its own entry.)
 - **Fixed:** V route: a `catch` capture reads as the raised message wherever a string can
   stand, as on the Zig route, and may be named `err` (BUG-883). `risky() catch |er| er.len`,
   a capture joined to a string or passed as one, and any capture named `err` were V's errors

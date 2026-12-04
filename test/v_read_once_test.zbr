@@ -7,9 +7,9 @@
 # every pass, and a step the body changed changed the loop.
 #
 # A chained comparison: `0 < next() < 10` reads next() once. The emitter spelled the middle
-# operand twice, `(0 < next()) && (next() < 10)`. The Zig route binds the middle operands
-# first, whatever the first comparison says, and reads the last only when every comparison
-# before it held; this route now does the same, in the same order.
+# operand twice, `(0 < next()) && (next() < 10)`. Since BUG-886 a chain is Python's on both
+# routes: operands left to right, each at most once, stopping at the first comparison that
+# is false (k7: one call, not two). test/bug886_chained_cmp_order_test.zbr has the order.
 #
 # The Zig route is the control (tools/v_check.sh's `read-once` row compares the two).
 

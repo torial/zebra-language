@@ -3753,18 +3753,18 @@ echo "── read once: a counted loop's start, bound and step; a chained compar
 # (3 passes on the Zig route), a bound that was a call was called every pass. And `0 < next()
 # < 10` spelled next() twice. test/v_read_once's fixture counts the calls. Hand-worked: f1 (a
 # bound of 3 the body raises: 3 passes, the bound 6 after), f3 (start, bound, step called once
-# each: 0 + 2 + 4), k1 (the middle operand once). k7 is the Zig route's ORDER, not arithmetic:
-# it reads every middle operand before it compares (`1 < bump() < bump() < bump()` calls two).
+# each: 0 + 2 + 4), k1 (the middle operand once). k7 is BUG-886's rule: a chain stops at
+# the first comparison that is false (`1 < bump() < bump() < bump()` calls bump once).
 compare v_read_once_test "$WT" test/v_read_once_test.zbr "$OUT/control_v_read_once_test.txt" "$WT/test/v_read_once_test_prog.v"
 rows=$((rows + 1))
 ro_bad=""
-{ grep -qxF 'f1 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f2 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f3 6 3' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k1 true 1' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k7 false 2' "$OUT/control_v_read_once_test.txt" && grep -qxF 'read_once: OK' "$OUT/control_v_read_once_test.txt"; } || ro_bad="$ro_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+{ grep -qxF 'f1 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f2 3 6' "$OUT/control_v_read_once_test.txt" && grep -qxF 'f3 6 3' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k1 true 1' "$OUT/control_v_read_once_test.txt" && grep -qxF 'k7 false 1' "$OUT/control_v_read_once_test.txt" && grep -qxF 'read_once: OK' "$OUT/control_v_read_once_test.txt"; } || ro_bad="$ro_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
 if [ -f "$WT/test/v_read_once_test_prog.v" ]; then
   (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/v_read_once_test_prog.v" > "$OUT/read_once_boehm_v_out.txt" 2> "$OUT/read_once_boehm_v_err.txt")
   diff -q "$OUT/read_once_boehm_v_out.txt" "$OUT/control_v_read_once_test.txt" > /dev/null || ro_bad="$ro_bad differs-under-boehm"
 else ro_bad="$ro_bad not-emitted"; fi
 if [ -n "$ro_bad" ]; then echo "read-once: FAILED --$ro_bad"; fail=1
-else echo "read-once: ok -- a counted loop reads its start, bound and step once and a chained comparison each operand once, in the Zig route's order ($(wc -l < "$OUT/control_v_read_once_test.txt") lines, under both collectors)"; fi
+else echo "read-once: ok -- a counted loop reads its start, bound and step once and a chained comparison each operand at most once ($(wc -l < "$OUT/control_v_read_once_test.txt") lines, under both collectors)"; fi
 echo "── operands left to right, whatever one of them binds first (BUG-881); a long and/or chain keeps its short circuit (BUG-882) ──"
 # BUG-881: a temporary the V route must bind on a line of its own (a list argument built in
 # place) was bound before the STATEMENT, so before every operand standing to its left: `note("a",
@@ -3845,6 +3845,22 @@ if [ -f "$WT/test/v_struct_field_global_name_test_prog.v" ]; then
 else fg_bad="$fg_bad not-emitted"; fi
 if [ -n "$fg_bad" ]; then echo "field-global-name: FAILED --$fg_bad"; fail=1
 else echo "field-global-name: ok -- a struct field named like a module-level var builds, and each keeps its own value ($(wc -l < "$OUT/control_v_struct_field_global_name_test.txt") lines as the Zig route's, under both collectors)"; fi
+echo "── a chained comparison is Python's: left to right, each operand at most once, stopping at the first false (BUG-886) ──"
+# Until BUG-886 both routes read every MIDDLE operand before comparing anything. Hand-worked
+# (every line of the fixture is, in its comments): c1 (`1 < bump() < bump() < bump()`: one
+# call), c4 (a, b, c and never d), c6 and c7 (a NAME read once, before a later operand changes
+# it), c15 (a middle operand that builds a list is not built behind a false comparison), c19
+# (a loop's condition: 3 passes, 4 calls).
+compare bug886_chained_cmp_order_test "$WT" test/bug886_chained_cmp_order_test.zbr "$OUT/control_bug886_chained_cmp_order_test.txt" "$WT/test/bug886_chained_cmp_order_test_prog.v"
+rows=$((rows + 1))
+ch_bad=""
+{ grep -qxF 'c1 false 1' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'c4 false abc' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'c6 true 10' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'c7 false 0' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'c15 false a' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'c19 3 4' "$OUT/control_bug886_chained_cmp_order_test.txt" && grep -qxF 'chained_cmp_order: OK' "$OUT/control_bug886_chained_cmp_order_test.txt"; } || ch_bad="$ch_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug886_chained_cmp_order_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug886_chained_cmp_order_test_prog.v" > "$OUT/bug886_boehm_v_out.txt" 2> "$OUT/bug886_boehm_v_err.txt")
+  diff -q "$OUT/bug886_boehm_v_out.txt" "$OUT/control_bug886_chained_cmp_order_test.txt" > /dev/null || ch_bad="$ch_bad differs-under-boehm"
+else ch_bad="$ch_bad not-emitted"; fi
+if [ -n "$ch_bad" ]; then echo "chained-cmp: FAILED --$ch_bad"; fail=1
+else echo "chained-cmp: ok -- a chained comparison runs its operands left to right, each at most once, and stops at the first false ($(wc -l < "$OUT/control_bug886_chained_cmp_order_test.txt") lines as the Zig route's, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee
