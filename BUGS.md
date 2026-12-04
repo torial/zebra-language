@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-909. Next new bug: BUG-910.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-911. Next new bug: BUG-912.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,44 @@
 > measured in.
 
 ---
+
+### BUG-911: a `^T` field read through an `if ... as` binding of an optional struct is passed as the pointer -- passes `-c`
+
+- **Status:** OPEN (found 2026-12-04 by Fable building the V route's `placeRoot`, which returns
+  `ExprIndex?`; reproduced on c44984f's compiler).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/h6/probe/as_ptr_field.zbr`, 29 lines): `union Node` with `pair: ^Pair`, `struct Pair`
+  with `left: ^Node`; `pick(n): Pair?`; `if pick(n) as q` then `val(q.left)` where `val(n: Node)`.
+  `zebra -c` exits 0; the build fails inside zig: "as_ptr_field.zbr:29: error: expected type 'T',
+  found '*T'". The field's `^Node` reaches the call as the pointer where the value is wanted.
+- **Workaround:** bind the unwrapped value to a local of declared type first (`var q2: Pair = q`);
+  the V route's emitter carries it at two sites, citing this number.
+- **Control when fixing:** the repro prints 1; the same read through a local of declared type,
+  and through a `branch ... on X as p` binding, unchanged.
+
+### BUG-910: a method on a list or map element that grows the same container keeps a receiver into storage that has moved
+
+- **Status:** OPEN (found 2026-12-04 by Fable, as the limit of BUG-889/890's in-place rule: the rule
+  orders the arguments, not the method's own body).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/h6/probe/self_grow_test.zbr`): a method on `gl[0]` that adds fifty elements to `gl` (through
+  a module var), then `.x = .x + d`. The V route prints "6 1 51" under tcc (both collectors), gcc
+  and clang: the return value is right and the WRITE IS LOST -- it went to the buffer the list left.
+  A defined answer would be "6 6 51". The Zig route holds a `*T` into `items` the same way once
+  889/890 make an element a place; before that the element was a copy and the write was refused or
+  lost.
+- **Agreed (both seats, 2026-12-04, pre-approved under Sean's standing rule):** not a defined
+  answer but a named TRAP, on in every build mode like the overflow traps, one comparison per such
+  call. After the method returns: for a list, `i < len` and the element's address is the one taken
+  before, or panic "the list was grown or shrunk while a method ran on its element"; for a map,
+  the key is looked up again and must be present at the same address, or panic "the map's entry
+  moved or was removed while a method ran on it" (absent and moved may say so separately).
+- **Residual, stated rather than claimed covered:** an insert or remove BEFORE index i that shifts
+  the elements without moving the storage leaves the address equal while it now names another
+  element; the check cannot see that.
+- **Order:** after BUG-889/890 land on both routes; V side first as its own commit (with the
+  repro as a runfail fixture), the Zig side with the same messages.
+- **Control when fixing:** the repro panics with the list message on both routes; a method on an
+  element that adds to a DIFFERENT list, and one that grows the same list within its capacity
+  (no move), run as before.
 
 ### BUG-909: an instance field with no initializer that no `cue init` sets is read as undefined memory -- passes `-c`
 
