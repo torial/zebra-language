@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** V route: a `catch` capture reads as the raised message wherever a string can
+  stand, as on the Zig route, and may be named `err` (BUG-883). `risky() catch |er| er.len`,
+  a capture joined to a string or passed as one, and any capture named `err` were V's errors
+  under "nothing refused".
+- **Fixed:** V route: a struct with a field named like a module-level var builds (it was V's
+  "variable shadows a global variable" under "nothing refused").
 - **Fixed:** V route: the operands of one expression run left to right, as on the Zig route
   (BUG-881; SILENT). V fixes no order inside an expression and its C compiler chooses: under
   gcc `add(note("a"), note("b"))` ran b first, a receiver after its arguments, and under every

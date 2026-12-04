@@ -3817,6 +3817,34 @@ if [ -f "$WT/test/bug882_v_long_chain_test_prog.v" ]; then
 else lc_bad="$lc_bad not-emitted"; fi
 if [ -n "$lc_bad" ]; then echo "long-chain: FAILED --$lc_bad"; fail=1
 else echo "long-chain: ok -- an and/or chain of more than thirty terms stops at the term that settles it ($(wc -l < "$OUT/control_bug882_v_long_chain_test.txt") lines as the Zig route's, under both collectors)"; fi
+# BUG-883: a catch capture reads as the raised MESSAGE on the Zig route (`er.len`, `"<${er}>"`,
+# `er + "!"`); this route bound V's IError, so each of those was V's error under "nothing
+# refused", and a capture NAMED `err` was V's "redefinition of err". Hand-worked: b1 (the
+# length of "negative"), d1 (the capture shown), m3 (a method-level capture named err, joined).
+compare bug883_v_catch_capture_test "$WT" test/bug883_v_catch_capture_test.zbr "$OUT/control_bug883_v_catch_capture_test.txt" "$WT/test/bug883_v_catch_capture_test_prog.v"
+rows=$((rows + 1))
+cc_bad=""
+{ grep -qxF 'b1 8' "$OUT/control_bug883_v_catch_capture_test.txt" && grep -qxF 'd1 <abcde>' "$OUT/control_bug883_v_catch_capture_test.txt" && grep -qxF 'm3 abc!' "$OUT/control_bug883_v_catch_capture_test.txt" && grep -qxF 'g1 12' "$OUT/control_bug883_v_catch_capture_test.txt" && grep -qxF 'catch_capture: OK' "$OUT/control_bug883_v_catch_capture_test.txt"; } || cc_bad="$cc_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug883_v_catch_capture_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug883_v_catch_capture_test_prog.v" > "$OUT/bug883_boehm_v_out.txt" 2> "$OUT/bug883_boehm_v_err.txt")
+  diff -q "$OUT/bug883_boehm_v_out.txt" "$OUT/control_bug883_v_catch_capture_test.txt" > /dev/null || cc_bad="$cc_bad differs-under-boehm"
+else cc_bad="$cc_bad not-emitted"; fi
+if [ -n "$cc_bad" ]; then echo "catch-capture: FAILED --$cc_bad"; fail=1
+else echo "catch-capture: ok -- a catch capture reads as the raised message and may be named err ($(wc -l < "$OUT/control_bug883_v_catch_capture_test.txt") lines as the Zig route's, under both collectors)"; fi
+# a struct field named like a module-level var: the implicit constructor's parameter took the
+# field's name, V's "variable `total` shadows a global variable" under "nothing refused"
+# (found beside BUG-883). Hand-worked: s1 (field + field + the module var), s4 (the module
+# var assigned, the field unchanged).
+compare v_struct_field_global_name_test "$WT" test/v_struct_field_global_name_test.zbr "$OUT/control_v_struct_field_global_name_test.txt" "$WT/test/v_struct_field_global_name_test_prog.v"
+rows=$((rows + 1))
+fg_bad=""
+{ grep -qxF 's1 51' "$OUT/control_v_struct_field_global_name_test.txt" && grep -qxF 's4 45 5' "$OUT/control_v_struct_field_global_name_test.txt" && grep -qxF 'field_global_name: OK' "$OUT/control_v_struct_field_global_name_test.txt"; } || fg_bad="$fg_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/v_struct_field_global_name_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/v_struct_field_global_name_test_prog.v" > "$OUT/field_global_boehm_v_out.txt" 2> "$OUT/field_global_boehm_v_err.txt")
+  diff -q "$OUT/field_global_boehm_v_out.txt" "$OUT/control_v_struct_field_global_name_test.txt" > /dev/null || fg_bad="$fg_bad differs-under-boehm"
+else fg_bad="$fg_bad not-emitted"; fi
+if [ -n "$fg_bad" ]; then echo "field-global-name: FAILED --$fg_bad"; fail=1
+else echo "field-global-name: ok -- a struct field named like a module-level var builds, and each keeps its own value ($(wc -l < "$OUT/control_v_struct_field_global_name_test.txt") lines as the Zig route's, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee

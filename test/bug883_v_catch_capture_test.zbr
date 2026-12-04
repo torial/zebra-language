@@ -1,0 +1,77 @@
+# BUG-883: a catch capture reads as the raised MESSAGE, and may be named `err`.
+# The V route bound V's IError: `er.len` was V's "type IError has no field named len",
+# `er + "!"` its "cannot concatenate", a capture named `err` its "redefinition of err".
+# Every line below is worked by hand; both routes print them.
+
+def risky(n: int): int throws
+    if n == 0
+        raise "abc"
+    if n < 0
+        raise "negative"
+    return n * 2
+
+def word(n: int): str throws
+    if n == 0
+        raise "abcde"
+    return "ok"
+
+def maybe(n: int): int? throws
+    if n == 0
+        raise "none"
+    if n == 1
+        return nil
+    return n
+
+# a method-level capture shown and read by `.message`
+def viaMethod(n: int): int
+    var r = risky(n)
+    return r
+catch |e|
+    print("m1 <${e}> ${e.message}")
+    return -1
+
+# a method-level capture named `err`, used as the string it is
+def viaErr(n: int): str
+    var r = risky(n)
+    return r.toString()
+catch |err|
+    return err + "!"
+
+# a local of the function read beside the capture
+def twice(n: int): int
+    var e = 5
+    var x = risky(n) catch |er| er.len + e
+    return x + e
+
+# a local named `err` where no catch is
+def localErr(): int
+    var err = 5
+    return err + 1
+
+def main()
+    var a = risky(0) catch |err| err.message.len
+    print("a1 ${a}")                                  # a1 3
+    var b = risky(-1) catch |er| er.len
+    print("b1 ${b}")                                  # b1 8
+    var c = risky(0) catch |er| er.message.len
+    print("c1 ${c}")                                  # c1 3
+    var d = word(0) catch |er| "<${er}>"
+    print("d1 ${d}")                                  # d1 <abcde>
+    var e = word(0) catch |er| er.upper()
+    print("e1 ${e}")                                  # e1 ABCDE
+    var f = word(0) catch |er| er
+    print("f1 ${f}")                                  # f1 abcde
+    var g = risky(-1) catch |err| (risky(2) catch 1) + err.message.len
+    print("g1 ${g}")                                  # g1 12  (an inner catch that is not taken)
+    var h = risky(4) catch |err| err.message.len
+    print("h1 ${h}")                                  # h1 8   (no error: the call's value)
+    var k = maybe(0) catch |er| er.len
+    print("k1 ${k orelse -1}")                        # k1 4
+    var k2 = maybe(1) catch |er| er.len
+    print("k2 ${k2 orelse -1}")                       # k2 -1
+    print("m2 ${viaMethod(0)}")                       # m1 <abc> abc / m2 -1
+    print("m3 ${viaErr(0)}")                          # m3 abc!
+    print("m4 ${viaErr(3)}")                          # m4 6
+    print("t1 ${twice(0)}")                           # t1 13
+    print("l1 ${localErr()}")                         # l1 6
+    print("catch_capture: OK")

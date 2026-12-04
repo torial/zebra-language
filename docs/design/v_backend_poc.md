@@ -4101,7 +4101,7 @@ caught there binds nothing outside it.
 `or` chain whose later operand bound a line. (Its entry has the account.)
 
 **The cost in emitted code**, the engine's game through the V route (`mm_gui_demo` with
-physics and render_system): 49,018 lines before, 49,864 after; 827 operand temporaries (`zoN`) and 41 fixed loop bounds (`zhN`), none before. The emit itself costs 8.5 percent more CPU (`bench_ab.py`, two pairs each way so the launch order cannot be read as the build; 12 percent by the minima): a cost per site, not a walk that grows with the expression -- 30,000 two-operand statements cost 13 percent more, half as many the same, and the engine's own emit was the first place a superlinear walk would have shown. Most of the 827 stand before a call to one of the program's own functions or constructors, which the rule must take for an effect because nothing says otherwise. A purity table for the program's functions (reads no changeable place, calls only such functions) would remove most of them; it is not built.
+physics and render_system): 49,018 lines before, 49,864 after; 827 operand temporaries (`zoN`) and 41 fixed loop bounds (`zhN`), none before. The emit itself costs 8.5 percent more CPU (`bench_ab.py`, two pairs each way so the launch order cannot be read as the build; 12 percent by the minima): a cost per site, not a walk that grows with the expression -- 30,000 two-operand statements cost 13 percent more, half as many the same, and the engine's own emit was the first place a superlinear walk would have shown. Most of the 827 stand before a call to one of the program's own functions or constructors, which the rule must take for an effect because nothing says otherwise. An estimate from the emitted text (`estimate.py`, 2026-12-03, kept outside the repo: not the emitter's rule) puts what knowing the program's WRITE-FREE functions would remove at 345 to 487 of the 827 (42 to 59 percent): the floor counts a method name write-free only when every definition of it is, the ceiling when any is, and the emitter, which knows the receiver's type, would land between. The other half of the table (a function that READS nothing changeable needs no binding even beside a write) is unmeasured. It is not built.
 
 **Witnesses.** `tools/v_check.sh` rows `operand-order` and `long-chain` (seven fixtures,
 each with hand-worked lines: the Zig route's output is the comparison, the hand-worked lines
@@ -4118,6 +4118,20 @@ gcc is the armour this seam still lacks.
 - a struct built by named fields: V runs the fields in the struct's declaration order, so
   effectful arguments and effectful defaults interleave differently from the Zig route.
 - a three-tuple read by position on this route (a separate failure: `ZTuple3`'s `f2`).
+
+## A catch capture is the message (BUG-883, 2026-12-03)
+
+On the Zig route a capture reads as the raised message wherever a string can stand (`er.len`,
+`"<${er}>"`, `er + "!"`, an argument of type str), and `er.message` is that same string. V's
+`or` block gives an `IError` named `err`. The capture is therefore bound once, at the top of
+the block, to `err.msg()`, registered as a string local for as long as its clause or fallback
+is being written (`captureOpen` / `captureClose`: what the name meant before comes back), and
+`er.message` is written `er`. Because `err` is V's own name in every `or` block, a Zebra name
+spelled `err` is written `err_` everywhere (`vSafe`).
+
+Binding at the block's top means an outer capture keeps its own message across an inner
+raise. The Zig route does not (it reads the last message raised: BUG-902), so that shape is
+out of the fixture until the routes agree.
 
 ## If the branch ever merges to main
 

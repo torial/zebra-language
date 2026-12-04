@@ -235,13 +235,6 @@
   The V route prints `m7 34 56`.
 - **Control when fixing:** the repro prints `m7 34 56` on the Zig route.
 
-### BUG-883: a `catch` capture named `err`, or read as a string, fails on the V route
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c); V route, Fable's).
-- **Repro:** a capture named `err` -- V "redefinition of `err`"; a capture read as a string
-  (`er.len`) -- V "type `IError` has no field named `len`". The Zig route takes both.
-- **Control when fixing:** both print what the Zig route prints.
-
 ### BUG-880: tuple `==` is refused inside zig on the Zig route
 
 - **Status:** OPEN (found 2026-12-02 by Fable on 822e050, re-run that day, while probing BUG-807's type letters).

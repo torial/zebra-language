@@ -238,7 +238,7 @@ def vSafe(name: str): str
     var s = snakeCase(name)
     if s.startsWith("_")
         s = "u" + s   # V refuses a name beginning with `_`
-    if s == "match" or s == "type" or s == "struct" or s == "fn" or s == "mut" or s == "pub" or s == "import" or s == "module" or s == "go" or s == "select" or s == "lock" or s == "rlock" or s == "shared" or s == "atomic" or s == "none" or s == "sizeof" or s == "typeof" or s == "unsafe" or s == "defer" or s == "goto" or s == "asm" or s == "union" or s == "interface" or s == "enum" or s == "const" or s == "in" or s == "is" or s == "as" or s == "or" or s == "isreftype" or s == "dump" or s == "spawn" or s == "volatile" or s == "static" or s == "nil" or s == "sql" or s == "likely" or s == "unlikely" or s == "implements" or s == "true" or s == "false" or s == "init" or s == "cleanup"
+    if s == "err" or s == "match" or s == "type" or s == "struct" or s == "fn" or s == "mut" or s == "pub" or s == "import" or s == "module" or s == "go" or s == "select" or s == "lock" or s == "rlock" or s == "shared" or s == "atomic" or s == "none" or s == "sizeof" or s == "typeof" or s == "unsafe" or s == "defer" or s == "goto" or s == "asm" or s == "union" or s == "interface" or s == "enum" or s == "const" or s == "in" or s == "is" or s == "as" or s == "or" or s == "isreftype" or s == "dump" or s == "spawn" or s == "volatile" or s == "static" or s == "nil" or s == "sql" or s == "likely" or s == "unlikely" or s == "implements" or s == "true" or s == "false" or s == "init" or s == "cleanup"
         return s + "_"   # (init / cleanup: V's module hooks -- `fn init() Counter` is "cannot have a return type", 2026-10-14)
     # C's own words, which V emits verbatim into its C (tcc read a loop
     # variable `cdecl` as its calling-convention keyword)
@@ -3593,11 +3593,14 @@ class VGen
                             ps = ps + "mut "   # (the recorded signature flags it: the call passes `mut`)
                             if fpt.startsWith("&")
                                 fpt = fpt.substring(1, fpt.len)   # `mut x T`, never `mut x &T` (see genParams)
-                        ps = ps + vSafe(f.name) + " " + fpt
+                        var fcn: str = vSafe(f.name)
+                        if .isEmittedGlobal(fcn) or .prefixed_fns.contains(fcn)
+                            fcn = fcn + "_v"   # a parameter named like a module-level var: V refuses the shadow (genParams' rule)
+                        ps = ps + fcn + " " + fpt
                         if not any
                             lit = lit + "\n"
                         any = true
-                        lit = lit + "\t" + vSafe(f.name) + ": " + vSafe(f.name) + "\n"
+                        lit = lit + "\t" + vSafe(f.name) + ": " + fcn + "\n"
                     else
                         pass
             if heap
@@ -3791,6 +3794,13 @@ class VGen
                         return gt
                 return ""
             on Expr.member as m
+                if m.member == "message"
+                    branch m.object
+                        on Expr.ident as mid
+                            if .isCatchBinding(vSafe(mid.name))
+                                return "string"   # BUG-883: a capture's message
+                        else
+                            pass
                 if isThisExpr(m.object)
                     # (`.pet`, and not `.k.pet`: the chain was typed by the ENCLOSING class's
                     # field of the last name, so a Dog two fields away was a Cat, its method
@@ -4997,13 +5007,16 @@ class VGen
         for cl in tc.clauses
             if cl.type_ != nil
                 .refuse("a typed catch clause", cl.span)
+            var cb_had: str? = nil
             if cl.binding as b
-                .line(vSafe(b) + " := err")
+                .line(vSafe(b) + " := err.msg()")   # BUG-883: the capture reads as the raised message
                 .catch_bindings.add(vSafe(b))
                 .line("_ = " + vSafe(b))   # (always: a clause that never reads it would be V's unused variable)
+                cb_had = .captureOpen(b)
             .genStmts(cl.stmts)
-            if cl.binding != nil
+            if cl.binding as b2
                 .catch_bindings = dropLast(.catch_bindings)
+                .captureClose(b2, cb_had)
         .depth = .depth - 1
         .line("}")
 
@@ -6281,22 +6294,27 @@ class VGen
                     var inner: str = cxt.substring(2, cxt.len)
                     var bind: str = ""
                     var bound: bool = false
+                    var cw_x: str = .ownedStr(c.expr)   # (before the capture is in scope: it is the fallback's)
+                    var cw_had: str? = nil
                     if c.err_var as ev2
                         .catch_bindings.add(vSafe(ev2))
-                        bind = vSafe(ev2) + " := err\n_ = " + vSafe(ev2) + "\n"
+                        bind = vSafe(ev2) + " := err.msg()\n_ = " + vSafe(ev2) + "\n"
                         bound = true
-                    var cw_x: str = .ownedStr(c.expr)
+                        cw_had = .captureOpen(ev2)
                     var cw_f: str = .lazyStr(c.fallback)   # BUG-869: the fallback's lines inside the or block, after the binding
                     var wrapped = "zopt_of(" + cw_x + " or {\n" + bind + joinCaught(.lazy_lines) + "zopt_from[" + inner + "](" + cw_f + ")\n})"
-                    if bound
+                    if c.err_var as ev3
                         .catch_bindings = dropLast(.catch_bindings)
+                        .captureClose(ev3, cw_had)
                     return wrapped
                 if c.err_var as ev
+                    var ce_x: str = .ownedStr(c.expr)   # (before the capture is in scope: it is the fallback's)
                     .catch_bindings.add(vSafe(ev))
-                    var ce_x: str = .ownedStr(c.expr)
+                    var ce_had: str? = .captureOpen(ev)
                     var ce_f: str = .lazyStr(c.fallback)
-                    var out = "(" + ce_x + " or {\n" + vSafe(ev) + " := err\n_ = " + vSafe(ev) + "\n" + joinCaught(.lazy_lines) + ce_f + "\n})"
+                    var out = "(" + ce_x + " or {\n" + vSafe(ev) + " := err.msg()\n_ = " + vSafe(ev) + "\n" + joinCaught(.lazy_lines) + ce_f + "\n})"
                     .catch_bindings = dropLast(.catch_bindings)
+                    .captureClose(ev, ce_had)
                     return out
                 if isNilLit(c.fallback)
                     # `f() catch nil`: the result as an option. V takes no result type as
@@ -6949,12 +6967,27 @@ class VGen
                 return obj + ".count()"   # Zebra's `.len` on a container
             return obj + ".len"
         if m.member == "message" and .isCatchBinding(obj)
-            return obj + ".msg()"   # V's IError
+            return obj   # BUG-883: the capture IS the message
         var plain: str = obj + "." + vSafe(m.member)
         if exprRootIsThis(m.object) and .isNarrowed(plain)
             if .field_types.get(m.member) as nft
                 return .narrowedRead(plain, m.member, nft, .current_file + ":" + m.span.line.toString())   # Zebra reads the field narrowed
         return plain
+
+    # a catch capture is a string local while its clause or fallback is written; what the name
+    # was before (another local of the function's, or nothing) comes back after
+    def captureOpen(name: str): str?
+        var had: str? = .local_types.get(name)
+        .local_types.set(name, "string")
+        if not .isLocalName(name)
+            .local_names.add(name)
+        return had
+
+    def captureClose(name: str, had: str?)
+        if had as h
+            .local_types.set(name, h)
+        else
+            .local_types.remove(name)
 
     def isCatchBinding(name: str): bool
         for b in .catch_bindings

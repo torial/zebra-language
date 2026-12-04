@@ -1,0 +1,28 @@
+# V route: a struct field named like a module-level var. The struct's implicit constructor
+# took each field's name for its parameter, so this was V's "variable `total` shadows a global
+# variable" under "nothing refused" (found 2026-12-03 beside BUG-883). The parameter is moved
+# aside; the field and the module var keep their names. Every line is worked by hand.
+
+var total: int = 40
+var label: str = "g"
+
+struct Pair
+    var total: int
+    var ok: int
+
+struct Tag
+    var label: str
+    var n: int = 2
+    def show(): str
+        return .label + .n.toString()
+
+def main()
+    var p = Pair(total: 5, ok: 6)
+    print("s1 ${p.total + p.ok + total}")       # s1 51
+    var q = Pair(7, 8)
+    print("s2 ${q.total} ${total}")             # s2 7 40
+    var t = Tag(label: "x")
+    print("s3 ${t.show()} ${label}")            # s3 x2 g
+    total = total + p.total
+    print("s4 ${total} ${p.total}")             # s4 45 5
+    print("field_global_name: OK")

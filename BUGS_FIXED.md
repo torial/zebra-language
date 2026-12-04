@@ -6,6 +6,42 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-883: V route: a `catch` capture named `err`, or read as the string it is, did not build -- FIXED 2026-12-03
+
+- **Status:** FIXED 2026-12-03 (found 2026-12-03 by Fable attacking BUG-869's fix; V route;
+  found and fixed by Fable). V's error under "nothing refused", never a wrong value.
+- **Repro:** `risky(0) catch |er| er.len` -- V's "type `IError` has no field named `len`";
+  `catch |err| err.message.len` -- V's "redefinition of `err`"; a method-level `catch |err|`
+  that returns `err + "!"` -- V's "cannot concatenate `IError` and `string`".
+- **Cause:** the capture was bound to V's error value (`er := err`) and `er.message` written
+  `er.msg()`. On the Zig route a capture reads as the raised MESSAGE wherever a string can
+  stand: `er.len`, `"<${er}>"`, `er + "!"`, `er.upper()`, an argument of type str; `er.message`
+  is the same string. And `err` is V's own name inside every `or` block.
+- **Fix:** the capture is bound to the message (`er := err.msg()`), is a local of type string
+  while its clause or fallback is written (what the name was before comes back after), and
+  `er.message` is `er`. A Zebra name `err` -- a capture, a local, a parameter, a field, a
+  module var -- is written `err_`. The message is read once, where the `or` block opens, so
+  an outer capture read after an inner raise still reads its own message (the Zig route
+  reads the inner one there: BUG-902, the seat's).
+- **With it (found by the attack, no number of its own):** a struct field named like a
+  module-level var did not build -- the struct's implicit constructor took each field's name
+  for its parameter, V's "variable `total` shadows a global variable" under "nothing refused".
+  The parameter is moved aside as any other parameter is (`total_v`).
+- **Fixtures:** `test/bug883_v_catch_capture_test.zbr` (v_check's `catch-capture` row) and
+  `test/v_struct_field_global_name_test.zbr` (`field-global-name`), both collectors, each with
+  hand-worked lines; four smoke lines. Red before, on 054922b: the first is V's four errors,
+  the second V's two, each under "nothing refused".
+- **Attacked:** names spelled `err` as a module var, a class field, a struct field, a
+  parameter and a constructor parameter beside captures named `err`; a capture read in a
+  field expression, named like a field (`catch |count|`), inside a lambda, passed as a str,
+  compared, sliced, in an `and` chain, in a `while` condition and in a list literal; a
+  postfix catch inside a method-level catch clause. Seventeen hand-worked lines, all printed
+  by this route. The Zig route does not build that program: a capture read inside a lambda
+  in the fallback is zig's "unused function parameter", and a method-level capture read
+  inside a postfix catch of its own clause is "use of undeclared identifier" (reported).
+
+---
+
 ### BUG-881: V route: one expression's operands ran in the C compiler's order, not left to right -- FIXED 2026-12-03
 
 - **Status:** FIXED 2026-12-03 (found 2026-12-03 by Fable attacking BUG-869's fix; V route;
