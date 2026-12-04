@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-891. Next new bug: BUG-892.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-907. Next new bug: BUG-908.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,6 +46,124 @@
 
 ---
 
+### BUG-907: a method-level capture read inside a postfix catch within its own catch clause fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable's BUG-883 attack program, `C:/Projects/.zebra-tmp/b855/b883/`).
+- **Shape** (Fable's reconstruction, not re-run; no file holds it): in `def wrapped`'s `catch |e|`
+  clause (`C:/Projects/.zebra-tmp/b855/b883/a1/a1.zbr` lines 51-56), `var inner = word(0) catch |er| er + "/" + e` -- zig
+  "use of undeclared identifier 'e'". Reproduce before working it.
+- **Control when fixing:** the outer capture is readable there, and prints the outer message.
+
+### BUG-906: a capture read inside a lambda in a catch fallback is refused by `-c`, or fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable's BUG-883 attack program, `C:/Projects/.zebra-tmp/b855/b883/`).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/b883/a1/a1.zbr` line 70): `var c = risky(0) catch |er| apply(def(n: int): int =
+  n + er.message.len, 10)` passes `-c` and zig reports an unused function parameter; with `er.len`
+  in the lambda, `-c` refuses ("cannot infer the type of `er`"). `a2/a2.zbr` is the program without it.
+- **Control when fixing:** both spellings build and print the message length, as on the V route.
+
+### BUG-905: a method-level `catch |e|` capture cannot be read as a string, and QUICKSTART §12 says `"${e}"` is the error's NAME
+
+- **Status:** OPEN (found 2026-12-03 by Fable writing BUG-883's V fix).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/b883/r4`): `e.len` in a method-level `catch |e|` is refused by the checker
+  ("cannot infer the type of `e`") while the postfix `catch |er| er.len` passes; QUICKSTART
+  §12 says `"${e}"` prints the error's name where the Zig route prints the raised MESSAGE.
+- **Control when fixing:** both forms read the message the same way; QUICKSTART says what prints.
+
+### BUG-904: a postfix capture read as a string, with a LATER local of the same name in the def, fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/b883/r5`): `catch |er| er.len` and later `var er = ...` -- passes `-c`, zig "type
+  'anyerror' does not support field access".
+- **Control when fixing:** the repro prints the message length.
+
+### BUG-903: an outer capture's `.message` read inside an inner `catch |e2|` fallback fails inside zig
+
+- **Status:** OPEN (found 2026-12-03 by Fable).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/b883/r1`): passes `-c`, zig "type 'anyerror' does not support field access".
+- **Control when fixing:** the repro prints the outer message.
+
+### BUG-902: an outer capture's message read AFTER an inner raise gives the INNER's message -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/b883/r2` f1): `risky(-1) catch |err| (risky(0) catch 1) + err.message.len` is 4
+  (1 + "abc") where it should be 9 (1 + "negative"). The message is read from a shared slot the
+  inner raise overwrites. The V route binds it at the block's top and says 9.
+- **Control when fixing:** 9 on both routes.
+
+### BUG-901: five shapes pass `-c` and fail inside zig (or panic, or disagree with the V route)
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b)). One entry for a set of small refusals the front end does not make;
+  split each into its own number when it is picked up if the causes differ.
+- **Shapes:** (a) `fs.set(i, pick(...))` on a List of `sig` values; (b) an int expression passed to
+  a `float` parameter; (c) `const K: int = add(note(..), note(..))` at module level; (d) `static var
+  count: int` with no initializer PANICS; (e) a float32 `.toFloat(...)` is `-c` exit 1 while
+  `--target v` reports "nothing refused" -- the two consumers disagree (refusal-parity's subject).
+- **Repros:** under `C:/Projects/.zebra-tmp/b855/adv6/` and `C:/Projects/.zebra-tmp/b855/adv7/`.
+- **Control when fixing:** each either builds and prints the V route's answer, or is refused by `-c`
+  at its line with a reason, the same on both routes.
+
+### BUG-900: a class field default with an effect runs TWICE per construction on the Zig route -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b)).
+- **Repro** (find_10, c2_fieldinit under `C:/Projects/.zebra-tmp/b855/adv6/`, `adv7/`): a field default that logs runs twice
+  for one `C()`.
+- **Control when fixing:** once per construction, counted; a field given by the constructor's
+  argument does not run its default at all.
+
+### BUG-899: `gs.repeat(chgn(2))` / `gs.substring(chgn(0), 5)` read the receiver AFTER an argument that changes it -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b)).
+- **Repro** (a1 r7, r8): the receiver is a module var the argument reassigns; the Zig route reads
+  the new value. Receiver first, left to right, as every other call.
+- **Control when fixing:** the repro prints the old receiver's result.
+
+### BUG-898: `[..].join(sep)` evaluates the separator BEFORE the list -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b)).
+- **Repro** (a3_hand h18): logs `cab` where left to right is `abc`.
+- **Control when fixing:** `abc`.
+
+### BUG-897: `s.repeat(n)` evaluates its receiver and its count once per repetition -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b)).
+- **Repro** (a3_hand h17): logs `acbcbcbcbc` where once each is `abc`.
+- **Control when fixing:** each operand once; the result string unchanged.
+
+### BUG-896: three V-route refusals found together: an indexed `for i, x in <List>`, `"x" * n`, a module var named `log`
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b); V route; Fable's).
+- **Repro** (find_8): `for i, x in <a List>` written as a map walk; `"x" * n`; a module var `log`
+  beside `Math.*` (V "ambiguous call").
+- **Control when fixing:** each prints what the Zig route prints.
+
+### BUG-895: a three-tuple read by position fails in C on the V route
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b); V route; Fable's).
+- **Repro** (b2_stmts): tcc `field not found: f2` on ZTuple3.
+- **Control when fixing:** the repro prints the Zig route's line.
+
+### BUG-894: a struct built by named fields runs effectful arguments and effectful defaults in declaration order on V -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b); V route; Fable's).
+- **Repro:** logs `mnopy` where the Zig route logs `ymnop`. The order to match is the Zig
+  route's (BUG-881's rule: arguments in parameter order); note BUG-900 on the Zig side.
+- **Control when fixing:** both routes log the same.
+
+### BUG-893: a struct in a plain place used as a receiver, whose argument changes that struct, reads the changed value on V -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b); V route; Fable's).
+- **Control when fixing:** the V route prints the Zig route's line.
+
+### BUG-892: a reference-typed name read to the LEFT of a call that REASSIGNS it reads the new value on V -- SILENT
+
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-881's fix (054922b); V route; Fable's; next in its queue).
+- **Repros** (find_4; a1_recvvol l1/l5/l6/t3): `cnt(gl, reset(0))`, `gl.at(reset(0))`,
+  `gl[reset(0)]`, `cnt(.items, .swapItems(0))`.
+- **Plan (Fable):** a kind "w" for a reference place some code assigns outside its initializer, so
+  it is bound before a later effect like a read of changeable state.
+- **Control when fixing:** each prints the Zig route's line.
+
 ### BUG-891: an index assignment `gl[0] = 5` to a MODULE-level List passes `-c` and fails inside zig
 
 - **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c).
@@ -55,15 +173,23 @@
 
 ### BUG-890: a changing method called on a struct that is a list element, `vs[0].bump(10)` -- zig error on the Zig route, a SILENT copy on V
 
-- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). Same ruling as BUG-889.
+- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). BUG-889's ruling (in place, the element
+  reached after the arguments) covers it.
 - **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z2/`): Zig route passes `-c` and fails inside zig ("expected type '*Pt', found
   '*const Pt'"); V changes a copy (prints `11 1`).
-- **Control when fixing:** per BUG-889's ruling, on both routes.
+- **Control when fixing:** the repro shows the element itself changed on both routes, and the reallocating-argument case of
+  BUG-889's ruling writes into the live element.
 
 ### BUG-889: a field assignment through a list element, `vs[1].x = 7` on a List of structs -- zig error on the Zig route, a SILENT copy on V
 
-- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). Needs a ruling: change the element IN
-  PLACE, or refuse at `-c` on both routes (read it as a copy, change it, set it back).
+- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c).
+- **Ruling (agreed by both seats 2026-12-03, pre-approved under Sean's standing rule; wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions):**
+  IN PLACE. An index expression used as an assignment target or a receiver names the place, so
+  `vs[1].x = 7` and `vs[0].bump(10)` change the element in the list (or map); read as a value
+  (`var p = vs[1]`, an argument, a `for ... in` element) it is a copy, and a write to that copy is
+  refused as BUG-844 does. The receiver's INDEX is evaluated in order, but the element is reached
+  AFTER the arguments run: `vs[0].bump(grow(vs))`, whose argument appends and reallocates, must not
+  write through a stale place (the same for a map element whose argument inserts).
 - **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z3/`): Zig route passes `-c` and fails inside zig ("cannot assign to constant");
   V writes a copy (prints 2).
 - **Control when fixing:** the ruled behaviour on both routes, in one fixture with BUG-890's.
@@ -87,7 +213,9 @@
 
 ### BUG-886: how many times does a chained comparison evaluate its later operands when an earlier comparison fails?
 
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)). Needs a ruling before a fix; both routes move together.
+- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)). Both routes move together.
+- **Ruling (agreed by both seats 2026-12-03, pre-approved under Sean's standing rule; wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions):**
+  Python's, as proposed below.
 - **Repro:** `1 < bump() < bump() < bump()` calls `bump` twice when the first comparison already
   fails -- the middles are bound before any comparison runs. Python would call it once.
 - **Proposed answer:** Python's -- a chain is `a < b and b < c ...` with each middle evaluated at
