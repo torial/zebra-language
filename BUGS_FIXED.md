@@ -6,6 +6,27 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-886: a chained comparison read every middle operand before comparing anything -- FIXED 2026-12-04
+
+- **Status:** FIXED 2026-12-04 on both routes (found 2026-12-03 by Fable attacking BUG-869's fix
+  (96f4c4c)). Ruling agreed by both seats 2026-12-03, pre-approved under Sean's standing rule
+  (wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions): Python's.
+- **Repro:** `1 < bump() < bump() < bump()` called `bump` twice when the first comparison had
+  already failed -- the middles were bound before any comparison ran, and the first operand was
+  read after them (`gm < setG(0, 3)` compared the NEW gm).
+- **Rule:** a chain is `a < b and b < c ...`: the operands run left to right, each at most once,
+  and evaluation stops at the first comparison that is false.
+- **V route** (Fable, 76e1278): `chainedCmpStr` / `cmpRest`.
+- **Zig route** (CodeGen `Expr.chained_cmp`): the first operand is bound before the second runs,
+  each middle right before the comparison that needs it, and a false comparison breaks out of the
+  chain's block with `false`; the last operand is inline, its left side already a temp.
+- **Fixture:** `test/bug886_chained_cmp_order_test.zbr`, twenty hand-worked lines, identical on
+  both routes (smoke_run + v_check `chained-cmp`). Before the Zig half, six differed (c1, c3, c4,
+  c5, c7, c15). Three older fixtures pinned the old order and moved with the rule, each
+  hand-checked: `v_read_once_test` k7 `false 2` -> `false 1`; `bug869_v_lazy_places_test` x6
+  `true bac` -> `true abc`, x7 `false ba` -> `false ab`; `bug881_v_reads_before_calls_test` r11
+  `false` -> `true`.
+
 ### BUG-868: mutually recursive defaults overflowed the compiler's stack and the program's -- FIXED 2026-12-04
 
 - **Status:** FIXED 2026-12-04 (found 2026-12-02 by Fable on 822e050).

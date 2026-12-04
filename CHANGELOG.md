@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** a chained comparison is Python's on the Zig route too (BUG-886): `a < b < c`
+  runs its operands left to right, each at most once, and stops at the first comparison that
+  is false. It used to run every middle operand before comparing anything and read the first
+  operand last, so `1 < bump() < bump() < bump()` called `bump` twice and `gm < setG(0, 3)`
+  compared the value `setG` had just written.
 - **Changed:** V route: a chained comparison is Python's (BUG-886): `a < b < c` runs its
   operands left to right, each at most once, and stops at the first comparison that is
   false. `1 < bump() < bump() < bump()` calls `bump` once where it called it twice; a name

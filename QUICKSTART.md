@@ -428,6 +428,12 @@ refused by name.
 | 13 — nil/error fallback | `orelse`  `catch` | `orelse`: `T?`; `catch`: error union |
 | 14 — pipeline | `->` | Left-to-right chaining |
 
+Comparisons chain as in Python (BUG-886): `0 < x < 10` is `0 < x and x < 10`, and
+`3 >= a > b <= c` mixes operators the same way. The operands run left to right, each at
+most once, and evaluation stops at the first comparison that is false: in
+`1 < bump() < bump()` the first `bump()` returns 1, `1 < 1` is false, and the second
+`bump()` never runs.
+
 ### §3.1b Hex literals
 
 ```zebra

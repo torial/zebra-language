@@ -16655,22 +16655,31 @@ struct Generator
                 else
                     genExpr(o.operand)
             on Expr.chained_cmp as cc
-                # a < b < c → (_cchain_N: { const _cm0_N = b; break :_cchain_N (_zebra_lt(a, _cm0_N) and _zebra_lt(_cm0_N, c)); })
+                # BUG-886 (agreed by both seats 2026-12-03): Python's chain. `a < b < c` is
+                # `a < b and b < c`: the operands run LEFT TO RIGHT, each at most once, and
+                # evaluation STOPS at the first false comparison -- a later operand is not run.
+                # The first operand is bound before the second runs (a name the second
+                # changes is read first); each middle is bound right before the comparison
+                # that needs it; the last operand is inline, its left side already a temp.
+                #   (_cchain_N: { const _cl_N = a; const _cm0_N = b;
+                #     if (!_zebra_lt(_cl_N, _cm0_N)) break :_cchain_N false;
+                #     break :_cchain_N _zebra_lt(_cm0_N, c); })
+                # Until then every middle was bound before ANY comparison ran, and the first
+                # operand was read after them.
                 var cc_uid = w.nextUid()
+                var cc_u = cc_uid.toString()
                 var cc_n = cc.ops.len
-                w.emit("(_cchain_${cc_uid.toString()}: {")
-                # Emit temps for middle operands (indices 1..n-1)
-                var cc_ti = 0
-                while cc_ti < cc_n - 1
-                    w.emit("const _cm" + cc_ti.toString() + "_" + cc_uid.toString() + " = ")
-                    genExpr(cc.operands.at(cc_ti + 1))
-                    w.emit("; ")
-                    cc_ti = cc_ti + 1
-                w.emit("break :_cchain_" + cc_uid.toString() + " (")
+                w.emit("(_cchain_" + cc_u + ": { const _cl_" + cc_u + " = ")
+                genExpr(cc.operands.at(0))
+                w.emit("; ")
                 var cc_ci = 0
                 while cc_ci < cc_n
-                    if cc_ci > 0
-                        w.emit(" and ")
+                    if cc_ci < cc_n - 1
+                        w.emit("const _cm" + cc_ci.toString() + "_" + cc_u + " = ")
+                        genExpr(cc.operands.at(cc_ci + 1))
+                        w.emit("; if (!")
+                    else
+                        w.emit("break :_cchain_" + cc_u + " ")
                     var cc_op = cc.ops.at(cc_ci)
                     if cc_op == "=="
                         w.emit("_zebra_eq(")
@@ -16684,20 +16693,21 @@ struct Generator
                         w.emit("_zebra_gt(")
                     else
                         w.emit("_zebra_ge(")
-                    # Left operand: first operand or previous temp
+                    # Left operand: the first operand's temp or the previous middle's
                     if cc_ci == 0
-                        genExpr(cc.operands.at(0))
+                        w.emit("_cl_" + cc_u)
                     else
-                        w.emit("_cm" + (cc_ci - 1).toString() + "_" + cc_uid.toString())
+                        w.emit("_cm" + (cc_ci - 1).toString() + "_" + cc_u)
                     w.emit(", ")
-                    # Right operand: current temp or last operand
+                    # Right operand: this middle's temp, or the last operand inline
                     if cc_ci < cc_n - 1
-                        w.emit("_cm" + cc_ci.toString() + "_" + cc_uid.toString())
+                        w.emit("_cm" + cc_ci.toString() + "_" + cc_u)
+                        w.emit(")) break :_cchain_" + cc_u + " false; ")
                     else
                         genExpr(cc.operands.at(cc_n))
-                    w.emit(")")
+                        w.emit(")")
                     cc_ci = cc_ci + 1
-                w.emit("); })")
+                w.emit("; })")
 
             on Expr.except_ as ex
                 # struct update: blk: { var _tmp = base; _tmp.f = v; break :blk _tmp; }

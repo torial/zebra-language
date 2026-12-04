@@ -236,26 +236,6 @@
 - **Control when fixing:** each call in a compound target runs once (counted in the fixture), and
   the stored value is unchanged.
 
-### BUG-886: how many times does a chained comparison evaluate its later operands when an earlier comparison fails?
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)). Both routes move together.
-- **V route: done** (2026-12-04, Fable): `chainedCmpStr` / `cmpRest`; `test/bug886_chained_cmp_order_test.zbr`
-  prints its twenty hand-worked lines on the V route under tcc (both collectors), gcc and clang.
-  The Zig route differs on six of them today (c1, c3, c4, c5, c7, c15). Three older fixtures pinned the
-  old order and move with the rule, each hand-checked: `v_read_once_test` k7 `false 2` -> `false 1`;
-  `bug869_v_lazy_places_test` x6 `true bac` -> `true abc`, x7 `false ba` -> `false ab`;
-  `bug881_v_reads_before_calls_test` r11 `false` -> `true` (g is read before bump() changes it).
-  So v_check's `read-once`, `lazy-places`, the BUG-881 reads-before-calls row and `chained-cmp` are
-  red against the Zig control until the Zig half lands; nothing else that holds a chain moved
-  (`v_sized_ints_test` identical; no `examples/v_poc*` holds one).
-- **Ruling (agreed by both seats 2026-12-03, pre-approved under Sean's standing rule; wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions):**
-  Python's, as proposed below.
-- **Repro:** `1 < bump() < bump() < bump()` calls `bump` twice when the first comparison already
-  fails -- the middles are bound before any comparison runs. Python would call it once.
-- **Proposed answer:** Python's -- a chain is `a < b and b < c ...` with each middle evaluated at
-  most once, and evaluation stops at the first false comparison, as `and` does.
-- **Control when fixing:** the repro calls `bump` once; a chain that holds calls each operand once.
-
 ### BUG-885: a counted loop whose bound is a `uint` passes `-c` and fails inside zig
 
 - **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
