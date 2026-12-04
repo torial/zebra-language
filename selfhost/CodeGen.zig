@@ -2645,67 +2645,67 @@ pub fn _zbr_fn_getXmUnionParts(callee: _zbr_ty_Expr) ?_ZbrList([]const u8) {
     return null;
 }
 
-// zbr:selfhost/CodeGen.zbr:1261
+// zbr:selfhost/CodeGen.zbr:1247
 pub fn _zbr_fn_defaultTakesGetter(p: _zbr_ty_Param) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/CodeGen.zbr:1262
+// zbr:selfhost/CodeGen.zbr:1248
     if (((p.default_ == null) or (p.type_ == null))) {
-// zbr:selfhost/CodeGen.zbr:1263
+// zbr:selfhost/CodeGen.zbr:1249
         return false;
     }
-// zbr:selfhost/CodeGen.zbr:1264
+// zbr:selfhost/CodeGen.zbr:1250
     const d: _zbr_ty_Expr = p.default_.?.*;
-// zbr:selfhost/CodeGen.zbr:1265
+// zbr:selfhost/CodeGen.zbr:1251
     switch (_zbr_val(d)) {
         .int_lit => {
-// zbr:selfhost/CodeGen.zbr:1267
+// zbr:selfhost/CodeGen.zbr:1253
             return false;
         },
         .float_lit => {
-// zbr:selfhost/CodeGen.zbr:1269
+// zbr:selfhost/CodeGen.zbr:1255
             return false;
         },
         .bool_lit => {
-// zbr:selfhost/CodeGen.zbr:1271
+// zbr:selfhost/CodeGen.zbr:1257
             return false;
         },
         .char_lit => {
-// zbr:selfhost/CodeGen.zbr:1273
+// zbr:selfhost/CodeGen.zbr:1259
             return false;
         },
         .string_lit => {
-// zbr:selfhost/CodeGen.zbr:1275
+// zbr:selfhost/CodeGen.zbr:1261
             return false;
         },
         .nil_ => {
-// zbr:selfhost/CodeGen.zbr:1277
+// zbr:selfhost/CodeGen.zbr:1263
             return false;
         },
         .unary => |_ptr_du| {
             const du = _ptr_du.*;
-// zbr:selfhost/CodeGen.zbr:1279
+// zbr:selfhost/CodeGen.zbr:1265
             if (((_zbr_val(du.operand.*) == .int_lit) or (_zbr_val(du.operand.*) == .float_lit))) {
-// zbr:selfhost/CodeGen.zbr:1280
+// zbr:selfhost/CodeGen.zbr:1266
                 return false;
             }
         },
         .member => |_ptr_dm| {
             const dm = _ptr_dm.*;
-// zbr:selfhost/CodeGen.zbr:1283
+// zbr:selfhost/CodeGen.zbr:1269
             if (_zbr_val(dm.object.*) == .ident) {
                 const doid = dm.object.*.ident;
-// zbr:selfhost/CodeGen.zbr:1284
+// zbr:selfhost/CodeGen.zbr:1270
                 if (_zbr_fn_isUpperCase(doid.name)) {
-// zbr:selfhost/CodeGen.zbr:1285
+// zbr:selfhost/CodeGen.zbr:1271
                     return false;
                 }
             }
         },
         .list_lit => |_ptr_dl| {
             const dl = _ptr_dl.*;
-// zbr:selfhost/CodeGen.zbr:1287
+// zbr:selfhost/CodeGen.zbr:1273
             if ((@as(i64, @intCast(dl.elems.items.len)) == 0)) {
-// zbr:selfhost/CodeGen.zbr:1288
+// zbr:selfhost/CodeGen.zbr:1274
                 return false;
             }
         },
@@ -2713,14 +2713,14 @@ pub fn _zbr_fn_defaultTakesGetter(p: _zbr_ty_Param) bool {
             // pass
         },
     }
-// zbr:selfhost/CodeGen.zbr:1291
+// zbr:selfhost/CodeGen.zbr:1277
     return (!_zbr_fn_exprMentionsThis(d));
 }
 
-// zbr:selfhost/CodeGen.zbr:1293
+// zbr:selfhost/CodeGen.zbr:1279
 pub fn _zbr_fn_defaultGetterName(fname: []const u8, pname: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/CodeGen.zbr:1294
+// zbr:selfhost/CodeGen.zbr:1280
     return _str_concat(_str_concat(_str_concat("_zbr_dflt_", fname, _zbr_rt._allocator), "__", _zbr_rt._allocator), pname, _zbr_rt._allocator);
 }
 

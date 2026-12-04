@@ -1233,20 +1233,6 @@ def getXmUnionParts(callee: Expr): List(str)?
                 return parts
     return nil
 
-# ── bodyMentionsThis ─────────────────────────────────────────────────────────
-# Returns true if any statement in the list contains Expr.this_ or
-# a member access on "this" (self/this field access).
-# Used to detect whether `self` is used in a method body.
-
-# expr-walker: exhaustive
-# expr-walker-ok: ident — `this` is its OWN variant (Expr.this_), built by AstBuilder
-#   from the `this` keyword and never from an identifier, so a bare ident cannot BE
-#   `this`. Implicit field access (`v` meaning `this.v`) is a real way to use self, but
-#   it is caught by the SEPARATE `bodyUsesAnyField` check at the call site, not here —
-#   see the guard in genMethod, which ands the three together.
-# expr-walker-ok: zig_lit — identifiers inside a raw `zig"…"` literal live in a STRING,
-#   so no structural walk can see them (the BUG-267 shape). A zig literal that touches
-#   `self` is already outside what this analysis can model.
 # BUG-867 (Sean, 2026-12-02): a parameter's default is part of its def's signature and is
 # resolved where the def is DECLARED, never in the caller. It was emitted at the call site,
 # by the CALLER's emitter, so `def byScale(w: int = scale)` called from a def with a local
@@ -1293,6 +1279,20 @@ def defaultTakesGetter(p: Param): bool
 def defaultGetterName(fname: str, pname: str): str
     return "_zbr_dflt_" + fname + "__" + pname
 
+# ── bodyMentionsThis ─────────────────────────────────────────────────────────
+# Returns true if any statement in the list contains Expr.this_ or
+# a member access on "this" (self/this field access).
+# Used to detect whether `self` is used in a method body.
+
+# expr-walker: exhaustive
+# expr-walker-ok: ident — `this` is its OWN variant (Expr.this_), built by AstBuilder
+#   from the `this` keyword and never from an identifier, so a bare ident cannot BE
+#   `this`. Implicit field access (`v` meaning `this.v`) is a real way to use self, but
+#   it is caught by the SEPARATE `bodyUsesAnyField` check at the call site, not here —
+#   see the guard in genMethod, which ands the three together.
+# expr-walker-ok: zig_lit — identifiers inside a raw `zig"…"` literal live in a STRING,
+#   so no structural walk can see them (the BUG-267 shape). A zig literal that touches
+#   `self` is already outside what this analysis can model.
 def exprMentionsThis(e: Expr): bool
     branch e
         on Expr.this_
