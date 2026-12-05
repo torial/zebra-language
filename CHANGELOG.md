@@ -23,6 +23,16 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** V route: a struct that is a list's element or a map's value is changed IN PLACE
+  (BUG-889, BUG-890; the Zig half follows): `vs[1].x = 7` and `vs[0].bump(10)` change the
+  element, where this route changed a copy in silence. The index is evaluated in its turn and
+  the element is reached after the value or the arguments have run, so
+  `vs[0].bump(grow(vs))`, whose argument appends to the list, lands in the list as it then
+  is. A map's value follows the same rule with its key (`m[k].x = v`; an absent key refuses
+  as `fetch` does), and a tuple on the way is part of the place (`vs[0].t.0 = 9`, which
+  reached V as a line no C compiler takes). Read as a value (`var p = vs[1]`) an element is
+  still a copy. Also: `m[k] += e` on a map of integers is overflow-checked (the emitter had
+  no type for a map's index read).
 - **Changed:** a chained comparison is Python's on the Zig route too (BUG-886): `a < b < c`
   runs its operands left to right, each at most once, and stops at the first comparison that
   is false. It used to run every middle operand before comparing anything and read the first

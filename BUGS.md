@@ -242,6 +242,8 @@
   '*const Pt'"); V changes a copy (prints `11 1`).
 - **Control when fixing:** the repro shows the element itself changed on both routes, and the reallocating-argument case of
   BUG-889's ruling writes into the live element.
+- **V route: done** (2026-12-04, Fable), with BUG-889's: a method on an element goes through a place helper
+  (`zpl_N(list, index, args)`: the element is reached in its body, after the arguments). See BUG-889's note.
 
 ### BUG-889: a field assignment through a list element, `vs[1].x = 7` on a List of structs -- zig error on the Zig route, a SILENT copy on V
 
@@ -256,6 +258,14 @@
 - **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z3/`): Zig route passes `-c` and fails inside zig ("cannot assign to constant");
   V writes a copy (prints 2).
 - **Control when fixing:** the ruled behaviour on both routes, in one fixture with BUG-890's.
+- **V route: done** (2026-12-04, Fable): `ZList.place` / `ZMap.place` in the runtime, `placeRoot` / `placeHelper` in
+  CodeGenV; `test/bug889_struct_element_place_test.zbr` prints its twenty-nine hand-worked lines (and its OK) on the
+  V route under tcc (both collectors), gcc and clang; before the change V's C refused it. Three readings the seats
+  added on 2026-12-04, in the fixture: a receiver is the place whether or not the method changes anything (e17);
+  a compound reads its target's value first and reaches the place last (e19, e20); a map's value and a tuple on
+  the way follow the same rule (e21..e29). The Zig route exits 1 on the fixture today, so v_check's
+  `element-place` row and `tools/v_order_witness.sh` are red against the Zig control until the Zig half lands.
+  The limit of the rule is BUG-910.
 
 ### BUG-888: a chained comparison whose last operand is a `bool` passes `-c` and fails inside zig
 

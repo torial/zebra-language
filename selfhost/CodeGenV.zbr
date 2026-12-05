@@ -1496,6 +1496,105 @@ class VGen
         .zsm_names.set(key, hn)
         return hn
 
+    # BUG-889 / BUG-890. A struct VALUE that is a list's element: `vs[i]` read is a copy
+    # (at()), and until this a field stored through it (`vs[i].x = 7`) or a changing method
+    # called on it (`vs[i].bump(1)`) changed the copy, in silence. The rule both routes keep
+    # (agreed 2026-12-03): as an assignment's target or a method's receiver the index names
+    # the PLACE; the INDEX is evaluated in its turn, left to right, and the element is
+    # REACHED after the value / the arguments have run (one that appends to the list moves
+    # its storage; the write lands in the list as it then is).
+    #
+    # placeRoot: the list index a member path stands on (`vs[i]`, `vs[i].a.b` -> `vs[i]`)
+    # when everything from the element to the path's end is a struct value; nil otherwise.
+    # (A class or a heap struct on the way is a reference: what is reached through it is in
+    # place already. An inner index of a list of lists is a reference to the inner list.)
+    def placeRoot(e: Expr): ExprIndex?
+        branch e
+            on Expr.index as ix
+                if .isPlaceValue(.placeElem(.vTypeOf(ix.object)))
+                    return ix
+                return nil
+            on Expr.member as m
+                if not .isPlaceValue(.vTypeOf(e))
+                    return nil
+                return .placeRoot(m.object)
+            else
+                return nil
+
+    # what a list's index or a map's index reaches: the element type, the value type ("" for
+    # anything else -- a string, a JSON node, a type of the program's with an index cue)
+    def placeElem(vt: str): str
+        if vt.startsWith("&ZMap[") and vt.endsWith("]")
+            var inner: str = vt.substring(6, vt.len - 1)
+            var cut: int = inner.indexOf(", ")
+            if cut > 0
+                return inner.substring(cut + 2, inner.len)
+            return ""
+        return .elemOf(vt)
+
+    # a V type held BY VALUE whose fields can be stored: a struct that is no heap struct, a tuple
+    def isPlaceValue(vt: str): bool
+        if vt == ""
+            return false
+        if vt.startsWith("ZTuple")
+            return true
+        return .isStructName(vt) and not .isHeapName(vt)
+
+    # the members between a place's root and `e` (`vs[i].a.b` -> ".a.b", `vs[i]` -> "")
+    def placePath(e: Expr): str
+        branch e
+            on Expr.member as m
+                return .placePath(m.object) + placeMember(m.member)
+            else
+                return ""
+
+    # an assignment's target that is a field of such an element: the element's index
+    def targetPlace(t: Expr): ExprIndex?
+        branch t
+            on Expr.member as tm
+                return .placeRoot(tm.object)
+            else
+                return nil
+
+    # The helper a method call on such an element goes through, made at its first use and
+    # appended after the program (as structHelper's): it takes the list, the index and the
+    # method's own arguments, so they are evaluated as any call's are (BUG-881's order), and
+    # its body reaches the element after them.
+    def placeHelper(lt: str, path: str, sname: str, mth: DeclMethod): str
+        var key: str = "@place|" + lt + "|" + path + "|" + sname + "." + mth.name
+        if .zsm_names.get(key) as known
+            return known
+        var hn: str = "zpl_" + .ifc_helpers.count().toString()
+        var ps: str = "zplc_l " + lt + ", zplc_i " + placeIndexType(lt)
+        var fw: str = ""
+        for p in mth.params
+            # (structHelper's spelling of a parameter)
+            var pt: str = .vType(p.type_)
+            var mut_: str = ""
+            if .isRefType(p.type_)
+                mut_ = "mut "
+                if pt.startsWith("&")
+                    pt = pt.substring(1, pt.len)
+            var pn: str = "zpl_" + vSafe(p.name)
+            ps = ps + ", " + mut_ + pn + " " + pt
+            if fw != ""
+                fw = fw + ", "
+            fw = fw + mut_ + pn
+        var ret: str = .retSpelling(.retType(mth))
+        var text: str = "fn " + hn + "(" + ps + ")"
+        if ret != ""
+            text = text + " " + ret
+        text = text + " {\n\tmut zplc_p := zplc_l.place(zplc_i)\n\t"
+        if ret != "" and ret != "!"
+            text = text + "return "
+        text = text + "zplc_p" + path + "." + vSafe(mth.name) + "(" + fw + ")"
+        if ret == "!"
+            text = text + "!"
+        text = text + "\n}\n"
+        .ifc_helpers.add(text)
+        .zsm_names.set(key, hn)
+        return hn
+
     # is this rendered receiver one of the enclosing def's or lambdas' parameters?
     def isFrozen(rendered: str): bool
         for f in .frozen
@@ -4054,6 +4153,8 @@ class VGen
                     return "!&ZJson"   # a subscript on a Json value is a result (`j[k]?`); a chain too
                 if ixo.startsWith("&ZList[")
                     return .elemOf(ixo)
+                if ixo.startsWith("&ZMap[")
+                    return .placeElem(ixo)   # `m[k]` is fetch: the value type (BUG-890)
                 if ixo == "string"
                     return "u8"
                 return ""
@@ -4582,7 +4683,7 @@ class VGen
                         pass
                 if aix_done
                     pass
-                else if isBareCtor(a.value) and tt != ""
+                else if isBareCtor(a.value) and tt != "" and .targetPlace(a.target) == nil
                     .line(.exprStr(a.target) + " " + assignOpV(a.op) + " " + .zeroOf(tt))   # `out = List()`: the target's type
                 else
                     # BUG-881: the target's own object first (`mk().v = e`), then for a compound
@@ -4592,10 +4693,29 @@ class VGen
                     var tg_m: int = -1
                     var tg_mem: str = ""   # the target's member, while its object stands open at tg_m
                     var tgt: str = ""
+                    var pl_m: int = -1      # BUG-889: the target is a field of a list's struct element:
+                    var pl_path: str = ""   # its list and its index stand open at pl_m, pl_m + 1
+                    var pl_obj: str = ""
+                    var pl_idx: str = ""
                     branch a.target
                         on Expr.member as tm
                             var tmt: str = .vTypeOf(tm.object)
-                            if not isPlainPlace(a.target) and tmt.startsWith("&") and .isClassName(tmt.substring(1, tmt.len)) and not isDigits(tm.member)
+                            if .targetPlace(a.target) as pix0
+                                var pix: ExprIndex = pix0   # (declared: BUG-911, an `as` binding of a T? reads a ^ field undereferenced on the Zig route)
+                                pl_m = .seq_texts.count()
+                                .seqOpen(.exprStr(pix.object), .opHow(pix.object))
+                                .seqOpen(.exprStr(pix.index), .opHow(pix.index))
+                                pl_path = .placePath(tm.object) + placeMember(tm.member)
+                                if compound
+                                    # read and then written: the list and the index are bound
+                                    # (each once), and the READ is the element as it is now --
+                                    # the place is taken below, after the value has run
+                                    .seqFlush()
+                                    pl_obj = .seqText(pl_m)
+                                    pl_idx = .seqText(pl_m + 1)
+                                    .seqCut(pl_m)
+                                    tgt = pl_obj + placeRead(.vTypeOf(pix.object)) + pl_idx + ")" + pl_path
+                            else if not isPlainPlace(a.target) and tmt.startsWith("&") and .isClassName(tmt.substring(1, tmt.len)) and not isDigits(tm.member)
                                 tg_m = .seqOpenRecv(.exprStr(tm.object), tm.object)   # (`mut`: a field of it is stored)
                                 if compound
                                     # read and then written: bound, and a place from here on
@@ -4617,7 +4737,11 @@ class VGen
                         if isPlainPlace(a.target)
                             rk = .opHow(a.target)
                         rd_m = .seqOpen(tgt, rk)
-                    var rhs: str = .coerced(a.value, tt)
+                    var rhs: str = ""
+                    if pl_m >= 0 and isBareCtor(a.value) and tt != ""
+                        rhs = .zeroOf(tt)
+                    else
+                        rhs = .coerced(a.value, tt)
                     if .seqLive()
                         .seqSee(.opHow(a.value))
                     var tread: str = ""    # the target's value as the compound reads it
@@ -4627,6 +4751,24 @@ class VGen
                     if tg_mem != ""
                         tgt = .seqText(tg_m) + "." + tg_mem
                         .seqCut(tg_m)
+                    if pl_m >= 0
+                        if not compound
+                            pl_obj = .seqText(pl_m)
+                            pl_idx = .seqText(pl_m + 1)
+                            .seqCut(pl_m)
+                        var pvh: str = .opHow(a.value)
+                        if pvh == "" or pvh == "+"
+                            # the value may grow the list: it runs BEFORE the element is reached
+                            .tmpN = .tmpN + 1
+                            var zpv: str = "zpv" + .tmpN.toString()
+                            .line(zpv + " := " + rhs)
+                            .local_names.add(zpv)
+                            rhs = zpv
+                        .tmpN = .tmpN + 1
+                        var zpp: str = "zpp" + .tmpN.toString()
+                        .line("mut " + zpp + " := " + pl_obj + ".place(" + pl_idx + ")")
+                        .local_names.add(zpp)
+                        tgt = zpp + pl_path
                     if tgt == ""
                         tgt = .exprStr(a.target)
                     if tread == ""
@@ -7405,6 +7547,35 @@ class VGen
         var statics: str = .staticCall(m, args, span)
         if statics != ""
             return .rtFree(statics, span)
+        # BUG-890: a method on a struct VALUE that is a list's element. Through its place
+        # helper when the method could change the element (the struct's methods are `mut
+        # self`: V wants an lvalue for every one of them, and a copy would take the change
+        # and lose it) or when an argument has an effect (the element is reached after it,
+        # as a struct in a plain place is: `p.m(changeP())` sees p changed). Without either,
+        # nothing runs between the index and the call, and the copy below is the element.
+        if .placeRoot(m.object) as mpix0
+            var mpix: ExprIndex = mpix0   # (declared: BUG-911, as Stmt.assign's pix)
+            var pst: str = .vTypeOf(m.object)
+            if not (name == "toString" and args.count() == 0)
+                if .structMethod(pst, name) as pmth
+                    if .isMutStruct(pst) or .argsHow(args) == ""
+                        if pmth.type_params.count() > 0
+                            .refuse("a method with type parameters called on a struct that is a list's element (" + pst + "." + name + "): copy the element to a local, call the method on it and store it back", span)
+                        else
+                            .seqCall()
+                            var p_m: int = .seq_texts.count()
+                            .seqOpen(.exprStr(mpix.object), .opHow(mpix.object))
+                            .seqOpen(.exprStr(mpix.index), .opHow(mpix.index))
+                            .seqSee(.argsHow(args))   # ... both before the arguments
+                            var pkey: str = "." + vSafe(name)
+                            if .sigs.get(pst + "." + vSafe(name)) != nil
+                                pkey = pst + "." + vSafe(name)
+                            var pargs: str = .argsStr(args, pkey)
+                            var pcall: str = .placeHelper(.vTypeOf(mpix.object), .placePath(m.object), pst, pmth) + "(" + .seqText(p_m) + ", " + .seqText(p_m + 1)
+                            .seqCut(p_m)
+                            if pargs != ""
+                                pcall = pcall + ", " + pargs
+                            return pcall + ")"
         var obj = .exprStr(m.object)
         var rtype: str = .vTypeOf(m.object)
         var recv_m: int = .seq_texts.count()
@@ -8464,6 +8635,27 @@ def cmpMidBinds(hows: List(str), i: int, n: int): bool
             return true
         j = j + 1
     return false
+
+# BUG-889: a member on the way to a place: a field, or a tuple's element by position
+def placeMember(name: str): str
+    if isDigits(name)
+        return ".f" + name
+    return "." + vSafe(name)
+
+# BUG-889: the read of an element / an entry's value, up to its index: `.at(` / `.fetch(`
+def placeRead(vt: str): str
+    if vt.startsWith("&ZMap[")
+        return ".fetch("
+    return ".at("
+
+# BUG-890: the type of a place helper's index parameter: a list's i64, a map's key type
+def placeIndexType(vt: str): str
+    if vt.startsWith("&ZMap[") and vt.endsWith("]")
+        var inner: str = vt.substring(6, vt.len - 1)
+        var cut: int = inner.indexOf(", ")
+        if cut > 0
+            return inner.substring(0, cut)
+    return "i64"
 
 # lines lazyStr caught (each indented and ended), as one text
 def joinCaught(ls: List(str)): str

@@ -1,0 +1,248 @@
+# A struct that is an ELEMENT of a list is changed in place (BUG-889, BUG-890; agreed by both
+# seats 2026-12-03 under Sean's standing rule).
+#
+# An index expression used as an assignment TARGET (`vs[1].x = 7`) or as the RECEIVER of a
+# method (`vs[0].bump(10)`) names the PLACE: the element in the list changes. Read as a value
+# (`var p = vs[1]`, an argument, an operand) it is a copy. A map's value is a place the same
+# way (e21..e26), and a tuple on the way to the field is part of the place (e27..e29).
+#
+# One condition, part of the rule: the INDEX is evaluated in its turn, left to right, but the
+# element is REACHED after the arguments (or the assigned value) have run. An argument that
+# appends to the list may move its storage; the write must land in the list as it then is
+# (e11, e12), never in the storage it left.
+#
+# Until then the Zig route failed inside zig ("cannot assign to constant", "expected type
+# '*Pt', found '*const Pt'") and the V route wrote a copy in silence.
+#
+# Every line below is hand-worked in the comment beside it.
+
+var log: str = ""
+var gi: int = 0
+var gp: Pt = Pt(1, 2)
+
+struct Pt
+    var x: int
+    var y: int
+
+    def bump(d: int): int
+        .x = .x + d
+        return .x
+
+    def sum(): int
+        return .x + .y
+
+    def plus(d: int): int
+        return .x + .y + d
+
+struct Seg
+    var a: Pt
+    var b: Pt
+
+struct Tp
+    var t: (int, int)
+    var n: int
+
+struct Wr
+    var pr: (Pt, int)
+
+class Holder
+    var ps: List(Pt)
+
+    cue init()
+        .ps = [Pt(1, 1), Pt(2, 2)]
+
+    def poke()
+        .ps[1].y = 40
+
+def note(tag: str, v: int): int
+    log = log + tag
+    return v
+
+# appends n elements to vs (its storage moves) and answers v
+def grow(vs: List(Pt), n: int, v: int): int
+    var i: int = 0
+    while i < n
+        vs.add(Pt(100 + i, 0))
+        i = i + 1
+    return v
+
+# sets gi and answers v
+def setGi(nv: int, v: int): int
+    gi = nv
+    return v
+
+# sets element 0's x and answers v
+def pokeAt(vs: List(Pt), nx: int, v: int): int
+    vs[0].x = nx
+    return v
+
+# puts n entries "<pre>0".."<pre>n-1" into m (it takes keys: its storage moves) and answers v
+def fill(m: HashMap(str, Pt), pre: str, n: int, v: int): int
+    var i: int = 0
+    while i < n
+        m["${pre}${i}"] = Pt(i, 0)
+        i = i + 1
+    return v
+
+# logs the tag and answers the key
+def keyOf(tag: str, k: str): str
+    log = log + tag
+    return k
+
+# the same for the module's own struct
+def pokeG(nx: int, v: int): int
+    gp.x = nx
+    return v
+
+def main()
+    var vs = [Pt(1, 10), Pt(2, 20)]
+
+    # e1: a field of an element assigned.                          7, and element 0 untouched: 1
+    vs[1].x = 7
+    print("e1 ${vs[1].x} ${vs[0].x}")
+
+    # e2: a changing method on an element: x 1 -> 11, answers 11.  11 11
+    var r = vs[0].bump(10)
+    print("e2 ${r} ${vs[0].x}")
+
+    # e3: read as a value it is a copy: p changes, the element does not.   99 7
+    var p = vs[1]
+    p.x = 99
+    print("e3 ${p.x} ${vs[1].x}")
+
+    # e4: compound assignment: x 7 + 5 = 12, y 20 - 1 = 19.        12 19
+    vs[1].x += 5
+    vs[1].y -= 1
+    print("e4 ${vs[1].x} ${vs[1].y}")
+
+    # e5: a method that changes nothing, on an element: 12 + 19.   31
+    print("e5 ${vs[1].sum()}")
+
+    # e6: a list that is a class's field, from outside and from a method.  9 40
+    var h = Holder()
+    h.ps[0].x = 9
+    h.poke()
+    print("e6 ${h.ps[0].x} ${h.ps[1].y}")
+
+    # e7: a struct inside the element: b.y = 44; a.bump(5): 1 -> 6; b.x stays 3.   44 6 3
+    var ss = [Seg(Pt(1, 2), Pt(3, 4))]
+    ss[0].b.y = 44
+    ss[0].a.bump(5)
+    print("e7 ${ss[0].b.y} ${ss[0].a.x} ${ss[0].b.x}")
+
+    # e8: a list of lists: [0][1].x = 5; [1][0].bump(3): 2 -> 5; [0][0] untouched.  5 5 0
+    var grid = [[Pt(0, 0), Pt(1, 1)], [Pt(2, 2)]]
+    grid[0][1].x = 5
+    grid[1][0].bump(3)
+    print("e8 ${grid[0][1].x} ${grid[1][0].x} ${grid[0][0].x}")
+
+    # e9: the index runs before the argument (i, then a); x 11 -> 12.      ia 12
+    log = ""
+    vs[note("i", 0)].bump(note("a", 1))
+    print("e9 ${log} ${vs[0].x}")
+
+    # e10: THE STALE PLACE. The argument appends fifty elements (the storage moves) and
+    # answers 5; bump then lands on element 0 of the list as it now is: 1 -> 6.   6 6 51
+    var ws = [Pt(1, 0)]
+    var r2 = ws[0].bump(grow(ws, 50, 5))
+    print("e10 ${r2} ${ws[0].x} ${ws.count()}")
+
+    # e11: the same for an assignment: the value grows the list and answers 9.   9 51
+    var us = [Pt(1, 0)]
+    us[0].x = grow(us, 50, 9)
+    print("e11 ${us[0].x} ${us.count()}")
+
+    # e12: an assignment's index runs before its value (i, then v).       iv 3
+    log = ""
+    us[note("i", 0)].y = note("v", 3)
+    print("e12 ${log} ${us[0].y}")
+
+    # e13: the index is a NAME the argument changes: gi is read as 0 first, then setGi makes
+    # it 1 and answers 5. Element 0 is bumped (1 -> 6); element 1 is untouched (2).   6 2
+    var ts = [Pt(1, 0), Pt(2, 0)]
+    gi = 0
+    ts[gi].bump(setGi(1, 5))
+    print("e13 ${ts[0].x} ${ts[1].x}")
+
+    # e14: a changing method in a condition: x 12 -> 13.                  13
+    if vs[0].bump(1) > 0
+        print("e14 ${vs[0].x}")
+
+    # e15: by index in a loop: y becomes the index.                       0 1
+    for i in 0..vs.count()
+        vs[i].y = i
+    print("e15 ${vs[0].y} ${vs[1].y}")
+
+    # e16: whole elements moved as values (unchanged by this rule): x 13 and 12 swap.   12 13
+    var t0 = vs[0]
+    vs[0] = vs[1]
+    vs[1] = t0
+    print("e16 ${vs[0].x} ${vs[1].x}")
+
+    # e17: a method that changes NOTHING, whose argument changes the element: the receiver is
+    # the place all the same, reached after the argument: 10 + 2 + 5.            17
+    var qs = [Pt(1, 2)]
+    print("e17 ${qs[0].plus(pokeAt(qs, 10, 5))}")
+
+    # e18: the control of e17 -- a struct in a plain place (a module's var) is seen after its
+    # arguments today, on both routes: 10 + 2 + 5.                               17
+    print("e18 ${gp.plus(pokeG(10, 5))}")
+
+    # e19: a compound assignment reads its target FIRST (BUG-881: `g += bump()` is g + bump()),
+    # then the value runs (it sets x to 100 and answers 1), then the write lands: 1 + 1.   2
+    var cs = [Pt(1, 0)]
+    cs[0].x += pokeAt(cs, 100, 1)
+    print("e19 ${cs[0].x}")
+
+    # e20: a compound whose value grows the list: read 2, the value answers 3, the write
+    # lands in the list as it then is: 5, and 51 elements.                       5 51
+    cs[0].x += grow(cs, 50, 3)
+    print("e20 ${cs[0].x} ${cs.count()}")
+
+    # e21: a map's value is a place too: x = 7; bump(3): 7 -> 10, answers 10; y stays 2.   10 10 2
+    var ka = "a"
+    var mp = HashMap(str, Pt)()
+    mp[ka] = Pt(1, 2)
+    mp[ka].x = 7
+    var r3 = mp[ka].bump(3)
+    print("e21 ${mp[ka].x} ${r3} ${mp[ka].y}")
+
+    # e22: read as a value it is a copy.                                         99 10
+    var mc = mp[ka]
+    mc.x = 99
+    print("e22 ${mc.x} ${mp[ka].x}")
+
+    # e23: THE STALE PLACE, a map's: the argument puts forty keys in (the storage moves) and
+    # answers 5; bump lands on the entry as the map now holds it: 10 -> 15.      15 15 41
+    var r4 = mp[ka].bump(fill(mp, "k", 40, 5))
+    print("e23 ${r4} ${mp[ka].x} ${mp.count()}")
+
+    # e24: the same for an assignment: forty more keys, the value 8.             8 81
+    mp[ka].y = fill(mp, "j", 40, 8)
+    print("e24 ${mp[ka].y} ${mp.count()}")
+
+    # e25: the key runs before the argument (k, then a); x 15 -> 16.             ka 16
+    log = ""
+    mp[keyOf("k", ka)].bump(note("a", 1))
+    print("e25 ${log} ${mp[ka].x}")
+
+    # e26: compound on an entry: 16 + 4.                                         20
+    mp[ka].x += 4
+    print("e26 ${mp[ka].x}")
+
+    # e27: a tuple on the way to the field: t.0 = 9; t.1 and n untouched.        9 2 3
+    var tv = [Tp((1, 2), 3)]
+    tv[0].t.0 = 9
+    print("e27 ${tv[0].t.0} ${tv[0].t.1} ${tv[0].n}")
+
+    # e28: a tuple that IS the element: [1].0 = 30; the rest untouched.          30 4 1
+    var tl = [(1, 2), (3, 4)]
+    tl[1].0 = 30
+    print("e28 ${tl[1].0} ${tl[1].1} ${tl[0].0}")
+
+    # e29: a struct inside a tuple inside the element, changed by a method: 1 -> 6.   6
+    var wr = [Wr((Pt(1, 1), 0))]
+    wr[0].pr.0.bump(5)
+    print("e29 ${wr[0].pr.0.x}")
+
+    print("struct_element_place: OK")

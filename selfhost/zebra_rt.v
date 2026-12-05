@@ -64,6 +64,19 @@ pub fn (zr_l &ZList[T]) at(zr_i i64) T {
 	return zr_l.items[zr_i]
 }
 
+// The PLACE of an element (BUG-889 / BUG-890): `vs[i].x = v` and `vs[i].change(a)` on a list
+// of struct VALUES write the element itself, where at() hands out a copy. The address is good
+// until the list next grows, so the emitter takes it LAST: after the value assigned or the
+// call's arguments have run (an argument that appends moves the storage). at()'s own check
+// and words.
+@[direct_array_access; inline]
+pub fn (zr_l &ZList[T]) place(zr_i i64) &T {
+	if u64(zr_i) >= u64(zr_l.items.len) {
+		zr_index_fail('get', zr_i, zr_l.items.len)
+	}
+	return unsafe { &zr_l.items[zr_i] }
+}
+
 @[direct_array_access; inline]
 pub fn (mut zr_l ZList[T]) set(zr_i i64, zr_x T) {
 	if u64(zr_i) >= u64(zr_l.items.len) {
@@ -298,6 +311,17 @@ pub fn (zr_m &ZMap[K, V]) contains(zr_k K) bool {
 // backend's `.?`; callers guard with contains)
 pub fn (zr_m &ZMap[K, V]) fetch(zr_k K) V {
 	return zr_m.m[zr_k] or { zbr_panic('fetch: no such key: ${zr_k}') }
+}
+
+// The PLACE of an entry's value (BUG-889 / BUG-890; ZList.place's twin): `m[k].x = v` and
+// `m[k].change(a)` on a map of struct VALUES write the entry itself. fetch's own refusal for
+// an absent key (V's `&m[k]` of an absent key is the address of a zero value that is in no
+// map). Good until the map next takes a key, so the emitter takes it last.
+pub fn (zr_m &ZMap[K, V]) place(zr_k K) &V {
+	if zr_k !in zr_m.m {
+		zbr_panic('fetch: no such key: ${zr_k}')
+	}
+	return unsafe { &zr_m.m[zr_k] }
 }
 
 pub fn new_zmap[K, V]() &ZMap[K, V] {

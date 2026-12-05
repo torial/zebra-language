@@ -25,7 +25,7 @@ source "$(dirname "${BASH_SOURCE[0]}")/zig_toolchain.sh"   # the pinned zig: the
 ZEBRA="${ZEBRA:-$WT/zig-out/bin/zebra.exe}"
 WSL_V="${WSL_V:-\$HOME/v-latest/v}"
 OUT="$WT/.zig-cache/v_order_witness"
-FIXTURES="bug881_v_operand_order_test bug881_v_operand_places_test bug881_v_operand_receivers_test bug881_v_reads_before_calls_test bug881_v_stores_and_ranges_test bug881_v_no_statement_test bug882_v_long_chain_test"
+FIXTURES="bug881_v_operand_order_test bug881_v_operand_places_test bug881_v_operand_receivers_test bug881_v_reads_before_calls_test bug881_v_stores_and_ranges_test bug881_v_no_statement_test bug882_v_long_chain_test bug886_chained_cmp_order_test bug889_struct_element_place_test"
 command -v wsl > /dev/null || { echo "v_order_witness: no wsl on this machine: UNMEASURED"; exit 2; }   # hazard-ok:H2 a witness run by hand, called by no gate; this line only asks whether wsl exists
 [ -x "$ZEBRA" ] || { echo "v_order_witness: no compiler at $ZEBRA (build first, or ZEBRA=...)"; exit 2; }
 rm -rf "$OUT"; mkdir -p "$OUT/tmp" "$OUT/control"

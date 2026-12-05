@@ -4161,6 +4161,64 @@ lines. Not handled, as before this change: a chain's comparisons are written wit
 operator as it stands, without the mixed-width and float joins a plain comparison gets
 (BUG-761, BUG-768).
 
+## A struct in a list or a map is changed in place (BUG-889, BUG-890, 2026-12-04)
+
+The rule both routes keep (agreed by both seats, 2026-12-03 and 12-04; the wiki's
+`project_zebra-language-proposals_2026-12-03`, Decisions): an index expression that is an
+assignment's target (`vs[1].x = 7`) or a method's receiver (`vs[0].bump(10)`) names the
+PLACE; read as a value (`var p = vs[1]`, an argument, an operand) it is a copy. The INDEX is
+evaluated in its turn, left to right; the element is REACHED after the value assigned or the
+call's arguments have run, since one of them may append to the list (its storage moves) or
+put a key in the map. A compound assignment reads its target's value first, as any does
+(BUG-881), and reaches the place last. A map's value follows the same rule with its key, and
+an absent key refuses as `fetch` does.
+
+Until this the route wrote `vs.at(1).x = 7`, a field of the copy `at()` hands out, and
+`mut zt := vs.at(0)` / `zt.bump(10)`: the copy changed, in silence. (With a tuple on the way,
+`vs.at(0).t.f0 = 9`, V was handed a line no C compiler takes, under "nothing refused".)
+
+- **The runtime** has `ZList.place(i) &T` and `ZMap.place(k) &V`: `at()`'s bounds check and
+  `fetch`'s refusal, then the address. The address is good until the container next grows,
+  which is why it is always taken last.
+- **`placeRoot`** finds the index a member path stands on (`vs[i]`, `vs[i].a.b`,
+  `grid[0][1].x`, `m[k].t.0`) when everything from the element to the path's end is held by
+  value: a struct that is no heap struct, or a tuple. A class or a heap struct on the way is a
+  reference, and what is reached through it is in place already; the inner index of a list
+  of lists is a reference to the inner list.
+- **An assignment** opens the container and the index in BUG-881's sequence (bound when
+  anything later can change what they read), renders the value, binds the value to `zpvN`
+  when it is an effect, and only then writes `mut zppN := <container>.place(<index>)` and the
+  store through it. A compound opens `<container>.at(<index>)<path>` as a read BEFORE the
+  value.
+- **A method call** goes through a helper appended after the program, as `structHelper`'s
+  are: `fn zpl_N(list, index, <the method's parameters>)`, whose body takes the place and
+  calls the method. It is an ordinary call, so its arguments are ordered by what orders every
+  call's and it stands in a condition, a lambda and an interpolation. It is used when the
+  struct's methods are `mut self` (V wants an lvalue for every one of them) or when an
+  argument has an effect (the receiver is the place whether or not the method changes it: a
+  struct in a plain place is seen after its arguments too). Without either, nothing runs
+  between the index and the call, and the copy IS the element.
+- `vTypeOf` answers a map's value type for `m[k]` (it had no type for it): a method on
+  `m[k]` is seen as a struct's, and `m[k] += e` on a map of integers is overflow-checked
+  where it was written plain.
+
+Witness: `test/bug889_struct_element_place_test.zbr`, twenty-nine hand-worked lines (lists,
+a class's list, nested structs, a list of lists, the stale place, the index-before-argument
+order, maps, tuples); v_check's `element-place` row; `tools/v_order_witness.sh` runs it under
+gcc and clang. Before the change V's C refused the fixture.
+
+Not handled:
+- **A method on an element that ITSELF grows the same container** (through a module var or a
+  captured name) holds a receiver whose storage moves under it: the write is lost
+  (`gl[0].growBump(5)` prints `6 1 51`, not `6 6 51`). The rule orders the arguments, not the
+  method's own body; neither route detects it yet (BUG-910: a named trap after the call is
+  agreed, not built).
+- A method with type parameters on an element is refused by name (no helper shape for it).
+- `toString()` on an element keeps the copy (it changes nothing and takes no argument).
+- Two bindings in the emitter itself are spelled `var pix: ExprIndex = pix0`: an `if ... as`
+  binding of an optional struct reads a `^T` field undereferenced on the Zig route (-c
+  accepts it: BUG-911).
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since

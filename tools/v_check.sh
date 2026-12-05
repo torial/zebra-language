@@ -3861,6 +3861,24 @@ if [ -f "$WT/test/bug886_chained_cmp_order_test_prog.v" ]; then
 else ch_bad="$ch_bad not-emitted"; fi
 if [ -n "$ch_bad" ]; then echo "chained-cmp: FAILED --$ch_bad"; fail=1
 else echo "chained-cmp: ok -- a chained comparison runs its operands left to right, each at most once, and stops at the first false ($(wc -l < "$OUT/control_bug886_chained_cmp_order_test.txt") lines as the Zig route's, under both collectors)"; fi
+echo "── a struct that is a list's element or a map's value is changed in place; the element is reached after the arguments (BUG-889, BUG-890) ──"
+# Until BUG-889/890 `vs[1].x = 7` and `vs[0].bump(10)` changed a COPY on this route, in
+# silence (and `vs.at(0).t.f0 = 9` reached V under "nothing refused"). Hand-worked (every line
+# of the fixture is, in its comments): e1 (a field of an element), e10 (THE STALE PLACE: the
+# argument appends fifty elements before the method lands), e13 (the index is a name the
+# argument changes: read first), e17 (a method that changes nothing sees the element after its
+# argument), e19 (a compound reads first, writes last), e23 (a map's entry, forty keys put in
+# by the argument), e28 (a tuple that is the element).
+compare bug889_struct_element_place_test "$WT" test/bug889_struct_element_place_test.zbr "$OUT/control_bug889_struct_element_place_test.txt" "$WT/test/bug889_struct_element_place_test_prog.v"
+rows=$((rows + 1))
+sp_bad=""
+{ grep -qxF 'e1 7 1' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e10 6 6 51' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e13 6 2' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e17 17' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e19 2' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e23 15 15 41' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'e28 30 4 1' "$OUT/control_bug889_struct_element_place_test.txt" && grep -qxF 'struct_element_place: OK' "$OUT/control_bug889_struct_element_place_test.txt"; } || sp_bad="$sp_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug889_struct_element_place_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug889_struct_element_place_test_prog.v" > "$OUT/bug889_boehm_v_out.txt" 2> "$OUT/bug889_boehm_v_err.txt")
+  diff -q "$OUT/bug889_boehm_v_out.txt" "$OUT/control_bug889_struct_element_place_test.txt" > /dev/null || sp_bad="$sp_bad differs-under-boehm"
+else sp_bad="$sp_bad not-emitted"; fi
+if [ -n "$sp_bad" ]; then echo "element-place: FAILED --$sp_bad"; fail=1
+else echo "element-place: ok -- a struct in a list or a map is changed in place, its index in order and the element reached after the arguments ($(wc -l < "$OUT/control_bug889_struct_element_place_test.txt") lines as the Zig route's, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee
