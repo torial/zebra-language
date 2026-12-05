@@ -1,0 +1,111 @@
+# Edge controls for BUG-889/890 beside test/bug889_struct_element_place_test.zbr, written by both
+# seats (Fable g1..g9, Opus g10..g11; each ran the other's on its own route first): a throwing
+# method on an element, named and default arguments through the receiver, a str field's
+# compound, a class element, a tuple list passed on, a map-element method inside an
+# interpolation, a method-level `catch` around an element call, named arguments out of order.
+# Every line hand-worked.
+
+struct Acc
+    var n: int
+    var name: str
+
+    # raises on a negative step, having changed nothing
+    def step(d: int): int throws
+        if d < 0
+            raise "negative"
+        .n = .n + d
+        return .n
+
+    # changes, then raises: the change stays (the element was written in place)
+    def stepThenFail(d: int): int throws
+        .n = .n + d
+        raise "after"
+
+    def scale(k: int, by: int = 2): int
+        .n = .n * k * by
+        return .n
+
+class Cell
+    var v: int
+    cue init(v: int)
+        .v = v
+
+    def bump(d: int): int
+        .v = .v + d
+        return .v
+
+def total(ts: List((int, int))): int
+    var s: int = 0
+    for t in ts
+        s = s + t.0 + t.1
+    return s
+
+def run(): int throws
+    var acs = [Acc(1, "a")]
+    var r = acs[0].step(4)?
+    return r + acs[0].n
+
+# g10: the method-level `catch` around a throwing element call (the try-block path): step(-2)
+# raises before writing, so n stays what g3 left.
+def g10(xs: List(Acc))
+    var q = xs[0].step(-2)
+    print("g10 not reached ${q}")
+catch |e|
+    print("g10 caught ${e.message} ${xs[0].n}")
+
+def main()
+    var xs = [Acc(1, "a"), Acc(10, "b")]
+
+    # g1: a throwing method, propagated inside run(): step(4) -> 5, 5 + 5.          10
+    var g1 = run() catch -1
+    print("g1 ${g1}")
+
+    # g2: caught at the call: step(-1) raises having changed nothing: -7, n stays 1.   -7 1
+    var g2 = xs[0].step(-1) catch -7
+    print("g2 ${g2} ${xs[0].n}")
+
+    # g3: caught with the message ("after": 5 letters); the method changed the element BEFORE
+    # raising, in place: n 1 + 3.                                                   5 4
+    var g3n = xs[0].stepThenFail(3) catch |e| e.message.len
+    print("g3 ${g3n} ${xs[0].n}")
+
+    # g4: a default argument through the receiver: 10 * 3 * 2.                      60 60
+    var g4 = xs[1].scale(3)
+    print("g4 ${g4} ${xs[1].n}")
+
+    # g5: a named argument: 60 * 1 * 5.                                             300 300
+    var g5 = xs[1].scale(1, by: 5)
+    print("g5 ${g5} ${xs[1].n}")
+
+    # g6: a str field's compound.                                                   bz
+    xs[1].name += "z"
+    print("g6 ${xs[1].name}")
+
+    # g7: a CLASS element was a reference before and still is: 1 + 2, and through a copy of
+    # the reference too: 3 + 4.                                                     3 7 7
+    var cs = [Cell(1)]
+    var c1 = cs[0].bump(2)
+    var cref = cs[0]
+    cref.bump(4)
+    print("g7 ${c1} ${cs[0].v} ${cref.v}")
+
+    # g8: a tuple list written in place, then passed on to a declared List((int, int)):
+    # (1, 2), (30, 4): 37.                                                          37
+    var tl = [(1, 2), (3, 4)]
+    tl[1].0 = 30
+    print("g8 ${total(tl)}")
+
+    # g9: a map-element method inside an interpolation: 5 + 1.                      6 6
+    var k = "k"
+    var m = HashMap(str, Acc)()
+    m[k] = Acc(5, "m")
+    print("g9 ${m[k].step(1) catch 0} ${m[k].n}")
+
+    # g10: see the def above: n is 4 after g3.                                    caught negative 4
+    g10(xs)
+
+    # g11: named arguments out of order through the receiver: 4 * 2 * 1.           8 8
+    var g11 = xs[0].scale(by: 1, k: 2)
+    print("g11 ${g11} ${xs[0].n}")
+
+    print("edges: OK")

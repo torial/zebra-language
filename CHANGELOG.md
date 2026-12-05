@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a struct (or tuple) element of a list or map is changed in place on the Zig route
+  (BUG-889, BUG-890): `vs[1].x = 7`, `vs[0].bump(10)`, `m["k"].x += 1`, `pairs[1].0 = 30`. These
+  failed inside zig. The container and index run first, then the arguments or the value, then the
+  element is reached, so an argument that grows the list writes into the list as it then is. An
+  absent map key panics "fetch: no such key: <k>". A list literal of tuples can now have its
+  elements written (its element type was a tuple of compile-time fields).
 - **Changed:** V route: a struct that is a list's element or a map's value is changed IN PLACE
   (BUG-889, BUG-890; the Zig half follows): `vs[1].x = 7` and `vs[0].bump(10)` change the
   element, where this route changed a copy in silence. The index is evaluated in its turn and

@@ -4664,6 +4664,12 @@ struct Generator
     # dflt_call_fn = no such call, and the default is emitted inline as before.
     var dflt_call_fn         : str
     var dflt_call_mod        : str
+    # BUG-889/890: an element PLACE being emitted (`vs[i].x = v`, `vs[i].bump(d)`). While
+    # place_root_text is set, the Expr.index at place_root_span is emitted as that text --
+    # a bound copy or the pointer into the container -- instead of its read form. Inference
+    # still sees the original node, so the chain above it is typed as written.
+    var place_root_text      : str
+    var place_root_span      : Span
     # Phase 16c additions — ModuleTypes for this module and merged deps.
     # Plumbed now, consumed incrementally: heuristics retire (16c..17).
     var module_types         : ModuleTypes
@@ -4805,6 +4811,8 @@ struct Generator
         .decl_live             = StrSet()
         .dflt_call_fn          = ""
         .dflt_call_mod         = ""
+        .place_root_text       = ""
+        .place_root_span       = Span(0, 0, 0, 0)
         .module_types          = module_types
         .dep_types             = dep_types
         .infer_ctx             = nil
@@ -7701,6 +7709,19 @@ struct Generator
                 if struct_names.contains_(n) or enum_names.contains_(n) or union_names.contains_(n)
                     return typeZigName(n)
                 return ""
+            on Type_.tuple_ as tt
+                # spelled as a declared `(A, B)` is (genType's TypeRef.tuple arm)
+                var tz: str = "struct { "
+                var tj: int = 0
+                while tj < tt.elems.len
+                    var ez: str = genFieldZigType(tt.elems.at(tj))
+                    if ez == ""
+                        return ""
+                    if tj > 0
+                        tz = tz + ", "
+                    tz = tz + ez
+                    tj += 1
+                return tz + " }"
             else
                 return ""
 
@@ -11041,6 +11062,10 @@ struct Generator
                 pass
 
     def genAssign(a: StmtAssign)
+        # BUG-889/890: a path through a struct or tuple ELEMENT of a list or map is a place.
+        if elementPlaceRoot(a.target, false) as pr889
+            genElementPlaceAssign(a, pr889)
+            return
         if a.op == AssignOp.assign and .infer_ctx != nil
             armJsonWant(a.value, inferExpr(a.target, .infer_ctx!))
         # BUG-079: auto-hoist method chain on struct temporary in assignment RHS.
@@ -11541,6 +11566,146 @@ struct Generator
             if inferExpr(ix.object, .infer_ctx!) is Type_.list_
                 return 2
         return 0
+
+    # BUG-889/890 (agreed by both seats 2026-12-03): an index expression used as an assignment
+    # TARGET (`vs[1].x = 7`) or as a method RECEIVER (`vs[0].bump(10)`) names the PLACE -- the
+    # element in the list or map changes; read as a value it stays a copy. The container and
+    # its index are evaluated in their turn, left to right; the arguments or the assigned value
+    # run next; only THEN is the element reached, so a call that grew the container writes
+    # into the storage it has now, never into the buffer it left. (A method whose own BODY
+    # grows the container is BUG-910: the ordering cannot reach it.)
+    #
+    # The root of such a place: walk `.field` / `.N` steps down to an index of a List or a map
+    # whose element is a struct or tuple VALUE. A class element is a reference already and
+    # keeps its emit. `bare`: the index itself may be the place (a receiver); an assignment
+    # target needs a step (`vs[i] = v` is _zbr_set's, and a whole element is a value).
+    def elementPlaceRoot(e: Expr, bare: bool): ExprIndex?
+        if .infer_ctx == nil
+            return nil
+        var cur: Expr = e
+        var steps: int = 0
+        var walking: bool = true
+        while walking
+            var nxt: Expr = cur
+            var moved: bool = false
+            branch cur
+                on Expr.member as pm
+                    nxt = pm.object
+                    moved = true
+                else
+                    pass
+            if moved
+                cur = nxt
+                steps = steps + 1
+            else
+                walking = false
+        if steps == 0 and not bare
+            return nil
+        branch cur
+            on Expr.index as pi
+                if placeKind(pi) == 0
+                    return nil
+                # the root already being emitted as a place (genElementPlaceAssign re-enters genAssign)
+                if .place_root_text != "" and spanSame(pi.span, .place_root_span)
+                    return nil
+                var pet: Type_ = inferExpr(cur, .infer_ctx!)
+                if isStructValueType(pet, .infer_ctx!) or pet is Type_.tuple_
+                    return pi
+            else
+                pass
+        return nil
+
+    # 2 = a List (`.items`), 1 = a map, 0 = not a container this rule covers.
+    def placeKind(pi: ExprIndex): int
+        var k: int = classifyIndexReceiver(pi)
+        if k != 0
+            return k
+        # a name the field/local registry does not know as a container (a module var: `gl[0]`)
+        # -- the read path falls back to inference the same way (BUG-758)
+        if .infer_ctx != nil
+            var pot: Type_ = inferExpr(pi.object, .infer_ctx!)
+            if pot is Type_.list_
+                return 2
+            if pot is Type_.hashmap_
+                return 1
+        return 0
+
+    # The root's text once the container is bound to _pc<u> and the index (key) to _pi<u>:
+    # the element through a pointer (`ptr`), or a checked copy of it.
+    def placeRootText(kind: int, u: str, ptr: bool): str
+        if kind == 1
+            return "_zbr_map_ptr(_pc" + u + ", _pi" + u + ").*"
+        if ptr
+            return "_zbr_at_ptr(_pc" + u + ".items, _pi" + u + ").*"
+        return "_zbr_at(_pc" + u + ".items, _pi" + u + ")"
+
+    # `vs[i].f.g op= v`: the container, the index, then a COPY of the element (a compound reads
+    # its target before the value runs: e19), then the assignment as written onto the copy --
+    # every value conversion genAssign knows -- then the assigned path written back into the
+    # element the container holds NOW. Only that path is written back, so a field the value
+    # changed on its way is kept.
+    def genElementPlaceAssign(a: StmtAssign, pr: ExprIndex)
+        var u: str = w.nextUid().toString()
+        var kind: int = placeKind(pr)
+        writeIndent()
+        w.emit("{ const _pc" + u + " = ")
+        genExpr(pr.object)
+        w.emit("; const _pi" + u + " = ")
+        genExpr(pr.index)
+        w.emit("; var _ps" + u + " = " + placeRootText(kind, u, false) + "; _ = &_ps" + u + ";\n")
+        var saved_t: str = .place_root_text
+        var saved_s: Span = .place_root_span
+        .place_root_span = pr.span
+        .place_root_text = "_ps" + u
+        genAssign(a)
+        writeIndent()
+        .place_root_text = placeRootText(kind, u, true)
+        genExpr(a.target)
+        w.emit(" = ")
+        .place_root_text = "_ps" + u
+        genExpr(a.target)
+        w.emit("; }\n")
+        .place_root_text = saved_t
+        .place_root_span = saved_s
+
+    # `vs[i].f.m(args)`: the container, the index, the arguments (as a tuple, through the same
+    # conversions as any user-method call), then the call on the element reached through its
+    # pointer: `@call(.auto, @TypeOf(R).m, .{&(R)} ++ args)`.
+    def genElementPlaceCall(m: ExprMember, args: List(Arg), pr: ExprIndex, cname: str)
+        var mname: str = m.member
+        var u: str = w.nextUid().toString()
+        var kind: int = placeKind(pr)
+        var ep_throws: bool = isClassMethodThrows(cname, mname)
+        if ep_throws and try_block_label == nil and not in_try_expr
+            recordImplicitTry(source_file + ":" + w.cur_line.toString())
+            w.emit("try ")
+        else if ep_throws and try_block_label != nil and not in_try_expr
+            w.emit("(")                            # BUG-729: catch binds looser than `.m()`
+        w.emit("(_pl" + u + ": { const _pc" + u + " = ")
+        genExpr(pr.object)
+        w.emit("; const _pi" + u + " = ")
+        genExpr(pr.index)
+        w.emit("; const _pa" + u + " = .{ ")
+        genUserMethodArgs(cname, mname, args)
+        w.emit(" }; break :_pl" + u + " @call(.auto, @TypeOf(")
+        var saved_t: str = .place_root_text
+        var saved_s: Span = .place_root_span
+        .place_root_span = pr.span
+        .place_root_text = placeRootText(kind, u, true)
+        genExpr(m.object)
+        w.emit(").")
+        emitName(mname)
+        w.emit(", .{&(")
+        genExpr(m.object)
+        w.emit(")} ++ _pa" + u + "); })")
+        .place_root_text = saved_t
+        .place_root_span = saved_s
+        if ep_throws and try_block_label != nil and not in_try_expr
+            emitTryBlockCatch()
+            w.emit(")")
+
+    def spanSame(a: Span, b: Span): bool
+        return a.line == b.line and a.col == b.col and a.end_line == b.end_line and a.end_col == b.end_col
 
     def fieldAwareIsHashMap(name: str): bool
         if .infer_ctx != nil
@@ -16078,6 +16243,10 @@ struct Generator
             on Expr.call as c
                 genCall(c)
             on Expr.index as ix
+                # BUG-889/890: the root of an element place being emitted (see place_root_text).
+                if .place_root_text != "" and spanSame(ix.span, .place_root_span)
+                    w.emit(.place_root_text)
+                    return
                 # BUG-331: a JSON index. `?` wraps the outermost call; a chain's inner
                 # links pass their error union in, unwrapped by the runtime.
                 if .infer_ctx != nil
@@ -16364,6 +16533,12 @@ struct Generator
                             # a literal of containers: the elements are boxed (2026-09-24)
                             var nz: str = genFieldZigType(et)
                             elem_zig = if(nz == "", "[]const u8", nz)
+                        else if et is Type_.tuple_ and genFieldZigType(et) != ""
+                            # BUG-889/890: a literal of tuples, `[(1, 2), (3, 4)]`. Element 0's
+                            # `@TypeOf` (below) is an anonymous tuple of COMPTIME fields, so no
+                            # element could be written (`tl[1].0 = 30`: "value stored in comptime
+                            # field"); the tuple's runtime type is spelled instead.
+                            elem_zig = genFieldZigType(et)
                         else
                             elem_zig = zigTypeForListElem(et)
                             # BUG-637: an element the checker cannot type (a runtime value:
@@ -18899,6 +19074,57 @@ struct Generator
             return modAliasSymbol(name)
         return name
 
+    # The argument list of a user-method call, without its parentheses: named arguments and
+    # omitted defaults through genArgListFull, else each argument through the conversions its
+    # parameter asks for. Shared by the early user-method dispatch and an element-place call
+    # (BUG-889/890), which binds the arguments before it reaches its receiver.
+    def genUserMethodArgs(um_cname: str, mname: str, args: List(Arg))
+        var um_params = lookupFnParams(um_cname + "." + mname)
+        # Named args and/or omitted defaults → delegate to genArgListFull
+        # (name→param matching + declared-default fill), the same path the
+        # constructor uses.  BUG: this user-method early-exit previously emitted
+        # args purely POSITIONALLY, so `g.greet(name: "A")` (default `greeting`)
+        # dropped the default and a reordered named call kept source order
+        # (expressiveness_test).  Positional-only calls keep the fast loop below.
+        var um_has_named = false
+        for um_a in args
+            if um_a.name != nil
+                um_has_named = true
+        var um_needs_fill: bool = um_has_named
+        if not um_needs_fill and um_params != nil
+            um_needs_fill = args.len < um_params!.len
+        if um_needs_fill and um_params != nil
+            genArgListFull(args, um_params)
+            return
+        var um_ai: int = 0
+        while um_ai < args.len
+            if um_ai > 0
+                w.emit(", ")
+            var um_emitted = false
+            if um_params != nil
+                var ump = um_params!
+                if um_ai < ump.len
+                    var ump_p = ump.at(um_ai)
+                    if ump_p.type_ != nil
+                        if isSigTypeRef(ump_p.type_!)
+                            genSigValue(args.at(um_ai).value)
+                            um_emitted = true
+                    # BUG-388: interface-typed method param, concrete arg.
+                    if ump_p.type_ != nil and not um_emitted
+                        if genInterfaceArgCoercion(args.at(um_ai).value, ump_p.type_!)
+                            um_emitted = true
+                    if um_emitted
+                        pass
+                    else if ump_p.type_ != nil
+                        um_emitted = emitEmptyListForParam(args.at(um_ai).value, ump_p.type_!)   # BUG-463
+                        if not um_emitted
+                            um_emitted = emitListLitForParam(args.at(um_ai).value, ump_p.type_!)   # BUG-632
+                        if not um_emitted
+                            um_emitted = collectSplitForList(args.at(um_ai).value, ump_p.type_!)   # BUG-692
+            if not um_emitted
+                genExpr(args.at(um_ai).value)
+            um_ai = um_ai + 1
+
     def genMemberCall(m: ExprMember, args: List(Arg))
         var mname = m.member
         # A module-qualified call to a top-level `def` of a used module, `dm.two()`: the
@@ -18936,6 +19162,14 @@ struct Generator
                             emitTryBlockCatch()
                             w.emit(")")
                         return
+        # BUG-889/890: a user method on a struct ELEMENT of a list or map runs on the element
+        # in place, reached after its arguments (genElementPlaceCall).
+        if elementPlaceRoot(m.object, true) as epr
+            var ep_t: Type_ = inferExpr(m.object, .infer_ctx!)
+            if ep_t is Type_.named as ep_cn
+                if isStructValueType(ep_t, .infer_ctx!) and .infer_ctx!.methodReturnAny(ep_cn, mname) != nil
+                    genElementPlaceCall(m, args, epr, ep_cn)
+                    return
         # `obj.cb(x)` where `cb` is a FIELD of sig type (not a method): invoke the value.
         if .infer_ctx != nil
             var fc_rt: Type_ = inferExpr(m.object, .infer_ctx!)
@@ -20545,55 +20779,7 @@ struct Generator
                     # below, or List/HashMap params the callee mutates are passed by
                     # value (`items` instead of `&items`) — a compile error and a
                     # latent runtime bug.
-                    var um_params = lookupFnParams(um_cname + "." + mname)
-                    # Named args and/or omitted defaults → delegate to genArgListFull
-                    # (name→param matching + declared-default fill), the same path the
-                    # constructor uses.  BUG: this user-method early-exit previously emitted
-                    # args purely POSITIONALLY, so `g.greet(name: "A")` (default `greeting`)
-                    # dropped the default and a reordered named call kept source order
-                    # (expressiveness_test).  Positional-only calls keep the fast loop below.
-                    var um_has_named = false
-                    for um_a in args
-                        if um_a.name != nil
-                            um_has_named = true
-                    var um_needs_fill: bool = um_has_named
-                    if not um_needs_fill and um_params != nil
-                        um_needs_fill = args.len < um_params!.len
-                    if um_needs_fill and um_params != nil
-                        genArgListFull(args, um_params)
-                        w.emit(")")
-                        if isClassMethodThrows(um_cname, mname) and try_block_label != nil and not in_try_expr
-                            emitTryBlockCatch()
-                            w.emit(")")
-                        return
-                    var um_ai: int = 0
-                    while um_ai < args.len
-                        if um_ai > 0
-                            w.emit(", ")
-                        var um_emitted = false
-                        if um_params != nil
-                            var ump = um_params!
-                            if um_ai < ump.len
-                                var ump_p = ump.at(um_ai)
-                                if ump_p.type_ != nil
-                                    if isSigTypeRef(ump_p.type_!)
-                                        genSigValue(args.at(um_ai).value)
-                                        um_emitted = true
-                                # BUG-388: interface-typed method param, concrete arg.
-                                if ump_p.type_ != nil and not um_emitted
-                                    if genInterfaceArgCoercion(args.at(um_ai).value, ump_p.type_!)
-                                        um_emitted = true
-                                if um_emitted
-                                    pass
-                                else if ump_p.type_ != nil
-                                    um_emitted = emitEmptyListForParam(args.at(um_ai).value, ump_p.type_!)   # BUG-463
-                                    if not um_emitted
-                                        um_emitted = emitListLitForParam(args.at(um_ai).value, ump_p.type_!)   # BUG-632
-                                    if not um_emitted
-                                        um_emitted = collectSplitForList(args.at(um_ai).value, ump_p.type_!)   # BUG-692
-                        if not um_emitted
-                            genExpr(args.at(um_ai).value)
-                        um_ai = um_ai + 1
+                    genUserMethodArgs(um_cname, mname, args)
                     w.emit(")")
                     # Throws call inside a try-block: capture the error into the block's
                     # tracker (mirror the default path's emitTryBlockCatch).  This early-exit

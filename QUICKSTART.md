@@ -1088,11 +1088,24 @@ var p3 = Point(3, 4)              # positional — x=3, y=4
 - **A struct parameter is a constant, and so is a `for ... in` variable** (a copy of the
   element). Assigning a field of one (`p.w = 9`, also through a struct-valued field), or
   calling a method that may change its struct (`p.grow()`), is refused at `-c` with the fix:
-  copy it to a local first (`var p2 = p`), or, in a loop, change the list with `.set(i, ...)`.
+  copy it to a local first (`var p2 = p`), or, in a loop, change the element through its index
+  (`xs[i].w = 9`, next item) or the list with `.set(i, ...)`.
   A method that changes nothing -- it reads fields, builds a new value (`cue plus` returning
   `Vec(...)`), calls a method on a number or string field, or raises -- can be called on
   either. "May change" is judged from the method's body: it assigns a field, calls a
   sibling method that does, or calls a method on a struct-valued field (BUG-844, BUG-845).
+- **A struct element of a list or map is a PLACE** (BUG-889, BUG-890). `vs[1].x = 7`,
+  `vs[0].bump(10)`, `m["k"].x += 1` and `pairs[1].0 = 30` change the element in the container,
+  through any `.field` or tuple `.N` steps. Read as a value -- `var p = vs[1]`, an argument, a
+  `for ... in` element -- it is a copy, as above. The order is fixed: the container and the
+  index (or key) run first, then the arguments or the assigned value, and only then is the
+  element reached, so an argument that adds to the list writes into the list as it then is.
+  A compound (`vs[0].x += f()`) reads the field before `f()` runs. An absent map key panics
+  `fetch: no such key: k`. Not covered: a method whose own body grows the container it was
+  called through (BUG-910). Its receiver is left in the storage the container moved away
+  from, so what it reads and writes after the growth is wrong, with no error. A check that
+  refuses it is agreed but not built yet. Until then, don't grow a container from inside a
+  method running on one of its elements.
 - **Empty / marker types are legal.** A body-less `struct` or `class` is a valid
   instantiable marker type (type tags, phantom types):
   ```zebra

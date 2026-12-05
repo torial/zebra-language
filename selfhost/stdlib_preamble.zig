@@ -286,6 +286,25 @@ pub inline fn _zbr_at(xs: anytype, i: i64) std.meta.Elem(@TypeOf(xs)) {
         std.debug.panic("index out of range: {d} (length {d})", .{ i, xs.len });
     return xs[@intCast(i)];
 }
+// BUG-889/890: an element as a PLACE -- `vs[i].x = v`, `vs[i].bump(d)` -- is reached through a
+// pointer into the list's storage, checked as _zbr_at is. Codegen asks for it only AFTER the
+// arguments (or the assigned value) have run, so a call that grew the list writes into the
+// storage it has now, never into the buffer it left.
+pub inline fn _zbr_at_ptr(xs: anytype, i: i64) *std.meta.Elem(@TypeOf(xs)) {
+    if (i < 0 or @as(usize, @intCast(i)) >= xs.len)
+        std.debug.panic("index out of range: {d} (length {d})", .{ i, xs.len });
+    return &xs[@intCast(i)];
+}
+// The same for a map's value (`m[k].x = v`). An absent key panics with the words the V route's
+// fetch uses.
+pub fn _zbr_map_ptr(m: anytype, k: anytype) @TypeOf(m.getPtr(k).?) {
+    if (m.getPtr(k)) |p| return p;
+    const KI = @typeInfo(@TypeOf(k));
+    const is_str = comptime KI == .pointer and (KI.pointer.child == u8 or
+        (@typeInfo(KI.pointer.child) == .array and @typeInfo(KI.pointer.child).array.child == u8));
+    if (is_str) std.debug.panic("fetch: no such key: {s}", .{k});
+    std.debug.panic("fetch: no such key: {any}", .{k});
+}
 pub inline fn _zbr_set(xs: anytype, i: i64, v: std.meta.Elem(@TypeOf(xs))) void {
     if (i < 0 or @as(usize, @intCast(i)) >= xs.len)
         std.debug.panic("index out of range: {d} (length {d})", .{ i, xs.len });

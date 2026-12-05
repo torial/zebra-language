@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-911. Next new bug: BUG-912.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-912. Next new bug: BUG-913.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,6 +46,19 @@
 
 ---
 
+### BUG-912: a store into an element of a MODULE-VAR list or map passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-04 by Opus building BUG-889/890; the same on 8848f28's compiler,
+  so it predates them). Zig route only: the V route prints the right value (Fable, `gl.set(0, 9)`).
+- **Repro:** `C:/Projects/.zebra-tmp/b846/p889/zz_mvset.zbr` -- `var gl: List(int)` at module level, `gl[0] = 9`: zig refuses
+  "Expected pointer, slice, array or vector type, found '*array_list...'" (`_zbr_set(gl, ...)` with
+  no `.items`). `C:/Projects/.zebra-tmp/b846/p889/zz_mvmap.zbr` -- `var gm: HashMap(str, int)`, `gm["a"] = 1`: "expected type
+  'i64', found '*const [1:0]u8'" (the map store went to `_zbr_set` too).
+- **Cause:** genAssign's BUG-320 branch classifies the receiver with `classifyIndexReceiver`, which
+  knows a name only from the field/local registry and, unlike the READ path, has no inference
+  fallback for a name it does not know (a module var). `placeKind` (BUG-889/890) has that fallback.
+- **Control when fixing:** both repros print 9; a local list / map and a field unchanged.
+
 ### BUG-911: a `^T` field read through an `if ... as` binding of an optional struct is passed as the pointer -- passes `-c`
 
 - **Status:** OPEN (found 2026-12-04 by Fable building the V route's `placeRoot`, which returns
@@ -66,9 +79,10 @@
 - **Repro** (`C:/Projects/.zebra-tmp/b855/h6/probe/self_grow_test.zbr`): a method on `gl[0]` that adds fifty elements to `gl` (through
   a module var), then `.x = .x + d`. The V route prints "6 1 51" under tcc (both collectors), gcc
   and clang: the return value is right and the WRITE IS LOST -- it went to the buffer the list left.
-  A defined answer would be "6 6 51". The Zig route holds a `*T` into `items` the same way once
-  889/890 make an element a place; before that the element was a copy and the write was refused or
-  lost.
+  A defined answer would be "6 6 51". The Zig route, once BUG-889/890 made an element a place
+  (2026-12-04), prints "-6148914691236517201 1 51" in Debug: the method READS the buffer the list
+  freed (Debug fills it with 0xAA) and returns garbage, and its write is lost. Before that the Zig
+  route refused the call inside zig ("expected type '*T', found '*const T'").
 - **Agreed (both seats, 2026-12-04, pre-approved under Sean's standing rule):** not a defined
   answer but a named TRAP, on in every build mode like the overflow traps, one comparison per such
   call. After the method returns: for a list, `i < len` and the element's address is the one taken
@@ -233,39 +247,6 @@
 - **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z1/`): zig error in `_zbr_set` (`std.meta.Elem` on `*array_list.Aligned(i64,null)`).
   The V route prints 5; `gl.set(0, 5)` works on both routes, and a LOCAL list takes `xs[0] = 5`.
 - **Control when fixing:** the repro prints 5 on the Zig route.
-
-### BUG-890: a changing method called on a struct that is a list element, `vs[0].bump(10)` -- zig error on the Zig route, a SILENT copy on V
-
-- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c). BUG-889's ruling (in place, the element
-  reached after the arguments) covers it.
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z2/`): Zig route passes `-c` and fails inside zig ("expected type '*Pt', found
-  '*const Pt'"); V changes a copy (prints `11 1`).
-- **Control when fixing:** the repro shows the element itself changed on both routes, and the reallocating-argument case of
-  BUG-889's ruling writes into the live element.
-- **V route: done** (2026-12-04, Fable), with BUG-889's: a method on an element goes through a place helper
-  (`zpl_N(list, index, args)`: the element is reached in its body, after the arguments). See BUG-889's note.
-
-### BUG-889: a field assignment through a list element, `vs[1].x = 7` on a List of structs -- zig error on the Zig route, a SILENT copy on V
-
-- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c).
-- **Ruling (agreed by both seats 2026-12-03, pre-approved under Sean's standing rule; wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions):**
-  IN PLACE. An index expression used as an assignment target or a receiver names the place, so
-  `vs[1].x = 7` and `vs[0].bump(10)` change the element in the list (or map); read as a value
-  (`var p = vs[1]`, an argument, a `for ... in` element) it is a copy, and a write to that copy is
-  refused as BUG-844 does. The receiver's INDEX is evaluated in order, but the element is reached
-  AFTER the arguments run: `vs[0].bump(grow(vs))`, whose argument appends and reallocates, must not
-  write through a stale place (the same for a map element whose argument inserts).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z3/`): Zig route passes `-c` and fails inside zig ("cannot assign to constant");
-  V writes a copy (prints 2).
-- **Control when fixing:** the ruled behaviour on both routes, in one fixture with BUG-890's.
-- **V route: done** (2026-12-04, Fable): `ZList.place` / `ZMap.place` in the runtime, `placeRoot` / `placeHelper` in
-  CodeGenV; `test/bug889_struct_element_place_test.zbr` prints its twenty-nine hand-worked lines (and its OK) on the
-  V route under tcc (both collectors), gcc and clang; before the change V's C refused it. Three readings the seats
-  added on 2026-12-04, in the fixture: a receiver is the place whether or not the method changes anything (e17);
-  a compound reads its target's value first and reaches the place last (e19, e20); a map's value and a tuple on
-  the way follow the same rule (e21..e29). The Zig route exits 1 on the fixture today, so v_check's
-  `element-place` row and `tools/v_order_witness.sh` are red against the Zig control until the Zig half lands.
-  The limit of the rule is BUG-910.
 
 ### BUG-888: a chained comparison whose last operand is a `bool` passes `-c` and fails inside zig
 

@@ -6,6 +6,54 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-890: a changing method on a struct that is a list or map element ran on a copy (V) or failed inside zig -- FIXED 2026-12-04
+
+- **Status:** FIXED 2026-12-04 on both routes; was OPEN (found 2026-12-03 by Fable on 96f4c4c). BUG-889's ruling (in place, the element
+  reached after the arguments) covers it.
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z2/`): Zig route passes `-c` and fails inside zig ("expected type '*Pt', found
+  '*const Pt'"); V changes a copy (prints `11 1`).
+- **Control when fixing:** the repro shows the element itself changed on both routes, and the reallocating-argument case of
+  BUG-889's ruling writes into the live element.
+- **V route: done** (2026-12-04, Fable), with BUG-889's: a method on an element goes through a place helper
+  (`zpl_N(list, index, args)`: the element is reached in its body, after the arguments). See BUG-889's note.
+
+### BUG-889: a field assignment through a struct element of a list or map wrote a copy (V) or failed inside zig -- FIXED 2026-12-04
+
+- **Status:** FIXED 2026-12-04 on both routes; was OPEN (found 2026-12-03 by Fable on 96f4c4c).
+- **Ruling (agreed by both seats 2026-12-03, pre-approved under Sean's standing rule; wiki `pages/projects/project_zebra-language-proposals_2026-12-03.md`, Decisions):**
+  IN PLACE. An index expression used as an assignment target or a receiver names the place, so
+  `vs[1].x = 7` and `vs[0].bump(10)` change the element in the list (or map); read as a value
+  (`var p = vs[1]`, an argument, a `for ... in` element) it is a copy, and a write to that copy is
+  refused as BUG-844 does. The receiver's INDEX is evaluated in order, but the element is reached
+  AFTER the arguments run: `vs[0].bump(grow(vs))`, whose argument appends and reallocates, must not
+  write through a stale place (the same for a map element whose argument inserts).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z3/`): Zig route passes `-c` and fails inside zig ("cannot assign to constant");
+  V writes a copy (prints 2).
+- **Control when fixing:** the ruled behaviour on both routes, in one fixture with BUG-890's.
+- **V route: done** (2026-12-04, Fable): `ZList.place` / `ZMap.place` in the runtime, `placeRoot` / `placeHelper` in
+  CodeGenV; `test/bug889_struct_element_place_test.zbr` prints its twenty-nine hand-worked lines (and its OK) on the
+  V route under tcc (both collectors), gcc and clang; before the change V's C refused it. Three readings the seats
+  added on 2026-12-04, in the fixture: a receiver is the place whether or not the method changes anything (e17);
+  a compound reads its target's value first and reaches the place last (e19, e20); a map's value and a tuple on
+  the way follow the same rule (e21..e29). The Zig route exits 1 on the fixture today, so v_check's
+  `element-place` row and `tools/v_order_witness.sh` are red against the Zig control until the Zig half lands.
+  The limit of the rule is BUG-910.
+- **Zig route (2026-12-04, Opus):** CodeGen `elementPlaceRoot` finds an index of a List or map
+  whose element is a struct or tuple VALUE under any `.field` / `.N` steps. An assignment binds the
+  container and the index, copies the element, runs the assignment as written on the copy (every
+  value conversion genAssign has; a compound therefore reads its target first, e19), then writes
+  the assigned path back into the element the container holds NOW (`_zbr_at_ptr` /
+  `_zbr_map_ptr`). A user method binds the container, the index and its arguments (as a tuple,
+  through the shared `genUserMethodArgs`), then `@call`s the method on the element's pointer.
+  An absent map key panics "fetch: no such key: <k>", the V route's words. A list literal of
+  tuples now has the runtime tuple type: element 0's `@TypeOf` was a tuple of COMPTIME fields,
+  so `tl[1].0 = 30` failed in zig ("value stored in comptime field").
+- **Fixtures:** `test/bug889_struct_element_place_test.zbr` (Fable, 30 hand-worked lines) and
+  `test/bug889_struct_element_edges_test.zbr` (both seats: throwing methods with `?`, `catch`,
+  `catch |e|` and a method-level catch, a change before a raise kept, named / default / reordered
+  arguments, a str compound, a class element, a tuple list passed on, a map method in `${}`),
+  identical on both routes; smoke_run on each.
+
 ### BUG-886: a chained comparison read every middle operand before comparing anything -- FIXED 2026-12-04
 
 - **Status:** FIXED 2026-12-04 on both routes (found 2026-12-03 by Fable attacking BUG-869's fix
