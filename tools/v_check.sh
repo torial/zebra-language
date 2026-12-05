@@ -3895,6 +3895,247 @@ if [ -f "$WT/test/bug889_struct_element_edges_test_prog.v" ]; then
 else se_bad="$se_bad not-emitted"; fi
 if [ -n "$se_bad" ]; then echo "element-edges: FAILED --$se_bad"; fail=1
 else echo "element-edges: ok -- a throwing method on an element, default and named arguments through the receiver, a class element, a map entry's method in an interpolation, a method-level catch ($(wc -l < "$OUT/control_bug889_struct_element_edges_test.txt") lines as the Zig route's, under both collectors)"; fi
+echo "── a method on an element whose own body moves the container is a named trap (BUG-910, the V half) ──"
+# BUG-889/890 order a call's arguments; they say nothing of the method's own body. A method on
+# `gl[0]` that adds fifty elements to `gl` held a receiver in the storage the list had left:
+# it returned the right value and its WRITE WAS LOST, in silence ("6 1 51"). Agreed by both
+# seats (2026-12-04): not a defined answer but a named trap after the call, on in every build.
+# The V half: `placed()` in the runtime, called by every place helper after the method, and
+# before the method's own error goes on when it raises. Each program below ends the process:
+# it must stop with the message having printed NOTHING. The control (b910_kept) leaves its
+# containers where they were (another list grown, another element written, another entry
+# written, a raise that touched nothing) and must print its hand-worked lines.
+# NO ZIG CONTROL YET, by design: the Zig half of the trap is not built (these programs print
+# garbage there), and the Zig route refuses the control inside zig (a store into an element
+# of a MODULE-level list or map: BUG-912, open). When both are fixed these become `compare`
+# rows and move to test/.
+cat > "$OUT/b910_kept.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+var other: List(Pt) = List(Pt)()
+var gm: HashMap(str, Pt) = HashMap(str, Pt)()
+
+struct Pt
+    var x: int
+
+    # grows ANOTHER list: this element's own list is not touched
+    def growOther(d: int): int
+        var i: int = 0
+        while i < 50
+            other.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        return .x
+
+    # writes ANOTHER element of its own list: no element added, none removed
+    def pokeNext(d: int): int
+        gl[1] = Pt(40)
+        .x = .x + d
+        return .x
+
+    # writes ANOTHER entry of its own map: no key added, none removed
+    def pokeOther(d: int): int
+        gm["b"] = Pt(100)
+        .x = .x + d
+        return .x
+
+    # raises having touched nothing
+    def refuse(d: int): int throws
+        if d < 0
+            raise "negative"
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    gl.add(Pt(2))
+    gl.add(Pt(3))
+    # k1: 1 + 5, and fifty in the other list
+    var r1 = gl[0].growOther(5)
+    print("k1 ${r1} ${gl[0].x} ${other.count()}")
+    # k2: 6 + 1; the neighbour is 40; three elements still
+    var r2 = gl[0].pokeNext(1)
+    print("k2 ${r2} ${gl[0].x} ${gl[1].x} ${gl.count()}")
+    # k3: a map's entry: 1 + 4; the other entry is 100; two keys still
+    gm["a"] = Pt(1)
+    gm["b"] = Pt(2)
+    var r3 = gm["a"].pokeOther(4)
+    var a3 = gm["a"]
+    var b3 = gm["b"]
+    print("k3 ${r3} ${a3.x} ${b3.x} ${gm.count()}")
+    # k4: a raise that changed nothing, caught: -9, and the element is 40 still
+    var r4 = gl[1].refuse(-1) catch -9
+    print("k4 ${r4} ${gl[1].x}")
+    print("element_place_kept: OK")
+ZBR
+printf 'k1 6 6 50\nk2 7 7 40 3\nk3 5 5 100 2\nk4 -9 40\nelement_place_kept: OK\n' > "$OUT/b910_kept_expected.txt"
+cat > "$OUT/b910_grow.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        var i: int = 0
+        while i < 50
+            gl.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    var r = gl[0].m(5)
+    print("${r} ${gl[0].x} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_clear.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gl.clear()
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    var r = gl[0].m(5)
+    print("${r} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_void.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int)
+        var i: int = 0
+        while i < 50
+            gl.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+
+def main()
+    gl.add(Pt(1))
+    gl[0].m(5)
+    print("${gl[0].x} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_raise.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int throws
+        var i: int = 0
+        while i < 50
+            gl.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        raise "after"
+
+def main()
+    gl.add(Pt(1))
+    var r = gl[0].m(5) catch -1
+    print("${r} ${gl[0].x} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_mremove.zbr" <<'ZBR'
+var gm: HashMap(str, Pt) = HashMap(str, Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gm.remove("a")
+        .x = .x + d
+        return .x
+
+def main()
+    gm["a"] = Pt(1)
+    gm["b"] = Pt(2)
+    var r = gm["a"].m(5)
+    print("${r} ${gm.count()}")
+ZBR
+# The COUNT's own attackers (the rule decided 2026-12-05): one element added in room the list
+# had, the LAST element removed, one key added to a map. None moves the storage, each printed
+# its lines under the address check alone ("6 6 4", "6 6 2", "6 6 3"), and whether a growth
+# moves is the allocator's and the route's own business: the count refuses them all alike.
+cat > "$OUT/b910_grow1.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gl.add(Pt(0))
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    gl.add(Pt(2))
+    gl.add(Pt(3))
+    var r = gl[0].m(5)
+    print("${r} ${gl[0].x} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_droplast.zbr" <<'ZBR'
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gl.remove(gl.count() - 1)
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    gl.add(Pt(2))
+    gl.add(Pt(3))
+    var r = gl[0].m(5)
+    print("${r} ${gl[0].x} ${gl.count()}")
+ZBR
+cat > "$OUT/b910_mgrow1.zbr" <<'ZBR'
+var gm: HashMap(str, Pt) = HashMap(str, Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gm["z"] = Pt(9)
+        .x = .x + d
+        return .x
+
+def main()
+    gm["a"] = Pt(1)
+    gm["b"] = Pt(2)
+    var r = gm["a"].m(5)
+    var a = gm["a"]
+    print("${r} ${a.x} ${gm.count()}")
+ZBR
+b9_bad=""
+b9_list='the list was grown or shrunk while a method ran on its element'
+b9_map="the map's entry moved or was removed while a method ran on it"
+for q in b910_kept b910_grow b910_grow1 b910_droplast b910_clear b910_void b910_raise b910_mremove b910_mgrow1; do
+  rm -f "$OUT/$q.v" "$OUT/${q}_prog.v"; (cd "$OUT" && "$ZEBRA" --target v $q.zbr > "$OUT/${q}_emit.txt" 2>&1)
+  qv="$OUT/$q.v"; if [ ! -f "$qv" ]; then qv="$OUT/${q}_prog.v"; fi
+  if [ ! -f "$qv" ]; then b9_bad="$b9_bad $q(the emit wrote no .v: $(tail -1 "$OUT/${q}_emit.txt" | cut -c1-140))"; continue; fi
+  if [ "$(refusal_lines "$OUT/${q}_emit.txt" | wc -l)" != 0 ]; then b9_bad="$b9_bad $q(REFUSED: $(refusal_lines "$OUT/${q}_emit.txt" | head -1 | cut -c1-140))"; continue; fi
+  if ! grep -qF 'zplc_l.placed(zplc_i, zplc_p, zplc_n)' "$qv"; then b9_bad="$b9_bad $q(the emitted V has no check after the call: the code under test was not reached)"; continue; fi
+  b9_why="$b9_list"; if [ "$q" = b910_mremove ] || [ "$q" = b910_mgrow1 ]; then b9_why="$b9_map"; fi
+  for gc in none boehm; do
+    (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$qv" > "$OUT/${q}_${gc}_v_out.txt" 2> "$OUT/${q}_${gc}_v_err.txt"); qvrc=$?
+    if [ "$q" = b910_kept ]; then
+      if [ "$qvrc" != 0 ]; then b9_bad="$b9_bad $q-$gc(v exit $qvrc: $(grep -m1 -E 'error|panic' "$OUT/${q}_${gc}_v_err.txt" | cut -c1-160))"
+      elif ! diff -q <(tr -d '\r' < "$OUT/${q}_${gc}_v_out.txt") "$OUT/b910_kept_expected.txt" > /dev/null; then b9_bad="$b9_bad $q-$gc(not the hand-worked lines: $(head -2 "$OUT/${q}_${gc}_v_out.txt" | tr '\n' ';' | cut -c1-80))"; fi
+    elif [ "$qvrc" = 0 ] || ! grep -qF "$b9_why" "$OUT/${q}_${gc}_v_err.txt" || [ -s "$OUT/${q}_${gc}_v_out.txt" ]; then b9_bad="$b9_bad $q-$gc(the run did not stop with the reason before printing: exit $qvrc, stdout $(wc -c < "$OUT/${q}_${gc}_v_out.txt") bytes: $(head -1 "$OUT/${q}_${gc}_v_out.txt" | cut -c1-60) $(grep -m1 -E 'panic|error' "$OUT/${q}_${gc}_v_err.txt" | cut -c1-120))"; fi
+  done
+done
+rows=$((rows + 1))
+if [ -n "$b9_bad" ]; then echo "element-moved: FAILED --$b9_bad"; fail=1
+else echo "element-moved: ok -- a method on an element that grows (by fifty, or by one in room the list had), shrinks or empties its own list (returning, void, or raising), or adds to or removes from its own map, stops with the named trap having printed nothing; the control that leaves its containers in place prints its $(wc -l < "$OUT/b910_kept_expected.txt") hand-worked lines (both collectors; V route only until the Zig half)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee

@@ -77,6 +77,21 @@ pub fn (zr_l &ZList[T]) place(zr_i i64) &T {
 	return unsafe { &zr_l.items[zr_i] }
 }
 
+// BUG-910: after a method ran on the place of element i, given the count the list had when the
+// place was taken. A method that grew or shrank its own list (through another name for it)
+// may have held a receiver the list had moved away from: what it wrote is lost. Named, not
+// passed. The COUNT is the rule (decided 2026-12-05): whether a growth moves the storage
+// depends on the room the list happened to have, and a program must not be right by that
+// luck; the address stays as the check for a move the count cannot see. (Not seen: one
+// element removed before i and one added in the same method, in room the list had.)
+@[direct_array_access; inline]
+pub fn (zr_l &ZList[T]) placed(zr_i i64, zr_p &T, zr_n i64) {
+	if i64(zr_l.items.len) != zr_n || u64(zr_i) >= u64(zr_l.items.len)
+		|| unsafe { &zr_l.items[zr_i] } != zr_p {
+		zbr_panic('the list was grown or shrunk while a method ran on its element')
+	}
+}
+
 @[direct_array_access; inline]
 pub fn (mut zr_l ZList[T]) set(zr_i i64, zr_x T) {
 	if u64(zr_i) >= u64(zr_l.items.len) {
@@ -322,6 +337,15 @@ pub fn (zr_m &ZMap[K, V]) place(zr_k K) &V {
 		zbr_panic('fetch: no such key: ${zr_k}')
 	}
 	return unsafe { &zr_m.m[zr_k] }
+}
+
+// BUG-910, the map's: the count is what it was, the key is still there, and its value is where
+// the method's receiver was (a key removed and another added leaves the count and may still
+// move the entry).
+pub fn (zr_m &ZMap[K, V]) placed(zr_k K, zr_p &V, zr_n i64) {
+	if i64(zr_m.m.len) != zr_n || zr_k !in zr_m.m || unsafe { &zr_m.m[zr_k] } != zr_p {
+		zbr_panic("the map's entry moved or was removed while a method ran on it")
+	}
 }
 
 pub fn new_zmap[K, V]() &ZMap[K, V] {

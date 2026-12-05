@@ -1103,9 +1103,11 @@ var p3 = Point(3, 4)              # positional — x=3, y=4
   A compound (`vs[0].x += f()`) reads the field before `f()` runs. An absent map key panics
   `fetch: no such key: k`. Not covered: a method whose own body grows the container it was
   called through (BUG-910). Its receiver is left in the storage the container moved away
-  from, so what it reads and writes after the growth is wrong, with no error. A check that
-  refuses it is agreed but not built yet. Until then, don't grow a container from inside a
-  method running on one of its elements.
+  from, so what it reads and writes after the growth is wrong. On the V route the program
+  stops after such a call with "the list was grown or shrunk while a method ran on its
+  element" (or "the map's entry moved or was removed while a method ran on it"); on the Zig
+  route the check is not built yet and there is no error. Don't grow, empty or remove from a
+  container inside a method running on one of its elements.
 - **Empty / marker types are legal.** A body-less `struct` or `class` is a valid
   instantiable marker type (type tags, phantom types):
   ```zebra

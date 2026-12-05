@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** V route: a method on a list's element or a map's entry whose own body grows,
+  empties or removes from that container stops the program by name (BUG-910, the V half; the
+  Zig half follows): "the list was grown or shrunk while a method ran on its element" / "the
+  map's entry moved or was removed while a method ran on it". Its receiver was left in the
+  storage the container had moved away from, and what it wrote was lost in silence. Checked
+  after the call, and before a raising method's error goes on. The rule is the container's
+  COUNT (or the element's address, or a key that is gone): a growth that happens to fit the
+  room the container had is refused too, so the verdict does not depend on spare capacity.
 - **Fixed:** a struct (or tuple) element of a list or map is changed in place on the Zig route
   (BUG-889, BUG-890): `vs[1].x = 7`, `vs[0].bump(10)`, `m["k"].x += 1`, `pairs[1].0 = 30`. These
   failed inside zig. The container and index run first, then the arguments or the value, then the

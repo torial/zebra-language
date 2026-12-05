@@ -4213,9 +4213,21 @@ both seats: v_check's `element-edges` row, and in the order witness's list.
 Not handled:
 - **A method on an element that ITSELF grows the same container** (through a module var or a
   captured name) holds a receiver whose storage moves under it: the write is lost
-  (`gl[0].growBump(5)` prints `6 1 51`, not `6 6 51`). The rule orders the arguments, not the
-  method's own body; neither route detects it yet (BUG-910: a named trap after the call is
-  agreed, not built).
+  (`gl[0].growBump(5)` printed `6 1 51`, not `6 6 51`). The rule orders the arguments, not the
+  method's own body. **This route refuses it at run time since 2026-12-05 (BUG-910, the V
+  half):** every place helper calls the runtime's `placed(i, p)` after the method -- and
+  before the method's own error goes on, when it raises -- and the program stops with "the
+  list was grown or shrunk while a method ran on its element" or "the map's entry moved or
+  was removed while a method ran on it". The rule, decided by both seats on 2026-12-05: the
+  trap is on a change of the container's COUNT, or of the element's address, or a key that
+  is gone. The count is what makes it one verdict everywhere: a growth that fits the room a
+  container happens to have moves nothing, and under the address alone the same program ran
+  on one route and stopped on the other; a program that is right by spare capacity is right
+  by luck, and is refused. The address stays for the move the count cannot see (a key
+  removed and another added). One count and one comparison per such call, in every build.
+  v_check's `element-moved` row. What it cannot see: an element removed before the index and
+  one added in the same method, in room the list had (count and address both as before, the
+  element another). The Zig route does not detect any of it yet.
 - A method with type parameters on an element is refused by name (no helper shape for it).
 - `toString()` on an element keeps the copy (it changes nothing and takes no argument).
 - Two bindings in the emitter itself are spelled `var pix: ExprIndex = pix0`: an `if ... as`

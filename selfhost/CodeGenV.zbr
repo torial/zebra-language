@@ -1584,13 +1584,25 @@ class VGen
         var text: str = "fn " + hn + "(" + ps + ")"
         if ret != ""
             text = text + " " + ret
-        text = text + " {\n\tmut zplc_p := zplc_l.place(zplc_i)\n\t"
+        # the call, then BUG-910's check (the container's count and the element's address are
+        # what they were when the place was taken), then
+        # the result. A method that RAISES is checked too, before its error goes on: what it
+        # wrote before raising is as lost as what a returning one wrote.
+        var pcall_: str = "zplc_p" + path + "." + vSafe(mth.name) + "(" + fw + ")"
+        var praise_: str = " or {\n\t\tzplc_l.placed(zplc_i, zplc_p, zplc_n)\n\t\treturn err\n\t}"
+        text = text + " {\n\tmut zplc_p := zplc_l.place(zplc_i)\n\tzplc_n := zplc_l.count()\n\t"
+        if ret == ""
+            text = text + pcall_
+        else if ret == "!"
+            text = text + pcall_ + praise_
+        else if ret.startsWith("!")
+            text = text + "zplc_r := " + pcall_ + praise_
+        else
+            text = text + "zplc_r := " + pcall_
+        text = text + "\n\tzplc_l.placed(zplc_i, zplc_p, zplc_n)\n"
         if ret != "" and ret != "!"
-            text = text + "return "
-        text = text + "zplc_p" + path + "." + vSafe(mth.name) + "(" + fw + ")"
-        if ret == "!"
-            text = text + "!"
-        text = text + "\n}\n"
+            text = text + "\treturn zplc_r\n"
+        text = text + "}\n"
         .ifc_helpers.add(text)
         .zsm_names.set(key, hn)
         return hn
