@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-912. Next new bug: BUG-913.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-918. Next new bug: BUG-919.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,89 @@
 > measured in.
 
 ---
+
+### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
+
+- **Status:** OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;
+  dev compiler `1.0.0-dev`, `aeeb3e7`).
+- **Repro:** `def f(n: int): int` whose body is `if n > 0` / `return 1` / `else if n < 0` /
+  `return -1`, called from `main`. `zebra -c` exits 0; `zebra diagnostics` prints `[]`; a build
+  fails `q_noret.zbr:1: error: this def is declared to return int but can reach the end of its
+  body without a `return` -- every path needs one` (line, no column).
+- **Cause:** it is not a front-end check. The message is Zig's "function with non-void return
+  type implicitly returns", rewritten by `remapZigErrors` (main.zbr, BUG-410/568). So the editor
+  never shows it, and QUICKSTART §1.5 lists it among the "loud" errors that `-c` does not raise.
+- **Control when fixing:** the repro refused by `-c` and listed by `zebra diagnostics` at the
+  def; a chain ending in `else` with a `return` in every arm, a body ending in `raise`, and a
+  `while true` with no `break` all still accepted.
+
+### BUG-917: QUICKSTART §1.5's "Loud" table quotes messages the compiler no longer prints, and one row the compiler does not refuse
+
+- **Status:** OPEN (doc; found 2026-12-05 by Opus while writing zebralang.org's Python page,
+  checked row by row with `-c` on `aeeb3e7`).
+- **Stale rows:** `1 if c else 2` quotes `expected ':', got 'else'`; the compiler now prints
+  "there is no `a if c else b` in Zebra: the conditional expression is the call form
+  `if(c, a, b)`". `elif` quotes `unexpected end of input while parsing an expression`; the
+  compiler prints the BUG-915 message. `var x: int = None` quotes the int-cannot-hold-nil
+  message; with `None` the compiler says "undefined name: 'None'" (the quoted message is what
+  `= nil` gets).
+- **Wrong rows:** `class Dog(Animal)` claims "Zebra has no class inheritance"; it is accepted
+  (BUG-914). The missing-`return` row is raised by a build, not by `-c` (BUG-918).
+- **Fix:** re-derive each row's quoted message from the compiler, and say which rows are
+  front-end (`-c`) errors and which appear only on a build.
+
+### BUG-916: `zebra lsp` is not in `--help`, and so not in docs/SURFACE.md's command forms
+
+- **Status:** OPEN (found 2026-12-05 by Opus listing 0.9.0's commands for the website; true on
+  `v0.9.0_zig0.17` and on `aeeb3e7`).
+- **Repro:** `zebra --help | grep -ci lsp` prints 0, while `zebra lsp` runs the server
+  (`lsp-smoke` and `lsp-workspace` gate it). `surface_inventory.py` derives command forms from
+  main.zbr's usage text, so the surface-freeze gate does not cover `lsp` either.
+- **Control when fixing:** `--help` lists `zebra lsp`; `surface_inventory.py --write` adds it to
+  SURFACE.md, and `--check` fails if the usage line is removed again.
+
+### BUG-915: `elif` is refused with a message that does not mention `else if`
+
+- **Status:** OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
+- **Repro:** `if n == 1` / `print("one")` / `elif n == 2` / `print("two")`. `zebra -c`:
+  ``zz_elif.zbr:5:10: error: `n` follows a complete statement on the same line -- one statement
+  per line (is an operator or a comma missing before it?)``. `elif` is read as a name, so the
+  error points at the condition and suggests a missing operator.
+- **Wanted:** the shape QUICKSTART §1.5's other Python habits get, e.g. "there is no `elif` in
+  Zebra: write `else if` (QUICKSTART §1.5)", at the `elif`. This is the habit a Python
+  programmer hits first.
+- **Control when fixing:** a variable named `elif` used as a value (`var elif = 1` / `print(elif)`)
+  stays legal if it is legal today; the message fires only for `elif` at the start of a line
+  after an `if` block.
+
+### BUG-914: `class Dog(Animal)` is accepted as a GENERIC class whose type parameter is named `Animal`, shadowing the class
+
+- **Status:** OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
+- **Repro** (`C:/Projects/.zebra-tmp/site/bugs/zz_inherit.zbr`): `class Animal` with a field,
+  then `class Dog(Animal)` with a field. `zebra -c` exits 0. Using it: `Dog()` is refused "`Dog`
+  is a generic class: pass its type argument(s) first", and `d.name` "'Dog' has no field
+  'name'". So the Python inheritance spelling is silently a different declaration, and the
+  errors that follow never mention inheritance.
+- **Parser.zbr:1792** already has the right message ("Zebra has no class inheritance: share
+  behaviour with a mixin ... and get polymorphism from an interface") but it does not fire for
+  this shape.
+- **Fix:** a class's type parameter that names an existing type (a class, struct, interface,
+  union, or a builtin) is refused with that message. A type parameter is a fresh name, so
+  shadowing a type is never what was meant.
+- **Control when fixing:** `class Box(T)` and `class Pair(K, V)` unchanged; `class Dog(Animal)`
+  refused at the parameter with the inheritance message.
+
+### BUG-913: `?` on a call to a builtin method that cannot fail passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-05 by Opus writing the website's errors example).
+- **Repro** (`C:/Projects/.zebra-tmp/site/bugs/zz_toint_q.zbr`): `var n = s.toInt()?`. `zebra -c`
+  exits 0 and `zebra diagnostics` prints `[]`; `--check-full` and a build fail inside zig:
+  `zz_toint_q.zbr:3: error: expected error union type, found 'i64'`.
+- **The user-function case is already refused:** `def f(): int` and `f()?` gives "`f` cannot fail
+  (it does not throw), so this `?` has nothing to handle: drop the `?`". The builtin receiver
+  methods do not reach that check.
+- **Control when fixing:** `s.toInt()?` refused with the same message; a builtin method that does
+  throw still takes `?` (pick one from the dispatch's throwing set when writing the fixture).
 
 ### BUG-912: a store into an element of a MODULE-VAR list or map passes `-c` and fails inside zig
 
