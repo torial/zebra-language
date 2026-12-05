@@ -4205,7 +4205,10 @@ Until this the route wrote `vs.at(1).x = 7`, a field of the copy `at()` hands ou
 Witness: `test/bug889_struct_element_place_test.zbr`, twenty-nine hand-worked lines (lists,
 a class's list, nested structs, a list of lists, the stale place, the index-before-argument
 order, maps, tuples); v_check's `element-place` row; `tools/v_order_witness.sh` runs it under
-gcc and clang. Before the change V's C refused the fixture.
+gcc and clang. Before the change V's C refused the fixture. Its edges (a throwing method on an
+element, default and named arguments through the receiver, a class element, a method-level
+`catch`) are `test/bug889_struct_element_edges_test.zbr`, twelve hand-worked lines written by
+both seats: v_check's `element-edges` row, and in the order witness's list.
 
 Not handled:
 - **A method on an element that ITSELF grows the same container** (through a module var or a

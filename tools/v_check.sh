@@ -3879,6 +3879,22 @@ if [ -f "$WT/test/bug889_struct_element_place_test_prog.v" ]; then
 else sp_bad="$sp_bad not-emitted"; fi
 if [ -n "$sp_bad" ]; then echo "element-place: FAILED --$sp_bad"; fail=1
 else echo "element-place: ok -- a struct in a list or a map is changed in place, its index in order and the element reached after the arguments ($(wc -l < "$OUT/control_bug889_struct_element_place_test.txt") lines as the Zig route's, under both collectors)"; fi
+# The edges of the same rule, written by both seats (each ran the other's on its own route
+# first). Hand-worked (every line of the fixture is, in its comments): g2 (a throwing method
+# caught at the call, nothing changed), g3 (it changed the element BEFORE raising: the change
+# stays), g7 (a CLASS element is the reference it was), g9 (a map entry's method inside an
+# interpolation), g10 (a method-level `catch` around an element call), g11 (named arguments
+# out of order through the receiver).
+compare bug889_struct_element_edges_test "$WT" test/bug889_struct_element_edges_test.zbr "$OUT/control_bug889_struct_element_edges_test.txt" "$WT/test/bug889_struct_element_edges_test_prog.v"
+rows=$((rows + 1))
+se_bad=""
+{ grep -qxF 'g2 -7 1' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'g3 5 4' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'g7 3 7 7' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'g9 6 6' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'g10 caught negative 4' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'g11 8 8' "$OUT/control_bug889_struct_element_edges_test.txt" && grep -qxF 'edges: OK' "$OUT/control_bug889_struct_element_edges_test.txt"; } || se_bad="$se_bad NO-CONTROL(the-Zig-run-did-not-print-the-hand-worked-lines)"
+if [ -f "$WT/test/bug889_struct_element_edges_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$WT/test/bug889_struct_element_edges_test_prog.v" > "$OUT/bug889_edges_boehm_v_out.txt" 2> "$OUT/bug889_edges_boehm_v_err.txt")
+  diff -q "$OUT/bug889_edges_boehm_v_out.txt" "$OUT/control_bug889_struct_element_edges_test.txt" > /dev/null || se_bad="$se_bad differs-under-boehm"
+else se_bad="$se_bad not-emitted"; fi
+if [ -n "$se_bad" ]; then echo "element-edges: FAILED --$se_bad"; fail=1
+else echo "element-edges: ok -- a throwing method on an element, default and named arguments through the receiver, a class element, a map entry's method in an interpolation, a method-level catch ($(wc -l < "$OUT/control_bug889_struct_element_edges_test.txt") lines as the Zig route's, under both collectors)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee
