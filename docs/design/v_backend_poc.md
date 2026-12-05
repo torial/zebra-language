@@ -2960,7 +2960,7 @@ same name and signature the builtin's body, silently. The Node came back with
 no field defaults and a nil list. (Another signature fails in the C compiler; a
 public builtin name is a V error; 0.5.2 has none of this.) The emitter carries
 builtin's private function names (`vBuiltinPrivateNames`, 367 of them at
-c4dee97, one literal) and writes a constructor (`ctorName`), a function or any
+c4dee97 and seven more for V 0.5.3, 2026-12-05; one literal) and writes a constructor (`ctorName`), a function or any
 other identifier (`vSafe`) of such a name with a trailing `_`. The `names` row
 runs a program of them on both routes, requires the moved names in the emitted
 V, and reads the private names from the vlib beside the V in use: one the list
