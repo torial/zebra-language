@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-918. Next new bug: BUG-919.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-921. Next new bug: BUG-922.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,47 @@
 > measured in.
 
 ---
+
+### BUG-921: a mixin's method called BARE from a method of the class that adds it is "undefined name"
+
+- **Status:** OPEN (found 2026-12-05 updating the book's chapter 9 against 0.9.0; the book has
+  carried it as a workaround since 2026-09, unfiled).
+- **Repro** (`C:/Projects/.zebra-tmp/book/m1.zbr`): `mixin Cacheable` with `cache_get` / `cache_set`,
+  `mixin Loggable` with `log`; `class UserService adds Loggable, Cacheable` whose `lookup` calls
+  `cache_get(id)` and `log(...)` bare. `-c` refuses: "undefined name: 'cache_get'" (20:19) and
+  "undefined name: 'log'" (23:9). With `this.` on each call (`m2.zbr`) it runs: a miss, then a hit.
+  An outside caller (`svc.cache_get(...)`) resolves either way.
+- **Expected:** a mixin's members are the class's own ("as if declared on C directly", the book and
+  QUICKSTART), so a bare call resolves as a bare call to one of the class's own methods does.
+- **Control when fixing:** the repro runs and prints the same as `m2.zbr`; a bare call to a name
+  that is neither the class's nor an added mixin's is still "undefined name".
+
+### BUG-920: a lambda passed inline to a GENERIC class's constructor passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-05 rewriting the book's chapter 13 ValidatedBox solution).
+- **Repro** (`C:/Projects/.zebra-tmp/book/p5.zbr`): `class GenBox(T)` with `var validator: def(T): bool`
+  and `cue init(validator: def(T): bool)`; `GenBox(int)(def(x: int): bool = x > 0)`. `-c` passes; the
+  build fails "p5.zbr:22: error: expected type 'zebra_rt._ZbrFn(fn (i64) bool)', found
+  'fn (i64) bool'". The same class without the type parameter (`IntBox`, same file) builds and runs,
+  and so does the generic one when the lambda is first bound to a typed local
+  (`var v: def(int): bool = def(...) ...`, `p3.zbr`): the argument conversion that wraps a lambda in
+  `_ZbrFn` is not applied to a generic class's constructor arguments.
+- **Control when fixing:** `p5.zbr` prints `true` twice; `p3.zbr` unchanged.
+
+### BUG-919: QUICKSTART documents `extend str is Printable`, and the parser reads nothing after `extend`'s type name
+
+- **Status:** OPEN -- a DECISION as much as a bug (implement it, or take it out of QUICKSTART).
+  Found 2026-12-05: the book's chapter 10b repeated QUICKSTART's claim.
+- **Repro** (`C:/Projects/.zebra-tmp/book/e1.zbr`): `interface Printable` with `show(): str`, then
+  `extend str is Printable` with a `show` body. `-c`: "e1.zbr:4:12: error: extend 'str' must have a
+  body" -- `parseExtendDecl` (selfhost/Parser.zbr) eats the type name and expects the indented body,
+  so `is Printable` reads as junk and the body is never reached. Without `is Printable` (`e2.zbr`) it
+  builds. QUICKSTART's `extend` section says "`extend` can also implement an interface or include a
+  mixin" and shows this exact block; it came in with 4953c60 (the bootstrap era) and no fixture has
+  ever compiled it.
+- **At least:** the message should name the clause ("`extend` takes no `is` / `adds` clause") rather
+  than "must have a body", whichever way the decision goes.
+- **The book** (chapter 10b) now says `extend` adds methods only, as of 0.9.0.
 
 ### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
 
