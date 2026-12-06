@@ -1,0 +1,11 @@
+# BUG-919: the spelling QUICKSTART used to document, `extend str is Printable`,
+# is refused by name too.
+interface Printable
+    def show(): str
+
+extend str is Printable
+    def show(): str
+        return this
+
+def main()
+    print("hi".show())

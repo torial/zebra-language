@@ -1996,6 +1996,13 @@ class Parser
     def parseExtendDecl(): PNode throws
         .expectText("extend")?
         const target_name = .eatTypeName()?
+        # BUG-919: `extend` adds methods only. A clause after the type name
+        # (`is` / `implements` / `adds`) was read as a missing body; name it.
+        if not .isEol() and not .isIndent() and not .isEof()
+            const clause = .peek().text
+            if clause == "is" or clause == "implements" or clause == "adds"
+                raise .errorAt("`extend` adds methods only -- it takes no `" + clause + "` clause; to make '" + target_name + "' implement an interface, wrap it in a struct that does (`struct Text implements Printable` holding a '" + target_name + "')")
+            raise .errorAt("unexpected '" + clause + "' after extend's type name '" + target_name + "' -- the methods go in an indented block on the next line")
         .skipEol()
         var members = List(PNode)()
         if .isIndent()

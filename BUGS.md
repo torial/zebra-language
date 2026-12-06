@@ -72,21 +72,6 @@
   `_ZbrFn` is not applied to a generic class's constructor arguments.
 - **Control when fixing:** `p5.zbr` prints `true` twice; `p3.zbr` unchanged.
 
-### BUG-919: QUICKSTART documents `extend str is Printable`, and the parser reads nothing after `extend`'s type name
-
-- **Status:** OPEN -- a DECISION as much as a bug (implement it, or take it out of QUICKSTART).
-  Found 2026-12-05: the book's chapter 10b repeated QUICKSTART's claim.
-- **Repro** (`C:/Projects/.zebra-tmp/book/e1.zbr`): `interface Printable` with `show(): str`, then
-  `extend str is Printable` with a `show` body. `-c`: "e1.zbr:4:12: error: extend 'str' must have a
-  body" -- `parseExtendDecl` (selfhost/Parser.zbr) eats the type name and expects the indented body,
-  so `is Printable` reads as junk and the body is never reached. Without `is Printable` (`e2.zbr`) it
-  builds. QUICKSTART's `extend` section says "`extend` can also implement an interface or include a
-  mixin" and shows this exact block; it came in with 4953c60 (the bootstrap era) and no fixture has
-  ever compiled it.
-- **At least:** the message should name the clause ("`extend` takes no `is` / `adds` clause") rather
-  than "must have a body", whichever way the decision goes.
-- **The book** (chapter 10b) now says `extend` adds methods only, as of 0.9.0.
-
 ### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
 
 - **Status:** OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;

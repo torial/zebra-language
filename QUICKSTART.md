@@ -6412,11 +6412,20 @@ print(s.wordCount())   # → 2
   user-defined `class` or `struct`.
 - Extension methods are resolved at compile time — the compiler emits a standalone
   function `_ext_TypeName_methodName(self, ...)` and rewrites call sites.
-- `extend` can also implement an interface or include a mixin:
+- `extend` adds methods only: it takes no `implements` or `adds` clause, and `-c` refuses
+  one by name (BUG-919). To use an existing type where an interface is expected, wrap it in a
+  struct that implements the interface:
   ```zebra
-  extend str is Printable
+  interface Printable
       def show(): str
-          return this
+
+  struct Text implements Printable
+      var s: str
+      def show(): str
+          return .s
+
+  var p: Printable = Text("hello")
+  print(p.show())        # → hello
   ```
 - Extensions are scoped to the file where they appear.  They are not exported across
   module boundaries.

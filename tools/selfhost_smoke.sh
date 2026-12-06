@@ -620,6 +620,8 @@ smoke_tc_fail test/bug199_recovery_hang_test.zbr "unexpected top-level token"
 # G2 FU1: only struct/class may be body-less (marker types). interface/mixin/extend/enum
 # require a body; a zero-variant enum is degenerate. See grammar.txt MemberBlockOpt.
 smoke_tc_fail test/empty_interface_rejected_test.zbr "must have a body"
+smoke_tc_fail test/bug919_extend_implements_rejected_test.zbr "adds methods only -- it takes no"
+smoke_tc_fail test/bug919_extend_is_rejected_test.zbr "adds methods only -- it takes no"
 smoke_tc_fail test/empty_enum_rejected_test.zbr "must have at least one variant"
 
 # BUG-200: a deeply-nested expression must raise a clean diagnostic, not segfault the

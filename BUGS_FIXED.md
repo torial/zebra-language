@@ -6,6 +6,31 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-919: QUICKSTART documents `extend str is Printable`, and the parser reads nothing after `extend`'s type name -- FIXED 2026-12-06
+
+- **Status:** FIXED 2026-12-06 -- decided by Sean: take it out (implement it, or take it out of QUICKSTART).
+  Found 2026-12-05: the book's chapter 10b repeated QUICKSTART's claim.
+- **Repro** (`C:/Projects/.zebra-tmp/book/e1.zbr`): `interface Printable` with `show(): str`, then
+  `extend str is Printable` with a `show` body. `-c`: "e1.zbr:4:12: error: extend 'str' must have a
+  body" -- `parseExtendDecl` (selfhost/Parser.zbr) eats the type name and expects the indented body,
+  so `is Printable` reads as junk and the body is never reached. Without `is Printable` (`e2.zbr`) it
+  builds. QUICKSTART's `extend` section says "`extend` can also implement an interface or include a
+  mixin" and shows this exact block; it came in with 4953c60 (the bootstrap era) and no fixture has
+  ever compiled it.
+- **At least:** the message should name the clause ("`extend` takes no `is` / `adds` clause") rather
+  than "must have a body", whichever way the decision goes.
+- **The book** (chapter 10b) now says `extend` adds methods only, as of 0.9.0.
+- **Decision (Sean, 2026-12-05): `extend` adds methods only.** Retroactive conformance was declined
+  for 1.0: extensions are file-scoped, so `is Printable` and a `where T implements` constraint
+  would answer differently file to file; exported, two modules could make one type conform two
+  ways (the orphan-instance problem). If it is wanted later, the sound form is an orphan rule --
+  allowed only in the module declaring the type or the interface, and exported with it.
+- **Fixed:** `parseExtendDecl` (selfhost/Parser.zbr) refuses anything on the `extend` line after
+  the type name; `is` / `implements` / `adds` by name, with the wrapper-struct fix. QUICKSTART §42
+  shows the wrapper (`struct Text implements Printable` holding a `str`) instead of the claim.
+  Fixtures: test/bug919_extend_implements_rejected_test.zbr, bug919_extend_is_rejected_test.zbr
+  (smoke_tc_fail). Red-checked: before, both said "extend 'str' must have a body".
+
 ### BUG-912: a store into an element of a MODULE-VAR list or map passed `-c` and failed inside zig -- FIXED 2026-12-05
 
 - **Status:** FIXED 2026-12-05 (Zig route; Opus); was OPEN (found 2026-12-04 by Opus building BUG-889/890; the same on 8848f28's compiler,

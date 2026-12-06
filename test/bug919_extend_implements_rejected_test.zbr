@@ -1,0 +1,11 @@
+# BUG-919: `extend` adds methods only; an `implements` clause is refused by name
+# (it was read as a missing body: "extend 'str' must have a body").
+interface Printable
+    def show(): str
+
+extend str implements Printable
+    def show(): str
+        return this
+
+def main()
+    print("hi".show())

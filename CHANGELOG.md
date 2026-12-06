@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** `extend` adds methods only, and says so: an `implements`, `is` or `adds` clause
+  after its type name is refused by name, with the fix -- wrap the type in a struct that
+  implements the interface (BUG-919). It was refused as "must have a body". QUICKSTART §42 had
+  documented `extend str is Printable`, which never compiled; the claim is gone and the section
+  shows the wrapper. Retroactive conformance was declined for 1.0: extensions are file-scoped,
+  so conformance would differ from file to file, and exported it would let two modules make one
+  type conform two ways.
 - **Changed:** a method on a list's element or a map's entry whose own body grows, shrinks or
   empties that container, or removes its own key, stops the program by name on the Zig route
   too (BUG-910, the Zig half; the V half is below), with the V route's words. On the Zig route
