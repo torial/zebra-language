@@ -129,19 +129,6 @@
 - **Control when fixing:** `s.toInt()?` refused with the same message; a builtin method that does
   throw still takes `?` (pick one from the dispatch's throwing set when writing the fixture).
 
-### BUG-912: a store into an element of a MODULE-VAR list or map passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-04 by Opus building BUG-889/890; the same on 8848f28's compiler,
-  so it predates them). Zig route only: the V route prints the right value (Fable, `gl.set(0, 9)`).
-- **Repro:** `C:/Projects/.zebra-tmp/b846/p889/zz_mvset.zbr` -- `var gl: List(int)` at module level, `gl[0] = 9`: zig refuses
-  "Expected pointer, slice, array or vector type, found '*array_list...'" (`_zbr_set(gl, ...)` with
-  no `.items`). `C:/Projects/.zebra-tmp/b846/p889/zz_mvmap.zbr` -- `var gm: HashMap(str, int)`, `gm["a"] = 1`: "expected type
-  'i64', found '*const [1:0]u8'" (the map store went to `_zbr_set` too).
-- **Cause:** genAssign's BUG-320 branch classifies the receiver with `classifyIndexReceiver`, which
-  knows a name only from the field/local registry and, unlike the READ path, has no inference
-  fallback for a name it does not know (a module var). `placeKind` (BUG-889/890) has that fallback.
-- **Control when fixing:** both repros print 9; a local list / map and a field unchanged.
-
 ### BUG-911: a `^T` field read through an `if ... as` binding of an optional struct is passed as the pointer -- passes `-c`
 
 - **Status:** OPEN (found 2026-12-04 by Fable building the V route's `placeRoot`, which returns

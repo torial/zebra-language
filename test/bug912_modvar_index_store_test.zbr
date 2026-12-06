@@ -1,0 +1,38 @@
+# BUG-912: a store into an element of a MODULE-VAR list or map passed `-c` and failed inside
+# zig (`_zbr_set(gl, ...)` with no `.items`; a map store sent to `_zbr_set` too). The store
+# path classified its receiver from the field/local registry only, which does not know a
+# module var; the read path already fell back to inference.
+var gl: List(int) = List(int)()
+var gm: HashMap(str, int) = HashMap(str, int)()
+
+class Holder
+    var xs: List(int)
+    var m: HashMap(str, int)
+
+    cue init()
+        .xs = [1, 2]
+        .m = HashMap(str, int)()
+
+def main()
+    # module-var list: plain store, then a compound one (desugared to a plain store)
+    gl.add(1)
+    gl.add(2)
+    gl[0] = 9
+    gl[1] += 5
+    print("b1 ${gl[0]} ${gl[1]} ${gl.count}")
+    # module-var map: insert, overwrite, compound
+    gm["a"] = 1
+    gm["a"] = 9
+    gm["b"] = 2
+    gm["b"] += 40
+    print("b2 ${gm["a"]} ${gm["b"]} ${gm.count}")
+    # controls: a local list and map, and a field of each, unchanged
+    var ll = [3, 4]
+    ll[1] = 8
+    var lm = HashMap(str, int)()
+    lm["k"] = 5
+    var h = Holder()
+    h.xs[0] = 7
+    h.m["z"] = 6
+    print("b3 ${ll[1]} ${lm["k"]} ${h.xs[0]} ${h.m["z"]}")
+    print("bug912: OK")

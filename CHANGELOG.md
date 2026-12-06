@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a list or map held in a MODULE-LEVEL `var` can be stored into and read by index on
+  the Zig route (BUG-912): `gl[0] = 9`, `gl[1] += 5`, `gm["a"] = 1`, `print(gm["a"])`. These
+  passed `-c` and failed inside zig: a module var is unknown to the name registry the store
+  path consulted, and the read path's fallback to inference knew a List and not a map.
 - **Changed:** V route: a method on a list's element or a map's entry whose own body grows,
   empties or removes from that container stops the program by name (BUG-910, the V half; the
   Zig half follows): "the list was grown or shrunk while a method ran on its element" / "the

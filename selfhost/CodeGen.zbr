@@ -11166,7 +11166,9 @@ struct Generator
         # HashMap targets are NOT handled here -- genHashMapAssign owns them.
         if a.op == AssignOp.assign
             if a.target is Expr.index as _ixa
-                var _ixkind = classifyIndexReceiver(_ixa)
+                # placeKind, not classifyIndexReceiver: a module var is unknown to the
+                # field/local registry, and only placeKind falls back to inference (BUG-912)
+                var _ixkind = placeKind(_ixa)
                 if _ixkind != 1
                     w.emit("_zbr_set(")
                     genExpr(_ixa.object)
@@ -11420,16 +11422,15 @@ struct Generator
     def genHashMapAssign(target: Expr, value: Expr): bool
         # Branch directly on target (Expr parameter) so ix.object/ix.index get correct .* deref
         if target is Expr.index as ix
-            var nm = getMemberFieldName(ix.object)
-            if nm != nil
-                if fieldAwareIsHashMap(nm!)
-                    genExpr(ix.object)
-                    w.emit(".put(")
-                    genExpr(ix.index)
-                    w.emit(", ")
-                    genStoredValue(ix.object, value)
-                    w.emit(") catch @panic(\"OOM\");\n")
-                    return true
+            # placeKind: the registry's answer, else inference -- a module-var map (BUG-912)
+            if placeKind(ix) == 1
+                genExpr(ix.object)
+                w.emit(".put(")
+                genExpr(ix.index)
+                w.emit(", ")
+                genStoredValue(ix.object, value)
+                w.emit(") catch @panic(\"OOM\");\n")
+                return true
         return false
 
     # True iff the RHS of an assignment is already a ref (`^T` or `^T?`), i.e. a
@@ -16275,8 +16276,12 @@ struct Generator
                     # saw (`var ys = xs.map(f)`) is a List by inference; without `.items`
                     # the checked index was handed the ArrayList itself.
                     if not is_hm_idx and not is_list_idx and .infer_ctx != nil
-                        if inferExpr(ix.object, .infer_ctx!) is Type_.list_
+                        var idx_ot: Type_ = inferExpr(ix.object, .infer_ctx!)
+                        if idx_ot is Type_.list_
                             is_list_idx = true
+                        # BUG-912: a module-var map (`gm["a"]`) is a map by inference too
+                        else if idx_ot is Type_.hashmap_
+                            is_hm_idx = true
                 else
                     # BUG-177: a non-name base — a List-returning call `f()[i]`, or a
                     # nested index `x[i][j]` (the element of a List(List(...))) — is
@@ -16287,8 +16292,11 @@ struct Generator
                     # is selfhost-ahead — the bootstrap TC lacks general `List(T)[i]→T`
                     # typing (see BUG-177 / BUG-179; `.at(i).at(j)` works on both).
                     if .infer_ctx != nil
-                        if inferExpr(ix.object, .infer_ctx!) is Type_.list_
+                        var idx_bt: Type_ = inferExpr(ix.object, .infer_ctx!)
+                        if idx_bt is Type_.list_
                             is_list_idx = true
+                        else if idx_bt is Type_.hashmap_
+                            is_hm_idx = true
                 if is_hm_idx
                     genExpr(ix.object)
                     w.emit(".get(")
