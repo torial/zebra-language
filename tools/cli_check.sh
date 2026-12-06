@@ -255,6 +255,14 @@ run --partial hello.zbr
 chk "\`--partial\` without \`--target v\` is refused by name, nothing compiled" \
     "$([ "$RC" = 2 ] && case "$ERR" in *"--partial only applies to --target v"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+# 2026-12-06 (Fable's finding): a mixin and an extend declaration carried Span(0,0,0,0), so the
+# V route's refusal named `file.zbr:0` -- a coordinate that reads as an answer and points
+# nowhere. Both must name the line they are declared on, and no refusal line may say `:0)`.
+printf '# vspan\n\nmixin Tagged\n    def tag(): str\n        return "t"\n\nclass Box adds Tagged\n    var n: int\n\nextend int\n    def twice(): int\n        return this * 2\n\ndef main()\n    print(Box().tag())\n' > "$W/zz_vspan.zbr"
+run --target v --output-dir vspan_out zz_vspan.zbr
+chk "\`--target v\` names the line of a refused mixin and extend declaration, never line 0" \
+    "$([ "$RC" != 0 ] && case "$ERR" in *"mixin Tagged (zz_vspan.zbr:3)"*) case "$ERR" in *"an extend declaration (zz_vspan.zbr:10)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep -E 'mixin|extend' | head -2 | tr '\n' ' ')]"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \

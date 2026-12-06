@@ -1069,7 +1069,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:487
         self.mx_fields = _zbr_new(_ZbrMap([]const u8));
 // zbr:selfhost/AstBuilder.zbr:488
-        return _zbr_ty_Decl{ .mixin_ = blk_box_8: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "mixin_")) = _zbr_ty_DeclMixin.init(_zbr_fn_zspan(), _zbr_fn_zmods(), c.name, members); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_8 _bp; } };
+        return _zbr_ty_Decl{ .mixin_ = blk_box_8: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "mixin_")) = _zbr_ty_DeclMixin.init(_zbr_fn_nameSpan(c.line, c.col, c.name), _zbr_fn_zmods(), c.name, members); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_8 _bp; } };
     }
 
     // zbr:selfhost/AstBuilder.zbr:492
@@ -1085,7 +1085,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:496
         const target = self.parseTypeRefRequired(ex.target_name);
 // zbr:selfhost/AstBuilder.zbr:497
-        return _zbr_ty_Decl{ .extend_ = blk_box_9: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "extend_")) = _zbr_ty_DeclExtend.init(_zbr_fn_zspan(), target, members); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_9 _bp; } };
+        return _zbr_ty_Decl{ .extend_ = blk_box_9: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "extend_")) = _zbr_ty_DeclExtend.init(_zbr_fn_nameSpan(ex.line, ex.col, ex.target_name), target, members); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_9 _bp; } };
     }
 
     // zbr:selfhost/AstBuilder.zbr:501

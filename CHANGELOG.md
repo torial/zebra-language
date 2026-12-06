@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a `mixin` and an `extend` declaration carry their source position, so a refusal that
+  names one -- the V route's "mixin Tagged", "an extend declaration" -- points at the line it is
+  declared on rather than `file.zbr:0`. Found by Fable. `cli-surface` pins both and that no refusal
+  line names line 0.
 - **Fixed:** a mixin's method called bare from a method of the class that `adds` it (`log("x")`
   rather than `.log("x")`) resolves to that method, in a plain and a generic class, and a raising
   one needs its `?` as the class's own would (BUG-921). It was refused at `-c` as

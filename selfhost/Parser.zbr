@@ -425,9 +425,13 @@ struct PClass
 struct PExtend
     var target_name: str
     var members: List(PNode)
-    cue init(target_name: str, members: List(PNode))
+    var line: int
+    var col: int
+    cue init(target_name: str, members: List(PNode), line: int = 0, col: int = 0)
         .target_name = target_name
         .members = members
+        .line = line
+        .col = col
 
 struct PEnum
     var name: str
@@ -1995,6 +1999,8 @@ class Parser
 
     def parseExtendDecl(): PNode throws
         .expectText("extend")?
+        const _dl = .peek().line
+        const _dc = .peek().col - 1
         const target_name = .eatTypeName()?
         # BUG-919: `extend` adds methods only. A clause after the type name
         # (`is` / `implements` / `adds`) was read as a missing body; name it.
@@ -2016,7 +2022,7 @@ class Parser
                 .advance()
         if members.len == 0
             raise .errorAt("extend '" + target_name + "' must have a body")
-        return PNode.extend_(PExtend(target_name, members))
+        return PNode.extend_(PExtend(target_name, members, _dl, _dc))
 
     def parseUnionDecl(): PNode throws
         .expectText("union")?

@@ -485,7 +485,7 @@ class ASTBuilder
                 else
                     members.add(.buildMember(pn)?)
         .mx_fields = HashMap()
-        return Decl.mixin_(DeclMixin(zspan(), zmods(), c.name, members))
+        return Decl.mixin_(DeclMixin(nameSpan(c.line, c.col, c.name), zmods(), c.name, members))
 
     # ── Extend ────────────────────────────────────────────────────────────────
 
@@ -494,7 +494,7 @@ class ASTBuilder
         for pn in ex.members
             members.add(.buildMember(pn)?)
         const target = .parseTypeRefRequired(ex.target_name)
-        return Decl.extend_(DeclExtend(zspan(), target, members))
+        return Decl.extend_(DeclExtend(nameSpan(ex.line, ex.col, ex.target_name), target, members))
 
     # ── Struct ────────────────────────────────────────────────────────────────
 
