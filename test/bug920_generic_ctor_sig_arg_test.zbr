@@ -1,0 +1,43 @@
+# BUG-920: a function value passed to a GENERIC class's constructor is converted to the
+# parameter's `def(...)` type, as a plain class's constructor argument already was. It passed
+# `-c` and failed inside zig: "expected _ZbrFn(fn (i64) bool), found fn (i64) bool".
+
+use bug920_gate_lib
+
+class Checked(T)
+    var check: def(T): bool
+    var fallback: T
+
+    cue init(fallback: T, check: def(T): bool)
+        .fallback = fallback
+        .check = check
+
+    def pick(v: T): T
+        if .check(v)
+            return v
+        return .fallback
+
+def isShort(s: str): bool
+    return s.len < 4
+
+def main()
+    # an inline lambda, beside a plain T argument
+    var a = Checked(int)(0, def(x: int): bool = x > 0)
+    print("a ${a.pick(5)} ${a.pick(-2)}")
+
+    # a named function, and a str instantiation
+    var b = Checked(str)("?", isShort)
+    print("b ${b.pick("abc")} ${b.pick("abcdef")}")
+
+    # a lambda capturing a local
+    var limit = 10
+    var c = Checked(int)(limit, def(x: int): bool = x < limit)
+    print("c ${c.pick(3)} ${c.pick(30)}")
+
+    # the field is a real sig: it can be replaced afterwards
+    c.check = def(x: int): bool = x % 2 == 0
+    print("c2 ${c.pick(4)} ${c.pick(7)}")
+    # the qualified form, a used module's generic class
+    var g = bug920_gate_lib.Gate(int)(def(x: int): bool = x > 2)
+    print("g ${g.check(3)} ${g.check(1)}")
+    print("bug920: OK")

@@ -1,0 +1,10 @@
+# BUG-920: helper module for bug920_generic_ctor_sig_arg_test -- a generic class whose
+# constructor takes a function value, constructed from ANOTHER module (`lib.Gate(int)(...)`).
+class Gate(T)
+    var ok: def(T): bool
+
+    cue init(ok: def(T): bool)
+        .ok = ok
+
+    def check(v: T): bool
+        return .ok(v)

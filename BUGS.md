@@ -60,18 +60,6 @@
 - **Control when fixing:** the repro runs and prints the same as `m2.zbr`; a bare call to a name
   that is neither the class's nor an added mixin's is still "undefined name".
 
-### BUG-920: a lambda passed inline to a GENERIC class's constructor passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-05 rewriting the book's chapter 13 ValidatedBox solution).
-- **Repro** (`C:/Projects/.zebra-tmp/book/p5.zbr`): `class GenBox(T)` with `var validator: def(T): bool`
-  and `cue init(validator: def(T): bool)`; `GenBox(int)(def(x: int): bool = x > 0)`. `-c` passes; the
-  build fails "p5.zbr:22: error: expected type 'zebra_rt._ZbrFn(fn (i64) bool)', found
-  'fn (i64) bool'". The same class without the type parameter (`IntBox`, same file) builds and runs,
-  and so does the generic one when the lambda is first bound to a typed local
-  (`var v: def(int): bool = def(...) ...`, `p3.zbr`): the argument conversion that wraps a lambda in
-  `_ZbrFn` is not applied to a generic class's constructor arguments.
-- **Control when fixing:** `p5.zbr` prints `true` twice; `p3.zbr` unchanged.
-
 ### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
 
 - **Status:** OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;

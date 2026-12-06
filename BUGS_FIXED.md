@@ -6,6 +6,29 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-920: a lambda passed inline to a GENERIC class's constructor passes `-c` and fails inside zig -- FIXED 2026-12-06
+
+- **Status:** FIXED 2026-12-06 (found 2026-12-05 rewriting the book's chapter 13 ValidatedBox solution).
+- **Repro** (`C:/Projects/.zebra-tmp/book/p5.zbr`): `class GenBox(T)` with `var validator: def(T): bool`
+  and `cue init(validator: def(T): bool)`; `GenBox(int)(def(x: int): bool = x > 0)`. `-c` passes; the
+  build fails "p5.zbr:22: error: expected type 'zebra_rt._ZbrFn(fn (i64) bool)', found
+  'fn (i64) bool'". The same class without the type parameter (`IntBox`, same file) builds and runs,
+  and so does the generic one when the lambda is first bound to a typed local
+  (`var v: def(int): bool = def(...) ...`, `p3.zbr`): the argument conversion that wraps a lambda in
+  `_ZbrFn` is not applied to a generic class's constructor arguments.
+- **Control when fixing:** `p5.zbr` prints `true` twice; `p3.zbr` unchanged.
+- **Fixed:** both generic-ctor emit sites in `genCall` (CodeGen.zbr) emitted every argument with a
+  bare `genExpr`. A plain class's ctor looks each argument's parameter type up and sends a sig-typed
+  one through `genSigValue` (`.from(...)`); the unqualified generic site now does the same with
+  `lookupCtorParamType`, and the qualified one (`lib.Box(int)(...)`, BUG-599's form) with the
+  dependency's `ctorParamAt` -- the probe found the same failure there. Only the sig conversion is
+  added: the other hints a plain ctor applies (interface fat pointer, `^S` boxing) were not probed
+  against a parameter that names `T` and are left as they were.
+  Fixture: test/bug920_generic_ctor_sig_arg_test.zbr (+ helper module bug920_gate_lib.zbr): an
+  inline lambda beside a plain `T` argument, a named function into `Checked(str)`, a capturing
+  lambda, a later reassignment of the field, and the qualified form. Red-checked under the N-1
+  anchor: "expected type 'zebra_rt._ZbrFn(fn (i64) bool)', found 'fn (i64) bool'".
+
 ### BUG-919: QUICKSTART documents `extend str is Printable`, and the parser reads nothing after `extend`'s type name -- FIXED 2026-12-06
 
 - **Status:** FIXED 2026-12-06 -- decided by Sean: take it out (implement it, or take it out of QUICKSTART).

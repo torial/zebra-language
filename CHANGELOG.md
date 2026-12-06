@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a function value passed to a generic class's constructor -- an inline lambda, a
+  named function, a capturing lambda -- is converted to the parameter's `def(...)` type, as a plain
+  class's constructor argument already was, both for `Box(int)(...)` and for a used module's
+  `lib.Box(int)(...)` (BUG-920). It passed `-c` and failed inside zig: "expected
+  `_ZbrFn(fn (i64) bool)`, found `fn (i64) bool`".
 - **Changed:** `extend` adds methods only, and says so: an `implements`, `is` or `adds` clause
   after its type name is refused by name, with the fix -- wrap the type in a struct that
   implements the interface (BUG-919). It was refused as "must have a body". QUICKSTART §42 had

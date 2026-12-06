@@ -18795,11 +18795,21 @@ struct Generator
                                 genTypeFromExpr(gqa.value)
                             w.emit(").init(")
                             var gqi2 = true
+                            var gq_ix = 0
                             for gqb in c.args
                                 if not gqi2
                                     w.emit(", ")
                                 gqi2 = false
-                                genExpr(gqb.value)
+                                # BUG-920: a value into a sig-typed parameter is converted,
+                                # as in the unqualified generic ctor below.
+                                var gq_sig = false
+                                if gq_ct.ctorParamAt(gq_ix) as gq_pt
+                                    gq_sig = isSigType(gq_pt)
+                                if gq_sig
+                                    genSigValue(gqb.value)
+                                else
+                                    genExpr(gqb.value)
+                                gq_ix += 1
                             w.emit(")")
                             return
             if inner.callee is Expr.ident as id
@@ -18830,7 +18840,14 @@ struct Generator
                     while gci2 < c.args.len
                         if gci2 > 0
                             w.emit(", ")
-                        genExpr(c.args.at(gci2).value)
+                        # BUG-920: a value into a sig-typed parameter (`def(T): bool`) is
+                        # converted with `.from(...)`, as a plain class's ctor does. It
+                        # reached zig as "expected _ZbrFn(fn (i64) bool), found fn (i64) bool".
+                        var gc_pt = lookupCtorParamType(id.name, c.args.at(gci2).name, gci2)
+                        if gc_pt != nil and isSigTypeRef(gc_pt!)
+                            genSigValue(c.args.at(gci2).value)
+                        else
+                            genExpr(c.args.at(gci2).value)
                         gci2 += 1
                     w.emit(")")
                     return
