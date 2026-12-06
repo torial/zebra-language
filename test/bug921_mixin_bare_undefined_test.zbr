@@ -1,0 +1,13 @@
+# BUG-921's control: adding a mixin puts ITS methods in scope, nothing else. A bare call to
+# a name that is neither the class's nor an added mixin's is still "undefined name".
+mixin Loggable
+    def log(m: str)
+        print(m)
+
+class Svc adds Loggable
+    def run()
+        log("ok")
+        flush()
+
+def main()
+    Svc().run()

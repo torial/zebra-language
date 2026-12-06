@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** a mixin's method called bare from a method of the class that `adds` it (`log("x")`
+  rather than `.log("x")`) resolves to that method, in a plain and a generic class, and a raising
+  one needs its `?` as the class's own would (BUG-921). It was refused at `-c` as
+  "undefined name: 'log'". A mixin from another module still needs the `.`.
 - **Fixed:** a function value passed to a generic class's constructor -- an inline lambda, a
   named function, a capturing lambda -- is converted to the parameter's `def(...)` type, as a plain
   class's constructor argument already was, both for `Box(int)(...)` and for a used module's

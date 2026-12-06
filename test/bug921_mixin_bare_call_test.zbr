@@ -1,0 +1,52 @@
+# BUG-921: a mixin's method called BARE from a method of the class that adds it resolves to
+# that method, as a bare call to one of the class's own methods does. It was refused at -c:
+# "undefined name: 'log'".
+
+mixin Loggable
+    var lines: List(str)
+
+    def log(m: str)
+        .lines.add(m)
+
+    def logged(): int
+        return .lines.len
+
+mixin Checked
+    def need(ok: bool, why: str) throws
+        if not ok
+            raise why
+
+class Counter adds Loggable, Checked
+    var n: int = 0
+
+    # the only use of the receiver is a bare mixin call
+    def note()
+        log("note")
+
+    def bump(by: int): int throws
+        need(by > 0, "bump needs a positive step")?
+        .n = .n + by
+        log("bump ${by}")
+        return logged()
+
+class Box(T) adds Loggable
+    var item: T
+
+    cue init(item: T)
+        .item = item
+
+    def show(): T
+        log("show")
+        return .item
+
+def main()
+    var c = Counter()
+    c.note()
+    var r1 = c.bump(2) catch -1
+    print("c1 ${r1} ${c.n}")
+    var r = c.bump(0) catch -1
+    print("c2 ${r}")
+    print("c3 ${c.logged()}")
+    var b = Box(int)(7)
+    print("b1 ${b.show()} ${b.logged()}")
+    print("bug921: OK")

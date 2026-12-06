@@ -6,6 +6,33 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-921: a mixin's method called BARE from a method of the class that adds it is "undefined name" -- FIXED 2026-12-06
+
+- **Status:** FIXED 2026-12-06 (found 2026-12-05 updating the book's chapter 9 against 0.9.0; the book has
+  carried it as a workaround since 2026-09, unfiled).
+- **Repro** (`C:/Projects/.zebra-tmp/book/m1.zbr`): `mixin Cacheable` with `cache_get` / `cache_set`,
+  `mixin Loggable` with `log`; `class UserService adds Loggable, Cacheable` whose `lookup` calls
+  `cache_get(id)` and `log(...)` bare. `-c` refuses: "undefined name: 'cache_get'" (20:19) and
+  "undefined name: 'log'" (23:9). With `this.` on each call (`m2.zbr`) it runs: a miss, then a hit.
+  An outside caller (`svc.cache_get(...)`) resolves either way.
+- **Expected:** a mixin's members are the class's own ("as if declared on C directly", the book and
+  QUICKSTART), so a bare call resolves as a bare call to one of the class's own methods does.
+- **Control when fixing:** the repro runs and prints the same as `m2.zbr`; a bare call to a name
+  that is neither the class's nor an added mixin's is still "undefined name".
+- **Fixed, two halves.** Resolver: `bindTopDecl` records each mixin's method names, and
+  `enterClass` puts those of the mixins a class or struct `adds` in the class scope after its own
+  members (a mixin's FIELDS stay out: private to the mixin). CodeGen: a Generator field
+  `owner_mixin_methods` (`withOwnerMixinMethods(mixinMethodDecls(n))` at the class and the generic
+  class site) is consulted by `isOwnerMethod` / `isOwnerSharedMethod` / `isOwnerMethodThrows`, so a
+  bare call emits `self.log(...)` and a raising one is known to raise, and by the `_ = self;`
+  decision, so a method whose only use of the receiver is a bare mixin call keeps `self`. Kept
+  apart from `owner_members` because that list is also what the class's members are emitted from.
+  A mixin declared in ANOTHER module is not known to the Resolver here and is unchanged (`.name`).
+  Fixtures: test/bug921_mixin_bare_call_test.zbr (void, value and raising mixin methods called bare,
+  the receiver used only through one, a generic class) and bug921_mixin_bare_undefined_test.zbr
+  (control: a name neither the class's nor the mixin's is still "undefined name"). Red-checked
+  under the N-1 anchor: "undefined name: 'log'" at each bare call.
+
 ### BUG-920: a lambda passed inline to a GENERIC class's constructor passes `-c` and fails inside zig -- FIXED 2026-12-06
 
 - **Status:** FIXED 2026-12-06 (found 2026-12-05 rewriting the book's chapter 13 ValidatedBox solution).

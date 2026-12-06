@@ -77,6 +77,9 @@ class Resolver
     var module_scope: HashMap(str, int)   # class and union names + use aliases
     var class_scope : HashMap(str, int)   # current class's fields and methods
     var method_scope: HashMap(str, int)   # current method's locals (params implicit)
+    # BUG-921: each mixin declared in this module -> its method names, so a class that `adds`
+    # it sees them bare, as it sees its own (a mixin's fields stay private to the mixin).
+    var mixin_methods: HashMap(str, List(str))
     # BUG-853: the enclosing namespaces' declarations, innermost included, while a namespace's
     # bodies are walked -- between the class scope and the module scope, as in the emitted
     # Zig, where a namespace is a struct and its members are in scope inside it.
@@ -134,6 +137,7 @@ class Resolver
         .module_scope  = HashMap()
         .class_scope   = HashMap()
         .method_scope  = HashMap()
+        .mixin_methods = HashMap()
         .ns_scope      = HashMap()
         .errors        = List(ResolveError)()
         .symbol_count  = 0
@@ -315,6 +319,12 @@ class Resolver
                 .module_scope.put(useBindName(u.path), 5)      # `use pkg.mod` binds `mod`
                 for name in u.exposed
                     .module_scope.put(name, 5)
+            on PNode.mixin_ as mx
+                var mx_names = List(str)()
+                for mxm in mx.members
+                    if mxm is PNode.method_ as mxd
+                        mx_names.add(mxd.name)
+                .mixin_methods.put(mx.name, mx_names)
             on PNode.namespace_decl as ns
                 # Register the root component in module scope.
                 var ns_root_parts: List(str) = ns.name.split(".")
@@ -333,11 +343,11 @@ class Resolver
         branch decl
             on PNode.class_ as c
                 .this_kind = 1
-                .enterClass(c.name, c.members, c.type_params)?
+                .enterClass(c.name, c.members, c.type_params, c.mixins)?
                 .this_kind = 0
             on PNode.struct_ as s
                 .this_kind = 2
-                .enterClass(s.name, s.members, s.type_params)?
+                .enterClass(s.name, s.members, s.type_params, s.mixins)?
                 .this_kind = 0
             on PNode.method_ as m
                 if .ns_scope.count() == 0
@@ -406,7 +416,7 @@ class Resolver
     # Enter a class: collect all member names first, then resolve method bodies.
     # `members` is passed by value (shallow copy of the List header) - safe for
     # read-only iteration; the underlying array is shared with the parse tree.
-    def enterClass(name: str, members: List(PNode), type_params: List(str)) throws
+    def enterClass(name: str, members: List(PNode), type_params: List(str), mixins: List(str)) throws
         .class_scope = HashMap()
         .member_lines = HashMap()
         # Register generic type params so they resolve: valid names in method bodies.
@@ -423,6 +433,15 @@ class Resolver
         # Sub-pass: collect field and method names before resolving any body
         for member in members
             .collectMember(member)?
+        # BUG-921: an added mixin's methods are the class's own -- a bare `log(...)` in a
+        # method resolves, as a bare call to one of the class's methods does. A mixin of
+        # another module is not known here and stays as before (call it `this.name(...)`).
+        for mxn in mixins
+            if .mixin_methods.get(mxn) as mx_list
+                for mxm_name in mx_list
+                    if not .class_scope.contains(mxm_name)
+                        .class_scope.put(mxm_name, 1)
+                        .symbol_count = .symbol_count + 1
         # Resolve bodies
         for member in members
             .resolveMember(member)?

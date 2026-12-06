@@ -46,20 +46,6 @@
 
 ---
 
-### BUG-921: a mixin's method called BARE from a method of the class that adds it is "undefined name"
-
-- **Status:** OPEN (found 2026-12-05 updating the book's chapter 9 against 0.9.0; the book has
-  carried it as a workaround since 2026-09, unfiled).
-- **Repro** (`C:/Projects/.zebra-tmp/book/m1.zbr`): `mixin Cacheable` with `cache_get` / `cache_set`,
-  `mixin Loggable` with `log`; `class UserService adds Loggable, Cacheable` whose `lookup` calls
-  `cache_get(id)` and `log(...)` bare. `-c` refuses: "undefined name: 'cache_get'" (20:19) and
-  "undefined name: 'log'" (23:9). With `this.` on each call (`m2.zbr`) it runs: a miss, then a hit.
-  An outside caller (`svc.cache_get(...)`) resolves either way.
-- **Expected:** a mixin's members are the class's own ("as if declared on C directly", the book and
-  QUICKSTART), so a bare call resolves as a bare call to one of the class's own methods does.
-- **Control when fixing:** the repro runs and prints the same as `m2.zbr`; a bare call to a name
-  that is neither the class's nor an added mixin's is still "undefined name".
-
 ### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
 
 - **Status:** OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;

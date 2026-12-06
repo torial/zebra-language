@@ -2327,6 +2327,9 @@ if obj is Printable
   BUG-784). A `Dog?` into a `Printable?` slot is not converted yet (BUG-792).
 - `adds Mixin` includes methods from a mixin declaration. A generic class `adds` one the
   same way (`class Box(T) adds Tagged`); each instantiation has its own copy of the state.
+  Inside the class's methods a mixin's method is called like one of the class's own: bare
+  (`log("x")`), or as `.log("x")` / `this.log("x")` (bare since BUG-921; a mixin from another
+  module still needs the `.`).
 - **A mixin may keep state.** A `var` in a mixin becomes a field of every class that `adds`
   it, and it is PRIVATE to the mixin: only the mixin's own methods name it (`.label`,
   `this.label`, or a bare `label` the method does not declare itself). The class, and code

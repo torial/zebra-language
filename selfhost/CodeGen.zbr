@@ -4619,6 +4619,7 @@ struct Generator
     var nil_narrowed         : StrSet?  # variables narrowed to non-nil in current scope
     var try_err_var          : str?     # current try-block error variable name
     var owner_members        : List(Decl)  # members of current enclosing type
+    var owner_mixin_methods  : List(Decl)  # BUG-921: the methods of the mixins it `adds`
     var decl_names           : str  # BUG-852: " a b " -- declarations of every enclosing Zig container
     var owner_invariants     : List(Expr)  # invariant exprs of current class/struct
     var param_names          : StrSet?  # current method parameter names
@@ -4775,6 +4776,7 @@ struct Generator
         .nil_narrowed          = nil
         .try_err_var           = nil
         .owner_members         = List(Decl)()
+        .owner_mixin_methods   = List(Decl)()
         .decl_names            = ""
         .owner_invariants      = List(Expr)()
         .param_names           = nil
@@ -4954,6 +4956,27 @@ struct Generator
         var g = this except
             owner_members = members
         return g
+
+    # BUG-921: the methods a class gets from its mixins are its own for a BARE call
+    # (`log(...)` emits `self.log(...)`). Kept apart from owner_members, which is also
+    # the list a class's members are emitted from -- the mixin's methods are emitted once,
+    # by their own loop.
+    def withOwnerMixinMethods(methods: List(Decl)): Generator
+        var g = this except
+            owner_mixin_methods = methods
+        return g
+
+    def mixinMethodDecls(n: DeclClass): List(Decl)
+        var out = List(Decl)()
+        for mixin_ref in n.mixins
+            if mixin_ref is TypeRef.named as nr
+                for mdecl in module_decls
+                    if mdecl is Decl.mixin_ as mx
+                        if mx.name == nr.name
+                            for mmem in mx.members
+                                if mmem is Decl.method as mm
+                                    out.add(mmem)
+        return out
 
     # BUG-846 / BUG-852: the Zig spelling of a LOCAL binder -- a local, parameter, loop
     # variable, `as` binding, or a field that holds one (a closure's capture, a generator's
@@ -6649,7 +6672,7 @@ struct Generator
         var ig0 = fg.indented()
         var ig1 = ig0.withOwner(n.name)
         var ig2 = ig1.withGeneric(n)
-        var ig3 = ig2.withOwnerMembers(all_members)     # after withGeneric, which sets n.members
+        var ig3 = ig2.withOwnerMembers(all_members).withOwnerMixinMethods(mixinMethodDecls(n))     # after withGeneric, which sets n.members
         var gx: str = "init " + mixinMethodNames(n)         # BUG-852
         for gtp in n.type_params
             gx = gx + gtp.name + " "
@@ -7349,7 +7372,7 @@ struct Generator
             all_members.add(mxf)
         var ig0 = indented()
         var ig1 = ig0.withOwner(n.name)
-        var ig2 = ig1.withOwnerMembers(all_members)
+        var ig2 = ig1.withOwnerMembers(all_members).withOwnerMixinMethods(mixinMethodDecls(n))
         var ig3 = ig2.withOwnerInvariants(n.invariants)
         var ig  = ig3.withDeclNames(n.members, "init " + mixinMethodNames(n))   # BUG-852
         ig.line("_type_tag: u64 = _ttag_${n.name},")
@@ -8396,7 +8419,7 @@ struct Generator
                 for en_e in m.ensure_
                     if exprMentionsThis(en_e)
                         contract_uses_this = true
-            if has_self and not bodyMentionsThis(mstmts) and not contract_uses_this and not bodyUsesAnyField(mstmts, owner_members, m.params) and not bodyUsesAnyMethod(mstmts, owner_members, m.params) and (owner_invariants.len == 0 or strip_contracts)
+            if has_self and not bodyMentionsThis(mstmts) and not contract_uses_this and not bodyUsesAnyField(mstmts, owner_members, m.params) and not bodyUsesAnyMethod(mstmts, owner_members, m.params) and not bodyUsesAnyMethod(mstmts, owner_mixin_methods, m.params) and (owner_invariants.len == 0 or strip_contracts)
                 bg.line("_ = self;")
             # BUG-296: a parameter used ONLY inside require/ensure was discarded and
             # then read by the emitted contract -- "pointless discard of function
@@ -11812,6 +11835,10 @@ struct Generator
             if d is Decl.method as dm
                 if dm.name == name
                     return true
+        for xd in owner_mixin_methods                       # BUG-921
+            if xd is Decl.method as xdm
+                if xdm.name == name
+                    return true
         return false
 
     def isOwnerSharedMethod(name: str): bool
@@ -11819,6 +11846,10 @@ struct Generator
             if d is Decl.method as dm
                 if dm.name == name
                     return dm.mods.is_static
+        for xd in owner_mixin_methods                       # BUG-921
+            if xd is Decl.method as xdm
+                if xdm.name == name
+                    return xdm.mods.is_static
         return false
 
     def isOwnerMethodThrows(name: str): bool
@@ -11826,6 +11857,10 @@ struct Generator
             if d is Decl.method as dm
                 if dm.name == name
                     return methodEmitsErrorUnion(dm)
+        for xd in owner_mixin_methods                       # BUG-921
+            if xd is Decl.method as xdm
+                if xdm.name == name
+                    return methodEmitsErrorUnion(xdm)
         return false
 
     # Look up if a same-module class method throws (pre-populated at module init).
