@@ -3905,10 +3905,11 @@ echo "── a method on an element whose own body moves the container is a name
 # it must stop with the message having printed NOTHING. The control (b910_kept) leaves its
 # containers where they were (another list grown, another element written, another entry
 # written, a raise that touched nothing) and must print its hand-worked lines.
-# NO ZIG CONTROL YET, by design: the Zig half of the trap is not built (these programs print
-# garbage there), and the Zig route refuses the control inside zig (a store into an element
-# of a MODULE-level list or map: BUG-912, open). When both are fixed these become `compare`
-# rows and move to test/.
+# THE ZIG ROUTE TOO since 2026-12-05 (BUG-912 fixed, the Zig half of the trap built): every
+# program below also runs through the Zig route, which must stop with the same words having
+# printed nothing, and the control must print the same hand-worked lines there -- so the two
+# routes agree with each other through the expected file. Three of them are smoke fixtures as
+# well (test/bug910_*).
 cat > "$OUT/b910_kept.zbr" <<'ZBR'
 var gl: List(Pt) = List(Pt)()
 var other: List(Pt) = List(Pt)()
@@ -4125,6 +4126,11 @@ for q in b910_kept b910_grow b910_grow1 b910_droplast b910_clear b910_void b910_
   if [ "$(refusal_lines "$OUT/${q}_emit.txt" | wc -l)" != 0 ]; then b9_bad="$b9_bad $q(REFUSED: $(refusal_lines "$OUT/${q}_emit.txt" | head -1 | cut -c1-140))"; continue; fi
   if ! grep -qF 'zplc_l.placed(zplc_i, zplc_p, zplc_n)' "$qv"; then b9_bad="$b9_bad $q(the emitted V has no check after the call: the code under test was not reached)"; continue; fi
   b9_why="$b9_list"; if [ "$q" = b910_mremove ] || [ "$q" = b910_mgrow1 ]; then b9_why="$b9_map"; fi
+  (cd "$OUT" && "$ZEBRA" $q.zbr > "$OUT/${q}_zig_out.txt" 2> "$OUT/${q}_zig_err.txt"); qzrc=$?
+  if [ "$q" = b910_kept ]; then
+    if [ "$qzrc" != 0 ]; then b9_bad="$b9_bad $q-zig(exit $qzrc: $(grep -m1 -E 'error|panic' "$OUT/${q}_zig_err.txt" | cut -c1-160))"
+    elif ! diff -q <(tr -d '\r' < "$OUT/${q}_zig_out.txt") "$OUT/b910_kept_expected.txt" > /dev/null; then b9_bad="$b9_bad $q-zig(not the hand-worked lines: $(head -2 "$OUT/${q}_zig_out.txt" | tr '\n' ';' | cut -c1-80))"; fi
+  elif [ "$qzrc" = 0 ] || ! grep -qF "$b9_why" "$OUT/${q}_zig_err.txt" || [ -s "$OUT/${q}_zig_out.txt" ]; then b9_bad="$b9_bad $q-zig(the run did not stop with the reason before printing: exit $qzrc, stdout $(wc -c < "$OUT/${q}_zig_out.txt") bytes: $(head -1 "$OUT/${q}_zig_out.txt" | cut -c1-60) $(grep -m1 -E 'panic|error' "$OUT/${q}_zig_err.txt" | cut -c1-120))"; fi
   for gc in none boehm; do
     (cd "$OUT/scratch" && "$V" -gc $gc -enable-globals run "$qv" > "$OUT/${q}_${gc}_v_out.txt" 2> "$OUT/${q}_${gc}_v_err.txt"); qvrc=$?
     if [ "$q" = b910_kept ]; then
@@ -4135,7 +4141,7 @@ for q in b910_kept b910_grow b910_grow1 b910_droplast b910_clear b910_void b910_
 done
 rows=$((rows + 1))
 if [ -n "$b9_bad" ]; then echo "element-moved: FAILED --$b9_bad"; fail=1
-else echo "element-moved: ok -- a method on an element that grows (by fifty, or by one in room the list had), shrinks or empties its own list (returning, void, or raising), or adds to or removes from its own map, stops with the named trap having printed nothing; the control that leaves its containers in place prints its $(wc -l < "$OUT/b910_kept_expected.txt") hand-worked lines (both collectors; V route only until the Zig half)"; fi
+else echo "element-moved: ok -- a method on an element that grows (by fifty, or by one in room the list had), shrinks or empties its own list (returning, void, or raising), or adds to or removes from its own map, stops with the named trap having printed nothing; the control that leaves its containers in place prints its $(wc -l < "$OUT/b910_kept_expected.txt") hand-worked lines (V under both collectors, and the Zig route)"; fi
 echo "── a local or parameter holding a function is called before a method or static of its name (BUG-850); closures that call closures (BUG-847, BUG-848) ──"
 # BUG-850: `step()` beside `var step = def() ...` in a class with a method `step` was written
 # `self.step()` -- the wrong callee, silently, once it built. The fixture prints which callee

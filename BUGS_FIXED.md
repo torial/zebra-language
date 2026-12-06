@@ -27,6 +27,65 @@ Open bugs live in `BUGS.md`.
   reads; local and field controls). Red-checked: CodeGen.zbr reverted, rebuilt, the fixture fails
   with this entry's zig error at line 20; restored, it prints `bug912: OK`.
 
+### BUG-910: a method on a list or map element that grows the same container keeps a receiver into storage that has moved -- FIXED 2026-12-05 (found 2026-12-04)
+
+- **Status:** FIXED 2026-12-05, both routes (found 2026-12-04 by Fable, as the limit of BUG-889/890's in-place rule: the rule
+  orders the arguments, not the method's own body).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/h6/probe/self_grow_test.zbr`): a method on `gl[0]` that adds fifty elements to `gl` (through
+  a module var), then `.x = .x + d`. The V route prints "6 1 51" under tcc (both collectors), gcc
+  and clang: the return value is right and the WRITE IS LOST -- it went to the buffer the list left.
+  A defined answer would be "6 6 51". The Zig route, once BUG-889/890 made an element a place
+  (2026-12-04), prints "-6148914691236517201 1 51" in Debug: the method READS the buffer the list
+  freed (Debug fills it with 0xAA) and returns garbage, and its write is lost. Before that the Zig
+  route refused the call inside zig ("expected type '*T', found '*const T'").
+- **Agreed (both seats, 2026-12-04, pre-approved under Sean's standing rule):** not a defined
+  answer but a named TRAP, on in every build mode like the overflow traps, one comparison per such
+  call. After the method returns: for a list, `i < len` and the element's address is the one taken
+  before, or panic "the list was grown or shrunk while a method ran on its element"; for a map,
+  the key is looked up again and must be present at the same address, or panic "the map's entry
+  moved or was removed while a method ran on it" (absent and moved may say so separately).
+- **Residual, stated rather than claimed covered:** an insert or remove BEFORE index i that shifts
+  the elements without moving the storage leaves the address equal while it now names another
+  element; the check cannot see that.
+- **DECIDED (both seats, 2026-12-05), replacing the check above:** trap when ANY holds after the
+  method: the container's count changed; the element's address changed; the key is gone.
+  Measured on the V route under the address alone: one `add` on a 3-element list from inside
+  the method ran ("6 6 4") where fifty stopped, one key added to a 2-key map ran where two
+  thousand stopped. Spare capacity is each route's own, so the same program could run on one
+  route and stop on the other; the count gives one verdict on every route and allocator, at
+  the price of refusing a growth that happened to be safe ("a program that only works
+  because of spare capacity is correct by luck"). The address stays for a move the count
+  cannot see (a key removed and another added). And a method that RAISES is checked too,
+  before its error goes on: the trap wins over the error on both routes.
+- **Order:** after BUG-889/890 land on both routes; V side first as its own commit (with the
+  repro as a runfail fixture), the Zig side with the same messages.
+- **Control when fixing:** the repro panics with the list message on both routes; a method on an
+  element that adds to a DIFFERENT list, and one that grows the same list within its capacity
+  (no move), run as before.
+- **V route: done** (2026-12-05, Fable): `ZList.placed` / `ZMap.placed` in the runtime, called by
+  every place helper after the method. A method that RAISES is checked too, before its error
+  goes on (`... or { zplc_l.placed(i, p); return err }`): what it wrote before raising is as
+  lost. v_check's `element-moved` row: a list grown by fifty, by one in room it had, its last
+  element removed, emptied, a void method, a raising method, a map key removed, a map key
+  added, each stopping with the message having printed nothing, and a control that leaves
+  its containers in place (both collectors). The Zig half is open, and so is this entry.
+- **For the Zig half:** the row's control stores into an element of a MODULE-level list and
+  reaches a MODULE-level map's entry as a place, which the Zig route refuses inside zig today
+  (BUG-912, open; the same at the previous pin). The control becomes a `compare` row when
+  BUG-912 and the Zig half of this entry are both in.
+- **Zig half: done** (2026-12-05, Opus): `genElementPlaceCall` takes the element's pointer
+  (`_zbr_at_ptr` / `_zbr_map_ptr`) and the container's count after the arguments, calls the
+  method on that pointer, then `_zbr_placed_list` / `_zbr_placed_map` (stdlib_preamble.zig) --
+  count unchanged, element where it was, key still present -- or `std.debug.panic` with the V
+  route's words. The call's result is bound first and yielded after the check, so a raising
+  method's error union passes through the check before `try` / `catch` see it: the trap wins.
+  Fixtures: test/bug910_element_grown_test.zbr, bug910_raise_grown_test.zbr,
+  bug910_map_entry_moved_test.zbr (runfail) and bug910_element_kept_test.zbr (the control),
+  registered in smoke. v_check's `element-moved` row now runs all nine programs on the Zig
+  route too (the trap words with nothing printed; the control's hand-worked lines) -- a Zig
+  leg in the row rather than a `compare` row, since compare() has no runfail form.
+  Red-checked: before the change the grown repro printed `-6148914691236517201 1 51`, exit 0.
+
 ### BUG-890: a changing method on a struct that is a list or map element ran on a copy (V) or failed inside zig -- FIXED 2026-12-04
 
 - **Status:** FIXED 2026-12-04 on both routes; was OPEN (found 2026-12-03 by Fable on 96f4c4c). BUG-889's ruling (in place, the element

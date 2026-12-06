@@ -11688,17 +11688,31 @@ struct Generator
         genExpr(pr.index)
         w.emit("; const _pa" + u + " = .{ ")
         genUserMethodArgs(cname, mname, args)
-        w.emit(" }; break :_pl" + u + " @call(.auto, @TypeOf(")
+        # BUG-910 (both seats, 2026-12-05): the element's pointer and the container's count are
+        # taken here, after the arguments; after the method -- before its error goes on, if it
+        # raised -- the count must be the same and the element where it was (a map: its key
+        # still there), or the program stops: a method that grew or shrank its own container
+        # through another name held a receiver the container may have moved away from, and
+        # what it wrote would be lost. The V route's `placed()`, the same words.
+        if kind == 1
+            w.emit(" }; const _pp" + u + " = _zbr_map_ptr(_pc" + u + ", _pi" + u + "); const _pn" + u + " = _pc" + u + ".count()")
+        else
+            w.emit(" }; const _pp" + u + " = _zbr_at_ptr(_pc" + u + ".items, _pi" + u + "); const _pn" + u + " = _pc" + u + ".items.len")
+        w.emit("; const _pr" + u + " = @call(.auto, @TypeOf(")
         var saved_t: str = .place_root_text
         var saved_s: Span = .place_root_span
         .place_root_span = pr.span
-        .place_root_text = placeRootText(kind, u, true)
+        .place_root_text = "_pp" + u + ".*"
         genExpr(m.object)
         w.emit(").")
         emitName(mname)
         w.emit(", .{&(")
         genExpr(m.object)
-        w.emit(")} ++ _pa" + u + "); })")
+        if kind == 1
+            w.emit(")} ++ _pa" + u + "); _zbr_placed_map(_pc" + u + ", _pi" + u + ", _pp" + u + ", _pn" + u + ")")
+        else
+            w.emit(")} ++ _pa" + u + "); _zbr_placed_list(_pc" + u + ".items, _pi" + u + ", _pp" + u + ", _pn" + u + ")")
+        w.emit("; break :_pl" + u + " _pr" + u + "; })")
         .place_root_text = saved_t
         .place_root_span = saved_s
         if ep_throws and try_block_label != nil and not in_try_expr

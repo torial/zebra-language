@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** a method on a list's element or a map's entry whose own body grows, shrinks or
+  empties that container, or removes its own key, stops the program by name on the Zig route
+  too (BUG-910, the Zig half; the V half is below), with the V route's words. On the Zig route
+  such a method READ the storage the list had freed (Debug printed `-6148914691236517201`) and
+  its write was lost. The check runs after the call -- before a raising method's error goes
+  on -- and costs one count and one pointer comparison per method call on an element place.
 - **Fixed:** a list or map held in a MODULE-LEVEL `var` can be stored into and read by index on
   the Zig route (BUG-912): `gl[0] = 9`, `gl[1] += 5`, `gm["a"] = 1`, `print(gm["a"])`. These
   passed `-c` and failed inside zig: a module var is unknown to the name registry the store

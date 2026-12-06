@@ -305,6 +305,25 @@ pub fn _zbr_map_ptr(m: anytype, k: anytype) @TypeOf(m.getPtr(k).?) {
     if (is_str) std.debug.panic("fetch: no such key: {s}", .{k});
     std.debug.panic("fetch: no such key: {any}", .{k});
 }
+// BUG-910: after a method ran on the place of element i, given the pointer and the count taken
+// when the place was reached. A method that grew or shrank its own list (through another name
+// for it) may have held a receiver the list moved away from: what it wrote is lost. Named, not
+// passed, in every build mode. The COUNT is the rule (both seats, 2026-12-05): whether a growth
+// moves the storage depends on the room the list happened to have, and a program must not be
+// right by that luck; the address stays for a move the count cannot see. (Not seen: one element
+// removed before i and one added in the same method, in room the list had.) The V route's
+// ZList.placed / ZMap.placed, the same words.
+pub fn _zbr_placed_list(xs: anytype, i: i64, p: anytype, n: usize) void {
+    if (xs.len != n or i < 0 or @as(usize, @intCast(i)) >= xs.len or &xs[@intCast(i)] != p)
+        std.debug.panic("the list was grown or shrunk while a method ran on its element", .{});
+}
+// The map's: the count is what it was, the key is still there, and its value is where the
+// method's receiver was (a key removed and another added leaves the count and may still move it).
+pub fn _zbr_placed_map(m: anytype, k: anytype, p: anytype, n: anytype) void {
+    const q = m.getPtr(k);
+    if (m.count() != n or q == null or q.? != p)
+        std.debug.panic("the map's entry moved or was removed while a method ran on it", .{});
+}
 pub inline fn _zbr_set(xs: anytype, i: i64, v: std.meta.Elem(@TypeOf(xs))) void {
     if (i < 0 or @as(usize, @intCast(i)) >= xs.len)
         std.debug.panic("index out of range: {d} (length {d})", .{ i, xs.len });

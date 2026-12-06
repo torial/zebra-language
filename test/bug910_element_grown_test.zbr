@@ -1,0 +1,21 @@
+# BUG-910: a method on an element of a list that grows the same list (here through a module
+# var) held a receiver into storage the list then left: its write was lost and, on the Zig
+# route, it read freed memory. Both routes now stop after the method with a named trap,
+# before anything is printed. The control is test/bug910_element_kept_test.zbr.
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        var i: int = 0
+        while i < 50
+            gl.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    var r = gl[0].m(5)
+    print("${r} ${gl[0].x} ${gl.count()}")

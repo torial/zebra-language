@@ -1,0 +1,59 @@
+# BUG-910's control: methods on elements that leave their own container in place -- another
+# list grown, another element or entry written, a raise that touched nothing -- run as before
+# on both routes. (v_check's element-moved row runs the same program.)
+var gl: List(Pt) = List(Pt)()
+var other: List(Pt) = List(Pt)()
+var gm: HashMap(str, Pt) = HashMap(str, Pt)()
+
+struct Pt
+    var x: int
+
+    # grows ANOTHER list: this element's own list is not touched
+    def growOther(d: int): int
+        var i: int = 0
+        while i < 50
+            other.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        return .x
+
+    # writes ANOTHER element of its own list: no element added, none removed
+    def pokeNext(d: int): int
+        gl[1] = Pt(40)
+        .x = .x + d
+        return .x
+
+    # writes ANOTHER entry of its own map: no key added, none removed
+    def pokeOther(d: int): int
+        gm["b"] = Pt(100)
+        .x = .x + d
+        return .x
+
+    # raises having touched nothing
+    def refuse(d: int): int throws
+        if d < 0
+            raise "negative"
+        .x = .x + d
+        return .x
+
+def main()
+    gl.add(Pt(1))
+    gl.add(Pt(2))
+    gl.add(Pt(3))
+    # k1: 1 + 5, and fifty in the other list
+    var r1 = gl[0].growOther(5)
+    print("k1 ${r1} ${gl[0].x} ${other.count()}")
+    # k2: 6 + 1; the neighbour is 40; three elements still
+    var r2 = gl[0].pokeNext(1)
+    print("k2 ${r2} ${gl[0].x} ${gl[1].x} ${gl.count()}")
+    # k3: a map's entry: 1 + 4; the other entry is 100; two keys still
+    gm["a"] = Pt(1)
+    gm["b"] = Pt(2)
+    var r3 = gm["a"].pokeOther(4)
+    var a3 = gm["a"]
+    var b3 = gm["b"]
+    print("k3 ${r3} ${a3.x} ${b3.x} ${gm.count()}")
+    # k4: a raise that changed nothing, caught: -9, and the element is 40 still
+    var r4 = gl[1].refuse(-1) catch -9
+    print("k4 ${r4} ${gl[1].x}")
+    print("element_place_kept: OK")

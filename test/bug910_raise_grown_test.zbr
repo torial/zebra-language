@@ -1,0 +1,19 @@
+# BUG-910: a method that grows its own list and then RAISES is checked before its error goes
+# on: the trap wins over the error, so the `catch` never runs.
+var gl: List(Pt) = List(Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int throws
+        var i: int = 0
+        while i < 50
+            gl.add(Pt(0))
+            i = i + 1
+        .x = .x + d
+        raise "after"
+
+def main()
+    gl.add(Pt(1))
+    var r = gl[0].m(5) catch -1
+    print("${r} ${gl[0].x} ${gl.count()}")

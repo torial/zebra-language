@@ -1,0 +1,17 @@
+# BUG-910, the map's: a method on a map entry that removes its own key stops after the method
+# with the map's trap, before anything is printed.
+var gm: HashMap(str, Pt) = HashMap(str, Pt)()
+
+struct Pt
+    var x: int
+
+    def m(d: int): int
+        gm.remove("a")
+        .x = .x + d
+        return .x
+
+def main()
+    gm["a"] = Pt(1)
+    gm["b"] = Pt(2)
+    var r = gm["a"].m(5)
+    print("${r} ${gm.count()}")
