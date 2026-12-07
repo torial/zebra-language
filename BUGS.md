@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-921. Next new bug: BUG-922.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-923. Next new bug: BUG-924.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -45,6 +45,48 @@
 > measured in.
 
 ---
+
+### BUG-923: a generic class whose type parameter is never used passes `-c` and fails inside zig
+
+- **Status:** OPEN (found 2026-12-06 by Opus while probing BUG-922; dev compiler `1.0.0-dev`,
+  `5474346`).
+- **Repro:** `class Box(T)` / `var n: int = 0`, and `main` does `var b = Box(int)()` /
+  `print(b.n)`. `zebra -c` exits 0; the build fails inside zig: `unusedT.zig:13:29: error: unused
+  function parameter` -- the `T` of the emitted type function, which nothing in the body names.
+- **Why it matters beyond the toy:** BUG-922's Python spelling produces exactly this shape, so a
+  user who follows the first error's advice (`Dog(int)()`) lands on a Zig diagnostic about code
+  they never wrote.
+- **Control when fixing:** the repro builds and prints `0` (discard the parameter in the emit,
+  `_ = T;`, or refuse an unused type parameter at `-c` naming it -- either is defensible, the
+  first matches how an unused fn parameter is treated); a `Box(T)` that uses `T` in a field is
+  unchanged.
+
+### BUG-922: Python's inheritance spelling `class Dog(Animal)` is read as a generic class -- SILENT when `Dog` is not constructed
+
+- **Status:** OPEN (found 2026-12-06 by Opus writing the "Surprises worth knowing first"
+  section of zebralang.org's Python page; dev compiler `1.0.0-dev`, `5474346`).
+- **Repro:** `class Animal` with `var name: str = "rex"`, then `class Dog(Animal)` with a
+  method. The parenthesised name is parsed as a TYPE PARAMETER called `Animal`, shadowing the
+  class. Three outcomes, none of which says "no inheritance":
+  1. If `Dog` is never constructed: `zebra -c` passes and the program runs. The intended parent
+     is silently ignored.
+  2. If `Dog`'s method uses the parent's field (`print("${name} says woof")`):
+     `error: undefined name: 'name'` at the use.
+  3. If `main` does `Dog().bark()`: `` `Dog` is a generic class: pass its type argument(s)
+     first, `Dog(int)(...)` ``. Following that advice reaches BUG-923 (a zig error).
+- **Contrast:** `class Dog extends Animal` is refused at the declaration with the right message:
+  "Zebra has no class inheritance: share behaviour with a mixin (`class Dog adds Barking`) and get
+  polymorphism from an interface (`class Dog implements Animal`) -- QUICKSTART §5, §16, §17". The
+  Python spelling is the one a Python programmer will actually type, and zebralang.org's Python
+  page lists it.
+- **Fix direction:** a type parameter whose name is a type already declared (class, struct,
+  interface, union, alias) in scope is refused at the declaration with the `extends` message,
+  plus "`(Animal)` after a class name declares a type parameter, not a parent". Type parameters
+  conventionally being single capitals, a refusal would not touch real generic code; measure over
+  the corpus, zebra-ide and the GameEngine first.
+- **Control when fixing:** all three outcomes above refused at the `class Dog(Animal)` line;
+  `class Box(T)` with no type named `T` in scope, and a generic class whose parameter shares a
+  name with a type in ANOTHER module that is not imported, still accepted.
 
 ### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
 
