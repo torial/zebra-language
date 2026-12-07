@@ -23,6 +23,29 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** Python's inheritance spelling `class Dog(Animal)` is refused at the declaration when
+  `Animal` is a type of the module, with the inheritance message `extends` already gets (BUG-914,
+  BUG-922). It was read as a type PARAMETER named `Animal`: silent when `Dog` was never built,
+  otherwise an "undefined name" for the parent's field or "pass its type argument(s)". Measured over
+  3,402 files of this repo, zebra-ide and the GameEngine first: none refused.
+- **Changed:** a def declared to return a value whose body can reach its end without `return` is
+  refused by `zebra -c` and listed by `zebra diagnostics` (so the editor shows it), not only by a
+  build (BUG-918). The analysis refuses only what zig also refuses; measured over 3,429 files: none
+  refused that builds.
+- **Changed:** `elif` at the start of a statement is refused with "there is no `elif` in Zebra:
+  write `else if`" (BUG-915); it pointed at the condition and asked for a missing operator.
+  A variable named `elif` is unaffected.
+- **Fixed:** a generic class whose type parameter nothing names builds (BUG-923); it failed inside
+  zig, "unused function parameter".
+- **Fixed:** `for k, _ in m`, `for _, v in m`, `for _, _ in m` and a tuple-list loop with a `_`
+  build (BUG-908); zig refused `const _ = ...`.
+- **Fixed:** a counted loop with a `uint` bound builds (BUG-885); a bound past int's range traps.
+- **Fixed:** an expression lambda declared to return a `sig` whose body is a lambda
+  (`def(a: int): IntFn = def(b: int): int = a * 10 + b`) builds (BUG-884); it failed inside zig.
+- **Fixed:** `zebra lsp` is listed in `--help` and in docs/SURFACE.md (BUG-916).
+- **Docs:** QUICKSTART §1.5's "Loud" table quotes the messages the compiler prints today, each a
+  `-c` error (BUG-917).
+
 - **Fixed:** a `mixin` and an `extend` declaration carry their source position, so a refusal that
   names one -- the V route's "mixin Tagged", "an extend declaration" -- points at the line it is
   declared on rather than `file.zbr:0`. Found by Fable. `cli-surface` pins both and that no refusal

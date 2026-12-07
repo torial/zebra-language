@@ -342,10 +342,12 @@ class Resolver
     def resolveTopDecl(decl: PNode) throws
         branch decl
             on PNode.class_ as c
+                .checkTypeParamNames(c.name, "class", c.type_params, c.line, c.col)
                 .this_kind = 1
                 .enterClass(c.name, c.members, c.type_params, c.mixins)?
                 .this_kind = 0
             on PNode.struct_ as s
+                .checkTypeParamNames(s.name, "struct", s.type_params, s.line, s.col)
                 .this_kind = 2
                 .enterClass(s.name, s.members, s.type_params, s.mixins)?
                 .this_kind = 0
@@ -412,6 +414,30 @@ class Resolver
         .class_scope = HashMap()
         .method_scope = HashMap()
         .ns_scope = saved
+
+    # BUG-914/922: `class Dog(Animal)` is Python's inheritance spelling, and Zebra reads the
+    # parenthesised name as a TYPE PARAMETER -- a fresh name that hides the class `Animal`.
+    # It passed `-c` silently when `Dog` was never built, and otherwise produced errors that
+    # never said "inheritance" (an undefined field, "pass its type argument(s)", then a zig
+    # error, BUG-923). A type parameter that reuses the name of a type declared in this module
+    # is never what was meant, so it is refused at the declaration. A type that reaches the
+    # module only through `use ... exposing` is not seen here (its kind is unknown).
+    def checkTypeParamNames(owner: str, what: str, type_params: List(str), line: int, col: int)
+        for tp in type_params
+            var tp_name: str = tp
+            var bar: int = tp.indexOf("|")
+            if bar >= 0
+                tp_name = tp.substring(0, bar)
+            if .top_lines.get("type:" + tp_name) as tline
+                var tat: str = ""
+                if tline > 0
+                    tat = " on line " + tline.toString()
+                var msg: str = "`" + owner + "(" + tp_name + ")` declares a type parameter named `" + tp_name + "`, which hides the type `" + tp_name + "` declared" + tat + " -- "
+                if what == "class"
+                    msg = msg + "Zebra has no class inheritance: share behaviour with a mixin (`class Dog adds Barking`) and get polymorphism from an interface (`class Dog implements Animal`) -- QUICKSTART §5, §16, §17"
+                else
+                    msg = msg + "a type parameter is a new name; pick one that is not a type of this module (conventionally a capital letter, `T`)"
+                .errors.add(ResolveError(.fmtErrAt(line, col, msg)))
 
     # Enter a class: collect all member names first, then resolve method bodies.
     # `members` is passed by value (shallow copy of the List header) - safe for

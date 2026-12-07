@@ -197,23 +197,26 @@ verified against the compiler, not recalled.
 
 ### Loud — these are compile errors, so the compiler catches them for you
 
+Every row is a front-end error: `zebra -c` and the editor report it, and the quoted message is
+what the compiler prints (re-derived 2026-12-07, BUG-917).
+
 | Python | Zebra | what you get if you write the Python |
 |---|---|---|
-| `1 if c else 2` | **`if(c, 1, 2)`** — call form | `error: expected ':', got 'else'` |
+| `1 if c else 2` | **`if(c, 1, 2)`** — call form | `` error: there is no `a if c else b` in Zebra: the conditional expression is the call form `if(c, a, b)` `` |
 | `len(s)` | `s.len` (a **field**, not a call) | `error: undefined name: 'len'` |
-| `elif` | `else if` | `error: unexpected end of input while parsing an expression` |
+| `elif` | `else if` | `` error: there is no `elif` in Zebra: write `else if` `` |
 | `range(3)` | `0..3` (stop is **exclusive**) | `error: undefined name: 'range'` |
 | `None` / `True` / `False` | `nil` / `true` / `false` | `error: undefined name: 'None'` |
 | `f"{x}"` | `"${x}"` | no `f` prefix exists |
-| `class Dog(Animal)` | `class Dog adds Barking` / `implements Animal` | `error: Zebra has no class inheritance` |
-| `s[::-1]` | `s.reverse()` | no step syntax |
-| `s[1:3]` | `s[1..3]` | `..` not `:` |
+| `class Dog(Animal)` | `class Dog adds Barking` / `implements Animal` | `` error: `Dog(Animal)` declares a type parameter named `Animal`, which hides the type `Animal` ... Zebra has no class inheritance `` |
+| `s[::-1]` | `s.reverse()` | no step syntax: `error: unexpected expression token: ':'` |
+| `s[1:3]` | `s[1..3]` | `..` not `:`: `error: expected ']', got ':'` |
 | `if x:` / `for x in xs:` | header, then indent — no colon | `error: a block header ends ... with no colon` |
 | `def f() -> T` | `def f(): T` | `error: the return type is written with a colon` |
 | `f"n={x}"` | `"n=${x}"` (every string interpolates) | `error: no \`f"..."\` prefix` |
 | `n == "3"` (int vs str) | convert one side | `error: cannot compare 'int' with 'str'` |
 | `xs.length` | `xs.len` / `xs.count()` | `error: 'List' has no property 'length'` |
-| `var x: int = None` | `var x: int? = nil` | `error: 'x' is declared int and cannot hold nil` |
+| `x: int = None` (an optional) | `var x: int? = nil` | `None` is `error: undefined name: 'None'`; with `nil`, `error: 'x' is declared int and cannot hold nil` |
 | `obj.methd()` (a typo) | the method the class has | `error: 'Counter' has no method 'methd' (methods: bump/value)` |
 | a `def f(): int` whose `if`/`else if` chain has no final `return` | end every path with `return` | `error: this def is declared to return int but can reach the end of its body without a \`return\`` |
 | 6-space or tab indentation | 4 spaces per level | `error: indentation is 6 space(s); Zebra indents by multiples of 4` |

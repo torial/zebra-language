@@ -1,0 +1,19 @@
+# BUG-884: an expression lambda declared to return a `sig`, whose body is itself a lambda,
+# failed inside zig -- the inner closure was returned as its own struct, not converted to
+# the sig's function value. A def and a block lambda returning a lambda already worked;
+# all three are pinned together.
+sig IntFn(n: int): int
+
+def adder(a: int): IntFn
+    return def(b: int): int = a + b
+
+def main()
+    var curry = def(a: int): IntFn = def(b: int): int = a * 10 + b
+    var c3 = curry(3)
+    var c5 = curry(5)
+    var add2 = adder(2)
+    var blk = def(a: int): IntFn
+        return def(b: int): int = a - b
+    var k = blk(9)
+    print("m7 ${c3(4)} ${c5(6)} ${add2(40)} ${k(1)}")
+    print("bug884: OK")

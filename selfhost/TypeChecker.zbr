@@ -12139,6 +12139,96 @@ def checkGeneratorStmts(stmts: List(Stmt), file: str, ctx: InferCtx)
             else
                 pass
 
+# BUG-918: can a body reach its end without returning? It must not refuse what zig
+# accepts, so every shape it is not sure of counts as ENDING the body (no refusal, as
+# before): a `branch` whose arms all end, `while true`, a statement-level try, `with`,
+# `in`, `allocate`. It refuses only what is sure to fall off: a body with no ending
+# statement, an `if` with no `else` (or an arm that falls off), a loop whose condition is
+# not the literal `true`, any other statement.
+def stmtsFallOff(ss: List(Stmt)): bool
+    for s in ss
+        if stmtEnds(s)
+            return false
+    return true
+
+def stmtEnds(s: Stmt): bool
+    branch s
+        on Stmt.return_
+            return true
+        on Stmt.raise_
+            return true
+        on Stmt.if_ as si
+            if si.else_stmts as si_else
+                if stmtsFallOff(si.then_stmts) or stmtsFallOff(si_else)
+                    return false
+                for sei in si.else_ifs
+                    if stmtsFallOff(sei.stmts)
+                        return false
+                return true
+            # no `else`: only a literal-true condition (zig knows it at compile time) ends
+            if si.cond is Expr.bool_lit as si_b
+                return si_b.value and si.else_ifs.len == 0 and not stmtsFallOff(si.then_stmts)
+            return false
+        on Stmt.while_ as sw
+            if sw.cond is Expr.bool_lit as sw_b
+                return sw_b.value
+            return false
+        on Stmt.for_in
+            return false
+        on Stmt.for_num
+            return false
+        on Stmt.branch_ as sb
+            for sbc in sb.cases
+                if stmtsFallOff(sbc.stmts)
+                    return false
+            if sb.else_ as sb_else
+                if stmtsFallOff(sb_else)
+                    return false
+            return true
+        on Stmt.assert_ as sa
+            if sa.cond is Expr.bool_lit as sa_b
+                return not sa_b.value
+            return false
+        on Stmt.expr as se
+            return exprNeverReturns(se)
+        on Stmt.try_catch
+            return true
+        on Stmt.with_
+            return true
+        on Stmt.in_scope
+            return true
+        on Stmt.allocate_
+            return true
+        else
+            return false
+
+# `sys.exit(n)` -- emitted as the runtime's `noreturn` `_zbr_exit`. A `zig"..."` literal
+# may itself `return` (test/ziglit_param_test.zbr), and its text is not analysed, so it
+# counts as ending the body.
+def exprNeverReturns(e: Expr): bool
+    if e is Expr.zig_lit
+        return true
+    if e is Expr.call as ec
+        if ec.callee is Expr.member as ecm
+            if ecm.member == "exit"
+                if ecm.object is Expr.ident as eco
+                    return eco.name == "sys"
+    return false
+
+def returnRefShow(tr: TypeRef): str
+    if tr is TypeRef.named as trn
+        return trn.name
+    if tr is TypeRef.nilable as trq
+        return returnRefShow(trq) + "?"
+    if tr is TypeRef.generic as trg
+        var gargs: str = ""
+        for ga in trg.args
+            if gargs != ""
+                gargs = gargs + ", "
+            gargs = gargs + returnRefShow(ga)
+        return trg.name + "(" + gargs + ")"
+    return "a value"
+
 def checkDecl(decl: Decl, file: str, ctx: InferCtx, tc_result: TcResult)
     branch decl
         on Decl.method as dm
@@ -12191,6 +12281,13 @@ def checkDecl(decl: Decl, file: str, ctx: InferCtx, tc_result: TcResult)
                 checkStmts(dm_stmts, file, ctx)
                 if ctx.current_yield_type != nil
                     checkGeneratorStmts(dm_stmts, file, ctx)
+                else if dm.return_type as fo_rt
+                    # BUG-918: a body that can reach its end without `return` was reported
+                    # only by a build (zig's error, reworded in main.zbr), so `-c` and the
+                    # editor passed it. The analysis is conservative: it refuses only a
+                    # fall-off it is sure zig also sees (stmtsFallOff).
+                    if not (fo_rt is TypeRef.void_) and not dm.mods.is_extern and stmtsFallOff(dm_stmts)
+                        ctx.addErr(file, dm.span.line, dm.span.col, "this def is declared to return " + returnRefShow(fo_rt) + " but can reach the end of its body without a `return` -- every path needs one")
                 ctx.scope = md_scope
                 ctx.withYieldType(nil)
                 ctx.setParamsHere(" ")

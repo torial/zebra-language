@@ -1,4 +1,5 @@
 #!/usr/bin/env python3
+# pins: BUG-916 the CLI section is derived from main.zbr's usage text and diffed against docs/SURFACE.md; dropping `zebra lsp` from --help fails it
 """surface_inventory.py -- THE STABLE SURFACE, derived from the compiler, diffed by a gate.
 
 WHY. NEXT_STEPS_to_1.0 §15 says 1.0 "locks the API surface with a stability promise" and

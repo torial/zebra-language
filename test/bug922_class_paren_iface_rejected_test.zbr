@@ -1,0 +1,10 @@
+# BUG-922: the same Python spelling where the parent is an INTERFACE -- still a type
+# parameter hiding a type of this module, still refused at the declaration.
+interface Animal
+    def speak(): str
+
+class Dog(Animal)
+    var legs: int = 4
+
+def main()
+    print("never reached")

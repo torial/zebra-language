@@ -1,0 +1,10 @@
+# BUG-915 control: `elif` is an ordinary name. As a variable -- declared, assigned, read,
+# passed -- it is untouched by the refusal of Python's `elif cond`.
+def show(elif: int): int
+    return elif * 10
+
+def main()
+    var elif = 1
+    elif = elif + 1
+    print("elif ${elif} ${show(elif)}")
+    print("bug915: OK")

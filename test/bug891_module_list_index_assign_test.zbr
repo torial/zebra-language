@@ -1,0 +1,13 @@
+# BUG-891: an index assignment to a MODULE-level List failed inside zig (`_zbr_set` was
+# handed the list rather than its items). Found fixed on 2026-12-07 -- the place-kind
+# fallback to inference (BUG-912) covers a module var -- and pinned here, with a compound
+# assignment and a local list beside it.
+var gl: List(int) = [1, 2, 3]
+
+def main()
+    gl[0] = 5
+    gl[2] += 10
+    var xs = [7, 8]
+    xs[1] = 9
+    print("gl ${gl[0]} ${gl[1]} ${gl[2]} ${xs[1]}")
+    print("bug891: OK")

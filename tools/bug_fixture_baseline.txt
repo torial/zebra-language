@@ -142,3 +142,4 @@
 710	PINNED OUTSIDE THIS REPO by zebra-sprocket/probe_depth2.zbr: the positive path needs the sprocket fork's sqlite3.c, which no gate here links
 855	a refused `--target v` emit: exit 1, no file, the verdict last -- a CLI property of one route; PINNED BY GATE v-check row refused-emit (--v) + cli-surface (`--partial` off its route)
 857	`--target v --output-dir` -- a CLI property of one route; PINNED BY GATE v-check row refused-emit (--v)
+917	QUICKSTART §1.5 Loud table quoted stale messages -- documentation; no .zbr can pin a doc's wording. Rows re-derived from `zebra -c` 2026-12-07; the messages new that day are pinned by the 914/915/918 smoke_tc_fail fixtures. A row-by-row checker is the real pin (proposed, not built)

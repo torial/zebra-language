@@ -14,7 +14,7 @@ named in the tool's header; what it cannot see is listed there too.
 
 `cue init` `cue toString` `cue equals` `cue hash` `cue compare` `cue iter` `cue next` `cue begin` `cue end` `cue plus` `cue minus` `cue times` `cue div` `cue rem` `cue negate` `cue rplus` `cue rminus` `cue rtimes` `cue rdiv` `cue rrem` `cue plusAssign` `cue minusAssign` `cue timesAssign` `cue divAssign` `cue remAssign` `cue at` `cue set`
 
-## Command forms (50)
+## Command forms (51)
 
 - `zebra <source.zbr>`
 - `zebra repl`
@@ -62,6 +62,7 @@ named in the tool's header; what it cannot see is listed there too.
 - `zebra check <file.zbr>`
 - `zebra types <file.zbr>`
 - `zebra diagnostics <file.zbr>`
+- `zebra lsp`
 - `zebra fmt <file.zbr>`
 - `zebra fmt --check <file.zbr>`
 - `zebra fmt --print <file.zbr>`

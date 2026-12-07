@@ -6677,6 +6677,12 @@ struct Generator
         for gtp in n.type_params
             gx = gx + gtp.name + " "
         var ig  = ig3.withDeclNames(n.members, gx)
+        # BUG-923: zig refuses a type function whose `comptime T: type` nothing names
+        # ("unused function parameter"), and refuses `_ = T;` when something does
+        # ("pointless discard"). A private container constant is a use either way and is
+        # never referenced. It goes first: zig allows no declaration between fields.
+        for utp in n.type_params
+            ig.line("const _zbr_tp_${utp.name} = ${utp.name};")
         ig.line("_type_tag: u64 = _ttag_${n.name},")
         for decl in all_members
             if decl is Decl.var_ as fld
@@ -12917,20 +12923,26 @@ struct Generator
                 bg.for_else_label = label!
             wg.writeIndent()
             wg.w.emit("while (_it_" + kname + ".next()) |_ent_" + kname + "| {\n")
-            bg.writeIndent()
-            bg.w.emit("const " + binderName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
-            if not nameUsedInStmts(kname, fi.stmts)
+            # BUG-908: a `_` binder binds nothing -- `const _ = ...` is not zig.
+            if kname != "_"
                 bg.writeIndent()
-                bg.w.emit("_ = " + binderName(kname) + ";\n")
+                bg.w.emit("const " + binderName(kname) + " = _ent_" + kname + ".key_ptr.*;\n")
+                if not nameUsedInStmts(kname, fi.stmts)
+                    bg.writeIndent()
+                    bg.w.emit("_ = " + binderName(kname) + ";\n")
             # Mark key as string when iterating HashMap(str, V) — needed for print format.
             if fi.iter is Expr.ident as hm_iter_id
                 if bg.localIsHashMapStrKey(hm_iter_id.name)
                     bg.str_params.add(kname)
-            bg.writeIndent()
-            bg.w.emit("const " + binderName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
-            if not nameUsedInStmts(vname, fi.stmts)
+            if kname == "_" and vname == "_"
                 bg.writeIndent()
-                bg.w.emit("_ = " + binderName(vname) + ";\n")
+                bg.w.emit("_ = _ent_" + kname + ";\n")          # nothing else reads the capture
+            if vname != "_"
+                bg.writeIndent()
+                bg.w.emit("const " + binderName(vname) + " = _ent_" + kname + ".value_ptr.*;\n")
+                if not nameUsedInStmts(vname, fi.stmts)
+                    bg.writeIndent()
+                    bg.w.emit("_ = " + binderName(vname) + ";\n")
             # Mark value as string when iterating HashMap(K, str).
             if fi.iter is Expr.ident as hm_iter_id2
                 if bg.localIsHashMapStrVal(hm_iter_id2.name)
@@ -13442,7 +13454,18 @@ struct Generator
         genExpr(fi.iter)
         w.emit(".items) |" + tup_name + "| {\n")
         var i = 0
+        var all_discarded = true
+        for dvn in fi.vars
+            if dvn != "_"
+                all_discarded = false
+        if all_discarded
+            ig.writeIndent()
+            ig.w.emit("_ = " + tup_name + ";\n")
         for vname in fi.vars
+            # BUG-908: a `_` binder binds nothing -- `const _ = ...` is not zig.
+            if vname == "_"
+                i = i + 1
+                continue
             ig.writeIndent()
             ig.w.emit("const " + binderName(vname) + " = " + tup_name + ".@\"" + i.toString() + "\";\n")
             if not nameUsedInStmts(vname, fi.stmts)
@@ -13973,6 +13996,18 @@ struct Generator
         if pushed352
             active_loop_vars.removeOne(fn_.var_)
 
+    # BUG-885: the loop variable is an i64, and a `uint` (u64) bound does not coerce to it --
+    # zig refused "expected type 'i64', found 'u64'". The bound is converted; @intCast traps a
+    # value past i64's range (a safe build, and --release since BUG-667). Narrower unsigned
+    # types coerce by themselves.
+    def genLoopBound(e: Expr)
+        if .assertOperandKind(e) == "uint"
+            w.emit("@as(i64, @intCast(")
+            genExpr(e)
+            w.emit("))")
+        else
+            genExpr(e)
+
     def genForNumBody(fn_: StmtForNum)
         var ig = indented()
         # Nested loops must not inherit the enclosing for-else label.
@@ -13983,16 +14018,16 @@ struct Generator
         w.emit("{\n")
         ig.writeIndent()
         ig.w.emit("var " + binderName(fn_.var_) + ": i64 = ")
-        genExpr(fn_.start)
+        .genLoopBound(fn_.start)
         ig.w.emit(";\n")
         ig.writeIndent()
         ig.w.emit("const _stop_" + fn_.var_ + ": i64 = ")
-        genExpr(fn_.stop_)
+        .genLoopBound(fn_.stop_)
         ig.w.emit(";\n")
         if fn_.step != nil
             ig.writeIndent()
             ig.w.emit("const _step_" + fn_.var_ + ": i64 = ")
-            ig.genExpr(fn_.step!)
+            ig.genLoopBound(fn_.step!)
             ig.w.emit(";\n")
         var step_clause = " += 1"
         if fn_.step != nil
@@ -23703,7 +23738,14 @@ struct Generator
                                 w.emit(binderName(ulp.name))
                             w.emit(";")
                     w.emit(" return ")
-                    lg.genExpr(ex)
+                    # BUG-884: a lambda declared to return a `sig` (`def(a: int): IntFn = def(b) ...`)
+                    # returns a FUNCTION VALUE, which is converted into the sig's representation
+                    # as any value flowing into a sig slot is -- the inner closure reached zig
+                    # as its own struct ("expected `_ZbrFn(fn (i64) i64)`, found ...call__struct").
+                    if lam.return_type != nil and isSigTypeRef(lam.return_type!)
+                        lg.genSigValue(ex)
+                    else
+                        lg.genExpr(ex)
                     w.emit(";")
                 on LambdaBody.stmts as ss
                     w.emit("\n")

@@ -1,7 +1,7 @@
 <!-- doc-status: historical -->
 # Zebra Compiler — Bug Tracker (Open)
 
-**Last bug number generated: BUG-923. Next new bug: BUG-924.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
+**Last bug number generated: BUG-925. Next new bug: BUG-926.** (BUG-804 reserved 2026-11-18 for Fable's V-route entry: an expression lambda with no declared return type passed to a `sig` parameter is emitted with no return type. BUG-805 WITHDRAWN as a duplicate of BUG-778: its shape is added there.)
 
 > **Numbering correction 2026-08-05.** Two different bugs were both filed as
 > BUG-260 by sessions working in parallel. The query-param one below was filed
@@ -46,118 +46,30 @@
 
 ---
 
-### BUG-923: a generic class whose type parameter is never used passes `-c` and fails inside zig
+### BUG-925: `struct Tag(K)` is refused with "expected identifier, got 'Tag'"
 
-- **Status:** OPEN (found 2026-12-06 by Opus while probing BUG-922; dev compiler `1.0.0-dev`,
-  `5474346`).
-- **Repro:** `class Box(T)` / `var n: int = 0`, and `main` does `var b = Box(int)()` /
-  `print(b.n)`. `zebra -c` exits 0; the build fails inside zig: `unusedT.zig:13:29: error: unused
-  function parameter` -- the `T` of the emitted type function, which nothing in the body names.
-- **Why it matters beyond the toy:** BUG-922's Python spelling produces exactly this shape, so a
-  user who follows the first error's advice (`Dog(int)()`) lands on a Zig diagnostic about code
-  they never wrote.
-- **Control when fixing:** the repro builds and prints `0` (discard the parameter in the emit,
-  `_ = T;`, or refuse an unused type parameter at `-c` naming it -- either is defensible, the
-  first matches how an unused fn parameter is treated); a `Box(T)` that uses `T` in a field is
-  unchanged.
+- **Status:** OPEN (found 2026-12-07 by Opus while testing BUG-923's fix on a generic struct).
+- **Repro:** `struct Tag(K)` / `var k: int = 3`. `zebra -c`: `4:8: error: expected identifier, got
+  'Tag'`. Structs take no type parameters (only classes do), but the message names the struct's
+  own name as the unexpected token and says nothing about type parameters.
+- **Wanted:** "a struct takes no type parameters -- make it a `class Tag(K)` if it needs one", at
+  the `(`.
+- **Control when fixing:** a plain `struct Tag` and a generic `class Tag(K)` are unaffected.
 
-### BUG-922: Python's inheritance spelling `class Dog(Animal)` is read as a generic class -- SILENT when `Dog` is not constructed
+### BUG-924: `for a, b in xs` over a list of tuples whose type is INFERRED iterates (index, element) -- SILENT
 
-- **Status:** OPEN (found 2026-12-06 by Opus writing the "Surprises worth knowing first"
-  section of zebralang.org's Python page; dev compiler `1.0.0-dev`, `5474346`).
-- **Repro:** `class Animal` with `var name: str = "rex"`, then `class Dog(Animal)` with a
-  method. The parenthesised name is parsed as a TYPE PARAMETER called `Animal`, shadowing the
-  class. Three outcomes, none of which says "no inheritance":
-  1. If `Dog` is never constructed: `zebra -c` passes and the program runs. The intended parent
-     is silently ignored.
-  2. If `Dog`'s method uses the parent's field (`print("${name} says woof")`):
-     `error: undefined name: 'name'` at the use.
-  3. If `main` does `Dog().bark()`: `` `Dog` is a generic class: pass its type argument(s)
-     first, `Dog(int)(...)` ``. Following that advice reaches BUG-923 (a zig error).
-- **Contrast:** `class Dog extends Animal` is refused at the declaration with the right message:
-  "Zebra has no class inheritance: share behaviour with a mixin (`class Dog adds Barking`) and get
-  polymorphism from an interface (`class Dog implements Animal`) -- QUICKSTART §5, §16, §17". The
-  Python spelling is the one a Python programmer will actually type, and zebralang.org's Python
-  page lists it.
-- **Fix direction:** a type parameter whose name is a type already declared (class, struct,
-  interface, union, alias) in scope is refused at the declaration with the `extends` message,
-  plus "`(Animal)` after a class name declares a type parameter, not a parent". Type parameters
-  conventionally being single capitals, a refusal would not touch real generic code; measure over
-  the corpus, zebra-ide and the GameEngine first.
-- **Control when fixing:** all three outcomes above refused at the `class Dog(Animal)` line;
-  `class Box(T)` with no type named `T` in scope, and a generic class whose parameter shares a
-  name with a type in ANOTHER module that is not imported, still accepted.
-
-### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it
-
-- **Status:** OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;
-  dev compiler `1.0.0-dev`, `aeeb3e7`).
-- **Repro:** `def f(n: int): int` whose body is `if n > 0` / `return 1` / `else if n < 0` /
-  `return -1`, called from `main`. `zebra -c` exits 0; `zebra diagnostics` prints `[]`; a build
-  fails `q_noret.zbr:1: error: this def is declared to return int but can reach the end of its
-  body without a `return` -- every path needs one` (line, no column).
-- **Cause:** it is not a front-end check. The message is Zig's "function with non-void return
-  type implicitly returns", rewritten by `remapZigErrors` (main.zbr, BUG-410/568). So the editor
-  never shows it, and QUICKSTART §1.5 lists it among the "loud" errors that `-c` does not raise.
-- **Control when fixing:** the repro refused by `-c` and listed by `zebra diagnostics` at the
-  def; a chain ending in `else` with a `return` in every arm, a body ending in `raise`, and a
-  `while true` with no `break` all still accepted.
-
-### BUG-917: QUICKSTART §1.5's "Loud" table quotes messages the compiler no longer prints, and one row the compiler does not refuse
-
-- **Status:** OPEN (doc; found 2026-12-05 by Opus while writing zebralang.org's Python page,
-  checked row by row with `-c` on `aeeb3e7`).
-- **Stale rows:** `1 if c else 2` quotes `expected ':', got 'else'`; the compiler now prints
-  "there is no `a if c else b` in Zebra: the conditional expression is the call form
-  `if(c, a, b)`". `elif` quotes `unexpected end of input while parsing an expression`; the
-  compiler prints the BUG-915 message. `var x: int = None` quotes the int-cannot-hold-nil
-  message; with `None` the compiler says "undefined name: 'None'" (the quoted message is what
-  `= nil` gets).
-- **Wrong rows:** `class Dog(Animal)` claims "Zebra has no class inheritance"; it is accepted
-  (BUG-914). The missing-`return` row is raised by a build, not by `-c` (BUG-918).
-- **Fix:** re-derive each row's quoted message from the compiler, and say which rows are
-  front-end (`-c`) errors and which appear only on a build.
-
-### BUG-916: `zebra lsp` is not in `--help`, and so not in docs/SURFACE.md's command forms
-
-- **Status:** OPEN (found 2026-12-05 by Opus listing 0.9.0's commands for the website; true on
-  `v0.9.0_zig0.17` and on `aeeb3e7`).
-- **Repro:** `zebra --help | grep -ci lsp` prints 0, while `zebra lsp` runs the server
-  (`lsp-smoke` and `lsp-workspace` gate it). `surface_inventory.py` derives command forms from
-  main.zbr's usage text, so the surface-freeze gate does not cover `lsp` either.
-- **Control when fixing:** `--help` lists `zebra lsp`; `surface_inventory.py --write` adds it to
-  SURFACE.md, and `--check` fails if the usage line is removed again.
-
-### BUG-915: `elif` is refused with a message that does not mention `else if`
-
-- **Status:** OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
-- **Repro:** `if n == 1` / `print("one")` / `elif n == 2` / `print("two")`. `zebra -c`:
-  ``zz_elif.zbr:5:10: error: `n` follows a complete statement on the same line -- one statement
-  per line (is an operator or a comma missing before it?)``. `elif` is read as a name, so the
-  error points at the condition and suggests a missing operator.
-- **Wanted:** the shape QUICKSTART §1.5's other Python habits get, e.g. "there is no `elif` in
-  Zebra: write `else if` (QUICKSTART §1.5)", at the `elif`. This is the habit a Python
-  programmer hits first.
-- **Control when fixing:** a variable named `elif` used as a value (`var elif = 1` / `print(elif)`)
-  stays legal if it is legal today; the message fires only for `elif` at the start of a line
-  after an `if` block.
-
-### BUG-914: `class Dog(Animal)` is accepted as a GENERIC class whose type parameter is named `Animal`, shadowing the class
-
-- **Status:** OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
-- **Repro** (`C:/Projects/.zebra-tmp/site/bugs/zz_inherit.zbr`): `class Animal` with a field,
-  then `class Dog(Animal)` with a field. `zebra -c` exits 0. Using it: `Dog()` is refused "`Dog`
-  is a generic class: pass its type argument(s) first", and `d.name` "'Dog' has no field
-  'name'". So the Python inheritance spelling is silently a different declaration, and the
-  errors that follow never mention inheritance.
-- **Parser.zbr:1792** already has the right message ("Zebra has no class inheritance: share
-  behaviour with a mixin ... and get polymorphism from an interface") but it does not fire for
-  this shape.
-- **Fix:** a class's type parameter that names an existing type (a class, struct, interface,
-  union, or a builtin) is refused with that message. A type parameter is a fresh name, so
-  shadowing a type is never what was meant.
-- **Control when fixing:** `class Box(T)` and `class Pair(K, V)` unchanged; `class Dog(Animal)`
-  refused at the parameter with the inheritance message.
+- **Status:** OPEN (found 2026-12-07 by Opus writing BUG-908's fixture).
+- **Repro:** `var pairs = [(1, "x"), (2, "y")]` / `for n, s in pairs` / `a += n` prints `1`: `n` is
+  the INDEX (0, 1), `s` the tuple. With `var pairs: List((int, str)) = [...]` the same loop
+  destructures and prints `3`. QUICKSTART §10 documents the condition ("inferred types do not
+  trigger destructuring"), but nothing tells the user which reading a loop got, and the checker
+  knows the element type is a tuple in both cases.
+- **Fix direction:** destructure whenever the element type is a tuple of the loop's arity (the
+  checker's `forInVarTypes` already types it), or, at least, refuse the ambiguous form at `-c`
+  naming both readings. Measure the corpus first: a loop that relies on the index reading of a
+  tuple list would change meaning.
+- **Control when fixing:** the repro prints `3` (or is refused naming the fix); `for i, x in xs`
+  over a list of ints is unchanged.
 
 ### BUG-913: `?` on a call to a builtin method that cannot fail passes `-c` and fails inside zig
 
@@ -199,15 +111,6 @@
   corpus and the compiler's own classes first.
 - **Control when fixing:** the repro refused at its field; the same class with `var name: str = ""`
   runs; a field every init sets is unchanged.
-
-### BUG-908: `for k, _ in m` (a discarded map value) passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-04 building BUG-867: the compiler's own Resolver.zbr wrote
-  `for sk, _ in seen`).
-- **Repro** (`C:/Projects/.zebra-tmp/b846/leak/l1.zbr`): `for k, _ in m` over a `HashMap(str, int)` emits `const _ =
-  _ent.value_ptr.*;` and zig refuses it ("'_' used as an identifier without @\"_\" syntax"). BUG-151
-  fixed the same shape for `var _ = ...`; the loop binding was not covered.
-- **Control when fixing:** the repro prints `2`; `for _, v in m` and a tuple loop with `_` build too.
 
 ### BUG-907: a method-level capture read inside a postfix catch within its own catch clause fails inside zig
 
@@ -327,13 +230,6 @@
   it is bound before a later effect like a read of changeable state.
 - **Control when fixing:** each prints the Zig route's line.
 
-### BUG-891: an index assignment `gl[0] = 5` to a MODULE-level List passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-03 by Fable on 96f4c4c).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z1/`): zig error in `_zbr_set` (`std.meta.Elem` on `*array_list.Aligned(i64,null)`).
-  The V route prints 5; `gl.set(0, 5)` works on both routes, and a LOCAL list takes `xs[0] = 5`.
-- **Control when fixing:** the repro prints 5 on the Zig route.
-
 ### BUG-888: a chained comparison whose last operand is a `bool` passes `-c` and fails inside zig
 
 - **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
@@ -350,19 +246,6 @@
   `box()` twice and `at()` four times. A field target (`box(b).v += 4`) is read once.
 - **Control when fixing:** each call in a compound target runs once (counted in the fixture), and
   the stored value is unchanged.
-
-### BUG-885: a counted loop whose bound is a `uint` passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t71_uintfor/`): zig "expected type 'i64', found 'u64'". The V route prints `u1 6`.
-- **Control when fixing:** the repro prints `u1 6` on the Zig route.
-
-### BUG-884: a lambda whose expression is a lambda passes `-c` and fails inside zig
-
-- **Status:** OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
-- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t70_curry/`): zig "expected type '_ZbrFn(fn (i64) i64)', found ...call__struct".
-  The V route prints `m7 34 56`.
-- **Control when fixing:** the repro prints `m7 34 56` on the Zig route.
 
 ### BUG-880: tuple `==` is refused inside zig on the Zig route
 

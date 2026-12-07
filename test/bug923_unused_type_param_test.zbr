@@ -1,0 +1,30 @@
+# BUG-923: a generic class whose type parameter nothing names failed inside zig
+# ("unused function parameter"). It builds now; classes that do use their parameters
+# are unchanged (a discard of a used parameter is a different zig error).
+
+class Marker(T)
+    var n: int = 7
+
+class Box(T)
+    var items: List(T) = List(T)()
+    def add(x: T)
+        .items.add(x)
+
+class Pair(K, V)
+    var k: K
+    var v: V
+    cue init(k: K, v: V)
+        .k = k
+        .v = v
+
+def main()
+    var m = Marker(int)()
+    var ms = Marker(str)()
+    print("marker ${m.n} ${ms.n}")
+    var b = Box(int)()
+    b.add(4)
+    b.add(5)
+    print("box ${b.items.len} ${b.items[1]}")
+    var p = Pair(str, int)("a", 2)
+    print("pair ${p.k}${p.v}")
+    print("bug923: OK")

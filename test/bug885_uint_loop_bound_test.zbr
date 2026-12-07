@@ -1,0 +1,20 @@
+# BUG-885: a counted loop's variable is an int, and a `uint` bound failed inside zig
+# ("expected type 'i64', found 'u64'"). The bound is converted (a value past int's range
+# traps). An int bound is unchanged.
+def wide(): uint
+    return 6
+
+def main()
+    var n = 0
+    for i in 0..wide()
+        n = n + 1
+    var lo: uint = 2
+    var hi: uint = 9
+    var sum = 0
+    for j in lo..hi
+        sum = sum + j
+    var k = 0
+    for i in 0..10
+        k = k + i
+    print("u1 ${n} ${sum} ${k}")
+    print("bug885: OK")

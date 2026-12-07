@@ -1,0 +1,12 @@
+# BUG-914: Python's inheritance spelling `class Dog(Animal)` declared a type PARAMETER
+# named `Animal` that hid the class. It passed -c when `Dog` was never built. Refused at
+# the declaration with the inheritance message (the `extends` spelling's message).
+class Animal
+    var name: str = "rex"
+
+class Dog(Animal)
+    def bark()
+        print("woof")
+
+def main()
+    print("never reached")

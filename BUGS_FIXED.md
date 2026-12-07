@@ -6,6 +6,159 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-884: a lambda whose expression is a lambda passes `-c` and fails inside zig -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** an expression lambda whose declared return type is a `sig` emits its body through `genSigValue` (`.from(...)`), as any value flowing into a sig slot is. A def and a block lambda returning a lambda already worked. Fixture `test/bug884_lambda_returns_lambda_test.zbr` (all three shapes); red on bfab888's compiler at line 11 with the ticket's zig error.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t70_curry/`): zig "expected type '_ZbrFn(fn (i64) i64)', found ...call__struct".
+  The V route prints `m7 34 56`.
+- **Control when fixing:** the repro prints `m7 34 56` on the Zig route.
+
+### BUG-914: `class Dog(Animal)` is accepted as a GENERIC class whose type parameter is named `Animal`, shadowing the class -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `Resolver.checkTypeParamNames` refuses a class type parameter that reuses the name of a type declared in the module (class, struct, interface, union, enum, sig), at the class, with the `extends` refusal's inheritance message. Measured first over 3,402 files (this repo, zebra-ide, GameEngine `bac7b05`): 41 generic class declarations, none refused but the two new fixtures. A type reached only through `use ... exposing` is not seen (its kind is unknown there). Fixture `test/bug914_class_paren_parent_rejected_test.zbr`; red on the N-1 anchor (`-c` exit 0).
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
+- **Repro** (`C:/Projects/.zebra-tmp/site/bugs/zz_inherit.zbr`): `class Animal` with a field,
+  then `class Dog(Animal)` with a field. `zebra -c` exits 0. Using it: `Dog()` is refused "`Dog`
+  is a generic class: pass its type argument(s) first", and `d.name` "'Dog' has no field
+  'name'". So the Python inheritance spelling is silently a different declaration, and the
+  errors that follow never mention inheritance.
+- **Parser.zbr:1792** already has the right message ("Zebra has no class inheritance: share
+  behaviour with a mixin ... and get polymorphism from an interface") but it does not fire for
+  this shape.
+- **Fix:** a class's type parameter that names an existing type (a class, struct, interface,
+  union, or a builtin) is refused with that message. A type parameter is a fresh name, so
+  shadowing a type is never what was meant.
+- **Control when fixing:** `class Box(T)` and `class Pair(K, V)` unchanged; `class Dog(Animal)`
+  refused at the parameter with the inheritance message.
+
+### BUG-922: Python's inheritance spelling `class Dog(Animal)` is read as a generic class -- SILENT when `Dog` is not constructed -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** Same fix as BUG-914 (the two entries are one defect, found twice). `class Dog(Animal)` with `Animal` an interface is refused the same way. Fixture `test/bug922_class_paren_iface_rejected_test.zbr`; red on the N-1 anchor.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-06 by Opus writing the "Surprises worth knowing first"
+  section of zebralang.org's Python page; dev compiler `1.0.0-dev`, `5474346`).
+- **Repro:** `class Animal` with `var name: str = "rex"`, then `class Dog(Animal)` with a
+  method. The parenthesised name is parsed as a TYPE PARAMETER called `Animal`, shadowing the
+  class. Three outcomes, none of which says "no inheritance":
+  1. If `Dog` is never constructed: `zebra -c` passes and the program runs. The intended parent
+     is silently ignored.
+  2. If `Dog`'s method uses the parent's field (`print("${name} says woof")`):
+     `error: undefined name: 'name'` at the use.
+  3. If `main` does `Dog().bark()`: `` `Dog` is a generic class: pass its type argument(s)
+     first, `Dog(int)(...)` ``. Following that advice reaches BUG-923 (a zig error).
+- **Contrast:** `class Dog extends Animal` is refused at the declaration with the right message:
+  "Zebra has no class inheritance: share behaviour with a mixin (`class Dog adds Barking`) and get
+  polymorphism from an interface (`class Dog implements Animal`) -- QUICKSTART §5, §16, §17". The
+  Python spelling is the one a Python programmer will actually type, and zebralang.org's Python
+  page lists it.
+- **Fix direction:** a type parameter whose name is a type already declared (class, struct,
+  interface, union, alias) in scope is refused at the declaration with the `extends` message,
+  plus "`(Animal)` after a class name declares a type parameter, not a parent". Type parameters
+  conventionally being single capitals, a refusal would not touch real generic code; measure over
+  the corpus, zebra-ide and the GameEngine first.
+- **Control when fixing:** all three outcomes above refused at the `class Dog(Animal)` line;
+  `class Box(T)` with no type named `T` in scope, and a generic class whose parameter shares a
+  name with a type in ANOTHER module that is not imported, still accepted.
+
+### BUG-923: a generic class whose type parameter is never used passes `-c` and fails inside zig -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** A generic class's type function opens with `const _zbr_tp_T = T;` per parameter -- a use of `T` whether or not the body names it (`_ = T;` would be a "pointless discard" where it does), placed before the fields because zig allows no declaration between them. Fixture `test/bug923_unused_type_param_test.zbr` (an unused parameter beside two classes that use theirs); red on the N-1 anchor ("unused function parameter").
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-06 by Opus while probing BUG-922; dev compiler `1.0.0-dev`,
+  `5474346`).
+- **Repro:** `class Box(T)` / `var n: int = 0`, and `main` does `var b = Box(int)()` /
+  `print(b.n)`. `zebra -c` exits 0; the build fails inside zig: `unusedT.zig:13:29: error: unused
+  function parameter` -- the `T` of the emitted type function, which nothing in the body names.
+- **Why it matters beyond the toy:** BUG-922's Python spelling produces exactly this shape, so a
+  user who follows the first error's advice (`Dog(int)()`) lands on a Zig diagnostic about code
+  they never wrote.
+- **Control when fixing:** the repro builds and prints `0` (discard the parameter in the emit,
+  `_ = T;`, or refuse an unused type parameter at `-c` naming it -- either is defensible, the
+  first matches how an unused fn parameter is treated); a `Box(T)` that uses `T` in a field is
+  unchanged.
+
+### BUG-915: `elif` is refused with a message that does not mention `else if` -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `Parser.parseStmt` refuses `elif` followed by a name or `not` at the start of a statement: "there is no `elif` in Zebra: write `else if`", at the `elif`. `elif` as a variable is unaffected. Fixtures `test/bug915_elif_rejected_test.zbr` and `test/bug915_elif_as_name_test.zbr`.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-05 by Opus while writing zebralang.org's Python page).
+- **Repro:** `if n == 1` / `print("one")` / `elif n == 2` / `print("two")`. `zebra -c`:
+  ``zz_elif.zbr:5:10: error: `n` follows a complete statement on the same line -- one statement
+  per line (is an operator or a comma missing before it?)``. `elif` is read as a name, so the
+  error points at the condition and suggests a missing operator.
+- **Wanted:** the shape QUICKSTART §1.5's other Python habits get, e.g. "there is no `elif` in
+  Zebra: write `else if` (QUICKSTART §1.5)", at the `elif`. This is the habit a Python
+  programmer hits first.
+- **Control when fixing:** a variable named `elif` used as a value (`var elif = 1` / `print(elif)`)
+  stays legal if it is legal today; the message fires only for `elif` at the start of a line
+  after an `if` block.
+
+### BUG-916: `zebra lsp` is not in `--help`, and so not in docs/SURFACE.md's command forms -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `--help` lists `zebra lsp`; `surface_inventory.py --write` added it to docs/SURFACE.md (51 command forms), so `surface-freeze` now fails if the line is removed.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-05 by Opus listing 0.9.0's commands for the website; true on
+  `v0.9.0_zig0.17` and on `aeeb3e7`).
+- **Repro:** `zebra --help | grep -ci lsp` prints 0, while `zebra lsp` runs the server
+  (`lsp-smoke` and `lsp-workspace` gate it). `surface_inventory.py` derives command forms from
+  main.zbr's usage text, so the surface-freeze gate does not cover `lsp` either.
+- **Control when fixing:** `--help` lists `zebra lsp`; `surface_inventory.py --write` adds it to
+  SURFACE.md, and `--check` fails if the usage line is removed again.
+
+### BUG-917: QUICKSTART §1.5's "Loud" table quotes messages the compiler no longer prints, and one row the compiler does not refuse -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** Every row of the table was re-derived from `zebra -c` on the fixed compiler (each is now a front-end error, BUG-914/915/918 included), the stale messages replaced, the `None` row split into what `None` and `nil` each give, and a line added saying the messages are the compiler's own.
+- **Status:** FIXED 2026-12-07; was OPEN (doc; found 2026-12-05 by Opus while writing zebralang.org's Python page,
+  checked row by row with `-c` on `aeeb3e7`).
+- **Stale rows:** `1 if c else 2` quotes `expected ':', got 'else'`; the compiler now prints
+  "there is no `a if c else b` in Zebra: the conditional expression is the call form
+  `if(c, a, b)`". `elif` quotes `unexpected end of input while parsing an expression`; the
+  compiler prints the BUG-915 message. `var x: int = None` quotes the int-cannot-hold-nil
+  message; with `None` the compiler says "undefined name: 'None'" (the quoted message is what
+  `= nil` gets).
+- **Wrong rows:** `class Dog(Animal)` claims "Zebra has no class inheritance"; it is accepted
+  (BUG-914). The missing-`return` row is raised by a build, not by `-c` (BUG-918).
+- **Fix:** re-derive each row's quoted message from the compiler, and say which rows are
+  front-end (`-c`) errors and which appear only on a build.
+
+### BUG-918: a def that can fall off its end without `return` passes `-c` and `zebra diagnostics`; only a build reports it -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `TypeChecker.stmtsFallOff` refuses, at the def, a body that can reach its end -- with the build's wording, so the two existing negatives (`bug410`, `bug568`) still match. It is CONSERVATIVE: it refuses only a fall-off zig also sees (no ending statement, an `if` without `else`, a loop whose condition is not the literal `true`); a `branch` whose arms all end, `while true`, `sys.exit`, a statement-level try, `with` / `in` / `allocate`, and a `zig"..."` literal count as ending. The first sweep over 3,429 files refused 12 that build (11 `extern def` declarations, one `zig"return ..."` body); both excluded, and the second sweep refuses only `bug410` and `bug568`. Fixtures `test/bug918_missing_return_check_test.zbr` (red on the N-1 anchor: `-c` passes, the build fails) and `test/bug918_every_path_returns_test.zbr` (seven shapes that must stay legal).
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-05 by Opus checking QUICKSTART §1.5's table for the website;
+  dev compiler `1.0.0-dev`, `aeeb3e7`).
+- **Repro:** `def f(n: int): int` whose body is `if n > 0` / `return 1` / `else if n < 0` /
+  `return -1`, called from `main`. `zebra -c` exits 0; `zebra diagnostics` prints `[]`; a build
+  fails `q_noret.zbr:1: error: this def is declared to return int but can reach the end of its
+  body without a `return` -- every path needs one` (line, no column).
+- **Cause:** it is not a front-end check. The message is Zig's "function with non-void return
+  type implicitly returns", rewritten by `remapZigErrors` (main.zbr, BUG-410/568). So the editor
+  never shows it, and QUICKSTART §1.5 lists it among the "loud" errors that `-c` does not raise.
+- **Control when fixing:** the repro refused by `-c` and listed by `zebra diagnostics` at the
+  def; a chain ending in `else` with a `return` in every arm, a body ending in `raise`, and a
+  `while true` with no `break` all still accepted.
+
+### BUG-908: `for k, _ in m` (a discarded map value) passes `-c` and fails inside zig -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** A `_` binder binds nothing in a map loop (`for k, _ in m`, `for _, v in m`, `for _, _ in m`, the capture then discarded) and in a tuple-list loop. Fixture `test/bug908_map_loop_discard_test.zbr`; red on the N-1 anchor with the ticket's zig error.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-04 building BUG-867: the compiler's own Resolver.zbr wrote
+  `for sk, _ in seen`).
+- **Repro** (`C:/Projects/.zebra-tmp/b846/leak/l1.zbr`): `for k, _ in m` over a `HashMap(str, int)` emits `const _ =
+  _ent.value_ptr.*;` and zig refuses it ("'_' used as an identifier without @\"_\" syntax"). BUG-151
+  fixed the same shape for `var _ = ...`; the loop binding was not covered.
+- **Control when fixing:** the repro prints `2`; `for _, v in m` and a tuple loop with `_` build too.
+
+### BUG-885: a counted loop whose bound is a `uint` passes `-c` and fails inside zig -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `CodeGen.genLoopBound` converts a `uint` start, stop or step to the loop's i64 with `@intCast` (a value past i64's range traps); narrower unsigned types coerce by themselves. Fixture `test/bug885_uint_loop_bound_test.zbr`; red on the N-1 anchor ("expected type 'i64', found 'u64'").
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-03 by Fable attacking BUG-869's fix (96f4c4c)).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/t71_uintfor/`): zig "expected type 'i64', found 'u64'". The V route prints `u1 6`.
+- **Control when fixing:** the repro prints `u1 6` on the Zig route.
+
+### BUG-891: an index assignment `gl[0] = 5` to a MODULE-level List passes `-c` and fails inside zig -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** Found already fixed on 2026-12-07: the repro prints 5. `placeKind`'s fallback to inference (BUG-912) covers a module var. Pinned by `test/bug891_module_list_index_assign_test.zbr` (plain and compound assignment to a module list, and a local list).
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-03 by Fable on 96f4c4c).
+- **Repro** (`C:/Projects/.zebra-tmp/b855/adv5/z1/`): zig error in `_zbr_set` (`std.meta.Elem` on `*array_list.Aligned(i64,null)`).
+  The V route prints 5; `gl.set(0, 5)` works on both routes, and a LOCAL list takes `xs[0] = 5`.
+- **Control when fixing:** the repro prints 5 on the Zig route.
+
 ### BUG-921: a mixin's method called BARE from a method of the class that adds it is "undefined name" -- FIXED 2026-12-06
 
 - **Status:** FIXED 2026-12-06 (found 2026-12-05 updating the book's chapter 9 against 0.9.0; the book has

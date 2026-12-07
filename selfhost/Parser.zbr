@@ -2531,6 +2531,12 @@ class Parser
         # Name the real problem and the three forms that exist (QUICKSTART §12).
         if .textIs("try") and (.peekAt(1).kind is TokenKind.eol or .peekAt(1).text == ":")
             raise .errorAt("there is no `try` block in Zebra: propagate with `expr?`, take a fallback inline with `expr catch value`, or add a method-level `catch |e|` clause after the body (QUICKSTART §12)")
+        # BUG-915: Python's `elif cond` -- `elif` is an ordinary name, so it was read as an
+        # expression statement and the error pointed at the condition, asking for a missing
+        # operator. `elif` followed by a name (or `not`) at the start of a statement is never
+        # legal Zebra; `elif = 1`, `elif.f()` and `print(elif)` are unaffected.
+        if .textIs("elif") and (.peekAt(1).kind is TokenKind.id or .peekAt(1).text == "not")
+            raise .errorAt("there is no `elif` in Zebra: write `else if` (QUICKSTART §1.5)")
         if .textIs("catch") and (.peekAt(1).kind is TokenKind.eol or .peekAt(1).kind is TokenKind.id)
             raise .errorAt("a `catch` clause belongs after the method body, at the same indent as `def`, as `catch |e|`; there is no statement-level catch (QUICKSTART §12)")
         if .textIs("pass")

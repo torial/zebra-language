@@ -1,0 +1,10 @@
+# BUG-918: a def that can fall off its end was reported only by a build; `-c` and the
+# editor passed it. The front end refuses it now, at the def.
+def sign(n: int): int
+    if n > 0
+        return 1
+    else if n < 0
+        return -1
+
+def main()
+    print(sign(3))

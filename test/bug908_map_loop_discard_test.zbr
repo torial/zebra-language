@@ -1,0 +1,21 @@
+# BUG-908: `for k, _ in m` emitted `const _ = ...` for the discarded value, which zig refuses.
+# A `_` binder binds nothing now, on either side of a map loop.
+def main()
+    var m = HashMap(str, int)()
+    m.put("a", 1)
+    m.put("bb", 2)
+    var klen = 0
+    for k, _ in m
+        klen += k.len
+    var vsum = 0
+    for _, v in m
+        vsum += v
+    var both = 0
+    for _, _ in m
+        both += 1
+    var pairs: List((int, str)) = [(1, "x"), (2, "y")]
+    var tsum = 0
+    for n, _ in pairs
+        tsum += n
+    print("map ${klen} ${vsum} ${both} ${tsum}")
+    print("bug908: OK")

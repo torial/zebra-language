@@ -1,0 +1,43 @@
+# BUG-918 control: shapes whose every path ends -- the front end must not refuse them.
+union Shape
+    circle: int
+    sq: int
+
+def chain(n: int): int
+    if n > 0
+        return 1
+    else if n < 0
+        return -1
+    else
+        return 0
+
+def raises(n: int): int throws
+    if n > 0
+        return n
+    raise "negative"
+
+def forever(): int
+    while true
+        return 5
+
+def arms(s: Shape): int
+    branch s
+        on Shape.circle as r
+            return r
+        on Shape.sq as q
+            return q * q
+
+def exits(n: int): int
+    if n > 0
+        return 1
+    sys.exit(3)
+
+def loopThenReturn(n: int): str?
+    for i in 0..n
+        if i == 2
+            return "two"
+    return nil
+
+def main()
+    print("paths ${chain(2)} ${chain(-4)} ${raises(4) catch 0} ${forever()} ${arms(Shape.sq(3))} ${exits(1)} ${loopThenReturn(5) orelse "-"} ${loopThenReturn(1) orelse "-"}")
+    print("bug918: OK")

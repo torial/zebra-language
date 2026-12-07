@@ -1,0 +1,8 @@
+# BUG-915: Python's `elif` was read as a name, and the error pointed at the condition,
+# suggesting a missing operator. Refused at the `elif` with the spelling Zebra uses.
+def main()
+    var n = 2
+    if n == 1
+        print("one")
+    elif n == 2
+        print("two")
