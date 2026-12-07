@@ -1890,6 +1890,10 @@ class Parser
         .expectText("struct")?
         const _dl = .peek().line
         const _dc = .peek().col - 1
+        # `struct Tag(K)` lexes the name as an open call, which eatId refused as "expected
+        # identifier, got 'Tag'" -- naming the struct's own name as the problem (BUG-925).
+        if .isOpenCall()
+            raise .errorAt("a struct takes no type parameters: `struct ${.peek().text}(...)` -- make it a class (`class ${.peek().text}(T)`) if it needs one")
         const name = .eatId()?
         # `struct Point implements Shape, Printable` (2026-11-29, Sean): a struct value
         # converts to an interface it implements, as a class instance does; the

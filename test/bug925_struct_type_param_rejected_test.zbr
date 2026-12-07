@@ -1,0 +1,7 @@
+# BUG-925: a struct takes no type parameters; the refusal said "expected identifier, got 'Tag'",
+# naming the struct's own name as the problem. It now says what is wrong and names the fix.
+struct Tag(K)
+    var k: int = 3
+
+def main()
+    print(1)

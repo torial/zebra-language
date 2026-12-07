@@ -43,6 +43,8 @@ confirmed via `tools/bootstrap_check.sh`.
 - **Fixed:** an expression lambda declared to return a `sig` whose body is a lambda
   (`def(a: int): IntFn = def(b: int): int = a * 10 + b`) builds (BUG-884); it failed inside zig.
 - **Fixed:** `zebra lsp` is listed in `--help` and in docs/SURFACE.md (BUG-916).
+- **Changed:** `struct Tag(K)` is refused with "a struct takes no type parameters", naming
+  `class` as the fix (BUG-925); it said "expected identifier, got 'Tag'".
 - **Docs:** QUICKSTART §1.5's "Loud" table quotes the messages the compiler prints today, each a
   `-c` error (BUG-917).
 

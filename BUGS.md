@@ -46,16 +46,6 @@
 
 ---
 
-### BUG-925: `struct Tag(K)` is refused with "expected identifier, got 'Tag'"
-
-- **Status:** OPEN (found 2026-12-07 by Opus while testing BUG-923's fix on a generic struct).
-- **Repro:** `struct Tag(K)` / `var k: int = 3`. `zebra -c`: `4:8: error: expected identifier, got
-  'Tag'`. Structs take no type parameters (only classes do), but the message names the struct's
-  own name as the unexpected token and says nothing about type parameters.
-- **Wanted:** "a struct takes no type parameters -- make it a `class Tag(K)` if it needs one", at
-  the `(`.
-- **Control when fixing:** a plain `struct Tag` and a generic `class Tag(K)` are unaffected.
-
 ### BUG-924: `for a, b in xs` over a list of tuples whose type is INFERRED iterates (index, element) -- SILENT
 
 - **Status:** OPEN (found 2026-12-07 by Opus writing BUG-908's fixture).

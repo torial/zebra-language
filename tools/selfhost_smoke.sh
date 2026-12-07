@@ -625,6 +625,7 @@ smoke_tc_fail test/bug919_extend_is_rejected_test.zbr "adds methods only -- it t
 smoke_tc_fail test/bug914_class_paren_parent_rejected_test.zbr "which hides the type"
 smoke_tc_fail test/bug914_class_paren_parent_rejected_test.zbr "Zebra has no class inheritance"
 smoke_tc_fail test/bug922_class_paren_iface_rejected_test.zbr "which hides the type"
+smoke_tc_fail test/bug925_struct_type_param_rejected_test.zbr "a struct takes no type parameters"
 smoke_tc_fail test/bug915_elif_rejected_test.zbr "in Zebra: write"
 smoke_tc_fail test/bug918_missing_return_check_test.zbr "declared to return int but can reach the end of its body"
 smoke_tc_fail test/empty_enum_rejected_test.zbr "must have at least one variant"

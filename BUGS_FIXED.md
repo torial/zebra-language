@@ -6,6 +6,17 @@ Open bugs live in `BUGS.md`.
 
 ---
 
+### BUG-925: `struct Tag(K)` is refused with "expected identifier, got 'Tag'" -- FIXED 2026-12-07
+
+- **Fixed 2026-12-07 (Opus):** `parseStructDecl` sees the open-call name (the lexer's reading of `Tag(`, as for a generic class) and refuses at the name: "a struct takes no type parameters: `struct Tag(...)` -- make it a class (`class Tag(T)`) if it needs one". Already an error, so no new refusal and no corpus measurement. Fixture `test/bug925_struct_type_param_rejected_test.zbr`; the N-1 anchor gives the old message, so the smoke expectation is red there.
+- **Status:** FIXED 2026-12-07; was OPEN (found 2026-12-07 by Opus while testing BUG-923's fix on a generic struct).
+- **Repro:** `struct Tag(K)` / `var k: int = 3`. `zebra -c`: `4:8: error: expected identifier, got
+  'Tag'`. Structs take no type parameters (only classes do), but the message names the struct's
+  own name as the unexpected token and says nothing about type parameters.
+- **Wanted:** "a struct takes no type parameters -- make it a `class Tag(K)` if it needs one", at
+  the `(`.
+- **Control when fixing:** a plain `struct Tag` and a generic `class Tag(K)` are unaffected.
+
 ### BUG-884: a lambda whose expression is a lambda passes `-c` and fails inside zig -- FIXED 2026-12-07
 
 - **Fixed 2026-12-07 (Opus):** an expression lambda whose declared return type is a `sig` emits its body through `genSigValue` (`.from(...)`), as any value flowing into a sig slot is. A def and a block lambda returning a lambda already worked. Fixture `test/bug884_lambda_returns_lambda_test.zbr` (all three shapes); red on bfab888's compiler at line 11 with the ticket's zig error.
