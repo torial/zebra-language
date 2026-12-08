@@ -64,6 +64,37 @@ def last_declared():
     return int(m.group(1)) if m else None
 
 
+STUB = re.compile(r"^Moved to GitHub issue #\d+ -- GH-\d+ ", re.M)
+
+
+def frozen_violations(open_text, fixed_text, last):
+    """Leg 4 (2026-12-08): the ledgers are FROZEN; bugs are GitHub issues.
+
+    A branch cut before the freeze can still merge a new `### BUG-926` entry, or a full
+    entry body, cleanly -- and the allocator leg would only complain that the frozen line
+    lags. So once BUGS.md declares itself frozen: no heading in either ledger may be above
+    the last allocated number, and every BUGS.md entry must be a pointer to its issue.
+    """
+    out = []
+    for rel, text in (("BUGS.md", open_text), ("BUGS_FIXED.md", fixed_text)):
+        for m in HEADING.finditer(text):
+            if last is not None and int(m.group(1)) > last:
+                out.append(f"{rel}: BUG-{m.group(1)} is above the frozen BUG-{last} -- "
+                           f"file it as a GitHub issue instead")
+    lines = open_text.split("\n")
+    # An entry runs to the next heading of ANY kind: the ledger ends with three non-bug
+    # notes (DESIGN-001/002, INFRA-001) that are history, not open bugs, and stay.
+    heads = [i for i, l in enumerate(lines) if l.startswith("#")] + [len(lines)]
+    for a, b in zip(heads, heads[1:]):
+        if not lines[a].startswith("### BUG-"):
+            continue
+        body = [l for l in lines[a + 1:b] if l.strip() and l.strip() != "---"]
+        if len(body) != 1 or not STUB.search(body[0]):
+            out.append(f"BUGS.md: `{lines[a][:60]}` is not a pointer to its GitHub issue -- "
+                       f"the ledger is frozen; put the text in the issue")
+    return out
+
+
 def main():
     # The ledgers contain em-dashes and ✅, and this console is cp1252 — printing a
     # heading verbatim raised UnicodeEncodeError and took the whole gate down with a
@@ -150,6 +181,23 @@ def main():
         print(f"  BUGS.md: resolved entry still in the OPEN ledger — move it to "
               f"BUGS_FIXED.md:\n      {h[:104]}")
 
+    # ── Leg 4: the ledgers are frozen ────────────────────────────────────────
+    open_text = "\n".join(op)
+    fixed_text = io.open(REPO / "BUGS_FIXED.md", encoding="utf-8").read()
+    frozen = "(FROZEN " in open_text.split("\n### ", 1)[0]
+    frozen_bad = []
+    if frozen:
+        # Controls both ways: a planted full entry and a planted new number must be
+        # caught, and the real stub shape must not be.
+        ok_stub = "### BUG-1: a\n\nMoved to GitHub issue #2 -- GH-2 (u).\n"
+        if frozen_violations(ok_stub, "", 5) or \
+           len(frozen_violations(ok_stub + "### BUG-9: b\n\nsome text\n", "", 5)) != 2:
+            print("[bug-numbers] REFUSING: frozen-ledger control failed", file=sys.stderr)
+            return 2
+        frozen_bad = frozen_violations(open_text, fixed_text, last)
+        for v in frozen_bad:
+            print("  " + v)
+
     print("              NOT checked: whether two entries sharing a number are actually "
           "the same bug — only that a reader cannot tell them apart by number; and "
           "whether an entry with no FIXED marker is secretly done.")
@@ -157,9 +205,10 @@ def main():
     print(f"[bug-numbers] {len(slots)} slots across {len(LEDGERS)} ledger(s); "
           f"{len(dupes)} shared ({len(known)} known debt), {len(new)} NEW; "
           f"allocator line {'LAGS' if lag else 'ok'}; "
-          f"{len(resolved_open)} resolved entry(s) stuck in the open ledger")
+          f"{len(resolved_open)} resolved entry(s) stuck in the open ledger; frozen ledger "
+          f"{('ok' if not frozen_bad else str(len(frozen_bad)) + ' VIOLATION(S)') if frozen else 'n/a'}")
 
-    if "--gate" in sys.argv and (new or lag or last is None or resolved_open):
+    if "--gate" in sys.argv and (new or lag or last is None or resolved_open or frozen_bad):
         return 1
     return 0
 

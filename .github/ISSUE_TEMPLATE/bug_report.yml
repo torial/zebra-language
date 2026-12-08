@@ -1,6 +1,5 @@
 name: Bug report
 description: The compiler or runtime did something wrong (a crash, a wrong answer, a refusal of valid code, or valid code it accepts that then fails).
-title: "<short statement of what is wrong>"
 labels: ["bug", "needs-triage"]
 body:
   - type: markdown

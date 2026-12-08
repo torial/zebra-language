@@ -1778,6 +1778,12 @@ python tools/lint_bug_numbers.py   # THE BUG-NUMBER COLLISION GATE (static, inst
                                 #   took the whole gate down with a traceback — a gate that
                                 #   CRASHES reports nothing, and the cause looks like the
                                 #   ledger rather than the terminal. 0 NEW = clean.
+                                #   LEG 4, THE FREEZE (2026-12-08): once BUGS.md says FROZEN, no
+                                #   heading in either ledger may exceed the last number (925) and
+                                #   every BUGS.md BUG entry must be a one-line issue pointer -- a
+                                #   branch cut before the freeze could otherwise merge a new entry
+                                #   cleanly. Controls both ways; red-checked with a planted entry numbered 926
+                                #   and a damaged stub.
 python tools/lint_keyword_coverage.py # THE KEYWORD-COVERAGE GATE (static, instant,
                                 #   STATIC tier) -- the MIRROR of `registration_check`. That
                                 #   gate asks whether every tracked TEST is asserted by

@@ -8,6 +8,10 @@ reporting instead: open the repository's **Security** tab and choose **Report a 
 (https://github.com/torial/zebra-language/security/advisories/new). Only the maintainers can see
 the report.
 
+If that button is not there, private reporting has not been switched on yet. In that case open
+an ordinary issue titled "Security contact request" that says only that you have something to
+report privately, with no details, and a maintainer will reply with a private channel.
+
 Include what a bug report would (see [CONTRIBUTING.md](CONTRIBUTING.md#reporting-a-bug)): the
 Zebra version, the platform, a program or input that shows the problem, and what an attacker
 gains. We will acknowledge the report, agree on a fix and a disclosure date with you, and credit
