@@ -899,6 +899,11 @@ python tools/hazard_lint.py        # THE TOOLING GATE (static, instant, no build
                                 #   mutation_check named it as a literal, and harness and
                                 #   mutation_check used it even UNDER a tier, since a literal path
                                 #   beats PATH; none moved when the pin went to 0.17.
+                                #   H16 `x=$(cmd)` then `$?` under `set -e` (2026-12-08: Linux
+                                #   CI smoke stopped mid-list with no FAIL line for weeks --
+                                #   a failing capture ends an errexit script before `rc=$?`
+                                #   runs). Write `rc=0; x=$(cmd) || rc=$?`. Red on the pre-fix
+                                #   selfhost_smoke.sh (its line 835); blind to a multi-line $(...).
                                 #   Suppress with
                                 #   `# hazard-ok:<code> <reason>` — a reason is REQUIRED,
                                 #   because an unexplained suppression is how a gate goes

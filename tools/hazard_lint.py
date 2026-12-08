@@ -525,8 +525,45 @@ def check_h15(path, text, lines, tree=None):
     return out
 
 
+# --------------------------------------------------------------------------- H16
+# RECEIPT (2026-12-08): Linux CI QUICK was red on `smoke` for weeks with no FAIL line. The
+# harness runs under `set -euo pipefail`, and a run-and-expect-failure helper did
+# `got=$(timeout ... "$ZEBRA" "$zbr" 2>&1); rc=$?`. When the program failed -- the case the
+# helper exists for -- errexit ended the WHOLE SCRIPT on the assignment, before `rc=$?` ran,
+# and the suite stopped mid-list having reported nothing about why. `rc=$?` after a capture
+# is correct without errexit, which is why it reads as fine. Write `rc=0; x=$(cmd) || rc=$?`.
+# CANNOT SEE: a $(...) that spans lines, or a script that turns errexit off around the site
+# (suppress those with a reason), or errexit inherited from a caller that sources the file.
+ERREXIT = re.compile(r"^\s*set\s+(-[a-zA-Z]*e[a-zA-Z]*\b|-o\s+errexit\b)", re.M)
+CAPTURE = re.compile(r"^\s*(?:local\s+|export\s+|declare\s+)?[A-Za-z_]\w*=\$\(")
+READS_RC = re.compile(r"\$\?")
+
+
+def check_h16(path, text, lines, tree=None):
+    if not ERREXIT.search(text):
+        return []
+    out = []
+    for i, ln in enumerate(lines, 1):
+        code = re.sub(r"(^|\s)#.*$", "", ln)
+        if not CAPTURE.match(code) or "||" in code:
+            continue
+        _, sep, tail = code.partition(";")
+        nxt = re.sub(r"(^|\s)#.*$", "", lines[i]) if i < len(lines) else ""
+        if sep and READS_RC.search(tail):
+            hit = i                                    # `x=$(cmd); rc=$?`
+        elif READS_RC.search(nxt):
+            hit = i + 1                                # `rc=$?` / `[ $? -ne 0 ]` on the next line
+        else:
+            continue
+        out.append(Hazard("H16", path, hit,
+                          "`x=$(cmd)` then `$?` under `set -e`: a failing capture exits the "
+                          "script before `$?` is read, silently. Write `rc=0; x=$(cmd) || rc=$?`"))
+    return out
+
+
 PY_CHECKS = [check_h1, check_h2, check_h3, check_h4, check_h5, check_h6, check_h12, check_h14, check_h15]
-SH_CHECKS = [check_h2, check_h4, check_h5, check_h10, check_h11, check_h12, check_h13, check_h14, check_h15]
+SH_CHECKS = [check_h2, check_h4, check_h5, check_h10, check_h11, check_h12, check_h13, check_h14, check_h15,
+             check_h16]
 
 
 def scan_text(path, text):
@@ -586,6 +623,9 @@ CONTROLS = {
     "H14pyzig": ("ctl_h14z.py", 'import subprocess\nsubprocess.run(["zig", "env"])\n'),
     "H15": ("ctl_h15.sh", 'ZIG=/c/Users/x/.zvm/bin/zig.exe\n'),
     "H15py": ("ctl_h15.py", "ZIG = os.environ.get('ZIG', r'C:\\Users\\x\\.zvm\\bin\\zig.exe')\n"),
+    # the 2026-12-08 smoke shape, on two lines and on one
+    "H16": ("ctl_h16.sh", 'set -euo pipefail\ngot=$(timeout 60 "$ZEBRA" t.zbr 2>&1)\nrc=$?\n'),
+    "H16same": ("ctl_h16s.sh", 'set -e\nout=$(false); rc=$?\n'),
 }
 
 
@@ -630,6 +670,12 @@ CLEAN_CONTROLS = [
      'import zig_pin\nzig_pin.apply()\nZEBRA = REPO / "zig' + '-out" / "bin" / "zebra" + ".exe"\nsubprocess.run(["zig", "env"])\n'),
     # the PIN's own directory (~/.zvm/<version>) and a comment naming the shared default are fine
     ("H15", "ctl_h15_clean.sh", 'D="$HOME/.zvm/$ZIG_PIN"   # never the shared ~/.zvm/bin default\n'),
+    # the fixed form, and the same capture in a script without errexit (correct there)
+    ("H16", "ctl_h16_fixed.sh", 'set -euo pipefail\nrc=0; got=$(false) || rc=$?\n'),
+    ("H16", "ctl_h16_noerrexit.sh", 'got=$(false)\nrc=$?\n'),
+    # a capture followed by an unrelated line, and `set -x` (no e) is not errexit
+    ("H16", "ctl_h16_unrelated.sh", 'set -eu\nv=$(zig version)\necho "$v"\n'),
+    ("H16", "ctl_h16_setx.sh", 'set -x\ngot=$(false)\nrc=$?\n'),
 ]
 
 
