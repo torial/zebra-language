@@ -1,0 +1,4 @@
+# loud-row: x: int = None (an optional)
+def main()
+    var x: int = nil
+    print(x)

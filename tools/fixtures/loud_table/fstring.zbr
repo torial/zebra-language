@@ -1,0 +1,4 @@
+# loud-row: f"n={x}"
+def main()
+    var x = 3
+    print(f"n={x}")

@@ -1,0 +1,5 @@
+# loud-row: if x: / for x in xs:
+def main()
+    var x = true
+    if x:
+        print("y")

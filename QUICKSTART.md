@@ -198,7 +198,9 @@ verified against the compiler, not recalled.
 ### Loud — these are compile errors, so the compiler catches them for you
 
 Every row is a front-end error: `zebra -c` and the editor report it, and the quoted message is
-what the compiler prints (re-derived 2026-12-07, BUG-917).
+what the compiler prints (re-derived 2026-12-07, BUG-917). The `loud-table` gate keeps it that
+way: each row has a probe in `tools/fixtures/loud_table/`, and the gate fails when a probe stops
+being refused or the message quoted here stops being printed.
 
 | Python | Zebra | what you get if you write the Python |
 |---|---|---|
@@ -207,20 +209,19 @@ what the compiler prints (re-derived 2026-12-07, BUG-917).
 | `elif` | `else if` | `` error: there is no `elif` in Zebra: write `else if` `` |
 | `range(3)` | `0..3` (stop is **exclusive**) | `error: undefined name: 'range'` |
 | `None` / `True` / `False` | `nil` / `true` / `false` | `error: undefined name: 'None'` |
-| `f"{x}"` | `"${x}"` | no `f` prefix exists |
 | `class Dog(Animal)` | `class Dog adds Barking` / `implements Animal` | `` error: `Dog(Animal)` declares a type parameter named `Animal`, which hides the type `Animal` ... Zebra has no class inheritance `` |
 | `s[::-1]` | `s.reverse()` | no step syntax: `error: unexpected expression token: ':'` |
 | `s[1:3]` | `s[1..3]` | `..` not `:`: `error: expected ']', got ':'` |
 | `if x:` / `for x in xs:` | header, then indent — no colon | `error: a block header ends ... with no colon` |
 | `def f() -> T` | `def f(): T` | `error: the return type is written with a colon` |
-| `f"n={x}"` | `"n=${x}"` (every string interpolates) | `error: no \`f"..."\` prefix` |
+| `f"n={x}"` | `"n=${x}"` (every string interpolates) | `` error: no `f"..."` prefix: every Zebra string interpolates `` |
 | `n == "3"` (int vs str) | convert one side | `error: cannot compare 'int' with 'str'` |
 | `xs.length` | `xs.len` / `xs.count()` | `error: 'List' has no property 'length'` |
 | `x: int = None` (an optional) | `var x: int? = nil` | `None` is `error: undefined name: 'None'`; with `nil`, `error: 'x' is declared int and cannot hold nil` |
 | `obj.methd()` (a typo) | the method the class has | `error: 'Counter' has no method 'methd' (methods: bump/value)` |
-| a `def f(): int` whose `if`/`else if` chain has no final `return` | end every path with `return` | `error: this def is declared to return int but can reach the end of its body without a \`return\`` |
+| a `def f(): int` whose `if`/`else if` chain has no final `return` | end every path with `return` | `` error: this def is declared to return int but can reach the end of its body without a `return` `` |
 | 6-space or tab indentation | 4 spaces per level | `error: indentation is 6 space(s); Zebra indents by multiples of 4` |
-| `xs.map(x => x * 2)` / `lambda x: x * 2` | `xs.map(def(x) = x * 2)` | `error: there is no \`x => expr\` arrow lambda in Zebra` |
+| `xs.map(x => x * 2)` / `lambda x: x * 2` | `xs.map(def(x) = x * 2)` | `` error: there is no `x => expr` arrow lambda in Zebra `` |
 
 The ternary is the one worth memorising, because `1 if c else 2` *reads* like it should
 work. Zebra's form is **`if(cond, then_value, else_value)`** — an expression, usable
@@ -3870,8 +3871,8 @@ b.exe("app", "src/main.zbr").platform("aarch64-linux").option("optimize", "Relea
 **`b.requires("^1.0")` — the version a project was tested against.** The compiler that
 compiles `build.zbr` checks its own version against the literal range *in the front end*
 (so `zebra -c build.zbr` sees it and no build program ever runs under the wrong compiler)
-and refuses by name: `this project requires Zebra ^1.0 but this compiler is 0.9.0 -- run
-\`zebra up\``. Ranges: `^X.Y[.Z]` same major, at least X.Y.Z (major 0: same minor);
+and refuses by name: `` this project requires Zebra ^1.0 but this compiler is 0.9.0 -- run
+`zebra up` ``. Ranges: `^X.Y[.Z]` same major, at least X.Y.Z (major 0: same minor);
 `~X.Y[.Z]` same major.minor; `>=X.Y[.Z]`; `X.Y[.Z]` exact. A prerelease tag on the
 installed compiler is ignored (0.9.0-rc2 satisfies `^0.9`). The argument must be a string
 literal.

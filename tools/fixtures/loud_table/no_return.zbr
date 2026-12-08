@@ -1,0 +1,9 @@
+# loud-row: a def f(): int whose if/else if chain has no final return
+def f(n: int): int
+    if n == 1
+        return 10
+    else if n == 2
+        return 20
+
+def main()
+    print(f(1))

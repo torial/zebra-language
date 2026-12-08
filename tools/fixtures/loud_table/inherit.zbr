@@ -1,0 +1,10 @@
+# loud-row: class Dog(Animal)
+class Animal
+    var name: str = "a"
+
+class Dog(Animal)
+    def speak(): str
+        return .name
+
+def main()
+    print("x")

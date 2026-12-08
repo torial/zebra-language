@@ -1,0 +1,4 @@
+# loud-row: s[::-1]
+def main()
+    var s = "abc"
+    print(s[::-1])

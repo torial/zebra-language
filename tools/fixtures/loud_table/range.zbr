@@ -1,0 +1,4 @@
+# loud-row: range(3)
+def main()
+    for i in range(3)
+        print(i)

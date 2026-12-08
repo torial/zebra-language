@@ -1,0 +1,4 @@
+# loud-row: None / True / False
+def main()
+    var x = None
+    print(x)

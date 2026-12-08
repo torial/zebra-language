@@ -1,0 +1,11 @@
+# loud-row: obj.methd() (a typo)
+class Counter
+    var n: int = 0
+    def bump()
+        .n = .n + 1
+    def value(): int
+        return .n
+
+def main()
+    var c = Counter()
+    c.methd()

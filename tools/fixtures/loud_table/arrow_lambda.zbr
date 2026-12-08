@@ -1,0 +1,5 @@
+# loud-row: xs.map(x => x * 2) / lambda x: x * 2
+def main()
+    var xs = [1, 2]
+    var ys = xs.map(x => x * 2)
+    print(ys)

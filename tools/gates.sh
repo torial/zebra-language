@@ -525,6 +525,10 @@ run_static "hazard-lint"    "0 hazard"  python tools/hazard_lint.py
 run_static "doc-lint"       "0 stale"   python tools/doc_lint.py --quiet
 run_static "keyword-coverage" "0 NEW"  python tools/lint_keyword_coverage.py
 run_fast "doc-example"    "0 NEW"     python tools/doc_example_check.py --quiet
+# QUICKSTART §1.5's Loud table: every Python habit it lists is refused by `zebra -c` with the
+# message it quotes (one probe per row in tools/fixtures/loud_table/). It went stale twice
+# (BUG-917) because a table row is prose and nothing ran it.
+run_fast "loud-table"     "CLEAN:"    python tools/loud_table_check.py
 # (`grammar-export` sat here 2026-08-04 .. 2026-09-16: grammar.txt was GENERATED from the
 # bootstrap's Earley rule table, src/ZebraGrammar.zig, and the gate asserted the document
 # matched the table. The table left with the bootstrap -- sunset Step 3 -- so grammar.txt

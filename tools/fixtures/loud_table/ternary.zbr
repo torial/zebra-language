@@ -1,0 +1,5 @@
+# loud-row: 1 if c else 2
+def main()
+    var c = true
+    var x = 1 if c else 2
+    print(x)

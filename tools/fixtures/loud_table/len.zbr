@@ -1,0 +1,4 @@
+# loud-row: len(s)
+def main()
+    var s = "ab"
+    print(len(s))
