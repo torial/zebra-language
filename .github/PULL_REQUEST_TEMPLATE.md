@@ -32,25 +32,13 @@ gates: N/M PASS (static)
 
 ### Bug fix: the test fails on `main` and passes here
 
-The fixture is `test/gh<N>_<short_name>.zbr` (N = the issue number), registered in
-`tools/selfhost_smoke.sh`. Run it with the compiler built from `main` and with the one built
-from this branch, and paste both (CONTRIBUTING.md#the-red-check shows how):
-
-<details><summary>Output on <code>main</code> (must fail or print the wrong thing)</summary>
-
-```
-```
-
-</details>
-
-<details><summary>Output on this branch (must pass)</summary>
-
-```
-```
-
-</details>
-
+- [ ] The fixture is `test/gh<N>_<short_name>.zbr` (N = the issue number), registered in
+  `tools/selfhost_smoke.sh`.
 - [ ] The smoke registration asserts the behaviour the bug got wrong, not just "it compiles".
+- [ ] CI **red-check (PR)** is green: it builds `main` and this branch and requires each new
+  test to fail on `main` and pass here (CONTRIBUTING.md#the-red-check; run it locally with
+  `tools/redcheck.sh`). A test that passes on `main` on purpose says why in the file:
+  `# redcheck: passes-on-base <reason>`.
 
 ### Compiler or runtime change (`selfhost/`)
 

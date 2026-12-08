@@ -40,7 +40,11 @@ history lives.
   its issue, and `tools/bug_issue_map.tsv` maps BUG-NNN -> issue. New references are `GH-N`, new
   fixtures `test/gh<N>_*.zbr`; a fix is recorded by closing the issue plus a `CHANGELOG.md` entry
   citing `GH-N`. `CONTRIBUTING.md` holds the report and PR evidence rules (the PR template asks for
-  CI QUICK, the static line, a red-check pair for a fix, the FULL line for a compiler change).
+  CI QUICK, the static line, the FULL line for a compiler change). CI `red-check (PR)`
+  (.github/workflows/pr-redcheck.yml) builds the base branch and the PR and runs
+  `tools/redcheck.sh`: every test/*.zbr the PR adds must fail on the base and pass on the PR,
+  judged by its own selfhost_smoke registrations; `# redcheck: passes-on-base <reason>` in a
+  fixture declares a control. Local: `--base <old zebra> --head <new zebra> --since <ref>`.
 - `NEXT_STEPS.md` — **a ROUTER over five files**, not a queue (split 2026-08-29; it
   was 3,845 lines, which is why nobody read it before planning). Read the one that
   matches the KIND of thing you are doing:
@@ -2817,7 +2821,7 @@ than "what do we know":
 | **a bug number resolves to exactly one bug** | `lint_bug_numbers` (+ allocator line) | 199 slots, 2 ledgers |
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
-| **our own tools are not lying** | `hazard_lint` (+ its controls) | 129 scripts | <!-- doc-gen: 129 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
+| **our own tools are not lying** | `hazard_lint` (+ its controls) | 130 scripts | <!-- doc-gen: 130 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
 | docs' checkable claims still resolve | `doc_lint` | 49 tracked documents <!-- doc-gen: 49 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |

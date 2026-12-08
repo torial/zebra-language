@@ -109,7 +109,7 @@ for, and why:
     with that message.
 
   Make the expected text the thing the bug got wrong. A test that only checks "it compiles" can
-  pass while the bug is still there. Then do [the red-check](#the-red-check) and paste both runs.
+  pass while the bug is still there. CI then runs [the red-check](#the-red-check) on it.
 - **A compiler or runtime change passes the full tier.** Paste its terminal line. If you cannot
   run it (it is long, and CI runs it on a schedule rather than per PR), say so in the PR and a
   maintainer will run it before merging.
@@ -127,24 +127,29 @@ for, and why:
 
 ## The red-check
 
-A test proves a fix only if it fails without the fix. Show that by running the new fixture with
-the compiler built from `main` and with the one built from your branch. A second worktree keeps
-the two builds apart:
+A test proves a fix only if it fails without the fix. The **red-check (PR)** job checks that on
+every pull request: it builds the compiler from the PR's base branch and from the PR, and runs
+`tools/redcheck.sh` over every `test/*.zbr` the PR adds. Each of the test's registrations in
+`tools/selfhost_smoke.sh` must **fail on the base and pass on the PR**, judged by the smoke
+suite's own helpers, so the expected output is the one you registered.
+
+Run the same check locally before pushing. A second worktree keeps the two builds apart; each
+compiler reads its runtime files from its own checkout, so the `main` build really is the old
+compiler, runtime included:
 
 ```bash
 git fetch origin
 git worktree add ../zebra-main origin/main
 (cd ../zebra-main && zig build)
-../zebra-main/zig-out/bin/zebra test/ghN_short_name.zbr     # before: must fail or print the wrong thing
 bash tools/rebuild.sh
-./zig-out/bin/zebra test/ghN_short_name.zbr                 # after: must pass
+bash tools/redcheck.sh --base ../zebra-main/zig-out/bin/zebra --head zig-out/bin/zebra --since origin/main   # compares COMMITS: commit first
 git worktree remove ../zebra-main
 ```
 
-Each compiler reads its runtime files from its own checkout, so the `main` build really is the
-old compiler, runtime included. For a refusal test, run both with `-c` instead. Paste both
-outputs into the PR. If the "before" run passes, the test does not test the bug: change the test,
-not the fix.
+If a test passes on the base, it does not test your change: change the test, not the fix. The one
+exception is a test that pins behaviour which already worked — a control showing that a new
+refusal leaves valid code alone, for example. Say so on any line of the fixture:
+`# redcheck: passes-on-base <reason>`. The reason is required, and a reviewer will read it.
 
 ## Bug numbers: `GH-N` and the old `BUG-NNN`
 

@@ -1,0 +1,80 @@
+# THE RED-CHECK, on every pull request (2026-12-08, Sean's go-ahead).
+#
+# A test proves a fix only if it fails without the fix. CONTRIBUTING.md asked for that as two
+# pasted runs, and a pasted run can be wrong or invented. This job builds the compiler from the
+# PR's BASE branch and from the PR, and runs tools/redcheck.sh over every test/*.zbr the PR adds:
+# each of its tools/selfhost_smoke.sh registrations must FAIL on the base and PASS on the PR.
+# A fixture that is coverage of behaviour that already worked declares it in the file:
+# `# redcheck: passes-on-base <reason>`.
+#
+# Linux only: it asks a question about the change, not the platform; gates (quick) covers both.
+name: red-check (PR)
+
+on:
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      base:
+        description: "base branch or commit to compare against"
+        required: true
+        default: main
+
+concurrency:
+  group: redcheck-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  redcheck:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BASE_REF: ${{ github.base_ref || inputs.base }}
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+        with:
+          fetch-depth: 0
+
+      - name: Cache Zig
+        id: cache-zig
+        uses: actions/cache@v4
+        with:
+          path: zig-toolchain
+          key: zig-0.17.1-x86_64-linux
+
+      - name: Download Zig 0.17.1 (checksum-pinned, as in gates-quick.yml)
+        if: steps.cache-zig.outputs.cache-hit != 'true'
+        run: |
+          set -euo pipefail
+          url=https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+          want=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+          curl -fsSL "$url" -o zig.tar.xz
+          got=$(sha256sum zig.tar.xz | cut -d' ' -f1)
+          [ "$got" = "$want" ] || { echo "::error::Zig checksum mismatch: got $got want $want"; exit 1; }
+          tar xf zig.tar.xz
+          mv zig-x86_64-linux-0.17.1 zig-toolchain
+
+      - name: Put Zig on PATH and prove it runs
+        run: |
+          set -euo pipefail
+          echo "$GITHUB_WORKSPACE/zig-toolchain" >> "$GITHUB_PATH"
+          v="$("$GITHUB_WORKSPACE/zig-toolchain/zig" version)"
+          [ "$v" = "0.17.1" ] || { echo "::error::expected zig 0.17.1, got '$v'"; exit 1; }
+
+      - name: Build the PR's compiler
+        run: zig build
+
+      - name: Build the base branch's compiler
+        run: |
+          set -euo pipefail
+          # a branch name on a PR; a branch or a commit on a manual run
+          base=$(git rev-parse --verify -q "origin/$BASE_REF^{commit}" || git rev-parse --verify "$BASE_REF^{commit}")
+          echo "BASE_COMMIT=$base" >> "$GITHUB_ENV"
+          git worktree add "$RUNNER_TEMP/base" "$base"
+          cd "$RUNNER_TEMP/base" && zig build
+          echo "base: $(git rev-parse --short HEAD) ($BASE_REF)"
+
+      - name: Red-check the PR's new tests
+        run: |
+          bash tools/redcheck.sh --base "$RUNNER_TEMP/base/zig-out/bin/zebra" \
+                                 --head zig-out/bin/zebra --since "$BASE_COMMIT"

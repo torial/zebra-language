@@ -1,3 +1,4 @@
+# redcheck: passes-on-base a CONTROL: `elif` as a name was always valid; this pins that the BUG-915 refusal leaves it alone
 # BUG-915 control: `elif` is an ordinary name. As a variable -- declared, assigned, read,
 # passed -- it is untouched by the refusal of Python's `elif cond`.
 def show(elif: int): int

@@ -1,3 +1,4 @@
+# redcheck: passes-on-base a CONTROL: every path here returns; this pins that the BUG-918 refusal does not touch such code
 # BUG-918 control: shapes whose every path ends -- the front end must not refuse them.
 union Shape
     circle: int
