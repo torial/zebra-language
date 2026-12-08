@@ -1,3 +1,4 @@
+# redcheck: passes-on-base a PIN of a bug found already fixed (by BUG-912, before this fixture was written); it fails on any compiler older than that fix
 # BUG-891: an index assignment to a MODULE-level List failed inside zig (`_zbr_set` was
 # handed the list rather than its items). Found fixed on 2026-12-07 -- the place-kind
 # fallback to inference (BUG-912) covers a module var -- and pinned here, with a compound
