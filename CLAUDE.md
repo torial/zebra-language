@@ -34,7 +34,13 @@ history lives.
 - `QUICKSTART.md` — **agent-facing Zebra language reference**. Read this before
   writing or reading `.zbr` code.
 - `docs/SELFHOST_JOURNAL.md` — phase-by-phase notes on porting the compiler to Zebra.
-- `BUGS.md` — active compiler bug tracker.
+- **Bugs are GitHub issues** (https://github.com/torial/zebra-language/issues) since
+  2026-12-08, when 0.9 went public. `BUGS.md` / `BUGS_FIXED.md` are the FROZEN ledgers: the 62
+  open entries became issues #2..#63 with titles keeping their number, each heading now points at
+  its issue, and `tools/bug_issue_map.tsv` maps BUG-NNN -> issue. New references are `GH-N`, new
+  fixtures `test/gh<N>_*.zbr`; a fix is recorded by closing the issue plus a `CHANGELOG.md` entry
+  citing `GH-N`. `CONTRIBUTING.md` holds the report and PR evidence rules (the PR template asks for
+  CI QUICK, the static line, a red-check pair for a fix, the FULL line for a compiler change).
 - `NEXT_STEPS.md` — **a ROUTER over five files**, not a queue (split 2026-08-29; it
   was 3,845 lines, which is why nobody read it before planning). Read the one that
   matches the KIND of thing you are doing:
@@ -496,7 +502,7 @@ a session arriving cold can tell what to *skip* rather than guessing:
 | `design` | a design/decision note | read only when touching that subsystem; may describe intent that is not built. Each carries its own `Status:` line |
 | `generated` | produced by a tool | **skip.** Edit the tool, not the file |
 
-**6 of the 47 documents are `historical` or `generated`** <!-- doc-gen: 47 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> <!-- doc-gen: 6 = for f in *.md docs/*.md docs/design/*.md; do head -1 "$f" | grep -qE 'doc-status: (historical|generated)' && echo x; done | wc -l | tr -d ' ' -->,
+**6 of the 49 documents are `historical` or `generated`** <!-- doc-gen: 49 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> <!-- doc-gen: 6 = for f in *.md docs/*.md docs/design/*.md; do head -1 "$f" | grep -qE 'doc-status: (historical|generated)' && echo x; done | wc -l | tr -d ' ' -->,
 i.e. skippable with confidence. That is the point: the surface area of this repo's
 documentation is what let one wrong claim live in four files at once, and "which of these
 is current?" was previously answerable only by reading them.
@@ -1716,6 +1722,9 @@ python tools/lint_stale_bugs.py    # THE STALE-OPEN-BUG SCANNER — REPORT ONLY,
                                 #   to decide it. The scanner was right. A tool that
                                 #   would close that is worse than none. It ranks
                                 #   suspicion, names its evidence, and closes nothing.
+                                #   SINCE THE FREEZE (2026-12-08) it asks GitHub (`gh`) which
+                                #   migrated issues are CLOSED and skips them; without gh it
+                                #   says the state is UNMEASURED rather than ranking all 62.
                                 #   CARRIES A BOUNDARY CONTROL, because its first version
                                 #   got this wrong in the repo's signature failure mode:
                                 #   `git log --grep BUG-14` is a SUBSTRING match and
@@ -2251,6 +2260,12 @@ python tools/bug_fixture_check.py --gate  # THE REGRESSION-FIXTURE GATE (A1): SQ
                                 #   if something actually RUNS it, since an orphaned .zbr
                                 #   nobody executes is the shape this class of debt takes.
                                 #   Also globs test/boundary/*.zbr. Static; instant. QUICK.
+                                #   GH-N SINCE THE FREEZE (2026-12-08): a closed issue is not
+                                #   visible offline and the ledgers no longer grow, so reading
+                                #   them alone would go vacuous. Every CHANGELOG entry citing
+                                #   `GH-N` is a fix claim; it needs `test/gh<N>_*.zbr` that runs
+                                #   or a `# pins: GH-N` gate. Red-checked with a planted
+                                #   CHANGELOG claim (exit 1 naming GH-9999; a pins line -> 0).
                                 #   `--update-baseline` MERGES (2026-10-04): a line for a
                                 #   still-unpinned bug is kept BYTE FOR BYTE, because its
                                 #   reason is often hand-written ("PINNED BY GATE check-mode
@@ -2779,12 +2794,12 @@ than "what do we know":
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
 | **our own tools are not lying** | `hazard_lint` (+ its controls) | 128 scripts | <!-- doc-gen: 128 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
-| docs' checkable claims still resolve | `doc_lint` | 47 tracked documents <!-- doc-gen: 47 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
+| docs' checkable claims still resolve | `doc_lint` | 49 tracked documents <!-- doc-gen: 49 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |
 | **a word ZIG reserves and Zebra does not survives codegen** | `keyword-ident` (derived site map, no allow-list) | 6 keywords × the positions one fixture reaches |
 | **…and the list of such words is not STALE** | `zig-keywords` (oracle = zig's own tokenizer table) | 46 keywords (both compilers until 2026-09-16) |
-| **the docs' EXAMPLES actually parse** | `doc_example_check` | `live` docs only; the gate prints its own block and doc counts | <!-- doc-gen: 47 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' -->
+| **the docs' EXAMPLES actually parse** | `doc_example_check` | `live` docs only; the gate prints its own block and doc counts | <!-- doc-gen: 49 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' -->
 
 The last row is the one that keeps the rest honest; see its header for why.
 

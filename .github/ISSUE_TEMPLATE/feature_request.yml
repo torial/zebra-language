@@ -1,0 +1,42 @@
+name: Feature or language proposal
+description: Something Zebra does not do yet — a library function, a CLI option, a language feature.
+labels: ["enhancement", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Zebra is heading for a 1.0 stability promise, so the bar for new syntax is high and the bar
+        for library and tooling additions is lower. The most useful proposal starts from a program
+        you actually wanted to write.
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: What you were trying to do
+      description: The program or task, and where Zebra got in the way. Real code is better than a description of it.
+    validations:
+      required: true
+
+  - type: textarea
+    id: today
+    attributes:
+      label: How you do it today
+      description: The workaround in current Zebra, if there is one.
+
+  - type: textarea
+    id: proposal
+    attributes:
+      label: What you propose
+      description: How it would look in a Zebra program. If another language has it, say which one and how it behaves there.
+    validations:
+      required: true
+
+  - type: checkboxes
+    id: diligence
+    attributes:
+      label: Before filing
+      options:
+        - label: I checked QUICKSTART.md and the docs for an existing way to do this.
+          required: true
+        - label: I searched the open and closed issues for this proposal.
+          required: true

@@ -1,0 +1,139 @@
+name: Bug report
+description: The compiler or runtime did something wrong (a crash, a wrong answer, a refusal of valid code, or valid code it accepts that then fails).
+title: "<short statement of what is wrong>"
+labels: ["bug", "needs-triage"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        Thank you for reporting. A report that someone else can reproduce in one step gets fixed first,
+        so most of this form asks for exactly what we would otherwise have to ask you.
+        See [CONTRIBUTING.md](https://github.com/torial/zebra-language/blob/main/CONTRIBUTING.md#reporting-a-bug)
+        for what a good report looks like. A **security** problem does not belong here: see
+        [SECURITY.md](https://github.com/torial/zebra-language/blob/main/SECURITY.md).
+
+  - type: checkboxes
+    id: diligence
+    attributes:
+      label: Before filing
+      options:
+        - label: I tried the latest release (https://github.com/torial/zebra-language/releases), or I am on a build of `main` named below.
+          required: true
+        - label: I searched the open and closed issues for this bug.
+          required: true
+        - label: The program below is the smallest one I could find that shows the bug.
+          required: true
+
+  - type: input
+    id: version
+    attributes:
+      label: "`zebra --version`"
+      description: Paste its output exactly.
+      placeholder: zebra 0.9.0 (zig 0.17.1)
+    validations:
+      required: true
+
+  - type: input
+    id: platform
+    attributes:
+      label: Operating system and CPU
+      placeholder: Windows 11 x86_64 / Ubuntu 24.04 x86_64 / macOS 15 arm64
+    validations:
+      required: true
+
+  - type: dropdown
+    id: install
+    attributes:
+      label: How Zebra was installed
+      options:
+        - Release binary (install script or download)
+        - Built from source (name the commit in "Anything else")
+    validations:
+      required: true
+
+  - type: textarea
+    id: repro
+    attributes:
+      label: Program
+      description: |
+        A complete `.zbr` file that shows the bug. Remove everything that is not needed to see it:
+        if deleting a line keeps the bug, delete it. If the bug needs more than one module, give
+        each file with its name.
+      render: python
+    validations:
+      required: true
+
+  - type: input
+    id: command
+    attributes:
+      label: Command
+      description: The exact command you ran, flags included.
+      placeholder: zebra repro.zbr
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected
+      description: What you expected, and why — a QUICKSTART section, a documented rule, or what another language does.
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: Actual
+      description: The full output, unedited, including any `error:` lines and panic text. Paste it; do not paraphrase it.
+      render: text
+    validations:
+      required: true
+
+  - type: textarea
+    id: check-mode
+    attributes:
+      label: "What `zebra -c` says"
+      description: |
+        `zebra -c file.zbr` runs only the front end. Paste its output. This tells us where the bug is:
+        a program `-c` accepts that then fails to build is a front-end gap, which is a different fix
+        from a codegen bug. If the failure mentions a `.zig` file or a Zig error, say so.
+      render: text
+    validations:
+      required: true
+
+  - type: dropdown
+    id: route
+    attributes:
+      label: Backend
+      options:
+        - Default (Zig)
+        - "`--target v`"
+        - Both
+        - Not applicable (front-end refusal or wrong message)
+    validations:
+      required: true
+
+  - type: dropdown
+    id: mode
+    attributes:
+      label: Build mode
+      description: For anything involving memory, arithmetic or a crash, please try both and say which shows it.
+      options:
+        - Debug only (the default)
+        - "`--release` only"
+        - Both
+        - Only tried one of them
+    validations:
+      required: true
+
+  - type: textarea
+    id: workaround
+    attributes:
+      label: Workaround (if you found one)
+      description: What you wrote instead. This tells us what the bug costs and gives us a second test case.
+
+  - type: textarea
+    id: extra
+    attributes:
+      label: Anything else
+      description: The commit you built from, whether it worked in an earlier release (which one), links to related issues.

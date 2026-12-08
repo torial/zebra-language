@@ -54,8 +54,42 @@ BASELINE_HEADER = (
     "# Shrinking this list is good; it should never grow.\n")
 
 
+def key_sort(k):
+    pre, _, n = k.partition("-")
+    return (pre, int(n))
+
+
+def changelog_claims() -> dict:
+    """GH-N -> the CHANGELOG entry that cites it.
+
+    Since 2026-12-08 bugs are GitHub issues and the frozen ledgers stop growing, so a fix
+    is recorded by closing the issue and adding a CHANGELOG entry that cites `GH-N`. A
+    closed issue is not visible offline, and a gate that read only the ledgers would see
+    no newly fixed bug again -- and print green forever. The CHANGELOG is the in-repo
+    record of the claim, so it is the oracle: every entry citing GH-N claims N resolved,
+    and needs a test that runs (or a `# pins: GH-N` gate), exactly as a ledger entry did.
+    """
+    p = REPO / "CHANGELOG.md"
+    out = {}
+    if not p.exists():
+        return out
+    entry = []
+    def flush():
+        text = " ".join(entry)
+        for n in re.findall(r"\bGH-0*(\d+)\b", text):
+            out.setdefault(f"GH-{int(n)}", re.sub(r"\s+", " ", text)[:70])
+    for line in p.read_text(encoding="utf-8").splitlines():
+        if re.match(r"^\s*[-*] ", line) or line.startswith("#") or not line.strip():
+            flush()
+            entry = [line.strip()] if re.match(r"^\s*[-*] ", line) else []
+        else:
+            entry.append(line.strip())
+    flush()
+    return out
+
+
 def fixed_bugs() -> dict:
-    """number -> short title, for every bug recorded as FIXED."""
+    """key ("BUG-N" / "GH-N") -> short title, for every bug recorded as FIXED."""
     out = {}
     # BUGS.md carries both open and fixed; the status marker decides.
     p = REPO / "BUGS.md"
@@ -63,14 +97,15 @@ def fixed_bugs() -> dict:
         for line in p.read_text(encoding="utf-8").splitlines():
             m = re.match(r"^#+\s*BUG-(\d+)\s*:?\s*(.*)$", line)
             if m and ("FIXED" in line or "✅" in line):
-                out[int(m.group(1))] = m.group(2)[:70]
+                out[f"BUG-{int(m.group(1))}"] = m.group(2)[:70]
     # BUGS_FIXED.md is the archive — everything in it is fixed by definition.
     p = REPO / "BUGS_FIXED.md"
     if p.exists():
         for line in p.read_text(encoding="utf-8").splitlines():
             m = re.match(r"^#+\s*BUG-(\d+)\s*:?\s*(.*)$", line)
             if m:
-                out.setdefault(int(m.group(1)), m.group(2)[:70])
+                out.setdefault(f"BUG-{int(m.group(1))}", m.group(2)[:70])
+    out.update(changelog_claims())
     return out
 
 
@@ -126,16 +161,17 @@ def main() -> int:
     tests = tracked("test") + tracked("test/boundary") + tracked("test/fail_fixtures")
     by_name, mentions = {}, {}
     for t in tests:
-        m = re.match(r"^bug0*(\d+)[_.]", t.name)
+        m = re.match(r"^(bug|gh)0*(\d+)[_.]", t.name)
         if m:
-            by_name.setdefault(int(m.group(1)), []).append(t.name)
+            pre = "BUG" if m.group(1) == "bug" else "GH"
+            by_name.setdefault(f"{pre}-{int(m.group(2))}", []).append(t.name)
     for t in tests:
         try:
             body = t.read_text(encoding="utf-8", errors="replace")
         except OSError:
             continue
-        for num in set(int(x) for x in re.findall(r"BUG-0*(\d+)", body)):
-            mentions.setdefault(num, []).append(t.name)
+        for pre, num in set((p, int(x)) for p, x in re.findall(r"\b(BUG|GH)-0*(\d+)", body)):
+            mentions.setdefault(f"{pre}-{num}", []).append(t.name)
 
     # "Exercised" is broader than "named in selfhost_smoke.sh", and getting this wrong
     # makes the gate cry wolf — which is how a gate stops being read. Three legitimate
@@ -228,11 +264,11 @@ def main() -> int:
         # credited?" control was run alongside the "is a bogus claim refused?" one.
         # A one-sided control would have reported success: the bogus claim was correctly
         # refused, because EVERY claim was being refused.
-        for num in re.findall(r"^\s*#\s*pins:\s*BUG-(\d+)\b", body, re.M):
-            script_pinned.setdefault(int(num), []).append(name)
+        for pre, num in re.findall(r"^\s*#\s*pins:\s*(BUG|GH)-(\d+)\b", body, re.M):
+            script_pinned.setdefault(f"{pre}-{int(num)}", []).append(name)
 
     pinned, not_run, unpinned = [], [], []
-    for num in sorted(bugs):
+    for num in sorted(bugs, key=key_sort):
         files = by_name.get(num, []) + [f for f in mentions.get(num, [])
                                         if f not in by_name.get(num, [])]
         if num in script_pinned:
@@ -270,19 +306,20 @@ def main() -> int:
                 kept.append(ln)
                 continue
             num, tab, _ = ln.partition("\t")
-            if not tab or not num.isdigit():
+            if not tab or not re.fullmatch(r"\d+|GH-\d+", num):
                 # Neither keep nor drop silently: either guess loses or invents a reason.
                 sys.stderr.write(f"baseline line is not `<number>\\t<reason>`: {ln!r}\n"
                                  "Refusing to rewrite tools/bug_fixture_baseline.txt; fix "
                                  "the line by hand.\n")
                 return 2
-            n = int(num)
+            n = f"BUG-{int(num)}" if num.isdigit() else num
             if n in debt and n not in seen:
                 kept.append(ln)
                 seen.add(n)
             else:
                 dropped.append(ln)
-        added = [f"{n}\t{bugs[n]}" for n in sorted(debt - seen)]
+        added = [f"{n[4:] if n.startswith('BUG-') else n}\t{bugs[n]}"
+                 for n in sorted(debt - seen, key=key_sort)]
         BASELINE.write_text("\n".join(kept + added) + "\n", encoding="utf-8", newline="\n")
         for ln in dropped:
             print(f"  dropped (pinned now, or not a fixed bug): {ln}")
@@ -297,13 +334,16 @@ def main() -> int:
             sys.stderr.write("no baseline — run: python tools/bug_fixture_check.py "
                              "--update-baseline\n")
             return 2
-        known = {int(l.split("\t")[0]) for l in BASELINE.read_text(encoding="utf-8").splitlines()
-                 if l.strip() and not l.startswith("#")}
-        new_debt = sorted(debt - known)
-        fixed_debt = sorted(known - debt)
+        known = set()
+        for l in BASELINE.read_text(encoding="utf-8").splitlines():
+            if l.strip() and not l.startswith("#"):
+                k = l.split("\t")[0]
+                known.add(f"BUG-{int(k)}" if k.isdigit() else k)
+        new_debt = sorted(debt - known, key=key_sort)
+        fixed_debt = sorted(known - debt, key=key_sort)
         if fixed_debt:
             print(f"· newly pinned since baseline ({len(fixed_debt)}): "
-                  + ", ".join(f"BUG-{n}" for n in fixed_debt[:12]))
+                  + ", ".join(fixed_debt[:12]))
             print("  (run --update-baseline to lock the improvement in)")
         if new_debt:
             sys.stderr.write(
@@ -313,9 +353,10 @@ def main() -> int:
                 where = dict(not_run).get(n)
                 why = f"fixture {where} exists but is not registered in smoke" if where \
                       else "no fixture at all"
-                sys.stderr.write(f"  BUG-{n}: {bugs[n]}\n      -> {why}\n")
+                sys.stderr.write(f"  {n}: {bugs[n]}\n      -> {why}\n")
             sys.stderr.write("\nA fix without a fixture is a fix that can silently come "
-                             "back. Add test/bug<N>_*.zbr and register it with smoke_run.\n")
+                             "back. Add test/gh<N>_*.zbr and register it with smoke_run (or a\n"
+                             "`# pins: GH-N` line in a gate script that runs).\n")
             return 1
         print(f"✓ bug-fixture gate PASS — no new unpinned fixed bugs "
               f"(known debt: {len(known)})")
@@ -324,7 +365,7 @@ def main() -> int:
     if not_run:
         print("\nfixture exists but NOTHING RUNS IT (looks like coverage, isn't):")
         for n, f in not_run[:20]:
-            print(f"  BUG-{n}: {f}")
+            print(f"  {n}: {f}")
     return 0
 
 

@@ -32,6 +32,37 @@ if len(open_nums) < 20:
     sys.exit("REFUSING: parsed only %d open bugs; the heading regex has stopped matching"
              % len(open_nums))
 
+# Since 2026-12-08 the ledger is FROZEN and its open entries are GitHub issues
+# (tools/bug_issue_map.tsv). Whether one is still open is known only to GitHub, so ask it;
+# a closed issue's stub heading stays in BUGS.md forever and must not rank as "open".
+# Without `gh` the state is UNMEASURED and the run says so, rather than ranking every
+# migrated entry as if all were still open.
+issue_of = {}
+map_path = REPO / "tools" / "bug_issue_map.tsv"
+if map_path.exists():
+    for ln in map_path.read_text(encoding="utf-8").splitlines():
+        if ln.startswith("#") or not ln.strip():
+            continue
+        k, n, _url = ln.split("\t")
+        if k.isdigit():
+            issue_of[int(k)] = int(n)
+closed = None
+try:
+    r = subprocess.run(["gh", "issue", "list", "--state", "closed", "--limit", "1000",
+                        "--json", "number"], cwd=str(REPO), capture_output=True, text=True)
+    if r.returncode == 0:
+        import json
+        closed = {it["number"] for it in json.loads(r.stdout)}
+except OSError:
+    pass
+if closed is None:
+    print("issue state UNMEASURED (gh unavailable or failed): migrated entries are ranked "
+          "as if still open")
+else:
+    gone = [n for n in open_nums if issue_of.get(n) in closed]
+    open_nums = [n for n in open_nums if n not in gone]
+    print("issue state from GitHub: %d migrated entr(ies) skipped as CLOSED" % len(gone))
+
 # positive control: a number known to be FIXED must show landing commits
 control = git("log", "--oneline", "--all", "--grep", "BUG-288")
 if "BUG-288" not in control:

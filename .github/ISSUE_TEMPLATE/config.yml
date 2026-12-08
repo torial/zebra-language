@@ -1,0 +1,8 @@
+blank_issues_enabled: false
+contact_links:
+  - name: Report a security vulnerability
+    url: https://github.com/torial/zebra-language/security/policy
+    about: Please do not file security problems as public issues. See SECURITY.md.
+  - name: Language reference (QUICKSTART.md)
+    url: https://github.com/torial/zebra-language/blob/main/QUICKSTART.md
+    about: Syntax and semantics, for "how do I ..." questions.

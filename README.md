@@ -39,7 +39,9 @@ zig-out/bin/zebra.exe --gui-backend=libui_ng run examples/counter.zbr
 - **[docs/UI_QUICKSTART.md](docs/UI_QUICKSTART.md)** — GUI programming and the
   libui-ng backend.
 - **[docs/SELFHOST_JOURNAL.md](docs/SELFHOST_JOURNAL.md)** — phase-by-phase port notes.
-- **[BUGS.md](BUGS.md)** — active bug tracker.
+- **[GitHub issues](https://github.com/torial/zebra-language/issues)** — the bug tracker;
+  how to report a bug and what a pull request needs: [CONTRIBUTING.md](CONTRIBUTING.md).
+  ([BUGS.md](BUGS.md) and [BUGS_FIXED.md](BUGS_FIXED.md) are the frozen pre-0.9 ledgers.)
 - **[NEXT_STEPS.md](NEXT_STEPS.md)** — authoritative priority queue.
 - **[docs/STDLIB_ROADMAP.md](docs/STDLIB_ROADMAP.md)** — standard library plan.
 - **[docs/DEBUGGING.md](docs/DEBUGGING.md)** — debugger setup (VS Code, ZebraIDE, lldb-dap).

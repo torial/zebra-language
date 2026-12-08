@@ -1,8 +1,12 @@
 <!-- doc-status: historical -->
-# Zebra Compiler — Fixed / Closed Bugs
+# Zebra Compiler — Fixed / Closed Bugs (FROZEN 2026-12-08)
 
-Bugs that have been resolved, implemented, or closed as "not reproduced".
-Open bugs live in `BUGS.md`.
+Bugs that were resolved, implemented, or closed as "not reproduced" while the project kept
+its own ledger. **Since 2026-12-08 bugs are GitHub issues**
+(https://github.com/torial/zebra-language/issues): a fix is recorded by closing its issue
+and adding a `CHANGELOG.md` entry that cites `GH-N`, not by an entry here. See
+[CONTRIBUTING.md](CONTRIBUTING.md). The open entries of the old ledger moved to issues; the
+map is [tools/bug_issue_map.tsv](tools/bug_issue_map.tsv).
 
 ---
 
