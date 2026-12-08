@@ -227,7 +227,7 @@ smoke_run_fail() {
             PASS=$((PASS + 1))
         else
             echo "  FAIL: $label (message missing or .zig leaked)" >&2
-            echo "$got" | grep -v "^compiling:\|^ *parsing\|^ *parsed\|^ *resolved\|^wrote " | tail -6 >&2
+            echo "$got" | grep -v "^compiling:\|^ *parsing\|^ *parsed\|^ *resolved\|^wrote " | tail -6 >&2 || true
             FAIL=$((FAIL + 1))
         fi
     fi
@@ -251,13 +251,13 @@ smoke_run_fail_once() {
         FAIL=$((FAIL + 1))
         return
     fi
-    n=$(echo "$got" | grep -cF -- "$expected_msg")
+    n=$(echo "$got" | grep -cF -- "$expected_msg" || true)   # grep -c exits 1 on a count of 0; under set -e that killed smoke
     if [[ "$n" -eq 1 ]] && ! echo "$got" | grep -q "\.zig:"; then
         echo "  PASS: $label"
         PASS=$((PASS + 1))
     else
         echo "  FAIL: $label (expected the message exactly ONCE, got $n; or .zig leaked)" >&2
-        echo "$got" | grep -v "^compiling:\|^ *parsing\|^ *parsed\|^ *resolved\|^wrote " | tail -6 >&2
+        echo "$got" | grep -v "^compiling:\|^ *parsing\|^ *parsed\|^ *resolved\|^wrote " | tail -6 >&2 || true
         FAIL=$((FAIL + 1))
     fi
 }
@@ -713,13 +713,13 @@ smoke_run_once() {
         FAIL=$((FAIL + 1))
         return
     fi
-    n=$(echo "$got" | grep -cF -- "$expected")
+    n=$(echo "$got" | grep -cF -- "$expected" || true)   # grep -c exits 1 on a count of 0; under set -e that killed smoke
     if [[ "$n" -eq 1 ]]; then
         echo "  PASS: $label"
         PASS=$((PASS + 1))
     else
         echo "  FAIL: $label (expected '$expected' exactly ONCE, got $n)" >&2
-        echo "$got" | grep -F -- "$expected" >&2
+        echo "$got" | grep -F -- "$expected" >&2 || true
         FAIL=$((FAIL + 1))
     fi
 }
@@ -832,7 +832,11 @@ smoke_run_bounded() {
     local label
     label="$(basename "$zbr" .zbr)_run"
     local got rc
-    got=$(timeout "$secs" "$ZEBRA" "$zbr" 2>&1); rc=$?
+    # `rc=0; ... || rc=$?`, never `got=$(...); rc=$?`: under `set -e` a failing capture in a
+    # plain assignment EXITS THE SCRIPT before the line can read rc -- so every bounded fixture
+    # that failed took the whole smoke run down silently, no FAIL line, no summary (Linux CI,
+    # 2026-11-13 .. 12-08: bug697 could not bind its port and smoke just stopped).
+    rc=0; got=$(timeout "$secs" "$ZEBRA" "$zbr" 2>&1) || rc=$?
     if [[ $rc -eq 124 ]]; then
         echo "  FAIL: $label (TIMEOUT after ${secs}s — did not terminate)" >&2
         echo "    NOTE: this is a HANG, not a wrong answer. Do not read it as a" >&2
