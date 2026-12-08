@@ -3602,18 +3602,83 @@ pub fn _zbr_listen_addr(host: []const u8, port: u16, what: []const u8) std.Io.ne
 /// TIME_WAIT, and a plain bind will not reuse the port until those expire. Go, Node and Python's
 /// http.server set the flag on POSIX for that reason. Linux CI was red on it from 2026-11-13 to
 /// 2026-12-08 (test/bug697's server bound the port bug698's had just used; bug727's restart leg).
-/// SO_REUSEADDR does not let a second server listen on an address a live one holds -- Linux
-/// refuses that bind (bug727 leg 1, measured on the Linux CI runner); on macOS a listener on a
-/// SPECIFIC address can still bind beside one on 0.0.0.0 with the same port, the BSD rule.
+/// SO_REUSEADDR ALONE, never std's `.reuse_address`: Zig 0.17 sets SO_REUSEADDR AND
+/// SO_REUSEPORT there (std/Io/Threaded.zig netListenIpPosix), and SO_REUSEPORT lets a second
+/// live listener share the port -- the first version of this change used it, and on the Linux
+/// CI runner bug727's second tcp/http/ws servers all came up beside the first instead of
+/// exiting 1 (2026-12-08). So POSIX opens the socket here, as std does minus that one option.
+/// SO_REUSEADDR alone does not let a second listener bind a port a live one holds on Linux; on
+/// macOS a listener on a SPECIFIC address can still bind beside one on 0.0.0.0 with the same
+/// port, the BSD rule (not measured here: no macOS runner).
 /// The parameter stays: a host (the GameEngine) calls `_zbr_listen(&addr, false)` directly.
 pub const _zbr_listen_reuse: bool = builtin.target.os.tag != .windows;
 pub fn _zbr_listen(addr: *const std.Io.net.IpAddress, reuse: bool) !std.Io.net.Server {
     if (comptime builtin.target.os.tag == .windows) {
         return _zbr_win_listen.open(addr);
     } else {
-        return addr.listen(_io, .{ .reuse_address = reuse });
+        return _zbr_posix_listen.open(addr, reuse);
     }
 }
+const _zbr_posix_listen = if (builtin.target.os.tag != .windows) struct {
+    const posix = std.posix;
+    // std's own spelling of a closed fd's cleanup; posix.close is not exported in 0.17
+    fn closeFd(fd: posix.fd_t) void {
+        _ = posix.system.close(fd);
+    }
+    fn open(addr: *const std.Io.net.IpAddress, reuse: bool) !std.Io.net.Server {
+        const a4 = switch (addr.*) {
+            .ip4 => |a| a,
+            .ip6 => return error.AddressFamilyUnsupported, // _zbr_listen_addr refuses IPv6 first
+        };
+        const darwin_like = comptime (builtin.target.os.tag.isDarwin() or builtin.target.os.tag == .haiku);
+        const flags: u32 = posix.SOCK.STREAM | if (darwin_like) 0 else posix.SOCK.CLOEXEC;
+        const fd: posix.fd_t = while (true) {
+            const rc = posix.system.socket(posix.AF.INET, flags, 6); // IPPROTO_TCP
+            switch (posix.errno(rc)) {
+                .SUCCESS => break @intCast(rc),
+                .INTR => continue,
+                .MFILE => return error.ProcessFdQuotaExceeded,
+                .NFILE => return error.SystemFdQuotaExceeded,
+                .NOBUFS, .NOMEM => return error.SystemResources,
+                .AFNOSUPPORT => return error.AddressFamilyUnsupported,
+                else => return error.Unexpected,
+            }
+        };
+        errdefer closeFd(fd);
+        if (darwin_like) {
+            // no SOCK_CLOEXEC there: not inherited, or a child the server spawns keeps the port
+            if (posix.errno(posix.system.fcntl(fd, posix.F.SETFD, @as(usize, posix.FD_CLOEXEC))) != .SUCCESS)
+                return error.Unexpected;
+        }
+        if (reuse) {
+            const one: u32 = 1;
+            const o: []const u8 = @ptrCast(&one);
+            if (posix.errno(posix.system.setsockopt(fd, posix.SOL.SOCKET, posix.SO.REUSEADDR, o.ptr, @intCast(o.len))) != .SUCCESS)
+                return error.Unexpected;
+        }
+        var sa: posix.sockaddr.in = .{ .port = std.mem.nativeToBig(u16, a4.port), .addr = @bitCast(a4.bytes) };
+        var len: posix.socklen_t = @sizeOf(posix.sockaddr.in);
+        while (true) switch (posix.errno(posix.system.bind(fd, @ptrCast(&sa), len))) {
+            .SUCCESS => break,
+            .INTR => continue,
+            .ADDRINUSE => return error.AddressInUse,
+            .ADDRNOTAVAIL => return error.AddressUnavailable,
+            .ACCES => return error.AccessDenied,
+            .AFNOSUPPORT => return error.AddressFamilyUnsupported,
+            .NOMEM => return error.SystemResources,
+            else => return error.Unexpected,
+        };
+        while (true) switch (posix.errno(posix.system.listen(fd, std.Io.net.default_kernel_backlog))) {
+            .SUCCESS => break,
+            .INTR => continue,
+            .ADDRINUSE => return error.AddressInUse,
+            else => return error.Unexpected,
+        };
+        if (posix.errno(posix.system.getsockname(fd, @ptrCast(&sa), &len)) != .SUCCESS) return error.Unexpected;
+        const bound: std.Io.net.IpAddress = .{ .ip4 = .{ .bytes = @bitCast(sa.addr), .port = std.mem.bigToNative(u16, sa.port) } };
+        return .{ .socket = .{ .handle = fd, .address = bound }, .options = {} }; // AcceptOptions is void off Windows
+    }
+} else struct {};
 const _zbr_win_listen = if (builtin.target.os.tag == .windows) struct {
     const SOCKET = std.os.windows.HANDLE;
     const WSADATA = extern struct { bytes: [512]u8 = undefined };
