@@ -1,4 +1,4 @@
-"""pe_route.py FILE -- print the BUILD ROUTE fingerprint of a Windows PE image, one line.
+"""pe_route.py FILE -- print the BUILD ROUTE fingerprint of a PE (Windows) or ELF (Linux) image.
 
 Used by cli_check.sh's "one link decision" leg (BUG-720 / BUG-747). That leg asked the run path
 and `--emit-exe` to build BYTE-IDENTICAL executables, and the premise is false on Windows: zig's
@@ -9,16 +9,50 @@ pair is what tells the ROUTE apart: the file size (the self-hosted linker preall
 linker version in the optional header (0.0 there; LLD writes its own), and the section names.
 An LLVM/LLD build of the same program differs in all three.
 
-Prints `pe size=<n> linker=<maj>.<min> sections=<a,b,...>`, or `not-pe` for anything else (the
-caller then compares bytes, as before). Exits 2 on a truncated or malformed PE header: a
-fingerprint that could not be read must never compare equal to one that was.
+ELF, 2026-12-08: the same premise is false on Linux, and the leg compared ELF images byte for
+byte -- red on every Linux CI run since the leg landed. Measured by cross-building one hello
+program for x86_64-linux at one path: three fast-backend builds each differed from the first
+(~2,500 bytes, in the code), while the file size, every section's name and size, and `.comment`
+(`zig 0.17.1`) were identical; the LLVM/LLD build of the same program changed all three (a third
+the size, other sections, `.comment` = `Linker: LLD 22.1.8`). So an ELF image is fingerprinted by
+file size, `.comment` and section names: the PE recipe, with `.comment` as the linker's mark.
+
+Prints `pe size=<n> linker=<maj>.<min> sections=<a,b,...>`, `elf size=<n> comment=<text>
+sections=<a,b,...>`, or `not-pe` for anything else (the caller then compares bytes, as before).
+Exits 2 on a truncated or malformed header: a fingerprint that could not be read must never
+compare equal to one that was.
 """
 import struct
 import sys
 
 
+def elf_fingerprint(data):
+    if len(data) < 0x40 or data[4] != 2 or data[5] != 1:
+        raise ValueError("not a complete 64-bit little-endian ELF header")
+    shoff = struct.unpack_from("<Q", data, 0x28)[0]
+    shentsize, shnum, shstrndx = struct.unpack_from("<HHH", data, 0x3A)
+    if shnum == 0 or shstrndx >= shnum or shoff + shentsize * shnum > len(data):
+        raise ValueError("section header table out of range")
+    secs = []
+    for k in range(shnum):
+        name, _typ, _flags, _addr, off, size = struct.unpack_from("<IIQQQQ", data, shoff + k * shentsize)
+        secs.append((name, off, size))
+    strtab = secs[shstrndx][1]
+    names = []
+    for n, _, _ in secs:
+        end = data.index(b"\x00", strtab + n)
+        names.append(data[strtab + n:end].decode("ascii", "replace"))
+    comment = "none"
+    for (_, off, size), nm in zip(secs, names):
+        if nm == ".comment":
+            comment = data[off:off + size].replace(b"\x00", b"|").decode("ascii", "replace").strip("|")
+    return "elf size=%d comment=%s sections=%s" % (len(data), comment, ",".join(x for x in names if x))
+
+
 def fingerprint(path):
     data = open(path, "rb").read()
+    if data[:4] == b"\x7fELF":
+        return elf_fingerprint(data)
     if data[:2] != b"MZ":
         return "not-pe"
     lfanew = struct.unpack_from("<I", data, 0x3C)[0]

@@ -568,7 +568,8 @@ chk "--emit-exe with -c is refused by name (a check builds nothing)" \
 # output path (the run path's own, under --output-dir): an image names its debug-info file.
 # Only on the FAST backend (x86_64 debug), the route the run path prefers; the question is
 # whether --emit-exe takes it too rather than falling to LLVM.
-# THE ROUTE, NOT THE BYTES, on Windows (BUG-747, 2026-11-16). This leg asked for byte-identical
+# THE ROUTE, NOT THE BYTES, on Windows (BUG-747, 2026-11-16) and Linux (2026-12-08: ELF images
+# from the fast backend differ too, and the leg was red on every Linux CI run). This leg asked for byte-identical
 # images and went red on a correct compiler: zig's self-hosted backend is not byte-reproducible.
 # Two `--emit-exe` builds of one program at one path differed 2 times in 26, cold cache or warm
 # (SizeOfImage and `.text` VirtualSize; once the whole layout from the entry point on). So a PE
@@ -591,7 +592,7 @@ if [ "$(uname -m)" = "x86_64" ]; then
         bi_b=$("$PY" "$REPO/tools/pe_route.py" "$W/bi/hello.zig.fast.exe" 2>&1) || bi_b="UNREADABLE-B: $bi_b"
     fi
     case "$bi_a" in
-        "pe "*)
+        "pe "*|"elf "*)
             bi_how="route"
             bi_rc=$([ "$bi_a" = "$bi_b" ] && echo 0 || echo 1) ;;
         not-pe)
@@ -604,7 +605,7 @@ if [ "$(uname -m)" = "x86_64" ]; then
         # Keep both images and each build's messages OUTSIDE $W, which the EXIT trap removes.
         bi_kept=$(mktemp -d "${TMPDIR:-/tmp}/zbr_cli_bug747.XXXXXX") && cp -r "$W/bi/." "$bi_kept/"
     fi
-    chk "the run path and --emit-exe take the same build route (fast backend, one output path; PE: route fingerprint)" \
+    chk "the run path and --emit-exe take the same build route (fast backend, one output path; PE/ELF: route fingerprint)" \
         "$bi_rc" \
         "compared=$bi_how emit-exe=[$bi_a] run-path=[$bi_b] files=[$(ls "$W/bi" | tr "\n" " ")] kept=[${bi_kept:-nothing}]"
 else
