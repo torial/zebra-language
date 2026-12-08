@@ -23,6 +23,11 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed:** on Linux and macOS, `Http.serve`, `Ws.serve` and `Tcp.serve` can listen again on a port
+  whose previous server stopped moments ago (GH-66). They were refused with `AddressInUse` for up to
+  a minute, while the old connections sat in TIME_WAIT, and the program exited 1. The runtime now
+  sets `SO_REUSEADDR` on POSIX, as Go, Node and Python's servers do; a second server on an address
+  a live one holds is still refused. Windows was not affected.
 - **Changed:** Python's inheritance spelling `class Dog(Animal)` is refused at the declaration when
   `Animal` is a type of the module, with the inheritance message `extends` already gets (BUG-914,
   BUG-922). It was read as a type PARAMETER named `Animal`: silent when `Dog` was never built,

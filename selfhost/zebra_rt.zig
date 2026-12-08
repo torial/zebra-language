@@ -3596,6 +3596,17 @@ pub fn _zbr_listen_addr(host: []const u8, port: u16, what: []const u8) std.Io.ne
 /// server closing first, as Http.serve does). `reuse` (SO_REUSEADDR) is POSIX-only for that
 /// reason. Not covered: a layered service provider (some antivirus) that wraps winsock sockets,
 /// whose handle std's AFD accept may not take.
+/// What Http.serve / Ws.serve / Tcp.serve pass as `reuse`: SO_REUSEADDR on every POSIX target.
+/// Without it a server restarted on its port within a minute is refused (AddressInUse): the
+/// server closes first (`Connection: close`), so ITS side of each answered connection sits in
+/// TIME_WAIT, and a plain bind will not reuse the port until those expire. Go, Node and Python's
+/// http.server set the flag on POSIX for that reason. Linux CI was red on it from 2026-11-13 to
+/// 2026-12-08 (test/bug697's server bound the port bug698's had just used; bug727's restart leg).
+/// SO_REUSEADDR does not let a second server listen on an address a live one holds -- Linux
+/// refuses that bind (bug727 leg 1, measured on the Linux CI runner); on macOS a listener on a
+/// SPECIFIC address can still bind beside one on 0.0.0.0 with the same port, the BSD rule.
+/// The parameter stays: a host (the GameEngine) calls `_zbr_listen(&addr, false)` directly.
+pub const _zbr_listen_reuse: bool = builtin.target.os.tag != .windows;
 pub fn _zbr_listen(addr: *const std.Io.net.IpAddress, reuse: bool) !std.Io.net.Server {
     if (comptime builtin.target.os.tag == .windows) {
         return _zbr_win_listen.open(addr);
@@ -4178,11 +4189,9 @@ pub fn _http_serve(port_in: i64, handler: anytype, host: []const u8, restart: bo
     };
     const _alloc = std.heap.page_allocator;
     const _addr = _zbr_listen_addr(host, port, "Http.serve");
-    // A supervised process re-binds the port its crashed predecessor held. On POSIX that needs
-    // SO_REUSEADDR, or the predecessor's connections in TIME_WAIT refuse the bind for up to a
-    // minute. Windows binds exclusively and needs no flag: TIME_WAIT does not refuse it (BUG-727).
-    const _reuse = supervised and builtin.target.os.tag != .windows;
-    var _srv = _zbr_listen(&_addr, _reuse) catch |e| {
+    // A restarted server (supervised or by hand) re-binds a port whose connections are in
+    // TIME_WAIT; see `_zbr_listen_reuse`. Windows binds exclusively and needs no flag (BUG-727).
+    var _srv = _zbr_listen(&_addr, _zbr_listen_reuse) catch |e| {
         if (supervised) {
             _ = _zbr_listen_report("Http.serve", host, port, e);
             _zbr_exit(_HTTP_SERVE_LISTEN_FAILED);
@@ -4694,7 +4703,7 @@ pub fn _ws_serve(port_in: i64, handler: anytype, host: []const u8) void {
     };
     const _pa = std.heap.page_allocator;
     const _waddr = _zbr_listen_addr(host, port, "Ws.serve");
-    var _srv = _zbr_listen(&_waddr, false) catch |e| {
+    var _srv = _zbr_listen(&_waddr, _zbr_listen_reuse) catch |e| {
         _zbr_listen_failed("Ws.serve", host, port, e);
         return;
     };
@@ -5115,7 +5124,7 @@ pub fn _tcp_serve(port_in: i64, handler: anytype, host: []const u8) void {
     };
     const _alloc = std.heap.page_allocator;
     const _addr = _zbr_listen_addr(host, port, "Tcp.serve");
-    var _srv = _zbr_listen(&_addr, false) catch |e| {
+    var _srv = _zbr_listen(&_addr, _zbr_listen_reuse) catch |e| {
         _zbr_listen_failed("Tcp.serve", host, port, e);
         return;
     };

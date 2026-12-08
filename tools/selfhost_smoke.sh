@@ -2575,6 +2575,7 @@ smoke_tc_fail test/fail_fixtures/bug719_serve_host_args_test.zbr "Tcp.serve's ho
 # BUG-701 B: Http.serve(port, handler, restart: true) -- a supervisor that restarts a crashed
 # server. The run leg spawns its own executable as the server, so it is bounded.
 smoke_run_bounded test/bug701_serve_restart_test.zbr "bug701_serve_restart: OK" 240
+# pins: GH-66 bug727's restart leg: a stopped server's port re-listens at once (SO_REUSEADDR on POSIX)
 smoke_run_bounded test/bug727_listen_exclusive_test.zbr "bug727_listen_exclusive: OK" 180
 smoke_run test/bug723_chars_value_test.zbr "bug723_chars_value: OK"
 smoke_run test/bug708_private_ok_test.zbr "bug708_private_ok: OK"
