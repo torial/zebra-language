@@ -85,7 +85,10 @@ jobs:
   quick:
     # Windows was the only tested platform until 2026-09-26 (see quick-linux above).
     runs-on: windows-latest
-    timeout-minutes: 45
+    # 75, not 45 (2026-12-08): successful runs took 29-42 min, and two runs on 12-07 were
+    # "cancelled" at 45m13s -- the job limit firing mid-tier, which names no gate. gates.sh's own
+    # per-gate ceiling is longer, so this stays the hang guard; it just has to clear a slow runner.
+    timeout-minutes: 75
 
     steps:
       # fetch-depth 0 + fetch-tags: the divergence gate compares against the N-1 anchor,
