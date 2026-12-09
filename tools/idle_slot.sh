@@ -12,6 +12,10 @@
 #       RAM is free enough AND nobody holds the slot, take it and EXIT 0 printing
 #       "SLOT TAKEN". Otherwise print one WAIT line saying which condition held it back,
 #       and sleep. Run it in the background: its exit is the signal to start.
+#       --max-polls N stops after N samples with exit 3 and the line "TIMED OUT": a poller
+#       whose launcher has gone (a tool call killed at its limit) must not take the slot
+#       hours later with nobody there to use it, so a background poller should be bounded
+#       inside its launcher's lifetime.
 #   bash tools/idle_slot.sh release --owner NAME     give the slot back (refuses another's)
 #   bash tools/idle_slot.sh status                   who holds it, since when, for what
 #   bash tools/idle_slot.sh sample                   one 60 s measurement, nothing taken
@@ -57,7 +61,7 @@ age() { # seconds since the slot was taken, or empty
 }
 
 cmd=${1:-status}; shift || true
-OWNER=""; THRESHOLD=70; INTERVAL=1800; MIN_RAM=6; FORCE=0; WHAT=""
+OWNER=""; THRESHOLD=70; INTERVAL=1800; MIN_RAM=6; FORCE=0; WHAT=""; MAX_POLLS=0
 while [ $# -gt 0 ]; do
     case "$1" in
         --owner) OWNER=$2; shift ;;
@@ -65,6 +69,7 @@ while [ $# -gt 0 ]; do
         --interval) INTERVAL=$2; shift ;;
         --min-ram-gb) MIN_RAM=$2; shift ;;
         --for) WHAT=$2; shift ;;
+        --max-polls) MAX_POLLS=$2; shift ;;
         --force) FORCE=1 ;;
         *) echo "idle_slot: unknown argument '$1'" >&2; exit 2 ;;
     esac
@@ -92,7 +97,9 @@ case "$cmd" in
   poll)
     [ -n "$OWNER" ] || { echo "idle_slot: poll needs --owner" >&2; exit 2; }
     mkdir -p "$(dirname "$LOCK")"
+    polls=0
     while :; do
+        polls=$((polls + 1))
         now=$(date '+%Y-%m-%d %H:%M')
         if [ -d "$LOCK" ]; then
             a=$(age); s=""; [ "${a:-0}" -gt "$STALE_SECS" ] && s=" (STALE, over 6 h)"
@@ -112,6 +119,10 @@ case "$cmd" in
             else
                 echo "$now WAIT: idle, but another seat took the slot in the same minute ($(holder))"
             fi
+        fi
+        if [ "$MAX_POLLS" -gt 0 ] && [ "$polls" -ge "$MAX_POLLS" ]; then
+            echo "$(date '+%Y-%m-%d %H:%M') TIMED OUT after $polls sample(s): slot NOT taken"
+            exit 3
         fi
         sleep "$INTERVAL"
     done ;;
