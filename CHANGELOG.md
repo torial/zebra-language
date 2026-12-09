@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** `for a, b in xs` destructures a list of tuples whose type was INFERRED, as it
+  always did a declared one (GH-63, formerly BUG-924). `var pairs = [(1, "x"), (2, "y")]` then
+  `for n, s in pairs` bound `n` to the INDEX and `s` to the whole tuple, silently. A tuple
+  literal list or a call returning `List((A, B))` took the same wrong reading, and three names
+  over an inferred list of 3-tuples failed inside zig. A list whose elements are not tuples keeps
+  the `for i, x in xs` reading. Measured first: across this repo's tests and examples, the
+  GameEngine's game/ and zbra/ modules, and zebra-ide, no loop relied on the old reading.
 - **Fixed:** on Linux and macOS, `Http.serve`, `Ws.serve` and `Tcp.serve` can listen again on a port
   whose previous server stopped moments ago (GH-66). They were refused with `AddressInUse` for up to
   a minute, while the old connections sat in TIME_WAIT, and the program exited 1. The runtime now

@@ -12868,6 +12868,19 @@ struct Generator
                 if iter_call.callee is Expr.member as iter_cm
                     if iter_cm.member == "entries"
                         is_tuple_list = true
+            # GH-63 (BUG-924): decided by TYPE, not by declaration. A list of tuples whose type
+            # was INFERRED (`var pairs = [(1, "x"), (2, "y")]`) took the indexed form below, so
+            # `for n, s in pairs` bound n to the INDEX -- silently, and against the checker,
+            # whose forInVarTypes already typed n and s as the tuple's fields. A tuple of the
+            # loop's arity destructures, declared or not (Sean, 2026-12-08: "unpack the pairs").
+            if not is_tuple_list and .infer_ctx != nil
+                var it924: Type_ = inferExpr(fi.iter, .infer_ctx!)
+                if it924 is Type_.ref_to as itr924
+                    it924 = itr924
+                if it924 is Type_.list_ as el924
+                    if el924 is Type_.tuple_ as tt924
+                        if tt924.elems.len == fi.vars.len
+                            is_tuple_list = true
             if is_tuple_list
                 genForInTupleList(fi)
                 return
@@ -13449,6 +13462,20 @@ struct Generator
         # `_zbr_tup`, and Zig refuses "capture shadows capture from outer scope". Unique
         # per loop.
         var tup_name: str = "_zbr_tup" + w.nextUid().toString()
+        # GH-63: an INFERRED tuple list has no list_tuple_str_pos entries (those come from a
+        # declaration), so its str fields are read off the inferred element type.
+        var str_pos924 = StrSet()
+        if .infer_ctx != nil
+            var t924: Type_ = inferExpr(fi.iter, .infer_ctx!)
+            if t924 is Type_.ref_to as r924
+                t924 = r924
+            if t924 is Type_.list_ as l924
+                if l924 is Type_.tuple_ as tp924
+                    var k924: int = 0
+                    for te924 in tp924.elems
+                        if te924 is Type_.string_
+                            str_pos924.add(k924.toString())
+                        k924 = k924 + 1
         writeIndent()
         w.emit("for (")
         genExpr(fi.iter)
@@ -13473,6 +13500,8 @@ struct Generator
                 ig.w.emit("_ = " + binderName(vname) + ";\n")
             # Mark string loop vars so print/interp uses {s} format specifier.
             if iter_name != "" and list_tuple_str_pos.contains_(iter_name + ":" + i.toString())
+                ig.str_params.add(vname)
+            else if str_pos924.contains_(i.toString())
                 ig.str_params.add(vname)
             if i == 0 and direct_key_str
                 ig.str_params.add(vname)

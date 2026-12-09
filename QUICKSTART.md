@@ -1442,10 +1442,14 @@ for k, v in m
     print("${k} = ${v}")
 
 # Tuple list destructuring — `for a, b in list_of_pairs`
-# The list must be declared as List((T1, T2)) (explicit type annotation required).
+# Any list of tuples with as many fields as the loop has names: declared, inferred
+# (`var pairs = [(1, "one")]`), a literal or a call result. A list of non-tuples keeps the
+# `for i, x in xs` reading (index, element).
 var pairs: List((int, str)) = List((int, str))()
 pairs.add((1, "one"))
 for n, s in pairs           # n: int, s: str
+    print("${n}: ${s}")
+for n, s in [(2, "two"), (3, "three")]
     print("${n}: ${s}")
 for n, s in pairs if n > 0 # where clause supported
     print(n)
@@ -5633,8 +5637,11 @@ def main()
   compile time (BUG-781): each element has its own type, so there is no `[...]`, literal or computed.
 - Mixed types are supported: `(str, int)`, `(float, bool)`, etc.
 - `List((T1, T2))` stores tuples in a list; iterate with `for a, b in list` (see §10).
-  - The list variable must have an explicit `List((T1, T2))` type annotation — inferred types do not trigger destructuring.
-  - Arity must match: `for a, b in list` where `list` holds 3-tuples is a compile error.
+  - Declared or inferred, the loop destructures (GH-63; until 2026-12-08 an INFERRED tuple list
+    silently iterated (index, element)).
+  - Name every field: with 3-tuples, `for a, b in list` is NOT refused today, and its reading
+    depends on the spelling -- a declared list binds the first two fields, an inferred one binds
+    (index, element). Write `for a, b, c in list` (an open question, recorded on GH-63).
 
 ### Zig mapping
 
