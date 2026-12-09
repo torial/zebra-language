@@ -107,6 +107,17 @@ jobs:
             fi
           } >> "$GITHUB_STEP_SUMMARY"
           cp census.log census/ 2>/dev/null || true
+          # The same groups, and every non-identical row, in the LOG too: the job summary
+          # needs a GitHub login to read, the log does not (gh run view --log).
+          if [ -f "$V_CENSUS_OUT" ]; then
+            echo "::group::census groups (verdict: first refusal or error, count)"
+            awk -F'\t' '$2!="IDENTICAL" {sub(/ \(test\/[^)]*\)/, "", $3); print $2 ": " $3}' "$V_CENSUS_OUT" \
+              | sed -E 's/ \[in [^]]*\]//' | sort | uniq -c | sort -rn
+            echo "::endgroup::"
+            echo "::group::census rows (every file not identical)"
+            awk -F'\t' '$2!="IDENTICAL"' "$V_CENSUS_OUT"
+            echo "::endgroup::"
+          fi
           exit $rc
 
       - name: Keep the per-file table and log
