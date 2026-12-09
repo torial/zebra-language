@@ -27,6 +27,9 @@ def main()
     var triples = [(1, "a", true), (2, "b", false)]
     for x, y, z in triples
         print("tri ${x} ${y} ${z}")
+    # the refusal's fix-it for a field you do not need: `_` skips it
+    for x, _, z in triples
+        print("skip ${x} ${z}")
     # a list of ints keeps the (index, element) reading
     var xs = [10, 20]
     for i, x in xs

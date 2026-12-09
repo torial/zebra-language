@@ -11710,6 +11710,30 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 if inferExpr(sfi.iter, ctx) is Type_.string_
                     ctx.addErr(file, sfi.span.line, sfi.span.col,
                                "cannot iterate a 'str' directly -- use s.chars() for codepoints, or index s[i] over its bytes")
+                # GH-63 (Sean, 2026-12-08: refuse it at -c). Over a list of tuples a loop with
+                # two or more names destructures, so it must name every field. With fewer names
+                # a DECLARED list bound the first fields and dropped the rest while an INFERRED
+                # one read (index, element) -- two silent answers to one spelling. `_` skips a
+                # field, so the fix is always writable.
+                if sfi.vars.len >= 2
+                    var t63: Type_ = inferExpr(sfi.iter, ctx)
+                    if t63 is Type_.ref_to as r63
+                        t63 = r63
+                    if t63 is Type_.list_ as l63
+                        if l63 is Type_.tuple_ as tp63
+                            if tp63.elems.len != sfi.vars.len
+                                var fix63: str = ""
+                                var k63: int = 0
+                                while k63 < tp63.elems.len
+                                    if k63 > 0
+                                        fix63 = fix63 + ", "
+                                    if k63 < sfi.vars.len
+                                        fix63 = fix63 + sfi.vars.at(k63)
+                                    else
+                                        fix63 = fix63 + "_"
+                                    k63 = k63 + 1
+                                ctx.addErr(file, sfi.span.line, sfi.span.col,
+                                           "the tuples in this list have ${tp63.elems.len} fields and the loop names ${sfi.vars.len} -- name every field, `_` for one you do not need: `for ${fix63} in ...`")
                 # BUG-731: an OPTIONAL container as the loop operand (`for it in gone(d)`,
                 # gone returning `List(T)?`) reached zig as "type '?List(T)' does not
                 # support field access". Refused at the operand, naming the three ways out.

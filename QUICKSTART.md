@@ -5639,9 +5639,9 @@ def main()
 - `List((T1, T2))` stores tuples in a list; iterate with `for a, b in list` (see §10).
   - Declared or inferred, the loop destructures (GH-63; until 2026-12-08 an INFERRED tuple list
     silently iterated (index, element)).
-  - Name every field: with 3-tuples, `for a, b in list` is NOT refused today, and its reading
-    depends on the spelling -- a declared list binds the first two fields, an inferred one binds
-    (index, element). Write `for a, b, c in list` (an open question, recorded on GH-63).
+  - Name every field: with 3-tuples, `for a, b in list` is refused at `-c` ("the tuples in this
+    list have 3 fields and the loop names 2"), and so is naming more names than fields. `_` skips
+    a field you do not need: `for a, b, _ in list`.
 
 ### Zig mapping
 

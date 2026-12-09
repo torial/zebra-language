@@ -30,6 +30,11 @@ confirmed via `tools/bootstrap_check.sh`.
   over an inferred list of 3-tuples failed inside zig. A list whose elements are not tuples keeps
   the `for i, x in xs` reading. Measured first: across this repo's tests and examples, the
   GameEngine's game/ and zbra/ modules, and zebra-ide, no loop relied on the old reading.
+- **Changed:** a loop over a list of tuples that names a different number of variables than the
+  tuples have fields is refused at `-c` (GH-63): `for a, b in xs` over 3-tuples bound the first
+  two fields of a declared list and (index, element) of an inferred one, silently. The message
+  writes the fix from the loop's own names, `_` for a field you skip (`for a, b, _ in ...`). The
+  same corpus had no such loop.
 - **Fixed:** on Linux and macOS, `Http.serve`, `Ws.serve` and `Tcp.serve` can listen again on a port
   whose previous server stopped moments ago (GH-66). They were refused with `AddressInUse` for up to
   a minute, while the old connections sat in TIME_WAIT, and the program exited 1. The runtime now

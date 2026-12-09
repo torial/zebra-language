@@ -1,0 +1,13 @@
+# GH-63: a loop over a list of tuples must name every field. Each loop below names the wrong
+# number; before the refusal the declared one bound two fields and dropped the third, the
+# inferred one read (index, element), and the last named more than there are.
+def main()
+    var d: List((int, str, bool)) = [(1, "a", true)]
+    for a, b in d
+        print(a)
+    var t = [(1, "a", true)]
+    for x, y in t
+        print(x)
+    var p = [(1, "a")]
+    for m, n, o in p
+        print(m)
