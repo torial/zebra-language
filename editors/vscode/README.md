@@ -1,94 +1,77 @@
 # Zebra for VS Code
 
-Language support for [Zebra](../../README.md) (`.zbr`) files:
+Language support for [Zebra](https://github.com/torial/zebra-language) (`.zbr`) files. The
+extension is a thin client: everything except syntax colouring comes from the compiler's built-in
+language server, `zebra lsp`, so the editor follows the compiler you have installed.
 
-- **Live diagnostics** — errors and warnings as you type, from the compiler's
-  own front-end (parse → resolve → typecheck), served by `zebra lsp`.
-- **Hover** — the signature of the symbol under the cursor (`def foo(a: int): str`,
-  `class Point`, `var x: int`).
-- **Go-to-definition** (F12) — jump to a symbol's declaration.
-- **Signature help** — while typing a call, shows the function/method's parameter
-  list with the current argument highlighted (triggers on `(` and `,`).
-- **Completion** — language keywords + the program's declared symbols
-  (functions, types, methods, fields), with kinds and signatures. After `.` it
-  narrows to the receiver's members (`self.`/`this.`/`.` → the enclosing type;
-  a type name → its members/variants; an annotated or constructed local → its
-  type's members).
-- **Outline / breadcrumbs** — document symbols for classes, functions, fields, etc.
-- **Formatting** — via `zebra fmt` (enable `editor.formatOnSave` for format-on-save).
-- **Syntax highlighting** — comments, strings, keywords, types, numbers.
-- Comment toggling, bracket matching, indentation.
+- **Diagnostics** as you type: the compiler's own front end (parse, resolve, type check) on the
+  buffer. They are the errors `zebra -c` reports.
+- **Hover**: the signature of the symbol under the cursor.
+- **Go to definition** (F12), **find references** (Shift+F12) and **rename** (F2). These follow
+  `use` into the modules your file imports, and the modules that import it, read from disk even
+  when they are not open.
+- **Completion**: keywords and the program's declarations; after `.`, the receiver's members.
+- **Signature help** while typing a call.
+- **Outline and breadcrumbs** from the document's declarations.
+- **Formatting** with `zebra fmt` (turn on `editor.formatOnSave` to format on save).
+- **Syntax colouring** for the language's keywords, types, numbers, comments and string forms
+  (`"..."` with `${...}`, `"""..."""`, raw `r"..."`, `ns"..."`, `zig"..."`, char literals `c'x'`).
+- Comment toggling, bracket matching, indentation after a block opener.
 
-The extension is a thin client: it launches `zebra lsp` (a subcommand of the
-compiler) over stdio and lets VS Code render the diagnostics it publishes. All the
-language logic lives in the compiler, so the editor experience tracks the compiler
-exactly.
+## Install
 
-## Prerequisites
+1. Install Zebra itself (see the [install instructions](https://github.com/torial/zebra-language#installing)),
+   so that `zebra --version` works in a new terminal.
+2. Download `zebra-vscode-<version>.vsix` from the same
+   [release](https://github.com/torial/zebra-language/releases/latest) as your compiler.
+3. In VS Code: **Extensions** view, `...` menu, **Install from VSIX...**, and pick the file.
+   Or from a terminal: `code --install-extension zebra-vscode-<version>.vsix`.
 
-1. A built `zebra` executable — from the repo root:
-   ```
-   zig build            # produces zig-out/bin/zebra.exe
-   ```
-2. Node.js (only to install the client library):
-   ```
-   cd editors/vscode
-   npm install
-   ```
+Open a `.zbr` file. If the status bar or the **Output** panel (**Zebra Language Server**) says the
+server could not start, VS Code could not find `zebra`; set its path (below).
 
-## Point the extension at your build
+## Settings
 
-Either put `zig-out/bin` on your `PATH`, or set the path explicitly in VS Code
-settings (`settings.json`):
+| setting | default | meaning |
+|---|---|---|
+| `zebra.serverPath` | `zebra` | The `zebra` executable. Set an absolute path when it is not on `PATH`, e.g. a local build: `C:/Projects/zebra-language/zig-out/bin/zebra.exe`. |
+| `zebra.trace.server` | `off` | `messages` or `verbose` logs the JSON-RPC traffic to **Output, Zebra Language Server**. |
 
-```json
-{
-  "zebra.serverPath": "C:/Projects/zebra-language/zig-out/bin/zebra.exe"
-}
-```
+## Debugging
 
-## Run it (development)
+The extension does not start debug sessions yet. `zebra debug` is a debug adapter that maps
+breakpoints and stack frames between your `.zbr` and the generated code; until the extension
+registers it, see [docs/DEBUGGING.md](https://github.com/torial/zebra-language/blob/main/docs/DEBUGGING.md)
+for the CodeLLDB route.
 
-1. Open the `editors/vscode` folder in VS Code.
-2. Press **F5** ("Run Extension"). A second VS Code window ("Extension
-   Development Host") opens with the extension loaded.
-3. Open any `.zbr` file. Introduce an error (e.g. `var x: int = "oops"`) and you
-   should see a red squiggle with the compiler's message; fix it and the squiggle
-   clears.
+## Limits
 
-To watch the protocol traffic, set `"zebra.trace.server": "verbose"` and check
-**Output → Zebra Language Server**.
+- Hover, completion and definition resolve names by declaration, not by full scope analysis:
+  a local that shadows a declaration is not told apart from it.
+- Completion after `.` knows the receiver's type when it is written down (an annotation, a
+  constructor call, `this`); a receiver whose type is only inferred from an expression gets no
+  member list.
+- `zebra fmt` normalises whitespace (tabs, trailing spaces, runs of spaces between tokens) and
+  leaves strings and comments byte for byte. It does not re-indent.
 
-## Package it (optional)
+## Working on the extension
+
+From `editors/vscode/` (Node.js 20 or later):
 
 ```
-npm install -g @vscode/vsce
-vsce package        # produces zebra-language-<version>.vsix
+npm ci                    # the client library and the test/packaging tools, from the lockfile
+npm run test:grammar      # tokenize test/sample.zbr with the grammar through a real TextMate engine
+npm run package           # build zebra-language-<version>.vsix
 ```
-Then **Extensions → … → Install from VSIX** in VS Code.
 
-## How it works
+Press **F5** with this folder open to start an Extension Development Host with the extension
+loaded. `python tools/vscode_grammar_check.py` (from the repository root; also a STATIC gate)
+checks that the grammar colours exactly the compiler's keywords. The `vscode-extension` CI
+workflow runs both checks and the packaging on every push, and a release attaches the `.vsix` it
+built.
 
-- `extension.js` — starts a `vscode-languageclient` `LanguageClient` that spawns
-  `zebra lsp` and speaks JSON-RPC over stdio.
-- `zebra lsp` (in `selfhost/main.zbr`) — reads `Content-Length`-framed requests,
-  runs the front-end in-process on the document buffer, and pushes
-  `textDocument/publishDiagnostics`. It advertises `textDocumentSync: 1` (full
-  document sync).
-
-## Current scope & limitations
-
-- Hover / definition / completion are **name-based** (top-level decls + class
-  members), not yet scope-aware (locals/shadowing) or cross-file. Member
-  completion after `.` resolves the receiver's type by a lightweight text search
-  (explicit annotation / constructor init / enclosing type), not full inference —
-  so a receiver whose type is only inferred from an expression won't resolve yet.
-- Go-to-definition and documentSymbol positions come from **real source spans**
-  the parser now records on each declaration (name-precise). Text search remains a
-  fallback only for the rare case where a position wasn't captured (e.g. mid-edit).
-- The formatter (`zebra fmt`) normalizes whitespace: tabs→spaces, trailing-
-  whitespace trim, blank-line trim, and collapses runs of interior spaces between
-  tokens to one — while preserving the content of strings (regular, raw, no-sub,
-  triple-quoted multi-line) and `#` comments byte-for-byte. It does not re-indent
-  to a canonical nesting depth yet (leading indentation is left as written).
-- Numeric JSON-RPC request ids; full-document sync.
+- `extension.js` starts a `vscode-languageclient` client that runs `zebra lsp` over stdio.
+- `syntaxes/zebra.tmLanguage.json` is the TextMate grammar; `language-configuration.json` holds
+  comments, brackets and indentation rules.
+- The server lives in the compiler (`selfhost/main.zbr`); its protocol is tested by the
+  `lsp-smoke` and `lsp-workspace` gates.

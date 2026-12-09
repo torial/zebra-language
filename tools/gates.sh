@@ -539,6 +539,9 @@ run_fast "loud-table"     "CLEAN:"    python tools/loud_table_check.py
 # the compiler is the authority, the document is generated, and a diff is a surface change
 # that needs a deliberate --write. This is the 1.0 stability promise as a gate (2026-09-14).
 run_static "surface-freeze" "matches"    python tools/surface_inventory.py --check
+# The VS Code extension's grammar colours exactly the compiler's keywords (2026-12-08: it had not
+# moved since July, missed `yield`, and coloured 25 retired words). Oracle: zbr_vocab, as above.
+run_static "vscode-grammar" "CLEAN:"     python tools/vscode_grammar_check.py
 
 # BUG-279: the ZIG-side test binaries (unit + integration), which were in NO tier and
 # NOT in CLAUDE.md's uncovered table either -- the one state that table exists to make

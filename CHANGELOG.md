@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** the VS Code extension (`editors/vscode/`, now 0.9.0, MIT) colours the language as
+  it is. Its grammar had not moved since July: `yield` and `filter` were uncoloured, and 25 words
+  the compiler no longer reserves were coloured as keywords -- among them `from`, `defer` and
+  `error`, which are ordinary names now. Triple-quoted, raw, `ns"..."`, `zig"..."` and char
+  literals each have their own rule; a raw string no longer shows `${...}` as interpolation. The
+  README describes the server as it is (references, rename, `use`-following across files) and
+  installing from a release.
+- **Added:** each release attaches `zebra-vscode-<version>.vsix`, packaged by the new
+  `vscode-extension` CI workflow, which also runs on every push: a real TextMate engine tokenizes
+  a sample file and checks the scopes, and the package is checked for its contents. The
+  `vscode-grammar` gate (STATIC tier) keeps the grammar's keywords equal to the compiler's.
+
 - **Changed:** `for a, b in xs` destructures a list of tuples whose type was INFERRED, as it
   always did a declared one (GH-63, formerly BUG-924). `var pairs = [(1, "x"), (2, "y")]` then
   `for n, s in pairs` bound `n` to the INDEX and `s` to the whole tuple, silently. A tuple

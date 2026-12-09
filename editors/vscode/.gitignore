@@ -1,2 +1,4 @@
 node_modules/
 *.vsix
+# copied from the repo root at package time (npm run package)
+LICENSE

@@ -148,8 +148,16 @@ jobs:
             dist/zebra-*.tar.gz
           if-no-files-found: error
 
+  # The VS Code extension, packaged by the same workflow that tests it on every push, named
+  # after this release's compiler version (2026-12-08).
+  vscode:
+    needs: tag-matches-version
+    uses: ./.github/workflows/vscode-extension.yml
+    with:
+      version: ${{ needs.tag-matches-version.outputs.version }}
+
   publish:
-    needs: [tag-matches-version, build]
+    needs: [tag-matches-version, build, vscode]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -167,7 +175,7 @@ jobs:
           if find . -mindepth 1 -maxdepth 1 -type d | grep -q .; then
             echo "::error::dist contains directories; the build job uploaded more than the archives"; exit 1
           fi
-          sha256sum zebra-*.zip zebra-*.tar.gz > SHA256SUMS.txt
+          sha256sum zebra-*.zip zebra-*.tar.gz zebra-vscode-*.vsix > SHA256SUMS.txt
           cat SHA256SUMS.txt
       # The body is install/RELEASE_NOTES.md with GitHub's generated changelog appended.
       # rc2 went out with ONLY the generated "Full Changelog" link, so the page a newcomer
@@ -193,6 +201,7 @@ jobs:
           files: |
             dist/zebra-*.zip
             dist/zebra-*.tar.gz
+            dist/zebra-vscode-*.vsix
             dist/SHA256SUMS.txt
           body_path: notes/install/RELEASE_NOTES.md
           generate_release_notes: true

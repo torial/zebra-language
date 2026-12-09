@@ -1,21 +1,36 @@
 {
   "name": "zebra-language",
   "displayName": "Zebra Language",
-  "description": "Language support for Zebra (.zbr): live diagnostics via the built-in `zebra lsp` language server, plus syntax highlighting.",
-  "version": "0.1.0",
+  "description": "Language support for Zebra (.zbr): diagnostics, hover, go-to-definition, references, rename, completion, signature help, outline and formatting from the compiler's built-in `zebra lsp` server, plus syntax highlighting.",
+  "version": "0.9.0",
   "publisher": "zebra",
-  "license": "UNLICENSED",
-  "repository": { "type": "git", "url": "https://github.com/torial/zebra-language" },
-  "engines": { "vscode": "^1.82.0" },
-  "categories": ["Programming Languages", "Linters"],
-  "activationEvents": ["onLanguage:zebra"],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/torial/zebra-language"
+  },
+  "engines": {
+    "vscode": "^1.82.0"
+  },
+  "categories": [
+    "Programming Languages",
+    "Linters"
+  ],
+  "activationEvents": [
+    "onLanguage:zebra"
+  ],
   "main": "./extension.js",
   "contributes": {
     "languages": [
       {
         "id": "zebra",
-        "aliases": ["Zebra", "zebra"],
-        "extensions": [".zbr"],
+        "aliases": [
+          "Zebra",
+          "zebra"
+        ],
+        "extensions": [
+          ".zbr"
+        ],
         "configuration": "./language-configuration.json"
       }
     ],
@@ -36,17 +51,28 @@
         },
         "zebra.trace.server": {
           "type": "string",
-          "enum": ["off", "messages", "verbose"],
+          "enum": [
+            "off",
+            "messages",
+            "verbose"
+          ],
           "default": "off",
           "description": "Trace the JSON-RPC traffic between VS Code and the Zebra language server (Output panel → 'Zebra Language Server')."
         }
       }
     }
   },
+  "scripts": {
+    "test:grammar": "node test/grammar_test.js",
+    "package": "node -e \"require('fs').copyFileSync('../../LICENSE','LICENSE')\" && vsce package"
+  },
   "dependencies": {
     "vscode-languageclient": "^9.0.1"
   },
   "devDependencies": {
-    "@types/vscode": "^1.82.0"
+    "@types/vscode": "^1.82.0",
+    "@vscode/vsce": "^4.1.1",
+    "vscode-oniguruma": "^2.0.1",
+    "vscode-textmate": "^9.4.1"
   }
 }

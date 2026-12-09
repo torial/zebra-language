@@ -1,0 +1,98 @@
+# The VS Code extension (editors/vscode/): test its grammar, package it, check the package.
+# Runs on every push and PR, and is CALLED by release.yml so each release attaches the .vsix
+# it built (Sean, 2026-12-08: build it in the release and make it part of Zebra's CI).
+#
+# What it checks, and what it cannot:
+#   - tools/vscode_grammar_check.py: the grammar colours exactly the compiler's keywords (also
+#     in the gates' STATIC tier as `vscode-grammar`);
+#   - test/grammar_test.js: a real TextMate engine tokenizes test/sample.zbr and the chosen
+#     tokens carry the expected scopes (strings, interpolation, raw/no-sub/zig/char literals,
+#     freed words such as `from` left uncoloured);
+#   - extension.js parses; `vsce package` succeeds; the .vsix holds the client, the grammar, the
+#     language client library and the license, and not the tests.
+#   - CANNOT SEE: the extension running inside VS Code (that needs a VS Code download and a
+#     display), or the language server itself (`lsp-smoke` / `lsp-workspace` gates test that).
+name: vscode-extension
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+  workflow_dispatch:
+  workflow_call:
+    inputs:
+      version:
+        description: "The compiler version (release.yml passes it); the .vsix is named after it"
+        type: string
+        required: false
+        default: ""
+
+concurrency:
+  group: vscode-${{ github.ref }}-${{ inputs.version }}
+  cancel-in-progress: true
+
+jobs:
+  extension:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    defaults:
+      run:
+        shell: bash
+        working-directory: editors/vscode
+    steps:
+      - uses: actions/checkout@v5
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+
+      - name: Install (from the lockfile)
+        run: npm ci --ignore-scripts
+
+      - name: Grammar keywords match the compiler
+        working-directory: .
+        run: python3 tools/vscode_grammar_check.py
+
+      - name: Grammar tokenizes (real TextMate engine)
+        run: npm run test:grammar
+
+      - name: Client parses
+        run: node --check extension.js
+
+      # A release names the .vsix after the compiler and stamps that version into the manifest.
+      # The manifest takes the numeric part only: the Marketplace refuses a prerelease suffix,
+      # so 0.9.1-rc1 packages as 0.9.1 in a file named zebra-vscode-0.9.1-rc1.vsix.
+      - name: Package
+        env:
+          VERSION: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          if [ -n "$VERSION" ]; then
+            npm version "${VERSION%%-*}" --no-git-tag-version --allow-same-version
+            out="zebra-vscode-${VERSION}.vsix"
+          else
+            out="zebra-vscode-$(node -p "require('./package.json').version")-dev.vsix"
+          fi
+          npm run package -- --out "$out"
+          echo "VSIX=$out" >> "$GITHUB_ENV"
+
+      - name: The package holds what it must, and not the tests
+        run: |
+          set -euo pipefail
+          unzip -l "$VSIX" > contents.txt
+          cat contents.txt
+          bad=0
+          for want in extension/extension.js extension/package.json extension/language-configuration.json \
+                      extension/syntaxes/zebra.tmLanguage.json \
+                      extension/node_modules/vscode-languageclient/package.json; do
+            grep -qF " $want" contents.txt || { echo "::error::$VSIX lacks $want"; bad=1; }
+          done
+          grep -qE ' extension/LICENSE(\.txt|\.md)?$' contents.txt || { echo "::error::$VSIX carries no license"; bad=1; }
+          if grep -qE ' extension/test/' contents.txt; then echo "::error::$VSIX carries the tests (.vscodeignore)"; bad=1; fi
+          exit $bad
+
+      - uses: actions/upload-artifact@v6
+        with:
+          name: vscode-extension
+          path: editors/vscode/${{ env.VSIX }}
+          if-no-files-found: error

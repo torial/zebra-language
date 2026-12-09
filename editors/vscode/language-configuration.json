@@ -20,7 +20,7 @@
     ["'", "'"]
   ],
   "indentationRules": {
-    "increaseIndentPattern": "(^\\s*(def|class|struct|union|interface|enum|mixin|namespace|extend|aspect|cue|if|else|elif|while|for|branch|on|with|using|try|catch|guard|require|ensure|invariant|capture)\\b.*)$",
-    "decreaseIndentPattern": "^\\s*(else|elif|catch|on)\\b.*$"
+    "increaseIndentPattern": "(^\\s*(def|class|struct|union|interface|enum|mixin|namespace|extend|cue|if|else|while|for|branch|on|with|using|try|catch|allocate|test|require|ensure|invariant|capture)\\b.*)$",
+    "decreaseIndentPattern": "^\\s*(else|catch|on)\\b.*$"
   }
 }

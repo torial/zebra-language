@@ -1,0 +1,12 @@
+# a comment: def var yield are not keywords in here
+def gen(n: int): int
+    var from = 3
+    var s = "n=${n}"
+    var raw = r"\d+${x}"
+    var tq = """say "hi" ${n}"""
+    var keep = ns"${kept}"
+    var ch = c'x'
+    var z = zig"${T}"
+    for a, b in pairs
+        yield a
+    return from
