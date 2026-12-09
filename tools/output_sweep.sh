@@ -103,8 +103,17 @@ case "$MODE" in
     inline)   MODE_FLAGS="--no-runtime-module" ;;   # inline runtime instead of zebra_rt.zig
     turbo)    MODE_FLAGS="--turbo" ;;               # contracts stripped
     release)  MODE_FLAGS="--release" ;;             # LLVM path instead of the fast backend
-    *) echo "unknown --mode: $MODE (default|inline|turbo|release)" >&2; exit 2 ;;
+    # THE V ROUTE (2026-12-09, docs/design/zig_sunset.md F2): the same baseline, judged on
+    # programs emitted to V and built and run by tools/v_run.sh. The baseline was recorded
+    # from the Zig route, so it is a STORED oracle: no Zig run is needed to judge V. A
+    # CENSUS, not a gate, until the V route is meant to match: it prints the counts by
+    # kind and writes a per-file table (V_CENSUS_OUT), and exits 0 -- or 2 if NOTHING printed identically,
+    # since a runner that cannot run anything would otherwise report "all differ".
+    # V=<v>, V_GC, V_CC are read by v_run.sh; the output cache is off (it keys a Zig emit).
+    v)        MODE_FLAGS=""; V_ROUTE=1; TIMEOUT_SECS=${V_TIMEOUT_SECS:-180}; export ZBR_OCACHE=0 ;;
+    *) echo "unknown --mode: $MODE (default|inline|turbo|release|v)" >&2; exit 2 ;;
 esac
+V_ROUTE=${V_ROUTE:-0}
 # --turbo is the interesting one: it removes contract checks, so a DIFFERENCE here means
 # a contract would have fired in the default build — i.e. the program relies on a check
 # that release builds do not perform. That is a finding, not noise.
@@ -190,7 +199,9 @@ run_one() { # $1 = test/foo.zbr ; echoes program output, or a classification tok
     # The retry below CANNOT help this case: retrying a blocking read blocks twice. The
     # fix has to be at the input, not at the observation. </dev/null also matches what
     # such a fixture asserts -- bug120's baselined output is its EOF branch.
-    raw=$(timeout "$TIMEOUT_SECS" "$ZEBRA" $MODE_FLAGS "$zbr" </dev/null 2>&1); rc=$?
+    local runner=("$ZEBRA" $MODE_FLAGS)
+    [ "$V_ROUTE" = 1 ] && runner=(bash "$REPO/tools/v_run.sh")
+    raw=$(timeout "$TIMEOUT_SECS" "${runner[@]}" "$zbr" </dev/null 2>&1); rc=$?
     # A timeout is the one classification here that depends on MACHINE LOAD rather than on
     # the program, so a single observation must not become a verdict. Confirmed 2026-07-30:
     # allocate_slice4_test timed out once during a back-to-back 322-program sweep and was
@@ -198,7 +209,7 @@ run_one() { # $1 = test/foo.zbr ; echoes program output, or a classification tok
     # in both modes. Retry once; only a repeated timeout counts. Everything else is
     # deterministic given the same binary and is not retried.
     if [ "$rc" -eq 124 ]; then
-        raw=$(timeout "$TIMEOUT_SECS" "$ZEBRA" $MODE_FLAGS "$zbr" </dev/null 2>&1); rc=$?
+        raw=$(timeout "$TIMEOUT_SECS" "${runner[@]}" "$zbr" </dev/null 2>&1); rc=$?
     fi
     if [ "$rc" -eq 124 ]; then printf '<<TIMEOUT>>'; return; fi
     # BUG-513: a run that KEPT its scratch build (a failing program, or --keep-temp) names
@@ -584,6 +595,46 @@ if [ "$GATE" = 1 ]; then
         b="$(basename "$f" .txt)"
         [ -f "$OUT/base/$b.txt" ] || new="$new $b"
     done
+
+    if [ "$V_ROUTE" = 1 ]; then
+        # The census: every file the baseline holds, by verdict. A token line from
+        # tools/v_run.sh names why nothing ran; anything else is the program's output.
+        : > "$OUT/v_census.tsv"
+        n_same=0; n_refused=0; n_emitfail=0; n_cfail=0; n_differs=0; n_gone=0
+        for f in "$OUT/base"/*.txt; do
+            [ -e "$f" ] || continue
+            b="$(basename "$f" .txt)"
+            case " $vanished $newly_unmeasured " in *" $b "*) n_gone=$((n_gone+1)); printf '%s\tNO-RECORD\t\n' "$b" >> "$OUT/v_census.tsv"; continue ;; esac
+            [ -f "$OUT/cur/$b.txt" ] || continue
+            if cmp -s "$f" "$OUT/cur/$b.txt"; then
+                n_same=$((n_same+1)); printf '%s\tIDENTICAL\t\n' "$b" >> "$OUT/v_census.tsv"; continue
+            fi
+            first=$(sed -n 2p "$OUT/cur/$b.txt")
+            case "$first" in
+                "<<V-REFUSED:"*)  n_refused=$((n_refused+1));   kind=REFUSED ;;
+                "<<V-EMITFAIL:"*) n_emitfail=$((n_emitfail+1)); kind=EMITFAIL ;;
+                "<<V-CFAIL:"*)    n_cfail=$((n_cfail+1));       kind=CFAIL ;;
+                *) n_differs=$((n_differs+1)); kind=DIFFERS
+                   first=$(diff "$f" "$OUT/cur/$b.txt" | grep -v -E '^[<>] === ' | grep -m1 -E '^[<>] ') ;;
+            esac
+            printf '%s\t%s\t%s\n' "$b" "$kind" "${first:0:200}" >> "$OUT/v_census.tsv"
+        done
+        total=$((n_same+n_refused+n_emitfail+n_cfail+n_differs+n_gone))
+        echo "V-route census against the stored baseline: $total files"
+        echo "  identical $n_same · differs $n_differs · does not build $n_cfail · refused $n_refused · emit failed $n_emitfail · no record $n_gone"
+        # $OUT is removed on exit; the per-file table is kept where V_CENSUS_OUT says (CI
+        # uploads it), else beside the checkout's other scratch.
+        keep="${V_CENSUS_OUT:-$REPO/.zig-cache/v_census.tsv}"
+        mkdir -p "$(dirname "$keep")" && cp "$OUT/v_census.tsv" "$keep"
+        echo "  per file: $keep"
+        # A runner that cannot run anything reports every file as "differs" or "does not
+        # build": refuse rather than print that as a census.
+        if [ "$n_same" -eq 0 ]; then
+            echo "REFUSING: no file printed identically, so the runner is broken or V is missing -- not a census" >&2
+            exit 2
+        fi
+        exit 0
+    fi
 
     [ -n "$new" ] && echo "· new files not in baseline (informational):$new"
     [ -n "$newly_unmeasured" ] && echo "· in baseline but now excluded by capability (re-baseline to drop):$newly_unmeasured"

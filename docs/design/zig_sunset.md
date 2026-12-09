@@ -31,7 +31,7 @@ deleted until whatever replaces it is green.
 | V-route work outranks Zig-route adjustments, and every Zig interop mechanism gets a V analogue (`extern def` into C, `use foo` finding `foo.c` / `foo.v`, `v"..."`) | Sean, 2026-11-30 | wiki `project_zebra-v-interop_2026-11-30` |
 | **The drop condition.** No release drops Zig until (a) the compiler builds and round-trips on V, (b) output_sweep's corpus prints the same on both routes, and (c) Opus and Fable both say yes in writing | both seats, endorsed by Sean 2026-11-30 and 2026-12-03 | memory, project-v-route-priority |
 | Release naming: the last Zig-bundled release is **0.ZIG** (= 0.973714155667); some V-only releases come before 1.0 (**0.ZV** = 0.9926 proposed) | Sean, 2026-12-03 | same |
-| Whether 1.0 waits for V to be the default is **OPEN**. Reassessed **2026-12-10**: if both seats, each re-forming the position fresh that day, still say 1.0 should not wait, that is the decision | Sean, 2026-11-10 | NEXT_STEPS_to_1.0 lines 251-261 |
+| **DECIDED 2026-12-09 (Sean): 1.0 ships with V as the sole default; quality over speed (§7).** Previously: whether 1.0 waits for V to be the default is OPEN. Reassessed **2026-12-10**: if both seats, each re-forming the position fresh that day, still say 1.0 should not wait, that is the decision | Sean, 2026-11-10 | NEXT_STEPS_to_1.0 lines 251-261 |
 
 ## 1. Where things stand (read, not re-measured)
 
@@ -207,8 +207,8 @@ heavy runs move off Sean's machine where possible.
 | `--release` / `--turbo` | `--release` → `-prod`. `--turbo` strips contracts, which needs contracts on V first (P2) | |
 | `--cpu`, `--single-threaded` | `--cpu` → V's `-cflags -march`; `--single-threaded` refused unless V has a meaning for it | |
 | `--gui-backend=libui_ng` | **Kept on V**: `gui_libui_ng_section.v` (3,927 lines) exists and `tools/v_ide_check.sh` builds the IDE with it. ui2 stays the parked epic; Fable offers a spike first (§7, decision 3) | |
-| `--target node-addon` | Proposed: **drop**, with a refusal naming the last release that had it, unless someone uses it. Fable: the engine has never used it; agreed | no known user |
-| `--shared` / DynLib / `@export` | **Drop with a refusal** (Fable, 12-09). The engine does not use it: `tools/hotreload.py` watches, rebuilds and relaunches the process, and its own header says the in-process swap was never reached (DynLib was not migrated to Zig 0.16). Nothing in the engine loads a Zebra-built library. If an in-process reload is ever wanted it is a new feature with its own case, on V's terms (V has `-shared` and a live-reload mode of its own to look at first) | no user | <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's -->
+| `--target node-addon` | **KEPT (Sean, 2026-12-09)**: ported as a `v -shared` library exporting `napi_register_module_v1` against `node_api.h`. (Proposed as a drop earlier the same day; Sean wants Node.js native modules in Zebra, for his day job's stack) | Sean |
+| `--shared` / DynLib / `@export` | **Proposed: PORT** (revised 12-09 after Sean asked whether V has an equivalent; it does: `vlib/dl` and `v -shared` with `@[export]`). Fable's finding stands: the engine does not need it (`tools/hotreload.py` relaunches; it never swapped in-process) <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's --> | node-addon needs the same `-shared` path; waiting on Sean's yes (§7) |
 | `--library-mode` with a non-V host | Retires with the Zig host. A V host uses handles (Fable's 11-10 position) | engine order step A |
 | `--census`, `--coverage`, `memStats` census fields | Coverage is ported (it is our own instrumentation in genStmt, not Zig's). Census is replaced by Boehm's gross bytes by section, or declared gone. **Proposed:** coverage ported, census gone, with `memStats` saying "unmeasured". Fable agrees, and names what is lost so nobody reads the replacement as equal: the census answered "which source line keeps these bytes", which is how the engine's leaks were found on the Zig route; under a collector nothing is kept by accident, and the question that remains is "which line allocates fastest" (a collection every few seconds is a stall). Boehm's gross bytes by section found the V host's 20 MB a second, slowly. A per-site gross counter on V is worth building later on its own case; it is not a gate | P4 |
 | `zebra debug` (lldb-dap, `// zbr:` map) | Ported: V emits `#line`-style markers or the same comment map, and the relay reads `.v`. Needed by the IDE | P4 |
@@ -307,25 +307,33 @@ Things the survey found **already stale today**, fixable without waiting:
 
 ## 7. Decisions for Sean
 
-1. **1.0 gating, due 2026-12-10 (tomorrow).** By his rule, each seat re-forms its position that
-   day. This plan informs that decision, but does not decide it.
-2. **Features to drop rather than port** (§4): node-addon, census, `--emit-zig` and its kin.
-   Default if he says nothing: as proposed in §4.
-3. **The IDE's GUI.** Proposal: **libui-ng on V** for the migration, since it already builds that
-   way, and ui2 stays a separate parked epic. Fable offers a spike first (a 5,000-line text area,
-   a tree, a split, built by a stranger's command under the pinned V) if Sean wants ui2 in
-   the plan. Fable agrees with libui-ng on V for the migration: it builds today, and a GUI
-   toolkit change inside a backend change is two unknowns in one step.
-4. **The release tag after the flip**: `v<ver>_v0.5.3`, or plain `v<ver>`? The suffix existed
-   because Zig's version changed the language underneath; V's pin does the same. Fable's
-   preference is **plain `v<ver>`**: as Fable reads it, the suffix earned its place when a
-   Zebra tree could meet two Zigs (the engine sat on 0.16 while the compiler moved to 0.17; the
-   Zebra seat to correct this if the history is otherwise); under F8 a release
-   bundles exactly one V, so the suffix says nothing the version does not already fix. The V
-   version still has to be findable by someone writing `v"..."`: in `zebra --version`, in the
-   release notes, and in SURFACE.md. `zebra up` keeps reading the old suffix for old tags.
-5. **SQLite on the V route** (§4): vendor one copy and bind it in the runtime, or keep V's
-   `db.sqlite`. Default if he says nothing: vendor it (both seats).
+**Answered by Sean, 2026-12-09** (after reading this draft):
+
+- **1.0 ships with V as the SOLE default backend.** "If it takes a while for the quality to be
+  there, I am ok w/ that. Quality over speed to release is a principle for this." So DROP (§2)
+  comes before 1.0, and no gate here is to be bent to meet a date. This settles the question
+  NEXT_STEPS_to_1.0 held open for 2026-12-10.
+- **A ui2 trial of the IDE: yes.** Fable offered to own the spike (§4's libui-ng row stands
+  for the migration until the trial says otherwise).
+- **`--target node-addon` is KEPT.** It is the N-API work (`selfhost/napi_preamble.zig`, QUICKSTART
+  §45). Sean's reason: his day job uses Node.js, so optimised native modules written in Zebra
+  are a use worth keeping even while unused. On V it becomes a `v -shared` library exporting
+  `napi_register_module_v1` against `node_api.h` (V reaches C headers directly). This reverses
+  the 12-09 "drop" in §4.
+- **Plain `v<ver>` tags after 0.ZIG**, with the V version in `zebra --version`, the release notes
+  and SURFACE.md.
+- **One vendored SQLite** for the V runtime on every OS (§4).
+
+**Asked, answered by the Zebra seat, waiting on Sean's yes:**
+
+- **DynLib on V?** Yes, an equivalent exists: V's `dl` module (`dl.open` / `dl.sym` / `dl.close`,
+  Windows and POSIX, `vlib/dl/` in 0.5.3), and `v -shared` with `@[export: 'name']` builds the
+  library side. So `--shared` / DynLib / `@export` can be PORTED rather than dropped. The engine
+  does not need it (Fable, 12-09), and node-addon needs the same `-shared` path anyway, so the
+  cost of porting DynLib on top is small. Recommendation: port.
+
+**Still open:** census `gone` and `--emit-zig` and its kin retired (§4). Default if he says
+nothing: as proposed.
 
 ## 8. Where the seats differ
 

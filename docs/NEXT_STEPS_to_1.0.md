@@ -248,7 +248,14 @@ gated on V becoming the default): if 1.0 ships with Zig as the default backend, 
 by default" is true of 1.0 only if amendment 3's spike earns a collector on Zig. That spike is
 therefore on the 1.0 path whichever way the gating decision goes.
 
-### Sean (2026-11-10) -- is 1.0 gated on the V default? OPEN; reassess 2026-12-10
+### Sean (2026-11-10) -- is 1.0 gated on the V default? DECIDED 2026-12-09: YES, V as the sole default
+
+**Sean, 2026-12-09:** "1.0 will be w/ V being the sole default. But if it takes a while for the
+quality to be there, I am ok w/ that. Quality over speed to release is a principle for this."
+So Zig is dropped before 1.0, through the FLIP and DROP gates of `docs/design/zig_sunset.md`, and
+no gate there bends to meet a date. The 2026-12-10 reassessment below is answered by this. The
+paragraph is kept as the record of how the question stood.
+
 
 Not decided by the joint recommendation above. Sean is inclined to WAIT for V, and has
 nice-to-have items not yet on this list that he would like in 1.0, which would give us work

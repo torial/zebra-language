@@ -1,0 +1,118 @@
+# THE V-ROUTE CORPUS CENSUS, on GitHub's runners (2026-12-09; docs/design/zig_sunset.md
+# P0 and F2). Every program in tools/output_baseline.txt is emitted to V, built and run by
+# tools/v_run.sh, and compared with the output the Zig route recorded there -- a STORED
+# oracle, so no Zig run judges V. It runs here, not on the dev machine, because a whole
+# corpus of cold V builds is an hour of CPU that machine is often busy with.
+#
+# A census, not a gate: the job fails only when the instrument refuses (nothing printed
+# identically, which means the runner or V is broken). The counts are in the job summary;
+# the per-file table (name, verdict, first difference or refusal) is an artifact.
+#
+# Known reading hazard: the baseline was recorded on WINDOWS. On Linux a file can differ
+# for a platform reason (a path, a line ending) that is not V's; compare a Linux "differs"
+# with the Windows row before calling it a V bug.
+name: v census
+
+on:
+  workflow_dispatch:
+    inputs:
+      only:
+        description: "substring: run only matching files (empty = the whole baseline)"
+        required: false
+        default: ""
+
+jobs:
+  census:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            zig_url: https://ziglang.org/download/0.17.1/zig-x86_64-linux-0.17.1.tar.xz
+            zig_sha: 3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a
+            zig_dir: zig-x86_64-linux-0.17.1
+            v_asset: v_linux.zip
+            v_sha: e4af4b5a14bba7c070e1a0fdf504b28e96ed9a040a7c6ffdbe7d4c9fed7501e7
+            v_exe: v/v
+          - os: windows-latest
+            zig_url: https://ziglang.org/download/0.17.1/zig-x86_64-windows-0.17.1.zip
+            zig_sha: b03f477a1943673e02aca0f570e8030dffd536ce1f45cbc4d3326ec31159562e
+            zig_dir: zig-x86_64-windows-0.17.1
+            v_asset: v_windows.zip
+            v_sha: a77196c097ca6a720c4d03bb46fc398429afc2dc05a25bf597972f9ff41d7274
+            v_exe: v/v.exe
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 240
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - name: Check out
+        uses: actions/checkout@v5
+
+      - name: Zig 0.17.1 (checksum-pinned)
+        run: |
+          set -euo pipefail
+          curl -fsSL "${{ matrix.zig_url }}" -o zig.archive
+          got=$(sha256sum zig.archive | cut -d' ' -f1)
+          [ "$got" = "${{ matrix.zig_sha }}" ] || { echo "::error::Zig checksum mismatch: $got"; exit 1; }
+          case "${{ matrix.zig_url }}" in *.zip) unzip -q zig.archive ;; *) tar xf zig.archive ;; esac
+          mv "${{ matrix.zig_dir }}" zig-toolchain
+          echo "$GITHUB_WORKSPACE/zig-toolchain" >> "$GITHUB_PATH"
+
+      # The V pin the engine uses since 2026-12-06: the 0.5.3 RELEASE (its zip carries
+      # thirdparty/tcc; a git checkout of the tag does not). Checksums from the release's
+      # asset digests.
+      - name: V 0.5.3 (checksum-pinned)
+        run: |
+          set -euo pipefail
+          curl -fsSL "https://github.com/vlang/v/releases/download/0.5.3/${{ matrix.v_asset }}" -o v.zip
+          got=$(sha256sum v.zip | cut -d' ' -f1)
+          [ "$got" = "${{ matrix.v_sha }}" ] || { echo "::error::V checksum mismatch: $got"; exit 1; }
+          unzip -q v.zip
+          "$GITHUB_WORKSPACE/${{ matrix.v_exe }}" version
+
+      - name: SQLite for V's db.sqlite (Linux)
+        if: runner.os == 'Linux'
+        run: sudo apt-get install -y libsqlite3-dev
+
+      - name: Build the compiler
+        run: zig build
+
+      - name: Census
+        env:
+          V: ${{ github.workspace }}/${{ matrix.v_exe }}
+          V_CENSUS_OUT: ${{ github.workspace }}/census/v_census_${{ runner.os }}.tsv
+        run: |
+          set -o pipefail
+          only=()
+          [ -n "${{ inputs.only }}" ] && only=(--only "${{ inputs.only }}")
+          rc=0
+          bash tools/output_sweep.sh --mode v --gate "${only[@]}" > census.log 2>&1 || rc=$?
+          tail -20 census.log
+          {
+            echo "### V-route census, ${{ runner.os }} ($("$V" version))"
+            echo
+            grep -A2 '^V-route census' census.log || echo "(no census line: see census.log)"
+            echo
+            if [ -f "$V_CENSUS_OUT" ]; then
+              echo "| verdict | files |"; echo "|---|---|"
+              cut -f2 "$V_CENSUS_OUT" | sort | uniq -c | awk '{print "| " $2 " | " $1 " |"}'
+              echo
+              echo "Most common first refusals / build errors:"
+              echo '```'
+              awk -F'\t' '$2=="REFUSED" || $2=="CFAIL" {sub(/ \(test\/[^)]*\)/, "", $3); print $2 ": " $3}' "$V_CENSUS_OUT" \
+                | sed -E 's/ \[in [^]]*\]//' | sort | uniq -c | sort -rn | head -25
+              echo '```'
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+          cp census.log census/ 2>/dev/null || true
+          exit $rc
+
+      - name: Keep the per-file table and log
+        if: always()
+        uses: actions/upload-artifact@v6
+        with:
+          name: v-census-${{ runner.os }}-${{ github.run_id }}
+          path: census/
+          if-no-files-found: warn
