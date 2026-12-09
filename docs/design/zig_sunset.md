@@ -1,0 +1,382 @@
+<!-- doc-status: design -->
+# Zig sunset — making V the only backend
+
+**Status:** DRAFT, 2026-12-09. Written by the Zebra seat (Opus) after the engine / V seat
+(Fable) put in its input, then read and edited in place by Fable the same day (§8 says what
+changed and what is still open between the seats). Anything not quoted from an
+earlier decision is a PROPOSAL. Sean asked for it on 2026-12-09: "start making a plan and
+coordinate with Fable re: migration to V, and gating criteria, what areas need to be changed
+in all the ancillary projects (whether documentation or infrastructure like sprocket and
+ide)". Machine time is reserved for Sean's day job while this is written, so **no figure in
+this document was measured today**. Each one names where and when it was measured.
+
+Sources:
+- `docs/design/v_backend_poc.md` ("the note"), especially its Recommendation (around line 2586).
+- `docs/NEXT_STEPS_to_1.0.md` lines 196-261.
+- Fable's input: wiki `pages/projects/project_zig-sunset_engine-seat-input_2026-12-09.md`.
+- Two read-only surveys of this repo and the ancillary repos, done 2026-12-09.
+
+Shape borrowed from `docs/design/bootstrap_sunset.md`: each step is gated, and nothing is
+deleted until whatever replaces it is green.
+
+## 0. Already decided (quoted, not reopened)
+
+| Decision | Who, when | Where |
+|---|---|---|
+| Integer overflow traps by default on both backends; wrapping operators are explicit | Sean, 2026-10-30 | note, "Decisions that are Sean's" 1 |
+| `v"..."` is the successor to `zig"..."` | Sean, 2026-10-30 | note, decision 3 |
+| The next release does not wait for V | Sean, 2026-10-30 | note, decision 2 |
+| 1.0 platforms: Windows, macOS, Linux, Vinix; AMD64 and ARM | Sean, 2026-10-30 | memory record of that day |
+| Memory: a collector by default, allocators opt in (supersedes reference counting as the plan) | Sean, 2026-11-09 | `docs/design/memory_model.md` head |
+| V-route work outranks Zig-route adjustments, and every Zig interop mechanism gets a V analogue (`extern def` into C, `use foo` finding `foo.c` / `foo.v`, `v"..."`) | Sean, 2026-11-30 | wiki `project_zebra-v-interop_2026-11-30` |
+| **The drop condition.** No release drops Zig until (a) the compiler builds and round-trips on V, (b) output_sweep's corpus prints the same on both routes, and (c) Opus and Fable both say yes in writing | both seats, endorsed by Sean 2026-11-30 and 2026-12-03 | memory, project-v-route-priority |
+| Release naming: the last Zig-bundled release is **0.ZIG** (= 0.973714155667); some V-only releases come before 1.0 (**0.ZV** = 0.9926 proposed) | Sean, 2026-12-03 | same |
+| Whether 1.0 waits for V to be the default is **OPEN**. Reassessed **2026-12-10**: if both seats, each re-forming the position fresh that day, still say 1.0 should not wait, that is the decision | Sean, 2026-11-10 | NEXT_STEPS_to_1.0 lines 251-261 |
+
+## 1. Where things stand (read, not re-measured)
+
+The headline: the V route is a **backend that only emits**. `zebra --target v x.zbr` writes a
+`.v` file, prints a run line, and exits (`selfhost/main.zbr` around line 5438). It does not build,
+run, test, or debug. Almost every V witness checks against a **fresh Zig run**:
+- `tools/v_check.sh` diffs every row against a Zig control.
+- The engine's `v_host_check.sh` compares against the Zig ReleaseFast host.
+- `gates.sh` sources the Zig pin even for `--v`.
+
+Today, Zig is how we know V is right. Retiring it means first giving each check an answer that
+does not depend on Zig.
+
+| # | Exit criterion (note, around line 2586) | State | Last measured |
+|---|---|---|---|
+| 1 | Safety parity | Mostly green. Overflow traps alike in 18 generated cases; a nil unwrap names its place. **Gaps:** evaluation order (BUG-881: tcc evaluates left to right, gcc right to left) is checked only by hand in WSL; the rows are in `--v` only, off the gate ladder; nothing runs under `-prod` | v_check, 2026-11; Fable 12-09 |
+| 2 | Corpus parity | **237 of 598 identical** (clang lane; 235 under tcc). 436 emit with nothing refused; 152 of those do not build under V; 34 differ; 156 refuse something. **Not re-measured since**, and no tool in `tools/` re-runs it. `output_sweep` has never run on V | note around line 2413, 2026-10-30 |
+| 3 | Memory without pauses | Green **for the engine** under Boehm: 16.73 ms a frame against the Zig host's 16.70, one 15 ms collection in two minutes. Reference counting over `-gc none` is not built. The compiler as a long-running LSP server under Boehm has not been measured | Fable, 2026-12-09 (`docs/V_HOST_PORT.md`, engine repo) | <!-- doc-lint-ok: the GameEngine repo's document -->
+| 4 | A toolchain a stranger can install | Half. The V pin is now a release (0.5.3). There is no pin file in this repo (the path is hard-coded at `gates.sh` and `v_check.sh`), no installer, no CI. Nothing has been built on a clean machine; macOS has never been tried | survey 12-09 |
+| 5 | Instruments re-homed | Red. No census, leak report, coverage, or debugger map on V. The engine's 327 test executables run only through Zig | survey; Fable 12-09 |
+| 6 | Surface decided | Half. `v"..."` is decided but not in the lexer. Not decided: node-addon, DynLib / `--shared`, `--library-mode` with a non-V host, census, coverage, `zebra debug`. `extern def` on V is not handled by CodeGenV, and whether it is refused cleanly is unverified | survey 12-09 |
+| — | The compiler building itself on V (drop condition a) | **True in October, not re-measured.** Fixed point on 10-13 and again on 10-15 (note around lines 1340-1365): generations 0, 2 and 3 are identical, and generation 2's `--emit-zig` matches. The script and artifacts live **outside the repo**. The only in-repo witness is v_check's LSP row, which shows "builds and answers initialize", not "round-trips". The emitted `selfhost/main.v` is gitignored, so there is **no V stage-0** | note; survey |
+| — | Output parity on both routes (drop condition b) | **No instrument exists yet** | — |
+
+## 2. The gates
+
+There are two milestones, the same order the note recommends ("flip, keep Zig second for one
+release, retire").
+
+### FLIP: V becomes the default backend; Zig stays, selected by a flag
+
+**F1. Safety parity, on the ladder.** The G1 matrix (overflow, sized conversions, nil, index)
+runs as a gate over both backends, not only in `--v`. It also runs under gcc and clang, because
+evaluation order belongs to the C compiler (BUG-881).
+
+**F2. Corpus parity.** Every program in the positive set prints identically on V, apart from a
+documented list of harness skips. Each skip names its reason; a skip without a reason fails.
+Witness: `output_sweep --target v` checked against the **existing** `tools/output_baseline.txt`.
+That baseline is already a stored answer recorded from the Zig route, so this witness needs no
+live Zig. The same goes for full_sweep with V's build in place of `zig build-exe`.
+
+A stored oracle needs a **writer that is not the route it judges** (Fable, from the engine's
+goldens of 12-08 and 12-09). After DROP nobody can re-record the baseline from Zig, so before DROP
+the baseline gets a two-step writer from the V route: a run that finds a line different *proposes*
+it with its diff and still fails; a separate command *accepts* a proposal only if the baseline is
+still the bytes it was proposed against. One command that both finds and overwrites turns a
+regression into the specification. And a baseline line must hold nothing the program read back
+from the machine: the engine's goldens went stale three times on an unchanged game (a saved look,
+a maps folder, a saved level), each time because a run read what an earlier run had written.
+
+**F3. An optimised build is part of parity** (Fable). The corpus builds with `-prod` and runs
+identically under gcc and clang. Precedent: engine F75, where every emitted program could not be
+built optimised for two weeks and no check asked. `v -prod -check` is the cheap form, but it does
+not run the optimised program.
+
+**F4. Memory as an outcome, not a mechanism** (Fable's restatement; the Zebra seat agrees).
+Memory stays bounded with a stated pause bound under the route's default collector. It is measured
+on the engine at 60 fps and on the compiler running as an LSP server for one hour. RC over
+`-gc none` becomes an optimisation with its own case to make, not a gate. This matches Sean's
+2026-11-09 direction (a collector by default).
+
+**F5. A guard per known V miscompile, re-read at every pin move** (Fable). Under 0.5.3 the
+known ones are:
+- a slice not cloned although V says it was (vlang/v#33526);
+- a function named like a private builtin, silently replaced (#32404);
+- a local shadowing a const;
+- an `int` array handed to C must be `i32`.
+
+For each one, the emitter or a checker makes it impossible in emitted code. A `tools/` list
+names them, and the pin-move procedure reads that list.
+
+**F6. Two operating systems, two C compilers.** At minimum Windows + tcc/clang and Linux + gcc.
+macOS before 1.0, per the platform decision.
+
+**F7. Failure text parity.** On both routes, a panic names its `.zbr` file and line. This is
+asserted corpus-wide, not only in the engine's panic row.
+
+**F8. The pin is a V release, and moving it follows a written procedure.** A `.v-version` file
+plays the role `.zig-version` plays today, read by a `tools/v_toolchain.sh` that refuses any <!-- doc-lint-ok: proposed tool, not yet written -->
+other version. <!-- doc-lint-ok: proposed tool, not yet written --> This replaces the hard-coded `C:/Projects/v-c4dee97/v.exe` paths.
+
+Three things the procedure has to say, each learned by moving the pin (Fable):
+- **What the pin is made of.** A git checkout of a V tag is not a working V: it has neither
+  `thirdparty/tcc` (from vlang/tccbin) nor `thirdparty/sqlite` (downloaded by
+  `install_thirdparty_sqlite.vsh`). The pin names the release artifact and anything added to it.
+- **A pin move re-proves D1** (the fixed point) and re-reads F5's list, in the same change.
+- **The environment a V build runs in is part of the pin**: `V_MACOS_V3_NO_FALLBACK=1` (master
+  retries a failed build with a cached older V and judges by a compiler it does not name) and
+  `V_C_ERROR_BUG_REPORT_DISABLED=1` (a C error otherwise offers to upload source snippets). Under
+  F9 the *driver* sets these for a stranger, not only our scripts.
+
+**F9. The V route runs, not only emits.** These work on V with the same behaviour and refusals
+as the Zig route:
+- `zebra x.zbr` (build and run);
+- `--emit-exe`;
+- `--output-dir`;
+- `--release` (mapped to `-prod`);
+- `zebra test`;
+- `zebra build`.
+
+A flag the V route cannot honour is **refused by name**. Today `--release`, `--turbo`, `--cpu`,
+`--shared`, `--library-mode` and `--coverage` are silently ignored under `--target v` (main.zbr
+around line 5442). That is UNGIT's "nothing ambient" broken today, and it should be fixed now
+whatever the flip's timing. `zbr_version` in `zebra_rt.v` is the real version, not a placeholder.
+
+Two riders (Fable). The driver's build output goes under the project (or a named cache), never
+the user's Temp: V's default is Temp, where an antivirus scans every object and nothing says why
+the build is slow. And the driver names the C compiler it used in `--verbose` and in a failure:
+evaluation order (F1) and `-prod` (F3) both belong to it, so "it works here" has to be able to
+say which compiler "here" was.
+
+**F10. The surface is decided.** Every Zig-only feature is **ported, replaced, or refused with a
+named alternative**, and SURFACE.md says which (table in §4).
+
+**F11. The tests move before the route does** (Fable), and in general every instrument that
+uses Zig as its oracle gets a stored or V-native oracle before Zig leaves. In this repo that
+means the gates marked "re-home" in §5. In the engine it means its 327 test executables.
+
+**F12. A stranger's install** (note criterion 4). A clean machine installs a release with V and
+a C compiler bundled, then builds and runs `examples/counter.zbr`, the GUI pin included. The
+witness is a CI job on each OS, the way `libui-pin-build` proves the libui pin today.
+
+### DROP: Zig is removed (0.ZIG is the last release that carries it)
+
+Everything in FLIP, plus:
+
+**D1. Self-build fixed point as an in-repo gate.** A `v-round-trip` gate proves the level-2 fixed
+point on V (A emits B, B emits A's bytes), as `bootstrap_check.sh` does on Zig. It is built from a
+**committed V stage-0** (`selfhost/*.v`, the role the committed `*.zig` plays today). The October
+script moves into `tools/`.
+
+**D2. Output parity on both routes** (drop condition b). This is F2 with nothing excluded except
+the documented capability exclusions output_sweep already keeps (network, filesystem enumeration,
+threads). It must hold on the same tree, in the same tier run.
+
+**D3. At least one release shipped with V as the default** while Zig is still selectable, and
+issues from it triaged.
+
+**D4. Every ancillary project in §6 is migrated, or explicitly pinned to 0.ZIG** with a line in
+its README saying so.
+
+**D5. A recovery path that needs no Zebra compiler:** `regen_recover.sh` on V, building from the
+committed `.v` of any revision.
+
+**D6. Written sign-off from both seats** (drop condition c), recorded in this document.
+
+## 3. The order of work
+
+The order is chosen so that **the checks arrive before the things they check**, and so that
+heavy runs move off Sean's machine where possible.
+
+| Phase | What | Owner | Can it run while the machine is reserved? |
+|---|---|---|---|
+| **P0 — checks, on CI** | (1) A `v-gates` GitHub workflow on Linux and Windows runners that runs `v_check.sh` and a V corpus census. No workflow touches V today, so this is the cheapest step and uses no local machine time. (2) `.v-version` + `tools/v_toolchain.sh` (F8). (3) `output_sweep --target v` against the existing baseline (F2), and a census tool that replaces the October one-off. (4) The fixed-point script moved into `tools/` (D1's first half) | Zebra seat (1-3); Fable (pin, and the 4th) | Yes, design and CI-side work. Wiring it in needs one rebuild | <!-- doc-lint-ok: proposed tool, not yet written -->
+| **P1 — the route runs** | F9: the driver builds and runs on V; `zebra test` on V; flags refused by name; real version string. A V stage-0 committed | Zebra seat (driver); Fable (runtime) | No, needs rebuilds |
+| **P2 — corpus burn-down** | The 152 that do not build, the 34 that differ, and the 156 that refuse something, in the note's order (a call on a call's result 27, user generics about 36, contracts/destructuring/yield 17, ...). Contracts are the one the note says to name | split by area: CodeGenV is Fable's, the front end and checker are the Zebra seat's | No |
+| **P3 — the surface** | `v"..."` (lexer and AST are the Zebra seat's, emission is Fable's); `extern def` + `foo.c` + `foo.v` on V (interop page, pieces 1-3); the table in §4 | both seats | Design now, build later |
+| **P4 — memory and instruments** | F4's two witnesses; F11: decide per instrument (census, leak report, coverage, `zebra debug`) whether it is ported, replaced, or declared gone | Fable (memory, engine); Zebra seat (debug, coverage) | No |
+| **P5 — toolchain and release** | F12; `release.yml` packages V and a C compiler; tag convention `v<ver>_v<V ver>` (proposed); `zebra up` learns the new suffix (`semverStripZig` generalised); install scripts | Zebra seat (release, zebra up); Fable (V pin, C compiler choice) | CI-side mostly |
+| **FLIP** | When F1-F12 are green. A release with V as the default and Zig selectable | both | — |
+| **P6 — ancillary migration** | §6, project by project. Starts as soon as P1 lands for the projects with no V blocker | per §6 | — |
+| **0.ZIG** | The last Zig-bundled release, cut when D1-D5 are green | — | — |
+| **DROP** | D6 signed, then delete the Zig route: §5's "retires" column, committed `.zig`, the preamble, the GUI `.zig` sections, `build.zig`, CI Zig downloads; docs per §5 G | Zebra seat | — |
+
+## 4. The surface: every Zig-only feature, and what it becomes (proposed)
+
+| Feature | Proposal | Why |
+|---|---|---|
+| `zig"..."` | Replaced by `v"..."`. Each route refuses the other's literal by name at emission (interop page) | decided |
+| `use foo` → `foo.zig` | `foo.v` on the V route. A lone `foo.zig` is refused naming `foo.v` | interop page, piece 2 |
+| `extern def` + `foo.c` / prebuilt lib | Ported (interop piece 1; prototype A ran). **Also needed by sprocket**: the runtime's Sqlite on V must be able to link a chosen `sqlite3.c` (the fork's), not only V's bundled sqlite | sprocket's router depends on it |
+| The runtime's SQLite | **Proposed (Fable): the V runtime compiles this repo's `vendor/sqlite/sqlite3.c` on every OS and binds it itself, instead of `import db.sqlite`.** V's `db.sqlite` takes its SQLite from four places by platform (read in 0.5.3's `vlib/db/sqlite/sqlite.c.v`): pkg-config's system library when there is one, else on Windows a prebuilt `thirdparty/sqlite/sqlite3.o`, on macOS the system `libsqlite3`, elsewhere `thirdparty/sqlite/sqlite3.c` -- and `thirdparty/sqlite` is in no V checkout or release until a script downloads it. So today a Zebra program's SQLite version depends on the machine, a stranger's first `Sqlite.open` fails on a missing header (F12), and the fork cannot be substituted (two SQLites in one program collide). One vendored copy answers all three, and is what the Zig route already does | F12, sprocket, and "same program, same answer" |
+| `--release` / `--turbo` | `--release` → `-prod`. `--turbo` strips contracts, which needs contracts on V first (P2) | |
+| `--cpu`, `--single-threaded` | `--cpu` → V's `-cflags -march`; `--single-threaded` refused unless V has a meaning for it | |
+| `--gui-backend=libui_ng` | **Kept on V**: `gui_libui_ng_section.v` (3,927 lines) exists and `tools/v_ide_check.sh` builds the IDE with it. ui2 stays the parked epic; Fable offers a spike first (§7, decision 3) | |
+| `--target node-addon` | Proposed: **drop**, with a refusal naming the last release that had it, unless someone uses it. Fable: the engine has never used it; agreed | no known user |
+| `--shared` / DynLib / `@export` | **Drop with a refusal** (Fable, 12-09). The engine does not use it: `tools/hotreload.py` watches, rebuilds and relaunches the process, and its own header says the in-process swap was never reached (DynLib was not migrated to Zig 0.16). Nothing in the engine loads a Zebra-built library. If an in-process reload is ever wanted it is a new feature with its own case, on V's terms (V has `-shared` and a live-reload mode of its own to look at first) | no user | <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's -->
+| `--library-mode` with a non-V host | Retires with the Zig host. A V host uses handles (Fable's 11-10 position) | engine order step A |
+| `--census`, `--coverage`, `memStats` census fields | Coverage is ported (it is our own instrumentation in genStmt, not Zig's). Census is replaced by Boehm's gross bytes by section, or declared gone. **Proposed:** coverage ported, census gone, with `memStats` saying "unmeasured". Fable agrees, and names what is lost so nobody reads the replacement as equal: the census answered "which source line keeps these bytes", which is how the engine's leaks were found on the Zig route; under a collector nothing is kept by accident, and the question that remains is "which line allocates fastest" (a collection every few seconds is a stall). Boehm's gross bytes by section found the V host's 20 MB a second, slowly. A per-site gross counter on V is worth building later on its own case; it is not a gate | P4 |
+| `zebra debug` (lldb-dap, `// zbr:` map) | Ported: V emits `#line`-style markers or the same comment map, and the relay reads `.v`. Needed by the IDE | P4 |
+| `zebra build` (scaffolds `build.zig`) | Ported onto `v` directly; the `build.zbr` API stays | P1 |
+| `--emit-zig`, `--check-full` (Zig analysis), `--single-file`, `--no-runtime-module` | Retire. `--check-full` becomes "build with V, `-check`". The book and site checkers use `--check-full`, so §6 must change them in the same release | |
+| SIMD `@Vector`, `Math` OPEN to `std.math` | `Math` gets a closed table (SURFACE.md then lists it); SIMD is refused or mapped per op | surface-freeze |
+| Wrap/saturate ops | Finish what is refused today (note around line 2633) | decided semantics |
+
+## 5. This repository (from the 12-09 survey; line numbers are as of d9212fc)
+
+**A. Build and self-hosting.**
+- `build.zig` / `.zon` become a V build. That build installs `zebra_rt.v`, the GUI `.v` section, and sqlite.
+- Committed `selfhost/*.zig` (about 7.4 MB) is replaced by committed `selfhost/*.v`. `.gitignore` lines 97-98 currently ignore those.
+- These tools are re-homed:
+  - `rebuild.sh`;
+  - `regen_selfhost.sh` (its FILES list);
+  - `bootstrap_check.sh`;
+  - `regen_recover.sh`;
+  - `n1_reference.sh` (an anchor built by V);
+  - `zig_toolchain.sh` and `zig_pin.py`, which become `v_toolchain.sh`.
+
+**B. Runtime.**
+- `stdlib_preamble.zig` (9,013 lines) is replaced by `zebra_rt.v` (4,496 lines).
+- 15 namespaces are refused on V today: Base64, Build, Compress, Csv, HttpRequest, Log, Mime, Profile, Progress, Reflect, Regex, Shell, Udp, Uri, Ws.
+- Three more have no derived refusal at all (Math, ThreadPool, DynLib), so a use is not refused by name today.
+- `Http` beyond `get`/`post` is refused. That blocks pocket-lab-manager.
+- `File.modtime` and `File.size` are refused.
+
+**C. CLI.** As in §4 and F9. Also fix the stale message at main.zbr around line 5253 ("the only
+target is node-addon", although `v` is accepted). That fix is independent of the sunset.
+
+**D. Gates** (`tools/gates.sh`).
+- **Retire with Zig:**
+  - zig-keywords, typeinfo-fields, round-trip (replaced by D1's gate);
+  - regen-recover (replaced by its V form);
+  - bug302-control, verdict-cache;
+  - compile_check-inline, release-mode, runtime-safety;
+  - cross-sema, debug-map (until ported), node-addon;
+  - libui-pin, libui-pin-build, libui-section (each with a V form if libui_ng stays);
+  - gui-scaffold* (rebuilt on V);
+  - fn-twins.
+- **Re-home to V:**
+  - smoke, full_sweep, examples_sweep, output_sweep;
+  - divergence (anchor built by V);
+  - coverage-map, census (or retire), contract-mode;
+  - dynlib-roundtrip, ffi-lib, library-mode;
+  - runtime-module, stdin-read, check-mode, cli-surface;
+  - lsp-smoke, lsp-workspace, boundary, stream-sep;
+  - str-ownership, refusal-parity, gui-surface, leakgen;
+  - v-check itself, since it uses Zig controls today.
+- **Backend-neutral:** every static gate, plus gramgen.
+- `gates.sh` line 121 (sources the Zig pin) and its resume key (includes `zig version`) are changed.
+
+**E. CI and release.**
+- gates-quick, gates-full and pr-redcheck download Zig. macos-native is Zig-only.
+- `release.yml` hard-codes `_zig0.17` in the tag, the asset names and the bundled `zig/`.
+- install.sh / install.ps1 say "the release carries its own Zig".
+- `zebra up` reads the version through `zig"_zbr_version"` (main.zbr around line 3713), and its usage example says `_zig0.16`.
+
+**F. Docs that become wrong.**
+- README: intro, hello world, requirements, building, CI, license (bundled Zig).
+- QUICKSTART:
+  - §1 Getting Started;
+  - §23 `zig"..."`, §23a `extern`;
+  - §28 memory;
+  - §29 build and run (`zebra build`, `zebra debug`, flags);
+  - §30 GUI, §31 stdlib, §32 SIMD;
+  - §44 DynLib, §45 node-addon.
+- install/README-INSTALL.md; docs/RELEASING.md; CONTRIBUTING.md (the default backend is Zig, building, red-check).
+- CLAUDE.md: about 300 lines, mostly gate descriptions, which change with their gates.
+- docs/SURFACE.md (regenerated); NEXT_STEPS_to_1.0.md's split, which gives "the Zig route" to Opus.
+
+## 6. The ancillary projects (from the 12-09 survey)
+
+| Project | Size of its Zig dependence | What changes | Blocker on the V side | Owner (proposed) |
+|---|---|---|---|---|
+| **GameEngine** | large | Fable's order:<br>A. retire the Zig host (nearly done);<br>B. tests onto V (327 executables; needs a design from both seats);<br>C. instruments;<br>D. the 277 checked-in emitted `.zig`, plus about 1,700 `ported_scripts/*.zig`;<br>E. raylib built without `zig build`;<br>F. devtools (follows the IDE's GUI decision). `v_host_check.sh` uses the Zig host as its control run, so it needs frozen goldens first (done 12-08/09: 35 committed goldens, a propose / accept writer, `--golden` runs with no Zig host). Left of A: the headless host optimised under the collector, and eight Zig-only flags to port or retire | `zebra test` on V (F9/F11). Hot reload is **not** a blocker: it rebuilds and relaunches (§4) | Fable |
+| **zebra-ide** | medium-large | CI (`check.yml`, `build.yml`) and packaging (`build_deb.sh`, `zebra-ide.iss`) run `zig build` on the libui_ng scaffold and read `zig-out/bin/app`. These move to the V build of the same scaffold. zebra-ide's own `check.sh` step 7 compiles against the Zig bindings. README lines 21-32 and 140-141. **Already broken today:** `zebra-ide.json` gates pass `--gui-backend=tui`, which has been refused since Zig 0.17 | none for the libui_ng path (`v_ide_check.sh` builds it). `zebra debug` on V for its debugger pane | Zebra seat |
+| **zebra-sprocket** (+ bugbook, mosaic's sprocket) | medium, structural | `refresh.bat` copies `zig-out/bin` and the preamble `.zig` and swaps `sqlite3.c`; `run.bat` reads `.zig-version`; `check_upstream_seam.py` greps the preamble for `querySegments_` and a weak linkage; 4 `extern def` probes | The V runtime uses V's own bundled sqlite and has **no `querySegments`**. The fork's procs need the runtime's Sqlite on V to link a chosen `sqlite3.c` (§4) and gain the segment API. Nothing on the engine side does this: the V host uses `db.sqlite` as emitted, over a `thirdparty/sqlite` copied by hand into the pin's worktree. §4's vendored-SQLite row is the seam both need | Zebra seat (runtime seam; Fable agrees it is the seat's); sprocket follows |
+| **zebra-language-book** | large, docs | ch22 FFI (about 15 `extern def`, 7 `zig"..."`, 7 `.c` files, `zigmath.zig`, `zig build-lib`) rewritten for V interop; ch01 Getting Started (pipeline diagram, "compiles to Zig", building from source); ch22b Build and tooling; ch18b GUI scaffold; smaller mentions in ch08, 12, 13, 14b, 19-22, appendices C and D, the introduction, QUICKSTART-30-Minutes. The checker uses `--check-full` (§4) | interop pieces 1-3 must exist before ch22 can be rewritten | Zebra seat |
+| **zebralang-site** | small | `index.html` lines 401-436 and `why.html` lines 137-172 ("the compiler emits Zig", bundled Zig, build from source). `check_examples.py`'s "ok" means `--check-full`. `ai.html` already describes V | none | Zebra seat; outward steps need Sean's yes |
+| **pocket-lab-manager** | small code, hard blocker | `out/plm.zig` regenerated; PLAN prose about Zig's HTTP client | **`Http.request(..., headers:, body:)` is refused on V**, and plm uses it (Bearer token, Host override) | Zebra seat (runtime) |
+| **zebra-sci** | small | tools default to a `zig-out/bin/zebra.exe` path and the Zig route; `bench/kern/kern.zig` (a plain-Zig reference benchmark, which can stay as a reference); docs F1-F8 | none; already dual-route, with V findings V7-V17 recorded | Fable (the repository is Fable's; what it needs from the compiler goes to the Zebra seat as issues) |
+| **zebra-taocp** | small | README `--release` / `--turbo` timings re-taken; `run_capped.py` counts "zebra, then zig" | none | Zebra seat |
+| **editors/vscode** (this repo) | small | grammar's `zig"` rule gains `v"` (and keeps `zig"` until DROP); README; `package.json` default path | `v"..."` in the lexer | Zebra seat |
+| **zig-libui-ng** | n/a | The V route still compiles its `libui/` C and the Scintilla shim. After DROP it is a C library with Zig bindings nobody uses: either rename it or move `libui/` into its own repo (Sean's call, low urgency) | — | Zebra seat |
+| **CherryCobbler, pytm-zbr, mosaic, sqlite fork** | none or trivial | stale generated `.zig` files and README paths (mosaic's README still runs `zebra-bootstrap`, retired in September) | — | whoever touches them next |
+
+Things the survey found **already stale today**, fixable without waiting:
+- zebra-ide's `tui` gates;
+- mosaic's `zebra-bootstrap`;
+- sprocket's README citing `src/main.zig`; <!-- doc-lint-ok: a stale path quoted from zebra-sprocket's README -->
+- the `--target` error message;
+- V's placeholder version string;
+- flags silently ignored under `--target v`.
+
+## 7. Decisions for Sean
+
+1. **1.0 gating, due 2026-12-10 (tomorrow).** By his rule, each seat re-forms its position that
+   day. This plan informs that decision, but does not decide it.
+2. **Features to drop rather than port** (§4): node-addon, census, `--emit-zig` and its kin.
+   Default if he says nothing: as proposed in §4.
+3. **The IDE's GUI.** Proposal: **libui-ng on V** for the migration, since it already builds that
+   way, and ui2 stays a separate parked epic. Fable offers a spike first (a 5,000-line text area,
+   a tree, a split, built by a stranger's command under the pinned V) if Sean wants ui2 in
+   the plan. Fable agrees with libui-ng on V for the migration: it builds today, and a GUI
+   toolkit change inside a backend change is two unknowns in one step.
+4. **The release tag after the flip**: `v<ver>_v0.5.3`, or plain `v<ver>`? The suffix existed
+   because Zig's version changed the language underneath; V's pin does the same. Fable's
+   preference is **plain `v<ver>`**: as Fable reads it, the suffix earned its place when a
+   Zebra tree could meet two Zigs (the engine sat on 0.16 while the compiler moved to 0.17; the
+   Zebra seat to correct this if the history is otherwise); under F8 a release
+   bundles exactly one V, so the suffix says nothing the version does not already fix. The V
+   version still has to be findable by someone writing `v"..."`: in `zebra --version`, in the
+   release notes, and in SURFACE.md. `zebra up` keeps reading the old suffix for old tags.
+5. **SQLite on the V route** (§4): vendor one copy and bind it in the runtime, or keep V's
+   `db.sqlite`. Default if he says nothing: vendor it (both seats).
+
+## 8. Where the seats differ
+
+Fable's proposals (F3-F8, F11) are adopted as written, and the Zebra seat agrees with the
+restated criterion 3. The Zebra seat's additions are F9 (the route runs, and refuses what it
+cannot honour), the "stored oracle" reading of F2 (output_sweep's baseline already is one), D1's
+committed V stage-0, and P0 on CI.
+
+**Fable's read, 2026-12-09** (nothing built or measured for it; three facts checked by reading:
+`tools/hotreload.py`'s header, the engine's tracked `.zig` count, V 0.5.3's `sqlite.c.v`): <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's -->
+
+- **Agreed as written:** F9, F2's stored oracle, D1's committed stage-0, P0 on CI, node-addon
+  dropped, coverage ported and census gone, libui-ng on V for the migration, the runtime's
+  SQLite seam being the Zebra seat's.
+- **Added in place:** the oracle's writer and what a baseline may not contain (F2); what the pin
+  is made of, that a pin move re-proves D1, and the build environment (F8); the build directory
+  and naming the C compiler (F9); the vendored-SQLite row (§4) and decision 5 (§7).
+- **Corrected:** hot reload does not use DynLib, so `--shared` / DynLib is a drop, not a port,
+  and it is no blocker for the engine (§4, §6). zebra-sci's owner (§6).
+- **A preference, not a difference:** the plain release tag (§7, decision 4). Sean's call either
+  way.
+
+**Open between the seats** (neither blocks the draft being committed):
+
+1. **Is stage-0 reproducible from the commit alone?** The emitter inlines the working copy of
+   `selfhost/zebra_rt.v`, so a committed `selfhost/*.v` is a function of the sources *and* the
+   runtime file at emit time. D1's gate should say which it pins: Fable would commit the runtime
+   beside the stage-0 and have the gate refuse a stage-0 whose inlined runtime is not that file's
+   bytes. The Zebra seat to say whether the gate already implies it.
+2. **Who owns `zebra_rt.v` for SQLite.** §3 gives the runtime to Fable and §6 gives the SQLite
+   seam to the Zebra seat. Fable's reading: the seat owns the SQLite section (it serves sprocket,
+   which is the seat's), Fable the rest, and an edit across the line is asked for first, as today.
+3. **1.0 gating** is not discussed here on purpose: each seat forms its position on 2026-12-10.
+
+**The Zebra seat's answers, 2026-12-09:**
+
+1. **Agreed: the gate refuses.** D1 as first written did not imply it. On the Zig route, the
+   runtime comes from disk at emit time (BUG-543): a binary built in one checkout emitted with
+   another checkout's preamble, and that was invisible until a gate asked. A stage-0 that
+   inlines the working copy repeats that seam. So D1's gate checks that the runtime text inside
+   the committed stage-0 is byte-identical to the committed `selfhost/zebra_rt.v` (already
+   tracked) and to the GUI `.v` section, and refuses otherwise, naming the file. `regen_recover`'s
+   V form (D5) uses the same check.
+2. **Agreed:** the SQLite section of `zebra_rt.v` belongs to the Zebra seat, the rest to Fable,
+   and an edit across the line is asked for first.
+
+With these answers nothing is open between the seats except item 3, by design.
+
+## 9. Sign-off (DROP, condition c)
+
+| Seat | Date | Statement |
+|---|---|---|
+| Zebra (Opus) | — | — |
+| Engine / V (Fable) | — | — |
