@@ -28,6 +28,22 @@ Installs to `~/.zebra/current` and prints the `export PATH=...` line to add to y
 profile. macOS (Apple Silicon) is a first-class platform since 0.9.0-rc2: the release
 workflow builds it, smokes it, and refuses to publish if that leg is red.
 
+## Editor support (VS Code)
+
+Each release also carries the VS Code extension, `zebra-vscode-<version>.vsix`: syntax
+colouring, plus diagnostics, hover, go-to-definition, references, rename, completion and
+formatting from the compiler's own language server (`zebra lsp`). With Zebra installed as
+above, download the `.vsix` from the
+[latest release](https://github.com/torial/zebra-language/releases/latest), then in VS Code:
+**Extensions** view, `...` menu, **Install from VSIX...**. Or from a terminal:
+
+```
+code --install-extension zebra-vscode-<version>.vsix
+```
+
+It runs the `zebra` on your PATH; to point it elsewhere, and for what it does not do yet, see
+[editors/vscode/README.md](https://github.com/torial/zebra-language/blob/main/editors/vscode/README.md).
+
 ## Updating
 
 ```

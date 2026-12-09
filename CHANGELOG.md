@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed:** the VS Code extension is downloadable from the v0.9.0 release
+  (`zebra-vscode-0.9.0.vsix`, attached 2026-12-09, checksum in `SHA256SUMS.txt`); every later
+  release attaches its own. The README and `install/README-INSTALL.md` say how to install it.
+  `vscode-extension.yml` takes a `version` when dispatched, so the release's packaging step can
+  run by hand.
+
 - **Fixed (GH-68):** `File.delete`, `File.tryDelete`, `Dir.delete`, `Dir.deleteAll` and
   `Dir.tryDeleteAll` on a name Windows cannot spell treat it as absent: the first, third and
   fourth do nothing, the two `try` forms answer `true`. Each panicked in a Debug build with

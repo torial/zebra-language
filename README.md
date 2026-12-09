@@ -56,6 +56,14 @@ guide and the examples -- see [install/README-INSTALL.md](install/README-INSTALL
 versions. Building from source is below; how a release is cut is in
 [docs/RELEASING.md](docs/RELEASING.md).
 
+**VS Code:** each release also attaches the extension, `zebra-vscode-<version>.vsix`
+(syntax colouring, plus diagnostics, hover, go-to-definition, rename, completion and
+formatting from `zebra lsp`). Download it from the
+[latest release](https://github.com/torial/zebra-language/releases/latest) and install it
+with **Extensions > ... > Install from VSIX...**, or
+`code --install-extension zebra-vscode-<version>.vsix`. Details and settings:
+[editors/vscode/README.md](editors/vscode/README.md).
+
 ## Requirements
 
 - **Zig 0.17.1**, the version in `.zig-version`, which the repo's tools pin and refuse to
