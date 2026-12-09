@@ -1,0 +1,24 @@
+# Files that are ZIG-ONLY BY CONSTRUCTION, for the V-route census (output_sweep.sh --mode v).
+# They use zig"..." or a native .zig / C dependency, which the V route refuses by design
+# until the interop pieces exist (wiki project_zebra-v-interop_2026-11-30). The census
+# counts them in their own bucket, `zig-only`, never as refused or emit-failed, so the five
+# debt buckets (differs / does not build / refused / emit failed / no record) are the ones a
+# gate can demand reach zero (docs/design/zig_sunset.md F2; Fable's proposal, 2026-12-09).
+#
+# Every line names a DISPOSITION, so nothing parks here forever:
+#   REHOME-V-LIT  rewrite with v"..." once the lexer has it (the property the file tests
+#                 -- a walker, a ${Type} reference -- holds for the V literal too)
+#   REHOME-FFI    runs on V once interop piece 1 (extern def + foo.c) or piece 2 (foo.v) lands
+#   DELETE-AT-DROP  tests a Zig-route mechanism with no V meaning; deleted with the route
+# The census fails a listed file that comes out IDENTICAL (the list is stale: delete the line).
+#
+# name<TAB>disposition<TAB>why
+bug262_native_zig_dep_test	REHOME-FFI	a native .zig dep materialised beside the emit; the V twin is a foo.v dep (piece 2)
+bug267_ziglit_local_use_test	REHOME-V-LIT	a local used only inside the literal is not discarded
+bug283_zig_lit_typeref_test	REHOME-V-LIT	${Type} inside the literal names the emitted type
+ziglit_param_test	REHOME-V-LIT	a parameter used only inside the literal is not discarded
+features	REHOME-V-LIT	constructs with zig"${Counter}{}" (BUG-283's migrated literals)
+greet	REHOME-V-LIT	constructs with zig"${Greeter}{}"
+with_test	REHOME-V-LIT	constructs with zig"${Point}{}"
+extern_c_call_test	REHOME-FFI	extern def + a sibling .c (piece 1)
+zig_interop_test	REHOME-FFI	use of a hand-written .zig module; the V twin is a foo.v (piece 2)

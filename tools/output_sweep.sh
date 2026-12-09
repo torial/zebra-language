@@ -600,15 +600,26 @@ if [ "$GATE" = 1 ]; then
         # The census: every file the baseline holds, by verdict. A token line from
         # tools/v_run.sh names why nothing ran; anything else is the program's output.
         : > "$OUT/v_census.tsv"
-        n_same=0; n_refused=0; n_emitfail=0; n_cfail=0; n_differs=0; n_gone=0
+        n_same=0; n_refused=0; n_emitfail=0; n_cfail=0; n_differs=0; n_gone=0; n_zigonly=0
+        # Zig-only by construction (tools/v_census_zigonly.txt): their own bucket, so the
+        # five debt buckets can reach zero. A listed file that comes out identical means the
+        # list is stale, which fails the census below.
+        ZIGONLY=" $(grep -vE '^\s*(#|$)' "$REPO/tools/v_census_zigonly.txt" 2>/dev/null | cut -f1 | tr '\n' ' ')"
+        stale_zigonly=""
         for f in "$OUT/base"/*.txt; do
             [ -e "$f" ] || continue
             b="$(basename "$f" .txt)"
             case " $vanished $newly_unmeasured " in *" $b "*) n_gone=$((n_gone+1)); printf '%s\tNO-RECORD\t\n' "$b" >> "$OUT/v_census.tsv"; continue ;; esac
             [ -f "$OUT/cur/$b.txt" ] || continue
             if cmp -s "$f" "$OUT/cur/$b.txt"; then
+                case "$ZIGONLY " in *" $b "*) stale_zigonly="$stale_zigonly $b" ;; esac
                 n_same=$((n_same+1)); printf '%s\tIDENTICAL\t\n' "$b" >> "$OUT/v_census.tsv"; continue
             fi
+            case "$ZIGONLY " in *" $b "*)
+                n_zigonly=$((n_zigonly+1))
+                printf '%s\tZIG-ONLY\t%s\n' "$b" "$(awk -F'\t' -v n="$b" '$1==n {print $2 ": " $3}' "$REPO/tools/v_census_zigonly.txt")" >> "$OUT/v_census.tsv"
+                continue ;;
+            esac
             first=$(grep -m1 "^<<V-" "$OUT/cur/$b.txt" || sed -n 2p "$OUT/cur/$b.txt")  # a forwarded warning may precede the token
             case "$first" in
                 "<<V-REFUSED:"*)  n_refused=$((n_refused+1));   kind=REFUSED ;;
@@ -619,9 +630,9 @@ if [ "$GATE" = 1 ]; then
             esac
             printf '%s\t%s\t%s\n' "$b" "$kind" "${first:0:200}" >> "$OUT/v_census.tsv"
         done
-        total=$((n_same+n_refused+n_emitfail+n_cfail+n_differs+n_gone))
+        total=$((n_same+n_refused+n_emitfail+n_cfail+n_differs+n_gone+n_zigonly))
         echo "V-route census against the stored baseline: $total files"
-        echo "  identical $n_same · differs $n_differs · does not build $n_cfail · refused $n_refused · emit failed $n_emitfail · no record $n_gone"
+        echo "  identical $n_same · differs $n_differs · does not build $n_cfail · refused $n_refused · emit failed $n_emitfail · no record $n_gone · zig-only $n_zigonly"
         # $OUT is removed on exit; the per-file table is kept where V_CENSUS_OUT says (CI
         # uploads it), else beside the checkout's other scratch.
         keep="${V_CENSUS_OUT:-$REPO/.zig-cache/v_census.tsv}"
@@ -632,6 +643,10 @@ if [ "$GATE" = 1 ]; then
         if [ "$n_same" -eq 0 ]; then
             echo "REFUSING: no file printed identically, so the runner is broken or V is missing -- not a census" >&2
             exit 2
+        fi
+        if [ -n "$stale_zigonly" ]; then
+            echo "STALE: listed Zig-only in tools/v_census_zigonly.txt but IDENTICAL on V -- delete their lines:$stale_zigonly" >&2
+            exit 1
         fi
         exit 0
     fi
