@@ -207,8 +207,8 @@ heavy runs move off Sean's machine where possible.
 | `--release` / `--turbo` | `--release` → `-prod`. `--turbo` strips contracts, which needs contracts on V first (P2) | |
 | `--cpu`, `--single-threaded` | `--cpu` → V's `-cflags -march`; `--single-threaded` refused unless V has a meaning for it | |
 | `--gui-backend=libui_ng` | **Kept on V**: `gui_libui_ng_section.v` (3,927 lines) exists and `tools/v_ide_check.sh` builds the IDE with it. ui2 stays the parked epic; Fable offers a spike first (§7, decision 3) | |
-| `--target node-addon` | **KEPT (Sean, 2026-12-09)**: ported as a `v -shared` library exporting `napi_register_module_v1` against `node_api.h`. (Proposed as a drop earlier the same day; Sean wants Node.js native modules in Zebra, for his day job's stack) | Sean |
-| `--shared` / DynLib / `@export` | **Proposed: PORT** (revised 12-09 after Sean asked whether V has an equivalent; it does: `vlib/dl` and `v -shared` with `@[export]`). Fable's finding stands: the engine does not need it (`tools/hotreload.py` relaunches; it never swapped in-process) <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's --> | node-addon needs the same `-shared` path; waiting on Sean's yes (§7) |
+| `--target node-addon` | **KEPT (Sean, 2026-12-09)**: ported as a `v -shared` library exporting `napi_register_module_v1` against `node_api.h`. (Proposed as a drop earlier the same day; Sean wants Node.js native modules in Zebra, for his day job's stack) **Risk (Fable, 12-09), unmeasured:** a `-gc boehm` library inside Node is a collector in a process it does not own. (a) A Zebra object JavaScript holds (`napi_wrap`, a returned external) is invisible to Boehm unless the addon roots it; (b) Node calls in from threads Boehm never registered (workers, libuv's pool). So every object crossing to JS goes through a handle table the addon owns (rooted on hand-out, released in the N-API finalizer), and a call from an unregistered thread registers itself or is refused by name. Witness: a Node stress test forcing collections between calls and from a worker thread. The same handles-at-the-host-boundary rule as `--library-mode` (11-10). The Zig route never met this: it had no collector | Sean |
+| `--shared` / DynLib / `@export` | **PORT (Sean, 2026-12-09)** (revised 12-09 after Sean asked whether V has an equivalent; it does: `vlib/dl` and `v -shared` with `@[export]`). Fable's finding stands: the engine does not need it (`tools/hotreload.py` relaunches; it never swapped in-process) <!-- doc-lint-ok: the GameEngine repo's tool, not this repo's --> | node-addon needs the same `-shared` path (§7) |
 | `--library-mode` with a non-V host | Retires with the Zig host. A V host uses handles (Fable's 11-10 position) | engine order step A |
 | `--census`, `--coverage`, `memStats` census fields | Coverage is ported (it is our own instrumentation in genStmt, not Zig's). Census is replaced by Boehm's gross bytes by section, or declared gone. **Proposed:** coverage ported, census gone, with `memStats` saying "unmeasured". Fable agrees, and names what is lost so nobody reads the replacement as equal: the census answered "which source line keeps these bytes", which is how the engine's leaks were found on the Zig route; under a collector nothing is kept by accident, and the question that remains is "which line allocates fastest" (a collection every few seconds is a stall). Boehm's gross bytes by section found the V host's 20 MB a second, slowly. A per-site gross counter on V is worth building later on its own case; it is not a gate | P4 |
 | `zebra debug` (lldb-dap, `// zbr:` map) | Ported: V emits `#line`-style markers or the same comment map, and the relay reads `.v`. Needed by the IDE | P4 |
@@ -324,13 +324,16 @@ Things the survey found **already stale today**, fixable without waiting:
   and SURFACE.md.
 - **One vendored SQLite** for the V runtime on every OS (§4).
 
-**Asked, answered by the Zebra seat, waiting on Sean's yes:**
+**Asked, answered by the Zebra seat, then DECIDED by Sean 2026-12-09 ("Port DynLib -- go ahead"):**
 
 - **DynLib on V?** Yes, an equivalent exists: V's `dl` module (`dl.open` / `dl.sym` / `dl.close`,
   Windows and POSIX, `vlib/dl/` in 0.5.3), and `v -shared` with `@[export: 'name']` builds the
   library side. So `--shared` / DynLib / `@export` can be PORTED rather than dropped. The engine
   does not need it (Fable, 12-09), and node-addon needs the same `-shared` path anyway, so the
-  cost of porting DynLib on top is small. Recommendation: port.
+  cost of porting DynLib on top is small. **Decided: port.** Split: the driver's `--shared` and
+  `@export` on the V route are the Zebra seat's; `DynLib` in `zebra_rt.v` over `vlib/dl` and its
+  CodeGenV mapping are Fable's (Fable agreed 12-09, and that it gates nothing of the engine's).
+  Witness: `dynlib-roundtrip` re-homed to V. Built when the machine is free (P3).
 
 **Still open:** census `gone` and `--emit-zig` and its kin retired (§4). Default if he says
 nothing: as proposed.
