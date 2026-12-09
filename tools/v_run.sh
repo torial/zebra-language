@@ -45,6 +45,12 @@ if [ -z "$vfile" ]; then
     exit 97
 fi
 
+# The compiler's own messages (a warning, an import-cycle note) are part of what the Zig run
+# prints, before the program's output, so they are part of what the baseline holds. Forward
+# the emit's, minus the route's report about itself ("zebra --target v: wrote ...", its
+# two-space-indented counts and run line), which the Zig run has no counterpart of.
+grep -vE '^zebra --target v: |^  ' "$d/emit.txt"
+
 ccflag=(); [ -n "${V_CC:-}" ] && ccflag=(-cc "$V_CC")
 exe="$d/prog"
 if ! "$V" "${ccflag[@]}" -gc "$V_GC" -enable-globals -o "$exe" "$vfile" > "$d/build.txt" 2>&1; then

@@ -609,7 +609,7 @@ if [ "$GATE" = 1 ]; then
             if cmp -s "$f" "$OUT/cur/$b.txt"; then
                 n_same=$((n_same+1)); printf '%s\tIDENTICAL\t\n' "$b" >> "$OUT/v_census.tsv"; continue
             fi
-            first=$(sed -n 2p "$OUT/cur/$b.txt")
+            first=$(grep -m1 "^<<V-" "$OUT/cur/$b.txt" || sed -n 2p "$OUT/cur/$b.txt")  # a forwarded warning may precede the token
             case "$first" in
                 "<<V-REFUSED:"*)  n_refused=$((n_refused+1));   kind=REFUSED ;;
                 "<<V-EMITFAIL:"*) n_emitfail=$((n_emitfail+1)); kind=EMITFAIL ;;
