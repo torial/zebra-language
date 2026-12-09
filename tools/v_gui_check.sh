@@ -6,8 +6,14 @@
 # when every case drew what was expected; anything else names the case and
 # the step.
 #
-#   ZEBRA_LIBUI_NG=C:/Projects/libui-ng CLANG=C:/Projects/llvm-mingw/bin/clang.exe \
-#     bash tools/v_gui_check.sh
+#   ZEBRA_LIBUI_NG=C:/Projects/zig-libui-ng/libui CLANG=C:/Projects/llvm-mingw/bin/clang.exe \
+#     V=C:/Projects/v-c4dee97/v.exe bash tools/v_gui_check.sh
+#
+# $ZEBRA_LIBUI_NG is the FORK's libui (zig-libui-ng/libui), not a plain libui-ng checkout:
+# the section includes Scintilla from beside it (../scintilla, ../libui_scintilla,
+# ../zig-out-fast/lib/sci_native.lib). A plain checkout has ui.lib and no Scintilla, and
+# every case then died at its V build on "Scintilla.h file not found" (2026-12-09), which
+# is why the script asks before it builds anything.
 #
 # Needs: zig-out/bin/zebra.exe (the V-target compiler), $ZEBRA_LIBUI_NG with
 # zig-out-fast/lib/ui.lib (`zig build -Doptimize=ReleaseFast -p zig-out-fast`
@@ -19,6 +25,7 @@ V=${V:-v}
 CLANG=${CLANG:-clang}
 : "${ZEBRA_LIBUI_NG:?set ZEBRA_LIBUI_NG to a libui-ng checkout with zig-out-fast/lib/ui.lib}"
 [ -f "$ZEBRA_LIBUI_NG/zig-out-fast/lib/ui.lib" ] || { echo "v_gui_check: no $ZEBRA_LIBUI_NG/zig-out-fast/lib/ui.lib (zig build -Doptimize=ReleaseFast -p zig-out-fast in libui-ng)"; exit 2; }
+[ -f "$ZEBRA_LIBUI_NG/../scintilla/include/Scintilla.h" ] && [ -f "$ZEBRA_LIBUI_NG/../zig-out-fast/lib/sci_native.lib" ] || { echo "v_gui_check: $ZEBRA_LIBUI_NG has no Scintilla beside it (../scintilla/include/Scintilla.h and ../zig-out-fast/lib/sci_native.lib): ZEBRA_LIBUI_NG must be the fork's libui, e.g. C:/Projects/zig-libui-ng/libui, not a plain libui-ng checkout"; exit 2; }
 OUT=${OUT:-.zig-cache/v_gui_check}; mkdir -p "$OUT"
 export ZEBRA_LIBUI_NG
 # the Common-Controls v6 manifest, from the Zig scaffold's text in selfhost/main.zbr
@@ -304,4 +311,16 @@ echo "$(x 2)" | grep -q "saved 1 " || fail="${fail:-frame 2 should show the Ctrl
 echo "$(x 1)" | grep -q "begin_vbox(##side min 240x0)" || fail="${fail:-frame 1 should say the side pane minimum size was applied}"
 [ -z "$fail" ] || { echo "v_gui_check: strip FAILED -- $fail:"; cat "$OUT/strip_run.txt"; exit 6; }
 echo "v_gui_check: strip ok -- a window chord taken through the hook, the side pane given its minimum (4 frames)"
+# 19. the boxes called by name (examples/hbox_smoke.zbr: g.beginHBox / endHBox / beginVBox /
+# endVBox, not the `using g.hbox(...)` handles the other cases go through). The emitter
+# spells them begin_h_box ..., and until GH-71 (2026-12-09) the section defined begin_hbox
+# ...: no emitted program could call them, which V said at the build and nothing ran.
+build_and_run boxes examples/hbox_smoke.zbr "click:+;click:+;tick;quit"   # (a click's effect is drawn a frame later: the tick shows the second)
+b() { sed -n "$((1 + $1))p" "$OUT/boxes_run.txt"; }
+fail=""
+echo "$(b 0)" | grep -q "begin_hbox(toolbar) button(+) button(-) end_hbox() separator() begin_hbox(main) begin_vbox(left) text(Count: 0) " || fail="frame 0 should lay the toolbar row, then the main row with its left column counting 0"
+echo "$(b 0)" | grep -q "end_vbox() begin_vbox(right) field(##name=World) end_vbox() end_hbox()$" || fail="${fail:-frame 0 should close the left column, lay the right one with its field, and close the row}"
+echo "$(b 3)" | grep -q "begin_vbox(left) text(Count: 2) " || fail="${fail:-frame 3 should count 2 inside the left column after two clicks}"
+[ -z "$fail" ] || { echo "v_gui_check: boxes FAILED -- $fail:"; cat "$OUT/boxes_run.txt"; exit 6; }
+echo "v_gui_check: boxes ok -- a row of buttons, a row of two columns, the count kept inside its column (4 frames)"
 echo "v_gui_check: ok"

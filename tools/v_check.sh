@@ -171,6 +171,46 @@ for p in fdel_dir ddel_full; do
 done
 if [ -n "$gh70_bad" ]; then echo "refused deletes: FAILED -- a delete the system refuses must stop the program on both routes:$gh70_bad"; fail=1
 else echo "refused deletes: ok -- $gh70_n cases stop on both routes, the V route naming the call and the path (File.delete of a directory, Dir.delete of a full one; a refused Dir.deleteAll is not witnessed)"; fi
+echo "── a Gui program emits with its section (GH-71, 2026-12-09) ──"
+# The emitter checks every call into the runtime by name (0128b24, 2026-10-30), and Gui's
+# names are the libui-ng section's, which the emit appended AFTER the emitter had run: from
+# that day every `Gui.run` was refused ("the V runtime has no Gui yet") with the flag given,
+# and nothing said so for six weeks -- tools/v_gui_check.sh and v_ide_check.sh need a libui-ng
+# checkout and a mingw clang, so no gate runs them. This row needs neither: it only EMITS.
+#   - every example tools/v_gui_check.sh builds (the list is read from that script, not kept
+#     twice) must emit with --gui-backend=libui_ng: exit 0, the section said and in the file
+#     exactly once;
+#   - without the flag the counter is refused, nothing written, and the refusal names the flag;
+#   - a Gui method the type checker knows and this section does not define (`indent`) is
+#     refused by its name and the section's, where it used to be V's compile error -- this is
+#     also the control that the section's names are being read at all.
+# The section must be the worktree's own (copied beside the compiler above).
+ge_dir="$OUT/gui_emit"; rm -rf "$ge_dir"; mkdir -p "$ge_dir"
+cp "$WT/examples/sci.zbr" "$ge_dir/sci.zbr" 2>/dev/null   # (gui_modules_smoke uses it)
+ge_bad=""; ge_n=0
+ge_list=$(grep -oE 'build_and_run [a-z_]+ examples/[a-z_]+\.zbr' "$WT/tools/v_gui_check.sh" | awk '{print $3}' | sort -u)
+for ex in $ge_list; do
+  n=$(basename "$ex" .zbr); ge_n=$((ge_n + 1))
+  cp "$WT/$ex" "$ge_dir/$n.zbr"
+  (cd "$ge_dir" && "$ZEBRA" --target v --gui-backend=libui_ng "$n.zbr" > "$n.emit.txt" 2>&1); rc=$?
+  if [ $rc != 0 ] || [ ! -f "$ge_dir/$n.v" ]; then ge_bad="$ge_bad $n(exit $rc: $(grep -m1 -E '^    |error' "$ge_dir/$n.emit.txt" | cut -c1-140))"
+  elif ! grep -q "the libui_ng section" "$ge_dir/$n.emit.txt"; then ge_bad="$ge_bad $n(the emit does not say the section was appended)"
+  elif [ "$(grep -c '^pub const gui = Gui{}' "$ge_dir/$n.v")" != 1 ]; then ge_bad="$ge_bad $n(the section is in the file $(grep -c '^pub const gui = Gui{}' "$ge_dir/$n.v") times, wanted once)"; fi
+done
+rows=$((rows + 1))
+[ "$ge_n" -ge 10 ] || ge_bad="$ge_bad list(only $ge_n examples read from tools/v_gui_check.sh: the list was not found)"
+rm -f "$ge_dir/counter.v"
+(cd "$ge_dir" && "$ZEBRA" --target v counter.zbr > counter.noflag.txt 2>&1); rc=$?
+if [ $rc = 0 ] || [ -f "$ge_dir/counter.v" ] || ! grep -q "pass --gui-backend=libui_ng" "$ge_dir/counter.noflag.txt"; then
+  ge_bad="$ge_bad noflag(exit $rc, wrote $([ -f "$ge_dir/counter.v" ] && echo a file || echo nothing): the refusal must name --gui-backend=libui_ng)"; fi
+rows=$((rows + 1))
+printf 'union Msg\n    inc\n\nclass Model\n    var n: int\n    cue init(n: int)\n        .n = n\n\ndef init(): Model\n    return Model(0)\n\ndef update(m: Model, msg: Msg): Model\n    return Model(m.n + 1)\n\ndef view(g: Gui, m: Model)\n    g.indent()\n    g.button("+", Msg.inc)\n\ndef main()\n    Gui.run("Probe", 300, 200, init, update, view)\n' > "$ge_dir/ge_missing.zbr"
+(cd "$ge_dir" && "$ZEBRA" --target v --gui-backend=libui_ng ge_missing.zbr > ge_missing.txt 2>&1); rc=$?
+if [ $rc = 0 ] || [ -f "$ge_dir/ge_missing.v" ] || ! grep -q '`Gui.indent`.*the GUI section' "$ge_dir/ge_missing.txt"; then
+  ge_bad="$ge_bad missing(exit $rc: a Gui method the section lacks must be refused by its name and the section's: $(grep -m1 '^    ' "$ge_dir/ge_missing.txt" | cut -c1-140))"; fi
+rows=$((rows + 1))
+if [ -n "$ge_bad" ]; then echo "gui emit: FAILED --$ge_bad"; fail=1
+else echo "gui emit: ok -- $ge_n GUI examples emit with the libui-ng section (once each); without the flag the refusal names it; a method the section lacks is refused by name (no V build, no libui-ng: tools/v_gui_check.sh is the run)"; fi
 echo "── a name reached through a module is the module's (2026-11-28) ──"
 # v_module_names: `lib.solve(n)` in a root with its own `solve`, inside a class with a
 # method of the name, beside a function-typed local of the name, and a module-level var

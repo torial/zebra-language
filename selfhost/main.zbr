@@ -1943,25 +1943,29 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         if not File.exists(rt_path)
             sys.errln("zebra --target v: the V runtime zebra_rt.v is not in the checkout this zebra was built in, nor beside zebra.exe, nor at selfhost/zebra_rt.v: nothing written")
             sys.exit(1)
-        var res: VResult = generateV(modules, File.read(rt_path))
         # a GUI program: the libui-ng section (Gui, the run loop, the libui-ng
-        # bindings) appended, found as the runtime is (2026-10-14, a proof of
-        # concept: text, separator, sameLine, button; the Zig section's other
-        # widgets are a V compile error naming the method)
-        var gui_note: str = ""
+        # bindings), found as the runtime is and appended after the emit (2026-10-14).
+        # Read BEFORE the emit since GH-71: the emitter checks every call into the
+        # runtime by name, and Gui's names are the section's, not zebra_rt.v's -- an
+        # emitter that never saw the section refused every `Gui.run`.
+        var gui_section: str = ""
         if gui_backend == "libui_ng"
             var sec_path: str = runtimeFilePath("gui_libui_ng_section.v")
             if not File.exists(sec_path)
                 sys.errln("zebra --target v --gui-backend=libui_ng: the section gui_libui_ng_section.v is not at selfhost/ nor beside zebra.exe: nothing written")
                 sys.exit(1)
-            res.source = res.source + "\n" + File.read(sec_path)
-            gui_note = " + the libui_ng section"
+            gui_section = File.read(sec_path)
         else if gui_backend != "" and gui_backend != "tui"
             sys.errln("zebra --target v: --gui-backend=" + gui_backend + " is not a V-target backend (libui_ng is; tui is not yet)")
             sys.exit(1)
         else if gui_backend == "tui"
             sys.errln("zebra --target v: --gui-backend=tui has no V-target section yet (libui_ng has)")
             sys.exit(1)
+        var res: VResult = generateV(modules, File.read(rt_path), gui_section)
+        var gui_note: str = ""
+        if gui_section != ""
+            res.source = res.source + "\n" + gui_section
+            gui_note = " + the libui_ng section"
         var dir: str = Path.dirname(path)
         if dir == ""
             dir = "."

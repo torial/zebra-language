@@ -23,7 +23,7 @@
 // a closure that sends the Msg, and the control's callback runs that.
 //
 // Containers: begin_form / end_form (libui's uiForm: labels left, controls
-// right), begin_hbox / end_hbox, begin_vbox / end_vbox, begin_panel / end_panel
+// right), begin_h_box / end_h_box, begin_v_box / end_v_box, begin_panel / end_panel
 // (a uiGroup). A control without its own label (field, spinbox, slider,
 // progress bar) gets a label beside it, or its form row's label inside a form.
 //
@@ -3529,19 +3529,22 @@ pub fn (g Gui) end_form(id string) {
 	g.node('end_form', id)
 }
 
-pub fn (g Gui) begin_hbox(id string, stretch bool) {
+// (named as the emitter spells Zebra's beginHBox / endHBox / beginVBox / endVBox: one
+// underscore before every capital. They were begin_hbox ... until GH-71, which no emitted
+// program could call; the node KINDS keep the old spelling, the traces print them)
+pub fn (g Gui) begin_h_box(id string, stretch bool) {
 	g.node('begin_hbox', id)
 }
 
-pub fn (g Gui) end_hbox() {
+pub fn (g Gui) end_h_box() {
 	g.node('end_hbox', '')
 }
 
-pub fn (g Gui) begin_vbox(id string, stretch bool) {
+pub fn (g Gui) begin_v_box(id string, stretch bool) {
 	g.node('begin_vbox', id)
 }
 
-pub fn (g Gui) end_vbox() {
+pub fn (g Gui) end_v_box() {
 	g.node('end_vbox', '')
 }
 
@@ -3697,17 +3700,17 @@ pub fn (g Gui) hbox(id string, stretch bool) ZGuiBox {
 
 pub fn (b ZGuiBox) begin() {
 	if b.vertical {
-		b.g.begin_vbox(b.id, b.stretch)
+		b.g.begin_v_box(b.id, b.stretch)
 	} else {
-		b.g.begin_hbox(b.id, b.stretch)
+		b.g.begin_h_box(b.id, b.stretch)
 	}
 }
 
 pub fn (b ZGuiBox) end() {
 	if b.vertical {
-		b.g.end_vbox()
+		b.g.end_v_box()
 	} else {
-		b.g.end_hbox()
+		b.g.end_h_box()
 	}
 }
 
