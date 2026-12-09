@@ -124,6 +124,14 @@ echo "── import names a program may use, and Crypto / Hash.hmac256, on both 
 for t in v_import_names_test v_crypto_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
+# The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
+# for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all
+# report both as errors, and the runtime took every error for a failure to delete); with
+# zebra_rt.v as it was, gh68 and v_delete_absent read DIFFERS here.
+for t in gh68_delete_bad_name_test gh67_file_exists_bad_name_test v_delete_absent_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── a name reached through a module is the module's (2026-11-28) ──"
 # v_module_names: `lib.solve(n)` in a root with its own `solve`, inside a class with a
 # method of the name, beside a function-typed local of the name, and a module-level var

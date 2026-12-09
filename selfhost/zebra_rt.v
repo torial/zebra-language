@@ -3365,14 +3365,25 @@ pub fn (zr_a ZArgs) usage() string {
 	return 'Usage: program [options]'
 }
 
+// Dir.tryDeleteAll and File.tryDelete answer TRUE iff the name is absent afterwards, as the
+// Zig route's do (BUG-308, BUG-513): a name that was never there counts, and so does one the
+// system cannot spell (GH-68: Windows refuses "C;C:\x\b.zbr", and nothing by that name can
+// exist). V's os.rm and os.rmdir_all return an error for a missing name, so until 2026-12-09
+// both answered false for it, and a caller that waits and retries would have waited for ever.
+// Dir.tryDeleteAll takes a file too, as the Zig route's deleteTree does; a link is removed,
+// never followed (os.rmdir_all walks INTO a directory link given as its top).
 pub fn zdir_try_delete_all(zr_path string) bool {
-	os.rmdir_all(zr_path) or { return false }
-	return true
+	if os.is_dir(zr_path) && !os.is_link(zr_path) {
+		os.rmdir_all(zr_path) or {}
+	} else {
+		os.rm(zr_path) or {}
+	}
+	return !os.is_dir(zr_path)
 }
 
 pub fn zfile_try_delete(zr_path string) bool {
-	os.rm(zr_path) or { return false }
-	return true
+	os.rm(zr_path) or {}
+	return !os.exists(zr_path)
 }
 
 // sys.readLine: a line without its newline, none at the end of input

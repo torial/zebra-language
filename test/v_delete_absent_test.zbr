@@ -1,0 +1,28 @@
+# The try forms of the deletes answer TRUE iff the name is absent afterwards, on both routes
+# (BUG-308, BUG-513; GH-68 for a name Windows cannot spell). Until 2026-12-09 the V route's
+# answered false for a name that was never there: V's os.rm and os.rmdir_all report a missing
+# name as an error, and the runtime took every error for a failure to delete. Run through both
+# routes by tools/v_check.sh; test/gh68_delete_bad_name_test.zbr is the malformed-name half.
+def main()
+    print("tryDelete missing " + File.tryDelete("_vda_absent.txt").toString())
+    print("tryDeleteAll missing " + Dir.tryDeleteAll("_vda_absent_dir").toString())
+    # twice: gone the first time, absent the second
+    File.write("_vda_twice.txt", "x")
+    print("tryDelete first " + File.tryDelete("_vda_twice.txt").toString())
+    print("tryDelete second " + File.tryDelete("_vda_twice.txt").toString())
+    Dir.createAll("_vda_twice/sub")
+    File.write("_vda_twice/sub/f.txt", "x")
+    print("tryDeleteAll first " + Dir.tryDeleteAll("_vda_twice").toString())
+    print("tryDeleteAll second " + Dir.tryDeleteAll("_vda_twice").toString())
+    # Dir.tryDeleteAll takes a file as well as a tree
+    File.write("_vda_file.txt", "x")
+    print("tryDeleteAll on file " + Dir.tryDeleteAll("_vda_file.txt").toString() + " gone " + (not File.exists("_vda_file.txt")).toString())
+    # controls: what is still there is not reported gone
+    Dir.createAll("_vda_dir")
+    print("tryDelete on dir " + File.tryDelete("_vda_dir").toString() + " still there " + File.exists("_vda_dir").toString())
+    Dir.delete("_vda_dir")
+    # the plain deletes of a missing name do nothing
+    File.delete("_vda_absent.txt")
+    Dir.delete("_vda_absent_dir")
+    Dir.deleteAll("_vda_absent_dir")
+    print("v_delete_absent: OK")
