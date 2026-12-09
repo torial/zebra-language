@@ -15541,7 +15541,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7862
             if (std.mem.eql(u8, name, "delete")) {
 // zbr:selfhost/CodeGenV.zbr:7862
-                return _str_concat(_str_concat("os.rm(", a, _zbr_rt._allocator), ") or {}", _zbr_rt._allocator);
+                return _str_concat(_str_concat("zfile_delete(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             }
 // zbr:selfhost/CodeGenV.zbr:7863
             if (std.mem.eql(u8, name, "tryDelete")) {
@@ -15761,7 +15761,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7920
             if (std.mem.eql(u8, name, "deleteAll")) {
 // zbr:selfhost/CodeGenV.zbr:7920
-                return _str_concat(_str_concat("os.rmdir_all(", a, _zbr_rt._allocator), ") or {}", _zbr_rt._allocator);
+                return _str_concat(_str_concat("zdir_delete_all(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             }
 // zbr:selfhost/CodeGenV.zbr:7921
             if (std.mem.eql(u8, name, "tryDeleteAll")) {
@@ -15776,7 +15776,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7923
             if (std.mem.eql(u8, name, "delete")) {
 // zbr:selfhost/CodeGenV.zbr:7923
-                return _str_concat(_str_concat("os.rmdir(", a, _zbr_rt._allocator), ") or {}", _zbr_rt._allocator);
+                return _str_concat(_str_concat("zdir_delete(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             }
 // zbr:selfhost/CodeGenV.zbr:7924
             self.refuse(_str_concat("Dir.", name, _zbr_rt._allocator), span);

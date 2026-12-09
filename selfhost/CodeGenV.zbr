@@ -7859,7 +7859,7 @@ class VGen
             if name == "listDir": return "zfile_list_dir(" + a + ")"
             if name == "isDir": return "os.is_dir(" + a + ")"
             if name == "rename": return "os.mv(" + a + ") or {}"
-            if name == "delete": return "os.rm(" + a + ") or {}"
+            if name == "delete": return "zfile_delete(" + a + ")"   # GH-70: a refused delete stops the program
             if name == "tryDelete": return "zfile_try_delete(" + a + ")"
             if name == "copy": return "os.cp(" + a + ") or {}"
             if name == "readLines": return "zstr_lines(zfile_read(" + a + "))"
@@ -7917,10 +7917,10 @@ class VGen
             if name == "createAll": return "os.mkdir_all(" + a + ") or {}"
             if name == "create": return "os.mkdir_all(" + a + ") or {}"   # the Zig backend's createDirPath: every segment
             if name == "list": return "zdir_list(" + a + ")"
-            if name == "deleteAll": return "os.rmdir_all(" + a + ") or {}"
+            if name == "deleteAll": return "zdir_delete_all(" + a + ")"
             if name == "tryDeleteAll": return "zdir_try_delete_all(" + a + ")"
             if name == "walk": return "zdir_walk(" + a + ")"
-            if name == "delete": return "os.rmdir(" + a + ") or {}"
+            if name == "delete": return "zdir_delete(" + a + ")"
             .refuse("Dir." + name, span)
             return "zdir_" + snakeCase(name) + "(" + a + ")"
         if ns == "Terminal"

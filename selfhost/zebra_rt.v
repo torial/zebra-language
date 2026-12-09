@@ -3386,6 +3386,62 @@ pub fn zfile_try_delete(zr_path string) bool {
 	return !os.exists(zr_path)
 }
 
+// The plain deletes (GH-70): a name that is not there -- or that the system cannot spell --
+// is nothing to do, and ANY other failure stops the program naming the call, the path and the
+// system's reason, as the Zig route's do (`File.delete failed on '<path>': <error>`). Until
+// 2026-12-09 the route emitted `os.rm(p) or {}` and its rmdir kin, so a delete the system
+// refused (a directory given to File.delete, a directory with something in it given to
+// Dir.delete, a file held open on Windows) was ignored and the program carried on as though
+// the name were gone. Absence is asked BEFORE the call and again after a refusal: V reports a
+// missing name as an error like any other, and a name that went between the two is gone.
+// A link counts as there (os.exists follows it, and a dangling one would read as absent).
+fn zr_name_there(zr_path string) bool {
+	return os.exists(zr_path) || os.is_link(zr_path)
+}
+
+pub fn zfile_delete(zr_path string) {
+	if !zr_name_there(zr_path) {
+		return
+	}
+	os.rm(zr_path) or {
+		if zr_name_there(zr_path) {
+			zbr_panic("File.delete failed on '${zr_path}': ${err.msg()}")
+		}
+	}
+}
+
+pub fn zdir_delete(zr_path string) {
+	if !zr_name_there(zr_path) {
+		return
+	}
+	os.rmdir(zr_path) or {
+		if zr_name_there(zr_path) {
+			zbr_panic("Dir.delete failed on '${zr_path}': ${err.msg()}")
+		}
+	}
+}
+
+// Dir.deleteAll takes a file as well as a tree, as the Zig route's deleteTree does, and removes
+// a link without walking into it (os.rmdir_all walks INTO a directory link given as its top).
+pub fn zdir_delete_all(zr_path string) {
+	if !zr_name_there(zr_path) {
+		return
+	}
+	if os.is_dir(zr_path) && !os.is_link(zr_path) {
+		os.rmdir_all(zr_path) or {
+			if zr_name_there(zr_path) {
+				zbr_panic("Dir.deleteAll failed on '${zr_path}': ${err.msg()}")
+			}
+		}
+	} else {
+		os.rm(zr_path) or {
+			if zr_name_there(zr_path) {
+				zbr_panic("Dir.deleteAll failed on '${zr_path}': ${err.msg()}")
+			}
+		}
+	}
+}
+
 // sys.readLine: a line without its newline, none at the end of input
 // one stdin path for readLine and readBytes: libc's stdin through getchar,
 // so both read one buffer (os.get_raw_line and os.stdin().read_bytes read

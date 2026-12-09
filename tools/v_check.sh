@@ -132,6 +132,45 @@ echo "── a name that is not there: the deletes and File.exists on both route
 for t in gh68_delete_bad_name_test gh67_file_exists_bad_name_test v_delete_absent_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── the plain deletes: what is there goes, and a delete the system refuses stops the program (GH-70; 2026-12-09) ──"
+# File.delete, Dir.delete and Dir.deleteAll were `os.rm(p) or {}` and its rmdir kin on the V
+# route: a delete the system refused was ignored and the program carried on as though the name
+# were gone, where the Zig route stops. v_delete_plain is the half that must still work (each
+# delete that should succeed does). The refused half is generated here, one program a case,
+# since a program that stops prints nothing after: File.delete of a directory, Dir.delete of a
+# directory with something in it. Each must stop on BOTH routes without reaching its last
+# line, and the V route must name the call and the path. With the emitter as it was, both V
+# programs print SURVIVED. NOT witnessed: a refused Dir.deleteAll (nothing portable makes a
+# tree undeletable from inside one program) and a file held open by another process.
+compare v_delete_plain_test "$WT" test/v_delete_plain_test.zbr "$OUT/control_v_delete_plain_test.txt" "$WT/test/v_delete_plain_test_prog.v"
+gh70_body() {
+  case $1 in
+    fdel_dir)  printf '    Dir.createAll("_gh70_fd/sub")\n    File.delete("_gh70_fd")\n' ;;
+    ddel_full) printf '    Dir.createAll("_gh70_dd")\n    File.write("_gh70_dd/f.txt", "x")\n    Dir.delete("_gh70_dd")\n' ;;
+  esac
+}
+gh70_bad=""; gh70_n=0
+for p in fdel_dir ddel_full; do
+  gh70_n=$((gh70_n + 1)); rows=$((rows + 1))
+  case $p in
+    fdel_dir)  zwant="File.delete failed on '_gh70_fd'"; vwant="File.delete failed on '_gh70_fd'" ;;
+    ddel_full) zwant="Dir.delete error";                 vwant="Dir.delete failed on '_gh70_dd'" ;;
+  esac
+  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd
+  { printf 'def main()\n'; gh70_body $p; printf '    print("SURVIVED %s")\n' $p; } > "$OUT/gh70_$p.zbr"
+  (cd "$OUT" && "$ZEBRA" gh70_$p.zbr > "$OUT/gh70_${p}_zig_out.txt" 2> "$OUT/gh70_${p}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/gh70_$p.v"
+  (cd "$OUT" && "$ZEBRA" --target v gh70_$p.zbr > "$OUT/gh70_${p}_emit.txt" 2>&1)
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/gh70_$p.v" > "$OUT/gh70_${p}_v_out.txt" 2> "$OUT/gh70_${p}_v_err.txt"); vrc=$?
+  if [ "$zrc" = 0 ] || grep -q SURVIVED "$OUT/gh70_${p}_zig_out.txt" || ! grep -qF "$zwant" "$OUT/gh70_${p}_zig_err.txt"; then gh70_bad="$gh70_bad $p(zig exit $zrc, no '$zwant': NO CONTROL)"
+  elif [ ! -f "$OUT/gh70_$p.v" ]; then gh70_bad="$gh70_bad $p(the V emit wrote nothing: $(grep -m1 -i error "$OUT/gh70_${p}_emit.txt" | cut -c1-120))"
+  elif grep -q SURVIVED "$OUT/gh70_${p}_v_out.txt"; then gh70_bad="$gh70_bad $p(the V program went on past the refused delete)"
+  elif [ "$vrc" = 0 ] || ! grep -qF "$vwant" "$OUT/gh70_${p}_v_err.txt"; then gh70_bad="$gh70_bad $p(v exit $vrc, wanted '$vwant': $(grep -m1 -E 'panic|error' "$OUT/gh70_${p}_v_err.txt" | cut -c1-140))"
+  elif [ ! -d "$OUT/scratch/_gh70_${p:0:1}d" ]; then gh70_bad="$gh70_bad $p(the refused delete took the directory anyway)"; fi
+  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd
+done
+if [ -n "$gh70_bad" ]; then echo "refused deletes: FAILED -- a delete the system refuses must stop the program on both routes:$gh70_bad"; fail=1
+else echo "refused deletes: ok -- $gh70_n cases stop on both routes, the V route naming the call and the path (File.delete of a directory, Dir.delete of a full one; a refused Dir.deleteAll is not witnessed)"; fi
 echo "── a name reached through a module is the module's (2026-11-28) ──"
 # v_module_names: `lib.solve(n)` in a root with its own `solve`, inside a class with a
 # method of the name, beside a function-typed local of the name, and a module-level var

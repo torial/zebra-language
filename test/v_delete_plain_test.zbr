@@ -1,0 +1,39 @@
+# The plain deletes on both routes (GH-70): File.delete, Dir.delete and Dir.deleteAll remove
+# what is there and do nothing for a name that is not. Until 2026-12-09 the V route emitted
+# them as `os.rm(p) or {}` and its rmdir kin, which also swallowed every delete the system
+# REFUSED; they go through the runtime's zfile_delete / zdir_delete / zdir_delete_all now, and
+# this is the half that must still work: each delete that should succeed does, and is seen to
+# (the name is gone afterwards). The refused deletes stop the program, so they are generated
+# and run one by one by tools/v_check.sh's own row (a program that stops prints nothing after).
+def main()
+    # a file
+    File.write("_vdp_file.txt", "x")
+    print("file there " + File.exists("_vdp_file.txt").toString())
+    File.delete("_vdp_file.txt")
+    print("File.delete gone " + (not File.exists("_vdp_file.txt")).toString())
+    # the same name again: nothing to do, and the program goes on
+    File.delete("_vdp_file.txt")
+    # an empty directory
+    Dir.createAll("_vdp_empty")
+    print("dir there " + Dir.exists("_vdp_empty").toString())
+    Dir.delete("_vdp_empty")
+    print("Dir.delete gone " + (not Dir.exists("_vdp_empty")).toString())
+    Dir.delete("_vdp_empty")
+    # a tree
+    Dir.createAll("_vdp_tree/a/b")
+    File.write("_vdp_tree/top.txt", "x")
+    File.write("_vdp_tree/a/b/deep.txt", "x")
+    Dir.deleteAll("_vdp_tree")
+    print("Dir.deleteAll gone " + (not Dir.exists("_vdp_tree")).toString())
+    Dir.deleteAll("_vdp_tree")
+    # Dir.deleteAll takes a file as well as a tree
+    File.write("_vdp_lone.txt", "x")
+    Dir.deleteAll("_vdp_lone.txt")
+    print("Dir.deleteAll on file gone " + (not File.exists("_vdp_lone.txt")).toString())
+    # the control: a delete of one name leaves its neighbour
+    File.write("_vdp_keep.txt", "x")
+    File.write("_vdp_go.txt", "x")
+    File.delete("_vdp_go.txt")
+    print("neighbour kept " + File.exists("_vdp_keep.txt").toString())
+    File.delete("_vdp_keep.txt")
+    print("v_delete_plain: OK")
