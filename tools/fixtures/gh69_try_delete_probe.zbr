@@ -1,0 +1,9 @@
+# GH-69 probe for tools/try_delete_held_check.sh: Dir.tryDeleteAll on the path given as the
+# first argument, then whether anything is still there. tryDeleteAll's contract (BUG-513) is
+# TRUE iff nothing is left at the path, so the two words must never both be "true".
+def main()
+    var args = sys.args()
+    var p: str = args.at(1)
+    var said: bool = Dir.tryDeleteAll(p)
+    var left: bool = File.exists(p) or Dir.exists(p)
+    print("said " + said.toString() + " left " + left.toString())

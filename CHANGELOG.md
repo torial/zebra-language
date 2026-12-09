@@ -29,6 +29,18 @@ confirmed via `tools/bootstrap_check.sh`.
   `vscode-extension.yml` takes a `version` when dispatched, so the release's packaging step can
   run by hand.
 
+- **Fixed (GH-69):** `Dir.tryDeleteAll` answers `true` only when nothing is left at the path.
+  Given a file the system would not remove (held open by another process without delete
+  sharing, or in a read-only directory), both routes answered `true` with the file still there:
+  each asked whether a *directory* was left. Now each asks whether anything is (a link counts
+  itself, not its target; on the Zig route a path that cannot be examined counts as left, so the
+  answer errs toward a retry). Pinned by `tools/try_delete_held_check.sh` (gate
+  `try-delete-held`), which makes such a file; red on both routes before the fix.
+
+- **Fixed (GH-70):** on the V route, `File.delete`, `Dir.delete` and `Dir.deleteAll` stop the
+  program when the system refuses the delete, as the Zig route does; they carried on silently.
+  Fixture `test/v_delete_plain_test.zbr` and a `tools/v_check.sh` row.
+
 - **Fixed (GH-68):** `File.delete`, `File.tryDelete`, `Dir.delete`, `Dir.deleteAll` and
   `Dir.tryDeleteAll` on a name Windows cannot spell treat it as absent: the first, third and
   fourth do nothing, the two `try` forms answer `true`. Each panicked in a Debug build with

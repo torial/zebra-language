@@ -2874,14 +2874,28 @@ pub fn _zbr_dir_delete_all(path: []const u8) void {
     if (_zbr_win_attr(path) == .malformed) return;
     std.Io.Dir.cwd().deleteTree(_io, path) catch @panic("Dir.deleteAll error");
 }
-/// BUG-513: TRUE iff the directory is absent afterwards, never panics -- on Windows a
+/// BUG-513: TRUE iff NOTHING is left at `path` afterwards, never panics -- on Windows a
 /// just-executed binary inside it can stay locked a moment, and a caller can wait and retry.
+/// GH-69: "left" is asked of the PATH, not of a directory. This used to answer by opening a
+/// directory there, which fails for a file, so a file the system would not remove (held open
+/// without delete sharing, in a read-only directory) answered TRUE while it was still there.
+/// Pinned by tools/try_delete_held_check.sh, which makes such a file.
 pub fn _zbr_dir_try_delete_all(path: []const u8) bool {
     if (_zbr_win_attr(path) == .malformed) return true;
     std.Io.Dir.cwd().deleteTree(_io, path) catch {};
-    var d = std.Io.Dir.cwd().openDir(_io, path, .{}) catch return true;
-    d.close(_io);
-    return false;
+    return !_zbr_path_left(path);
+}
+/// GH-69: is ANYTHING at `path` -- a file, a directory or a link, the link itself, not its
+/// target? On Windows NT is asked for attributes, as `_zbr_file_exists` asks (no handle, so a
+/// file another process holds open is still seen, and a malformed name is no panic); elsewhere
+/// `faccessat` with AT_SYMLINK_NOFOLLOW, so a dangling link counts as left.
+pub fn _zbr_path_left(path: []const u8) bool {
+    if (comptime builtin.target.os.tag == .windows) {
+        return _zbr_win_attr(path) == .found;
+    } else {
+        std.Io.Dir.cwd().access(_io, path, .{ .follow_symlinks = false }) catch |e| return e != error.FileNotFound;
+        return true;
+    }
 }
 
 pub fn _dt_local_offset_ms(epoch_ms: i64) i64 {

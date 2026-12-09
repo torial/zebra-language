@@ -709,6 +709,11 @@ run_fast "census"        "passed"   bash tools/census_check.sh
 # per BYTE (10 MB in 18.5 s, --release too) and no gate fed a program more than a few bytes of
 # stdin. Correctness from the input bytes, plus 4 MB in under 1.5 s (3.84 s before the fix).
 run_fast "stdin-read"    "passed"   bash tools/stdin_read_check.sh
+# GH-69: Dir.tryDeleteAll answers true only when NOTHING is left at the path. A file the system
+# will not remove (held open without delete sharing on Windows, in a read-only directory
+# elsewhere) answered true on both routes: "absent" was asked of a directory. The Zig route
+# here; `V=<v.exe> bash tools/try_delete_held_check.sh --v` runs the V route by hand.
+run_fast "try-delete-held" "2/2"    bash tools/try_delete_held_check.sh
 # BUG-667 / BUG-668: every function emitted into a user module opens with
 # `@setRuntimeSafety(true)`, or a ReleaseFast build carries on through overflow and a nil
 # unwrap. Derived from the OUTPUT (the committed selfhost/*.zig plus a sample emitted now),

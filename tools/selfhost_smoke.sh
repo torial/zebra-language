@@ -1811,6 +1811,7 @@ smoke_run test/gh68_delete_bad_name_test.zbr "tryDelete on dir false"
 smoke_run test/v_delete_absent_test.zbr "v_delete_absent: OK"
 smoke_run test/v_delete_absent_test.zbr "tryDelete missing true"
 smoke_run test/v_delete_absent_test.zbr "tryDelete on dir false still there true"
+# pins: GH-70 the plain deletes, run on the Zig route here; tools/v_check.sh runs the V route
 smoke_run test/v_delete_plain_test.zbr "v_delete_plain: OK"
 smoke_run test/v_delete_plain_test.zbr "Dir.deleteAll on file gone true"
 smoke_run test/v_delete_plain_test.zbr "neighbour kept true"

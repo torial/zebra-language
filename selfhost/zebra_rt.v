@@ -3378,7 +3378,9 @@ pub fn zdir_try_delete_all(zr_path string) bool {
 	} else {
 		os.rm(zr_path) or {}
 	}
-	return !os.is_dir(zr_path)
+	// GH-69: nothing left at the path -- a file the system would not remove is left too (this
+	// asked is_dir, so a held file answered true), and a link counts itself, not its target.
+	return !os.exists(zr_path) && !os.is_link(zr_path)
 }
 
 pub fn zfile_try_delete(zr_path string) bool {
