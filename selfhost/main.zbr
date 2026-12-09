@@ -1925,6 +1925,12 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
             if extra != ""
                 if not File.exists(extra)
                     sys.errln("zebra --target v: --also " + extra + ": no such file: nothing written")
+                    # GH-67: Git Bash (MSYS) reads a `--also=` value holding a drive path as a
+                    # path LIST when an earlier entry has a `/`, and rewrites it -- `sub/c.zbr,C:/w/b.zbr`
+                    # arrives as `sub\c.zbr,C;C:\Program Files\Git\w\b.zbr`. The drive is gone, so
+                    # the entry cannot be recovered here; say what probably happened.
+                    if extra.contains(";")
+                        sys.errln("  (this entry has a `;` in it: that looks like Git Bash rewrote the list -- set MSYS_NO_PATHCONV=1, or put the absolute path first, or give it relative to the working directory)")
                     sys.exit(1)
                 vCollect(extra, module_path, visited, modules)?
     vCollect(path, module_path, visited, modules)?

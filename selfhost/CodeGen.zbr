@@ -23877,13 +23877,15 @@ struct Generator
             writeIndent()
             w.emit("})")
             return
+        # GH-67: through the runtime, which answers a name Windows cannot spell with `false`
+        # (std's access() panics on one in a Debug build)
         if mname == "exists"
-            w.emit("(blk_fex: { std.Io.Dir.cwd().access(_io, ")
+            w.emit("_zbr_file_exists(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_fex false; break :blk_fex true; })")
+            w.emit(")")
             return
         if mname == "readLines"
             w.emit("(blk_frl: {\n")

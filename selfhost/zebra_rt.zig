@@ -2801,6 +2801,32 @@ pub fn _dt_local() _DateTime {
     return .{ .epoch_ms = now.epoch_ms + _dt_local_offset_ms(now.epoch_ms) };
 }
 
+/// `File.exists`. GH-67: std's Windows `access()` treats a name NT refuses as malformed
+/// (OBJECT_NAME_INVALID, OBJECT_PATH_SYNTAX_BAD, INVALID_PARAMETER) as a programmer bug, and a
+/// Debug build -- the default for `zebra run`, and the compiler itself -- PANICS on it. A
+/// program's path is data (an argument, a line of a file), so on Windows the query std makes is
+/// made here, and any status but success is `false`: a name that cannot be spelled names no
+/// file. It asks for ATTRIBUTES rather than opening a handle, as std does, so a directory and a
+/// file another process holds open are still found. Elsewhere std's `access()` answers.
+pub fn _zbr_file_exists(path: []const u8) bool {
+    if (comptime builtin.target.os.tag == .windows) {
+        const W = std.os.windows;
+        if (std.mem.eql(u8, path, ".") or std.mem.eql(u8, path, "..")) return true;
+        const cwd = std.Io.Dir.cwd();
+        const pw = std.Io.Threaded.sliceToPrefixedFileW(cwd.handle, path, .{}) catch return false;
+        var name = pw.string();
+        const attr: W.OBJECT.ATTRIBUTES = .{
+            .RootDirectory = if (std.fs.path.isAbsoluteWindowsWtf16(pw.span())) null else cwd.handle,
+            .ObjectName = &name,
+        };
+        var info: W.FILE.BASIC_INFORMATION = undefined;
+        return W.ntdll.NtQueryAttributesFile(&attr, &info) == .SUCCESS;
+    } else {
+        std.Io.Dir.cwd().access(_io, path, .{}) catch return false;
+        return true;
+    }
+}
+
 pub fn _dt_local_offset_ms(epoch_ms: i64) i64 {
     if (comptime builtin.os.tag == .windows) {
         const SYSTEMTIME = extern struct { y: u16, mo: u16, dow: u16, d: u16, h: u16, mi: u16, s: u16, ms: u16 };

@@ -1802,6 +1802,9 @@ smoke_run test/gh63_inferred_tuple_loop_test.zbr "skip 2 false"
 smoke_tc_fail test/fail_fixtures/gh63_tuple_loop_arity_fail.zbr 'gh63_tuple_loop_arity_fail.zbr:6:5: error: the tuples in this list have 3 fields and the loop names 2'
 smoke_tc_fail test/fail_fixtures/gh63_tuple_loop_arity_fail.zbr 'gh63_tuple_loop_arity_fail.zbr:9:5: error: the tuples in this list have 3 fields and the loop names 2 -- name every field, `_` for one you do not need: `for x, y, _ in ...`'
 smoke_tc_fail test/fail_fixtures/gh63_tuple_loop_arity_fail.zbr 'gh63_tuple_loop_arity_fail.zbr:12:5: error: the tuples in this list have 2 fields and the loop names 3'
+smoke_run test/gh67_file_exists_bad_name_test.zbr "gh67: OK"
+smoke_run test/gh67_file_exists_bad_name_test.zbr "mangled false"
+smoke_run test/gh67_file_exists_bad_name_test.zbr "dir true"
 smoke_run test/bug921_mixin_bare_call_test.zbr "c2 -1"
 smoke_run test/bug921_mixin_bare_call_test.zbr "c3 2"
 smoke_run test/bug921_mixin_bare_call_test.zbr "b1 7 1"

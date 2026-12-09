@@ -263,6 +263,15 @@ run --target v --output-dir vspan_out zz_vspan.zbr
 chk "\`--target v\` names the line of a refused mixin and extend declaration, never line 0" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"mixin Tagged (zz_vspan.zbr:3)"*) case "$ERR" in *"an extend declaration (zz_vspan.zbr:10)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | grep -E 'mixin|extend' | head -2 | tr '\n' ' ')]"
+# GH-67: an `--also` entry Windows cannot spell -- the one Git Bash makes of `sub/c.zbr,C:/w/b.zbr`
+# (MSYS reads the value as a path LIST and rewrites it) -- PANICKED the compiler ("programmer
+# bug caused syscall status ... OBJECT_NAME_INVALID", std's access() in a Debug build). It must
+# be refused naming the entry, with the hint, exit 1. Passed verbatim (MSYS_NO_PATHCONV) so the
+# argument is the mangled one on purpose. Teeth on Windows only: on Linux the name is legal.
+MSYS_NO_PATHCONV=1 run --target v "--also=C;C:\Program Files\Git\zz67\b.zbr" hello.zbr
+chk "\`--target v --also=\` an entry Windows cannot spell is refused naming it, with the Git Bash hint, and does not panic" \
+    "$([ "$RC" = 1 ] && case "$ERR" in *"--also C;C:"*"no such file"*"looks like Git Bash rewrote the list"*) case "$ERR" in *panic*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | head -2 | tr '\n' ' ')]"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \

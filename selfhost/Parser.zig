@@ -19,6 +19,7 @@ const _zbr_char_str = _zbr_rt._zbr_char_str;
 const _zbr_hash = _zbr_rt._zbr_hash;
 const _ZbrList = _zbr_rt._ZbrList;
 const _zbr_new = _zbr_rt._zbr_new;
+const _zbr_file_exists = _zbr_rt._zbr_file_exists;
 const _zbr_show = _zbr_rt._zbr_show;
 
 const _zbr_mod_Token = @import("Token.zig");
@@ -110,7 +111,7 @@ pub fn _zbr_fn_cueDeclName(m: _zbr_ty_PMethod) []const u8 {
 pub fn _zbr_fn_fileExistsExact(path: []const u8) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/Parser.zbr:94
-    if ((!(blk_fex: { std.Io.Dir.cwd().access(_zbr_rt._io, path, .{}) catch break :blk_fex false; break :blk_fex true; }))) {
+    if ((!_zbr_file_exists(path))) {
 // zbr:selfhost/Parser.zbr:95
         return false;
     }

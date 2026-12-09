@@ -1,0 +1,20 @@
+# redcheck: passes-on-base the panic is Windows-only (std's access() treats a name NT refuses as a programmer bug in a Debug build); on Linux every name below is a legal one and was always answered false
+# GH-67: File.exists on a name Windows cannot spell answers false. It used to PANIC in a Debug
+# build (the default for `zebra run`, and the compiler itself): "programmer bug caused syscall
+# status: 0xc0000033 (OBJECT_NAME_INVALID)". The compiler met it through `--target v --also=`
+# after Git Bash had rewritten the list into a name like the first one below.
+def main()
+    # the exact shape MSYS produced from `--also=sub/c.zbr,C:/...` (a path list, converted)
+    print("mangled " + File.exists("C;C:\\Program Files\\Git\\Projects\\b.zbr").toString())
+    print("pipe " + File.exists("gh67|probe.zbr").toString())
+    print("star " + File.exists("gh67*.zbr").toString())
+    print("quote " + File.exists("gh67\"probe.zbr").toString())
+    # controls: a file and a directory that exist are found, a missing legal name is not
+    File.write("_gh67_probe.txt", "x")
+    print("file " + File.exists("_gh67_probe.txt").toString())
+    Dir.createAll("_gh67_probe_dir")
+    print("dir " + File.exists("_gh67_probe_dir").toString())
+    print("missing " + File.exists("_gh67_absent.txt").toString())
+    File.delete("_gh67_probe.txt")
+    Dir.delete("_gh67_probe_dir")
+    print("gh67: OK")

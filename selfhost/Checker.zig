@@ -18,6 +18,7 @@ const _zbr_hash = _zbr_rt._zbr_hash;
 const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
+const _zbr_file_exists = _zbr_rt._zbr_file_exists;
 const _zbr_show = _zbr_rt._zbr_show;
 
 const _zbr_mod_Ast = @import("Ast.zig");
@@ -1588,7 +1589,7 @@ pub fn _zbr_fn_checkerLoadDeps(path: []const u8, visited: _ZbrList([]const u8), 
 // zbr:selfhost/Checker.zbr:709
     visited.append(_zbr_rt._allocator, _intern(path)) catch @panic("OOM");
 // zbr:selfhost/Checker.zbr:710
-    if ((!(blk_fex: { std.Io.Dir.cwd().access(_zbr_rt._io, path, .{}) catch break :blk_fex false; break :blk_fex true; }))) {
+    if ((!_zbr_file_exists(path))) {
 // zbr:selfhost/Checker.zbr:711
         return;
     }

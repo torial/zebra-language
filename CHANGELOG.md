@@ -23,6 +23,16 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-67):** `File.exists` on a name Windows cannot spell (`C;C:\x`, `a|b`, `*.zbr`)
+  answers `false`. It panicked in a Debug build -- the default for `zebra run`, and the compiler
+  itself -- with "programmer bug caused syscall status: 0xc0000033 (OBJECT_NAME_INVALID)": Zig's
+  `access()` treats that status as a bug in the caller. The compiler met it through
+  `zebra --target v --also=sub/b.zbr,C:/w/c.zbr` run from Git Bash, which reads such a value as a
+  path list and rewrites it (`sub\b.zbr,C;C:\Program Files\Git\w\c.zbr`). The entry is now
+  refused by name, exit 1, with a note naming the likely cause and the fixes
+  (`MSYS_NO_PATHCONV=1`, the absolute entry first, or a relative path). From PowerShell or
+  cmd.exe the original command works as it always did.
+
 - **Changed:** the VS Code extension (`editors/vscode/`, now 0.9.0, MIT) colours the language as
   it is. Its grammar had not moved since July: `yield` and `filter` were uncoloured, and 25 words
   the compiler no longer reserves were coloured as keywords -- among them `from`, `defer` and
