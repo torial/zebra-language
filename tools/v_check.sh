@@ -172,6 +172,8 @@ done
 if [ -n "$gh70_bad" ]; then echo "refused deletes: FAILED -- a delete the system refuses must stop the program on both routes:$gh70_bad"; fail=1
 else echo "refused deletes: ok -- $gh70_n cases stop on both routes, the V route naming the call and the path (File.delete of a directory, Dir.delete of a full one; a refused Dir.deleteAll is not witnessed)"; fi
 echo "── a Gui program emits with its section (GH-71, 2026-12-09) ──"
+# pins: GH-71 the three gui-emit rows below: every GUI example must emit with the libui-ng section,
+# pins: GH-71 the flag-less emit must be refused naming the flag, a method the section lacks by its name
 # The emitter checks every call into the runtime by name (0128b24, 2026-10-30), and Gui's
 # names are the libui-ng section's, which the emit appended AFTER the emitter had run: from
 # that day every `Gui.run` was refused ("the V runtime has no Gui yet") with the flag given,
@@ -211,6 +213,20 @@ if [ $rc = 0 ] || [ -f "$ge_dir/ge_missing.v" ] || ! grep -q '`Gui.indent`.*the 
 rows=$((rows + 1))
 if [ -n "$ge_bad" ]; then echo "gui emit: FAILED --$ge_bad"; fail=1
 else echo "gui emit: ok -- $ge_n GUI examples emit with the libui-ng section (once each); without the flag the refusal names it; a method the section lacks is refused by name (no V build, no libui-ng: tools/v_gui_check.sh is the run)"; fi
+echo "── Dir.tryDeleteAll on a file the system will not remove, V route (GH-69, 2026-12-09) ──"
+# tools/try_delete_held_check.sh (the Zebra seat's; gate try-delete-held runs its Zig leg) makes a
+# file the system refuses to delete -- held open by another process without delete sharing on
+# Windows, in a read-only directory elsewhere -- and wants "said false left true" after a control
+# file that must delete. Its `--v` leg builds the same probe through this route. The V runtime
+# answered true with the file still there until 8eec747 (it asked whether a DIRECTORY was left).
+# The script exits 2 when it REFUSES (its holder held nothing, or the probe did not build): that
+# is no pass here, and is said apart from a wrong answer.
+rows=$((rows + 1))
+tdh_out=$(V="$V" ZEBRA="$ZEBRA" bash "$WT/tools/try_delete_held_check.sh" --v 2>&1); tdh_rc=$?
+if [ "$tdh_rc" = 0 ] && printf '%s\n' "$tdh_out" | grep -qF "try-delete-held: 2/2 (v route)"; then
+  echo "try-delete held: ok -- on the V route a held file is answered false and left, an ordinary one deleted"
+elif [ "$tdh_rc" = 2 ]; then echo "try-delete held: FAILED -- the check REFUSED to judge (exit 2: no verdict is no pass): $(printf '%s\n' "$tdh_out" | tail -1 | cut -c1-220)"; fail=1
+else echo "try-delete held: FAILED -- exit $tdh_rc: $(printf '%s\n' "$tdh_out" | grep -m1 -E 'FAILED|REFUSING' | cut -c1-220)"; fail=1; fi
 echo "── a name reached through a module is the module's (2026-11-28) ──"
 # v_module_names: `lib.solve(n)` in a root with its own `solve`, inside a class with a
 # method of the name, beside a function-typed local of the name, and a module-level var

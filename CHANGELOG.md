@@ -37,6 +37,16 @@ confirmed via `tools/bootstrap_check.sh`.
   answer errs toward a retry). Pinned by `tools/try_delete_held_check.sh` (gate
   `try-delete-held`), which makes such a file; red on both routes before the fix.
 
+- **Fixed (GH-71):** on the V route a program that calls `Gui.run` emits again with
+  `--gui-backend=libui_ng`. Since 2026-10-30 every one was refused ("the V runtime has no Gui
+  yet"): the emitter checks each call into the runtime by name, and Gui's names are the
+  libui-ng section's, which was appended after the emitter had run. The section is now read
+  first. Without the flag the refusal names it. A Gui method the V section does not define
+  (thirteen today, `indent` and `password` among them) is refused at emit by name, where it
+  was V's compile error. `g.beginHBox` / `endHBox` / `beginVBox` / `endVBox`, which no emitted
+  program could call (the section spelled them otherwise), work. Pinned by the `gui emit` rows
+  of `tools/v_check.sh` (emit only) and case 19 of `tools/v_gui_check.sh`.
+
 - **Fixed (GH-70):** on the V route, `File.delete`, `Dir.delete` and `Dir.deleteAll` stop the
   program when the system refuses the delete, as the Zig route does; they carried on silently.
   Fixture `test/v_delete_plain_test.zbr` and a `tools/v_check.sh` row.
