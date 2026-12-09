@@ -23947,9 +23947,11 @@ struct Generator
             w.emit(")")
             return
         if mname == "delete"
-            # BUG-308: bind the path so the panic can NAME it. `@panic("File.delete
+            # GH-68: the five deletes are runtime helpers (stdlib_preamble.zig), which answer a
+            # name Windows cannot parse as ABSENT before std's delete can panic on it.
+            # BUG-308: the helper NAMES the path in its panic. `@panic("File.delete
             # error")` told a 2am reader neither which file nor why.
-            w.emit("(blk_fd: { const _fd_p = ")
+            w.emit("_zbr_file_delete(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
@@ -23963,7 +23965,7 @@ struct Generator
             # INVISIBLE TO EVERY COMPILE-ONLY GATE BY CONSTRUCTION: both forms are valid
             # Zig, so `divergence` reported 0 selfhost gaps with the defect live. It was
             # `output_sweep`, the only gate that RUNS the corpus, that surfaced the panic.
-            w.emit("; std.Io.Dir.cwd().deleteFile(_io, _fd_p) catch |_fd_err| { if (_fd_err != error.FileNotFound) std.debug.panic(\"File.delete failed on '{s}': {s}\", .{ _fd_p, @errorName(_fd_err) }); }; break :blk_fd {}; })")
+            w.emit(")")
             return
         # BUG-308: the delete a RETRY LOOP can actually use. `delete` PANICS on every
         # failure except FileNotFound, so deleteScratch's exponential backoff could never
@@ -23974,12 +23976,12 @@ struct Generator
         # delete's own tolerance; the other reading ("did a delete occur") would make a
         # loop spin forever on a file it had just removed.
         if mname == "tryDelete"
-            w.emit("(blk_ftd: { std.Io.Dir.cwd().deleteFile(_io, ")
+            w.emit("_zbr_file_try_delete(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(") catch |_ftd_err| break :blk_ftd (_ftd_err == error.FileNotFound); break :blk_ftd true; })")
+            w.emit(")")
             return
         if mname == "size"
             w.emit("(blk_fsz: { const _sz_stat = std.Io.Dir.cwd().statFile(_io, ")
@@ -25717,32 +25719,33 @@ struct Generator
             w.emit(") catch @panic(\"Dir.createAll error\"))")
             return
         if mname == "delete"
-            w.emit("(std.Io.Dir.cwd().deleteDir(_io, ")
+            # GH-68: runtime helpers; a name Windows cannot parse is absent, never a panic.
+            w.emit("_zbr_dir_delete(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(") catch |_dd_err| { if (_dd_err != error.FileNotFound) @panic(\"Dir.delete error\"); })")
+            w.emit(")")
             return
         if mname == "deleteAll"
-            w.emit("(std.Io.Dir.cwd().deleteTree(_io, ")
+            w.emit("_zbr_dir_delete_all(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(") catch @panic(\"Dir.deleteAll error\"))")
+            w.emit(")")
             return
         # Dir.tryDeleteAll: the tree delete a retry loop can use (File.tryDelete's sibling,
         # BUG-513). Never panics; TRUE iff the directory is ABSENT AFTERWARDS -- on Windows a
         # just-executed binary inside it can stay locked for a moment, and a caller that
         # gets `false` can wait and try again.
         if mname == "tryDeleteAll"
-            w.emit("(blk_dtd: { const _dtd_p = ")
+            w.emit("_zbr_dir_try_delete_all(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit("; std.Io.Dir.cwd().deleteTree(_io, _dtd_p) catch {}; var _dtd_d = std.Io.Dir.cwd().openDir(_io, _dtd_p, .{}) catch break :blk_dtd true; _dtd_d.close(_io); break :blk_dtd false; })")
+            w.emit(")")
             return
         if mname == "exists"
             w.emit("(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_io, ")

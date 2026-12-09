@@ -1,0 +1,34 @@
+# redcheck: passes-on-base the panic is Windows-only (std's delete treats a name NT refuses as a programmer bug in a Debug build); on Linux every name below is legal and absent, so the answers were always the same
+# GH-68: the five deletes on a name Windows cannot spell. Each used to PANIC in a Debug build
+# ("programmer bug caused syscall status: 0xc0000033 (OBJECT_NAME_INVALID)"), and in release the
+# two `try` forms answered false, so a retry loop spun on a name that can never exist. Such a
+# name is ABSENT: the tolerant deletes do nothing and the `try` forms answer true.
+def main()
+    # the shape Git Bash makes of a comma list holding a drive path (see GH-67)
+    print("tryDelete mangled " + File.tryDelete("C;C:\\Program Files\\Git\\x\\b.zbr").toString())
+    print("tryDelete pipe " + File.tryDelete("gh68|probe.zbr").toString())
+    File.delete("gh68*probe.zbr")
+    print("delete survived")
+    Dir.delete("C;C:\\x\\gh68dir")
+    print("dir delete survived")
+    Dir.deleteAll("gh68|dir")
+    print("deleteAll survived")
+    print("tryDeleteAll mangled " + Dir.tryDeleteAll("C;C:\\x\\gh68tree").toString())
+    # controls: legal names still go through the real deletes
+    File.write("_gh68_probe.txt", "x")
+    print("tryDelete real " + File.tryDelete("_gh68_probe.txt").toString() + " gone " + (not File.exists("_gh68_probe.txt")).toString())
+    File.write("_gh68_probe2.txt", "x")
+    File.delete("_gh68_probe2.txt")
+    print("delete real gone " + (not File.exists("_gh68_probe2.txt")).toString())
+    Dir.createAll("_gh68_dir")
+    # a directory is not a file: tryDelete must still answer false (the failure path is std's)
+    print("tryDelete on dir " + File.tryDelete("_gh68_dir").toString())
+    Dir.delete("_gh68_dir")
+    print("dir delete real gone " + (not File.exists("_gh68_dir")).toString())
+    Dir.createAll("_gh68_tree/sub")
+    File.write("_gh68_tree/sub/f.txt", "x")
+    print("tryDeleteAll real " + Dir.tryDeleteAll("_gh68_tree").toString() + " gone " + (not File.exists("_gh68_tree")).toString())
+    Dir.createAll("_gh68_tree2/sub")
+    Dir.deleteAll("_gh68_tree2")
+    print("deleteAll real gone " + (not File.exists("_gh68_tree2")).toString())
+    print("gh68: OK")

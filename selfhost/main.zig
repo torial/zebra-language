@@ -50,6 +50,10 @@ const _Atomic = _zbr_rt._Atomic;
 const _atomic_create = _zbr_rt._atomic_create;
 const _sys_go = _zbr_rt._sys_go;
 const _zbr_file_exists = _zbr_rt._zbr_file_exists;
+const _zbr_file_delete = _zbr_rt._zbr_file_delete;
+const _zbr_file_try_delete = _zbr_rt._zbr_file_try_delete;
+const _zbr_dir_delete_all = _zbr_rt._zbr_dir_delete_all;
+const _zbr_dir_try_delete_all = _zbr_rt._zbr_dir_try_delete_all;
 const JsonValue = _zbr_rt.JsonValue;
 const _json_parse = _zbr_rt._json_parse;
 const _json_keys = _zbr_rt._json_keys;
@@ -696,7 +700,7 @@ pub const _zbr_ty_MultiCompiler = struct {
 // zbr:selfhost/main.zbr:387
             if (((!_zebra_in(ep, gone)) and (!_zebra_in(ep, stuck)))) {
 // zbr:selfhost/main.zbr:388
-                if ((blk_ftd: { std.Io.Dir.cwd().deleteFile(_zbr_rt._io, ep) catch |_ftd_err| break :blk_ftd (_ftd_err == error.FileNotFound); break :blk_ftd true; })) {
+                if (_zbr_file_try_delete(ep)) {
 // zbr:selfhost/main.zbr:389
                     gone.append(_zbr_rt._allocator, _intern(ep)) catch @panic("OOM");
                 } else {
@@ -2588,7 +2592,7 @@ pub fn _zbr_fn_replRun() i64 {
         accum = "";
     }
 // zbr:selfhost/main.zbr:1526
-    (blk_fd: { const _fd_p = sessionPath; std.Io.Dir.cwd().deleteFile(_zbr_rt._io, _fd_p) catch |_fd_err| { if (_fd_err != error.FileNotFound) std.debug.panic("File.delete failed on '{s}': {s}", .{ _fd_p, @errorName(_fd_err) }); }; break :blk_fd {}; });
+    _zbr_file_delete(sessionPath);
 // zbr:selfhost/main.zbr:1527
     return 0;
 }
@@ -3504,7 +3508,7 @@ pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, g
 // zbr:selfhost/main.zbr:2004
                     if (_zbr_file_exists(out)) {
 // zbr:selfhost/main.zbr:2005
-                        if ((blk_ftd: { std.Io.Dir.cwd().deleteFile(_zbr_rt._io, out) catch |_ftd_err| break :blk_ftd (_ftd_err == error.FileNotFound); break :blk_ftd true; })) {
+                        if (_zbr_file_try_delete(out)) {
 // zbr:selfhost/main.zbr:2006
                             stale = _str_concat(_str_concat("; ", out, _zbr_rt._allocator), ", left by an earlier run, was removed", _zbr_rt._allocator);
                         } else {
@@ -7019,7 +7023,7 @@ pub fn _zbr_fn_runUp(check_only: bool, want: []const u8) anyerror!void {
 // zbr:selfhost/main.zbr:3745
     if ((blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, _str_concat(_str_concat(versions, "/", _zbr_rt._allocator), folder, _zbr_rt._allocator), .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })) {
 // zbr:selfhost/main.zbr:3746
-        (std.Io.Dir.cwd().deleteTree(_zbr_rt._io, _str_concat(_str_concat(versions, "/", _zbr_rt._allocator), folder, _zbr_rt._allocator)) catch @panic("Dir.deleteAll error"));
+        _zbr_dir_delete_all(_str_concat(_str_concat(versions, "/", _zbr_rt._allocator), folder, _zbr_rt._allocator));
     }
 // zbr:selfhost/main.zbr:3747
     var targv = _zbr_new(_ZbrList([]const u8));
@@ -7046,7 +7050,7 @@ pub fn _zbr_fn_runUp(check_only: bool, want: []const u8) anyerror!void {
         { _zbr_rt._error_ctx = .{ .at = "selfhost/main.zbr:3757", .message = _str_concat(_str_concat(_str_concat("archive did not unpack to ", versions, _zbr_rt._allocator), "/", _zbr_rt._allocator), folder, _zbr_rt._allocator) }; return error.ZebraError; }
     }
 // zbr:selfhost/main.zbr:3758
-    (blk_fd: { const _fd_p = archive; std.Io.Dir.cwd().deleteFile(_zbr_rt._io, _fd_p) catch |_fd_err| { if (_fd_err != error.FileNotFound) std.debug.panic("File.delete failed on '{s}': {s}", .{ _fd_p, @errorName(_fd_err) }); }; break :blk_fd {}; });
+    _zbr_file_delete(archive);
 // zbr:selfhost/main.zbr:3760
     const previous: []const u8 = _str_concat(root, "/previous", _zbr_rt._allocator);
 // zbr:selfhost/main.zbr:3761
@@ -7113,7 +7117,7 @@ pub fn _zbr_fn_runUp(check_only: bool, want: []const u8) anyerror!void {
 // zbr:selfhost/main.zbr:3789
     if ((blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, previous, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })) {
 // zbr:selfhost/main.zbr:3790
-        (std.Io.Dir.cwd().deleteTree(_zbr_rt._io, previous) catch @panic("Dir.deleteAll error"));
+        _zbr_dir_delete_all(previous);
     }
 // zbr:selfhost/main.zbr:3791
     (std.Io.Dir.cwd().rename(current, std.Io.Dir.cwd(), previous, _zbr_rt._io) catch @panic("File.rename error"));
@@ -7554,7 +7558,7 @@ pub fn _zbr_fn_deleteScratch(path: []const u8) void {
 // zbr:selfhost/main.zbr:4159
     while (_zebra_lt(tries, 10)) {
 // zbr:selfhost/main.zbr:4160
-        if ((blk_ftd: { std.Io.Dir.cwd().deleteFile(_zbr_rt._io, path) catch |_ftd_err| break :blk_ftd (_ftd_err == error.FileNotFound); break :blk_ftd true; })) {
+        if (_zbr_file_try_delete(path)) {
 // zbr:selfhost/main.zbr:4161
             return;
         }
@@ -7577,7 +7581,7 @@ pub fn _zbr_fn_removeScratchDir(path: []const u8) void {
 // zbr:selfhost/main.zbr:4172
     while (_zebra_lt(tries, 10)) {
 // zbr:selfhost/main.zbr:4173
-        if ((blk_dtd: { const _dtd_p = path; std.Io.Dir.cwd().deleteTree(_zbr_rt._io, _dtd_p) catch {}; var _dtd_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, _dtd_p, .{}) catch break :blk_dtd true; _dtd_d.close(_zbr_rt._io); break :blk_dtd false; })) {
+        if (_zbr_dir_try_delete_all(path)) {
 // zbr:selfhost/main.zbr:4174
             return;
         }

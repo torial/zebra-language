@@ -4525,7 +4525,8 @@ Zig 0.17.
 | `File.append(path, data)`     | void          | Append string to file                          |
 | `File.readLines(path)`        | `List(str)`   | Read file as list of lines (same rules as `.lines()`) |
 | `File.exists(path)`           | `bool`        | True if file or directory exists; false for a name the OS cannot spell |
-| `File.delete(path)`           | void          | Delete file (no-op if missing)                 |
+| `File.delete(path)`           | void          | Delete file (no-op if missing, or if the OS cannot spell the name) |
+| `File.tryDelete(path)`        | `bool`        | Delete without ever failing; true iff the file is gone afterwards (retry on false) |
 | `File.rename(src, dst)`       | void          | Rename/move file                               |
 | `File.copy(src, dst)`         | void          | Copy file                                      |
 | `File.listDir(path)`          | `List(str)`   | List entry names in directory                  |

@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-68):** `File.delete`, `File.tryDelete`, `Dir.delete`, `Dir.deleteAll` and
+  `Dir.tryDeleteAll` on a name Windows cannot spell treat it as absent: the first, third and
+  fourth do nothing, the two `try` forms answer `true`. Each panicked in a Debug build with
+  "programmer bug caused syscall status: 0xc0000033 (OBJECT_NAME_INVALID)", and in a release
+  build the `try` forms answered `false`, so a retry loop waited on a name that can never exist.
+  The five are runtime helpers now (`_zbr_file_delete` and siblings) that ask Windows about the
+  name before Zig's delete can panic on it; every other outcome is unchanged.
+
 - **Fixed (GH-67):** `File.exists` on a name Windows cannot spell (`C;C:\x`, `a|b`, `*.zbr`)
   answers `false`. It panicked in a Debug build -- the default for `zebra run`, and the compiler
   itself -- with "programmer bug caused syscall status: 0xc0000033 (OBJECT_NAME_INVALID)": Zig's

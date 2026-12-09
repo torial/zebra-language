@@ -2810,21 +2810,78 @@ pub fn _dt_local() _DateTime {
 /// file another process holds open are still found. Elsewhere std's `access()` answers.
 pub fn _zbr_file_exists(path: []const u8) bool {
     if (comptime builtin.target.os.tag == .windows) {
-        const W = std.os.windows;
         if (std.mem.eql(u8, path, ".") or std.mem.eql(u8, path, "..")) return true;
+        return _zbr_win_attr(path) == .found;
+    } else {
+        std.Io.Dir.cwd().access(_io, path, .{}) catch return false;
+        return true;
+    }
+}
+
+/// What NT says about `path`, asked the way std's Windows `access()` asks (attributes, no
+/// handle), so the answer comes back as a status rather than std's programmer-bug panic.
+/// `.malformed` is a name NT refuses to parse (OBJECT_NAME_INVALID, OBJECT_PATH_SYNTAX_BAD,
+/// INVALID_PARAMETER): such a name cannot exist. `.other` covers absent, denied, and a path std
+/// cannot even convert (too long, ...), which std's own calls report as an error, not a panic.
+/// Off Windows every name is legal and the answer is always `.other`.
+pub const _ZbrWinAttr = enum { found, malformed, other };
+pub fn _zbr_win_attr(path: []const u8) _ZbrWinAttr {
+    if (comptime builtin.target.os.tag == .windows) {
+        const W = std.os.windows;
         const cwd = std.Io.Dir.cwd();
-        const pw = std.Io.Threaded.sliceToPrefixedFileW(cwd.handle, path, .{}) catch return false;
+        const pw = std.Io.Threaded.sliceToPrefixedFileW(cwd.handle, path, .{}) catch return .other;
         var name = pw.string();
         const attr: W.OBJECT.ATTRIBUTES = .{
             .RootDirectory = if (std.fs.path.isAbsoluteWindowsWtf16(pw.span())) null else cwd.handle,
             .ObjectName = &name,
         };
         var info: W.FILE.BASIC_INFORMATION = undefined;
-        return W.ntdll.NtQueryAttributesFile(&attr, &info) == .SUCCESS;
+        return switch (W.ntdll.NtQueryAttributesFile(&attr, &info)) {
+            .SUCCESS => .found,
+            .OBJECT_NAME_INVALID, .OBJECT_PATH_SYNTAX_BAD, .INVALID_PARAMETER => .malformed,
+            else => .other,
+        };
     } else {
-        std.Io.Dir.cwd().access(_io, path, .{}) catch return false;
-        return true;
+        return .other;
     }
+}
+
+/// GH-68: the five deletes. std's Windows delete (`dirDeleteWindows`) maps the same three
+/// malformed-name statuses to a programmer-bug panic in Debug and `error.Unexpected` in release,
+/// so a name NT cannot parse is answered here first: it names nothing, so it is ABSENT -- a
+/// no-op for the deletes that tolerate "not found", `true` for the two `try` forms (whose
+/// contract is "absent afterwards"). Every other outcome is std's, unchanged.
+pub fn _zbr_file_delete(path: []const u8) void {
+    if (_zbr_win_attr(path) == .malformed) return;
+    // BUG-307/308: already-gone is fine; any other failure names the file and the error.
+    std.Io.Dir.cwd().deleteFile(_io, path) catch |e| {
+        if (e != error.FileNotFound) std.debug.panic("File.delete failed on '{s}': {s}", .{ path, @errorName(e) });
+    };
+}
+/// BUG-308: TRUE iff the file is absent afterwards (already-gone counts), never panics.
+pub fn _zbr_file_try_delete(path: []const u8) bool {
+    if (_zbr_win_attr(path) == .malformed) return true;
+    std.Io.Dir.cwd().deleteFile(_io, path) catch |e| return e == error.FileNotFound;
+    return true;
+}
+pub fn _zbr_dir_delete(path: []const u8) void {
+    if (_zbr_win_attr(path) == .malformed) return;
+    std.Io.Dir.cwd().deleteDir(_io, path) catch |e| {
+        if (e != error.FileNotFound) @panic("Dir.delete error");
+    };
+}
+pub fn _zbr_dir_delete_all(path: []const u8) void {
+    if (_zbr_win_attr(path) == .malformed) return;
+    std.Io.Dir.cwd().deleteTree(_io, path) catch @panic("Dir.deleteAll error");
+}
+/// BUG-513: TRUE iff the directory is absent afterwards, never panics -- on Windows a
+/// just-executed binary inside it can stay locked a moment, and a caller can wait and retry.
+pub fn _zbr_dir_try_delete_all(path: []const u8) bool {
+    if (_zbr_win_attr(path) == .malformed) return true;
+    std.Io.Dir.cwd().deleteTree(_io, path) catch {};
+    var d = std.Io.Dir.cwd().openDir(_io, path, .{}) catch return true;
+    d.close(_io);
+    return false;
 }
 
 pub fn _dt_local_offset_ms(epoch_ms: i64) i64 {
