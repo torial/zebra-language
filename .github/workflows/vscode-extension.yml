@@ -18,7 +18,15 @@ on:
   push:
     branches: [main]
   pull_request:
+  # A version here runs the RELEASE's packaging step by hand (2026-12-09: the v0.9.0 .vsix
+  # was built this way and attached to that release, which predates release.yml's vscode job).
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Compiler version to name and stamp the .vsix with (empty: a -dev package)"
+        type: string
+        required: false
+        default: ""
   workflow_call:
     inputs:
       version:
