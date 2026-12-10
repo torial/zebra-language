@@ -1,0 +1,84 @@
+# v_plugin_check.sh: a Zebra HOST on the V route. DynLib.open, lookup as an interface the
+# program declares, every kind across the table both ways, a library handed about as a
+# value (a parameter, a field), two lookups of one symbol sharing the library's object.
+
+interface IKinds
+    def add(a: int, b: int): int
+    def scale(x: float, k: float): float
+    def flip(b: bool): bool
+    def both(a: bool, b: bool): bool
+    def shout(s: str, times: int): str
+    def note(s: str)
+    def notes(): int
+    def last(): str
+    def big(n: int, unit: str): str
+    def len(s: str): int
+
+class Holder
+    var lib: DynLib
+    cue init(lib: DynLib)
+        .lib = lib
+    def get(): IKinds
+        return .lib.lookup(IKinds, "kinds")
+
+def viaParam(lib: DynLib): IKinds
+    return lib.lookup(IKinds, "kinds")
+
+def total(k: IKinds): int
+    return k.add(40, 2)
+
+# a megabyte from the library, kept in the HOST's heap alone: no frame of the host's holds it
+# once this returns, so the library's collector (which sees the host's stack, not its heap)
+# has nothing that says the library's own bytes are still wanted
+def fetch(k: IKinds, into: List(str))
+    into.add(k.big(32768, "abcdefghijklmnopqrstuvwxyz012345"))
+
+# the frames fetch and the call under it used, written over: a collector reads the stack
+# conservatively, and a dead frame that still spells the address would keep the bytes alive
+def scrub(depth: int): int
+    var a: int = depth * 3
+    var b: int = depth * 5
+    var c: int = depth * 7
+    if depth == 0
+        return a + b + c
+    return scrub(depth - 1) + (a ^ b ^ c) % 2
+
+def main()
+    var lib = DynLib.open(sys.args().at(1))
+    var k: IKinds = lib.lookup(IKinds, "kinds")   # (annotated: GH-73, the checker gives a lookup no type)
+    print("add ${k.add(40, 2)} ${k.add(-7, 7)} ${k.add(9000000000, 1)}")
+    print("scale ${k.scale(1.5, 4.0)} ${k.scale(-0.25, 2.0)}")
+    print("flip ${k.flip(true)} ${k.flip(false)}")
+    print("both ${k.both(true, true)} ${k.both(true, false)} ${k.both(false, true)}")
+    print("shout ${k.shout("ab", 3)}|${k.shout("", 2)}|${k.shout("x", 0)}|")
+    print("len ${k.len("")} ${k.len("héllo")} ${k.len("日本")}")
+    k.note("first")
+    k.note("second, with a comma")
+    print("notes ${k.notes()} last ${k.last()}")
+    var k2: IKinds = viaParam(lib)
+    k2.note("through another lookup")
+    var h = Holder(lib)
+    var k3 = h.get()
+    print("shared ${k.notes()} ${k3.notes()} ${k.last()}")
+    print("total ${total(k)}")
+    # a megabyte back, kept while the library makes and drops 400 megabytes of OTHER text:
+    # what the host holds is its own copy, not the library's bytes (which are reused by then)
+    var kept = List(str)()
+    fetch(k, kept)
+    var scrubbed: int = scrub(4000)
+    var churn: int = 0
+    var j: int = 0
+    while j < 400
+        churn = churn + k.big(32768, "################################").len
+        j = j + 1
+    var b: str = kept.at(0)
+    var okc: int = 0
+    var i: int = 0
+    while i < 32768
+        if b.substring(i * 32, i * 32 + 32) == "abcdefghijklmnopqrstuvwxyz012345"
+            okc = okc + 1
+        i = i + 1
+    print("big ${b.len} ${okc} of 32768 after ${churn} more (scrubbed ${scrubbed >= 0})")
+    lib.close()
+    lib.close()
+    print("closed twice")

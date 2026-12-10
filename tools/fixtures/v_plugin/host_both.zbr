@@ -1,0 +1,9 @@
+# v_plugin_check.sh: the host of both.zbr -- it opens the relay, which opens the greeter.
+
+interface IRelay
+    def relay(path: str, name: str): str
+
+def main()
+    var lib = DynLib.open(sys.args().at(1))
+    var r: IRelay = lib.lookup(IRelay, "relay")
+    print(r.relay(sys.args().at(2), "World"))

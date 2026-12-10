@@ -73,9 +73,11 @@ class VResult
     var unverified: int      # method calls on a receiver whose type the emitter did not know: not checked against the runtime
     var unchecked_arith: int # integer arithmetic the emitter could not route through a checked helper (BUG-667): V wraps there
     var plugins: List(str)   # `sym (IFace)` for each @export class: the plugin tables a `v -shared` build exports
+    var hosts: List(str)     # the interfaces a DynLib.lookup names: the program loads plugins (the driver says how to build it)
 
-    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0, plugins: List(str) = List(str)())
+    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0, plugins: List(str) = List(str)(), hosts: List(str) = List(str)())
         .plugins = plugins
+        .hosts = hosts
         .source = source
         .refused = refused
         .needs_math = needs_math
@@ -252,7 +254,7 @@ def vSafe(name: str): str
     # the modules the emitted file imports: a parameter `time` was a duplicate of one
     # every symbol the emitted file's imports bind (sync, sqlite and http were missing
     # until 2026-11-12; generateV refuses an import whose symbol is not here)
-    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net"
+    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net" or s == "dl"
         return s + "_"
     # a private function of V's builtin module (vlang/v#32404)
     if isVBuiltinPrivate(s)
@@ -386,6 +388,7 @@ class VGen
     var plugin_classes: List(DeclClass)        # @export("sym") classes: each gets a plugin table (genPluginTables)
     var plugin_ifaces: List(DeclInterface)     # every interface of the program, for the tables' method lists
     var plugin_syms: List(str)                 # `sym (IFace)` per table emitted, for the driver's report
+    var plugin_hosts: List(str)                # the interfaces a DynLib.lookup names, in first-use order: each gets a host wrapper (genPluginHosts)
     var body_refusal: str                      # refused in every body emitted while set (a struct implementing an interface: its methods)
     var derived_hash: HashMap(str, bool)       # BUG-782a: the structs whose hash() only @derive(Hash) writes (none is written here)
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
@@ -527,6 +530,7 @@ class VGen
         .plugin_classes = List(DeclClass)()
         .plugin_ifaces = List(DeclInterface)()
         .plugin_syms = List(str)()
+        .plugin_hosts = List(str)()
         .body_refusal = ""
         .derived_hash = HashMap(str, bool)()
         .iface_impls = HashMap(str, List(str))()
@@ -1186,6 +1190,7 @@ class VGen
         if .sig_canon.get(name) as owner
             return owner   # a sig of a shape an earlier sig owns: that name (vlang/v#30282)
         if name == "SqliteDb": return "&ZSqliteDb"
+        if name == "DynLib": return "&ZDynLib"
         if name == "Gui" or name == "CodeEditor"
             .uses_gui = true
         if name == "SysProcess": return "&ZSysProcess"
@@ -2261,6 +2266,7 @@ class VGen
             .line("}")
             .line("")
         .genPluginTables()
+        .genPluginHosts()
         return .sb.build()
 
 
@@ -2289,7 +2295,7 @@ class VGen
     # global holding it is the keep-alive. The first call also runs zglobals_init, the
     # Zig route's _libInit. Not synchronised: two threads making the FIRST lookup at
     # once is a race, as it is on the Zig route.
-    # The host side (DynLib.lookup over vlib/dl) is the next block, Fable's.
+    # The host side (DynLib.lookup over vlib/dl) is the block after this one.
     def genPluginTables()
         if .plugin_classes.count() == 0
             return
@@ -2504,6 +2510,204 @@ class VGen
             .line("\tr := " + call)
             .line("\tzp_leave(mine)")
             .line("\treturn r")
+        .line("}")
+        .line("")
+
+    # ---- plugin table, host side (DynLib on V, 2026-12-09) ----------------------------
+    # `var lib = DynLib.open(path)` is the runtime's ZDynLib over V's `dl` (zebra_rt.v, the
+    # dynlib section, inlined with its import only when a program names it).
+    # `lib.lookup(IFoo, "sym")` calls the library's factory `sym` for its table (the block
+    # above writes it), checks the table -- it is there, its ABI version is ours, its hash
+    # and method count are IFoo's AS THIS PROGRAM DECLARES IT (pluginIfaceText, shared with
+    # the library side) -- and answers an IFoo: a wrapper whose methods call through the
+    # table's slots in the C shape genPluginThunk gives them. A str argument goes as
+    # (ptr, len), which the library copies; a str result comes through the sink, copied
+    # into THIS program's heap while the library still holds it (two collectors: a result
+    # kept by pointer was overwritten, 1,048,576 bytes of 1,048,576, measured 2026-12-09).
+    # One wrapper per interface, however many symbols are looked up as it. The same
+    # refusals as the library side, by method name: only int, float, bool and str cross,
+    # no throws. A wrapper keeps its library, and a call after `lib.close()` stops with
+    # the method's and the library's names rather than jumping into unmapped memory.
+    # Differences from the Zig route, each said in QUICKSTART 44: `DynLib.open` panics in
+    # a `throws` def too; a library of the other route is not a library of this one.
+    def pluginHostLookup(obj: str, args: List(Arg), span: Span): str
+        if args.count() != 2
+            .refuse("DynLib.lookup takes an interface and a symbol's name: lib.lookup(IFoo, \"sym\")", span)
+            return obj
+        var iname: str = ""
+        branch args.at(0).value
+            on Expr.ident as li
+                iname = li.name
+            else
+                pass
+        if iname == "" or not .isIfaceName(iname) or .iface_decls.get(iname) == nil
+            .refuse("DynLib.lookup: its first argument names an interface this program declares (lib.lookup(IFoo, \"sym\"))", span)
+            return obj
+        var known: bool = false
+        for h in .plugin_hosts
+            if h == iname
+                known = true
+        if not known
+            .plugin_hosts.add(iname)
+        return "zph_" + snakeCase(iname) + "_lookup(" + obj + ", " + .exprStr(args.at(1).value) + ")"
+
+    def genPluginHosts()
+        if .plugin_hosts.count() == 0
+            return
+        .line("// ---- plugin tables, host side (DynLib on V, ABI 1; the contract: CodeGenV.zbr, genPluginTables / genPluginHosts) ----")
+        if .plugin_classes.count() == 0
+            .line("type ZPluginSink = fn (ctx voidptr, p &u8, n i64)")
+            .line("")
+        .line("// a str result: the library hands it to this sink while it still holds it; the copy is this program's")
+        .line("struct ZPluginTaken {")
+        .line("mut:")
+        .line("\ts string")
+        .line("}")
+        .line("")
+        .line("fn zph_take(ctx voidptr, p &u8, n i64) {")
+        .line("\tmut t := unsafe { &ZPluginTaken(ctx) }")
+        .line("\tif n > 0 && p != unsafe { nil } {")
+        .line("\t\tt.s = unsafe { p.vstring_with_len(int(n)) }.clone()")
+        .line("\t}")
+        .line("}")
+        .line("")
+        var snakes: List(str) = List(str)()
+        for iname in .plugin_hosts
+            if .iface_decls.get(iname) as iface
+                # two interfaces whose names differ only by case would share the lookup's name
+                var sn: str = snakeCase(iname)
+                var clash: bool = false
+                for s0 in snakes
+                    if s0 == sn
+                        clash = true
+                if clash
+                    .refuse("DynLib.lookup(" + iname + "): another interface looked up in this program has the same name but for its capitals, and the two would share one lookup function (DynLib on the V route)", iface.span)
+                else
+                    snakes.add(sn)
+                    .genPluginHost(iface)
+
+    def genPluginHost(iface: DeclInterface)
+        if iface.type_params.count() > 0 or iface.ifaces.count() > 0
+            .refuse("DynLib.lookup(" + iface.name + "): the interface is generic or extends another, and a plugin table carries a plain one (DynLib on the V route)", iface.span)
+            return
+        var methods = List(DeclMethod)()
+        for mem in iface.members
+            branch mem
+                on Decl.method as im
+                    methods.add(im)
+                else
+                    pass
+        var ok: bool = true
+        for im in methods
+            if im.throws_
+                .refuse("plugin method " + iface.name + "." + im.name + " throws: an error does not cross a plugin table yet (DynLib on the V route)", im.span)
+                ok = false
+            for prm in im.params
+                if pluginKind(prm.type_) == ""
+                    .refuse("plugin method " + iface.name + "." + im.name + ": parameter `" + prm.name + "` is not int, float, bool or str, and only those cross a plugin table (each side has its own collector; DynLib on the V route)", im.span)
+                    ok = false
+            if im.return_type as rt
+                if pluginKind(rt) == ""
+                    .refuse("plugin method " + iface.name + "." + im.name + ": its result is not int, float, bool or str, and only those cross a plugin table (each side has its own collector; DynLib on the V route)", im.span)
+                    ok = false
+        if not ok
+            return
+        var tbl: str = "ZHT_" + iface.name
+        var wrap: str = "ZHP_" + iface.name
+        var text: str = pluginIfaceText(iface)
+        .line("// host side of " + iface.name + " -- " + text)
+        .line("struct " + tbl + " {")
+        .line("\tabi   u32")
+        .line("\tcount u32")
+        .line("\thash  u64")
+        .line("\tself  voidptr")
+        for im in methods
+            .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = unsafe { nil }")
+        .line("}")
+        .line("")
+        .line("type ZHF_" + iface.name + " = fn () &" + tbl)
+        .line("")
+        .line("@[heap]")
+        .line("struct " + wrap + " {")
+        .line("mut:")
+        .line("\tt   &" + tbl + " = unsafe { nil }")
+        .line("\tlib &ZDynLib = unsafe { nil }")
+        .line("}")
+        .line("")
+        for im in methods
+            .genPluginHostMethod(iface.name, wrap, im)
+        .line("fn zph_" + snakeCase(iface.name) + "_lookup(l &ZDynLib, sym string) " + iface.name + " {")
+        .line("\tf := ZHF_" + iface.name + "(zdynlib_sym(l, sym))")
+        .line("\tt := f()")
+        .line("\tif t == unsafe { nil } {")
+        .line("\t\tpanic('DynLib.lookup: ' + sym + ' answered no plugin table')")
+        .line("\t}")
+        .line("\tif t.abi != 1 {")
+        .line("\t\tpanic('DynLib.lookup: ' + sym + ' speaks plugin table version ' + t.abi.str() + ', this program version 1')")
+        .line("\t}")
+        .line("\tif t.hash != " + pluginIfaceHash(text) + " || t.count != " + methods.count().toString() + " {")
+        .line("\t\tpanic('DynLib.lookup: ' + sym + ' was built against another " + iface.name + " (its methods or their types differ)')")
+        .line("\t}")
+        .line("\treturn &" + wrap + "{")
+        .line("\t\tt:   t")
+        .line("\t\tlib: unsafe { l }")
+        .line("\t}")
+        .line("}")
+        .line("")
+
+    # one method of the wrapper: the interface's own signature (as genInterface writes it,
+    # with this block's parameter names), its body the call through the table's slot
+    def genPluginHostMethod(iname: str, wrap: str, im: DeclMethod)
+        var params: List(str) = List(str)()
+        var args: List(str) = List(str)()
+        args.add("zw.t.self")
+        var k: int = 0
+        for prm in im.params
+            var a: str = "a" + k.toString()
+            var pk: str = pluginKind(prm.type_)
+            if pk == "str"
+                params.add(a + " string")
+                args.add(a + ".str")
+                args.add("i64(" + a + ".len)")
+            else if pk == "bool"
+                params.add(a + " bool")
+                args.add("if " + a + " { u8(1) } else { u8(0) }")
+            else if pk == "float"
+                params.add(a + " f64")
+                args.add(a)
+            else
+                params.add(a + " i64")
+                args.add(a)
+            k = k + 1
+        var rk: str = "void"
+        if im.return_type as rt
+            rk = pluginKind(rt)
+        var head: str = "fn (mut zw " + wrap + ") " + vSafe(im.name) + "(" + params.join(", ") + ")"
+        if rk == "int"
+            head = head + " i64"
+        else if rk == "float"
+            head = head + " f64"
+        else if rk == "bool"
+            head = head + " bool"
+        else if rk == "str"
+            head = head + " string"
+        .line(head + " {")
+        .line("\tif zw.lib.closed {")
+        .line("\t\tpanic('" + iname + "." + im.name + ": its library ' + zw.lib.path + ' was closed (DynLib.close); what lookup answered cannot be called after that')")
+        .line("\t}")
+        var slot: str = "zw.t.m_" + vSafe(im.name)
+        if rk == "str"
+            .line("\tmut got := ZPluginTaken{}")
+            args.add("&got")
+            args.add("zph_take")
+            .line("\t" + slot + "(" + args.join(", ") + ")")
+            .line("\treturn got.s")
+        else if rk == "void"
+            .line("\t" + slot + "(" + args.join(", ") + ")")
+        else if rk == "bool"
+            .line("\treturn " + slot + "(" + args.join(", ") + ") != 0")
+        else
+            .line("\treturn " + slot + "(" + args.join(", ") + ")")
         .line("}")
         .line("")
 
@@ -2955,6 +3159,7 @@ class VGen
         g.iface_decls = .iface_decls
         g.ifc_names = .ifc_names
         g.ifc_helpers = .ifc_helpers
+        g.plugin_hosts = .plugin_hosts
         g.struct_decls = .struct_decls
         g.zsm_names = .zsm_names
         g.recv_table = .recv_table
@@ -4269,6 +4474,16 @@ class VGen
                             return "&ZRandom"
                         if jowner == "Timer" and cm.member == "start"
                             return "ZTimer"
+                        if jowner == "DynLib" and cm.member == "open"
+                            return "&ZDynLib"
+                        if ot == "&ZDynLib" and cm.member == "lookup" and c.args.count() == 2
+                            # what a lookup answers: the interface its first argument names
+                            branch c.args.at(0).value
+                                on Expr.ident as lki
+                                    if .isIfaceName(lki.name)
+                                        return lki.name
+                                else
+                                    pass
                         if jowner == "Math"
                             # BUG-768: a float result is typed, so its text is the route's own
                             # (untyped, `${Math.pow(10.0, 20.0)}` was V's `1.e+20`). The
@@ -7875,6 +8090,15 @@ class VGen
                             return pcall + ")"
         var obj = .exprStr(m.object)
         var rtype: str = .vTypeOf(m.object)
+        if rtype == "&ZDynLib"
+            # DynLib on the V route, host side (pluginHostLookup / genPluginHosts). Before the
+            # arguments are rendered: lookup's first argument is an interface's NAME, no value.
+            if name == "lookup"
+                return .pluginHostLookup(obj, args, span)
+            if name == "close" and args.count() == 0
+                return .rtFree("zdynlib_close(" + obj + ")", span)
+            .refuse("DynLib." + name + " (a library has lookup(IFace, \"sym\") and close())", span)
+            return obj
         var recv_m: int = .seq_texts.count()
         var own0: str = rtype
         if own0.startsWith("&")
@@ -8145,6 +8369,13 @@ class VGen
                     busy_s = .exprStr(args.at(ai).value)
                 ai = ai + 1
             return "zsqlite_open(" + .exprStr(args.at(0).value) + ", " + wa_s + ", " + busy_s + ")"
+        if ns == "DynLib"
+            # the Zig route raises from a `throws` def and panics elsewhere (BUG-356); this
+            # route panics in both, naming the path and the loader's own reason
+            if name == "open" and args.count() == 1
+                return "zdynlib_open(" + .exprStr(args.at(0).value) + ")"
+            .refuse("DynLib." + name + " (a library is opened with DynLib.open(path))", span)
+            return "zdynlib_open('')"
         var a = .argsStr(args)
         if ns == "File"
             if name == "exists": return "zfile_exists(" + a + ")"
@@ -9703,7 +9934,7 @@ def rtBaseType(t: str): str
     return identPrefix(s)
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
@@ -9843,6 +10074,16 @@ def generateV(ms: List(Module), runtime: str, section: str): VResult
             rt_text = rt_text.substring(0, na) + "// (the net section is left out: the program resolves no name)\n" + rt_text.substring(nb + "// == net end ==".len, rt_text.len)
     # the runtime's crypto section (argon2 and its blake2b are a second of V compile)
     # goes in, with its imports, only when the program names it
+    # the runtime's dynlib section (V's dl: LoadLibrary / dlopen) goes in, with its import,
+    # only when the program names it
+    var needs_dynlib: bool = body.contains("zdynlib_")
+    if needs_dynlib
+        head = head + "import dl\n"
+    else
+        var da: int = rt_text.indexOf("// == dynlib begin ==")
+        var db: int = rt_text.indexOf("// == dynlib end ==")
+        if da >= 0 and db > da
+            rt_text = rt_text.substring(0, da) + "// (the dynlib section is left out: the program opens no library)\n" + rt_text.substring(db + "// == dynlib end ==".len, rt_text.len)
     var needs_crypto: bool = body.contains("zcrypto_") or body.contains("zhash_hmac256(")
     var crypto_imports: str = "import crypto.hmac\nimport crypto.argon2\nimport crypto.rand as crand\n"
     if needs_crypto
@@ -9857,7 +10098,7 @@ def generateV(ms: List(Module), runtime: str, section: str): VResult
     # last path component, or the alias after ` as `. Checked HERE, where the imports
     # are declared: one added without its vSafe entry refuses at once and names the
     # fix. The conditional imports are checked whether or not this program has them.
-    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\n" + crypto_imports
+    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\nimport dl\n" + crypto_imports
     for iline in import_lines.split("\n")
         if iline.startsWith("import ")
             var ipath: str = iline.substring(7, iline.len).trim()
@@ -9889,4 +10130,4 @@ def generateV(ms: List(Module), runtime: str, section: str): VResult
         eq_tail = eq_tail + "\n" + eh
     if eq_tail != ""
         show_tail = show_tail + "\n// -- Zebra's `==` for the classes, structs and containers this program compares (BUG-786) --" + eq_tail
-    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked, plugins: g.plugin_syms)
+    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked, plugins: g.plugin_syms, hosts: g.plugin_hosts)

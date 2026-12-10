@@ -1493,7 +1493,7 @@ bash tools/stdin_read_check.sh  # THE STDIN-READER GATE, registered as `stdin-re
                                 #   3 4 MB in under 1.5 s, min of two -- 3.84 s on the old
                                 #   runtime (red-checked with it), 0.42 s fixed. CANNOT SEE:
                                 #   File reads, or stdin from a console rather than a pipe.
-bash tools/v_plugin_check.sh    # THE V-ROUTE PLUGIN GATE (DynLib on V, library side, 2026-12-09):
+bash tools/v_plugin_check.sh    # THE V-ROUTE PLUGIN GATE (DynLib on V, both sides, 2026-12-09):
                                 #   `--emit-only` is registered as `v-plugin-emit` (FAST, no V):
                                 #   an @export class emits a plugin table whose interface text is
                                 #   the golden `IGreeter|greet(str):str|version():int`, whose hash
@@ -1509,9 +1509,19 @@ bash tools/v_plugin_check.sh    # THE V-ROUTE PLUGIN GATE (DynLib on V, library 
                                 #   the plugin without its collector bracketing dies in the library's
                                 #   collector (0x80000003) on the first host thread. Clang on both
                                 #   sides because tcc drops the export when V's math is linked and a
-                                #   tcc host exits 127 calling a clang library. CANNOT SEE: the host
-                                #   side (the engine seat's, next), closing a library
-                                #   (vlang/v#33690), any OS but Windows, two tables in one library.
+                                #   tcc host exits 127 calling a clang library. THE HOST SIDE
+                                #   (`DynLib.open` / `lookup` / `close` in a Zebra program, the
+                                #   engine seat's): three more emit legs (a lookup of an interface
+                                #   that cannot cross refused by method name; the hash the host
+                                #   checks equal to the library's and the oracle's; the runtime's
+                                #   dynlib section and `import dl` in a host's file only) and four
+                                #   build legs with Zebra hosts (every kind both ways and a megabyte
+                                #   back whole; a missing library, a missing symbol, a call and a
+                                #   lookup after close each stopping by name; the hash and ABI
+                                #   refusals; a plugin that is itself a host). 8 emit legs, 16 in
+                                #   all. CANNOT SEE: a tcc build of either side (closing a tcc
+                                #   library: vlang/v#33690), any OS but Windows, the Zig route's
+                                #   libraries or hosts, two tables in one library.
 bash tools/try_delete_held_check.sh  # THE HELD-FILE GATE, registered as `try-delete-held` (FAST,
                                 #   ~1 min, 2026-12-09, GH-69). Dir.tryDeleteAll promises TRUE iff
                                 #   nothing is left at the path (BUG-513), so a caller can retry on

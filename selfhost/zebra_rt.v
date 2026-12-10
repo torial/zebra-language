@@ -1331,6 +1331,59 @@ fn znet_host_name_fault(zr_host string) string {
 }
 // == net end ==
 
+// == dynlib begin ==
+// Zebra's DynLib (QUICKSTART 44) over V's dl: a library opened by its path, a symbol found
+// by its name. What a symbol IS -- the plugin table and its checks -- is written per
+// interface by the emitter (CodeGenV.zbr, genPluginHosts), which calls zdynlib_sym.
+// `closed` is read by every wrapper method: a call after close() stops by name.
+// Inlined only when a program names it (the section's import with it).
+@[heap]
+pub struct ZDynLib {
+pub mut:
+	h      voidptr
+	path   string
+	closed bool
+}
+
+pub fn zdynlib_open(zr_path string) &ZDynLib {
+	zr_h := dl.open_opt(zr_path, dl.rtld_now) or {
+		// the loader's own reason; Windows gives a bare number, so its two usual ones are spelled
+		mut zr_why := err.msg()
+		if zr_why.ends_with('error code 126') {
+			zr_why += ' (the file, or a library it needs, was not found)'
+		} else if zr_why.ends_with('error code 193') {
+			zr_why += ' (not a library this program can load: built for another architecture, or no library at all)'
+		}
+		panic('DynLib.open failed: ' + zr_path + ': ' + zr_why)
+	}
+	return &ZDynLib{
+		h:    zr_h
+		path: zr_path
+	}
+}
+
+pub fn zdynlib_sym(zr_l &ZDynLib, zr_name string) voidptr {
+	if zr_l.closed {
+		panic('DynLib.lookup: ' + zr_name + ': the library ' + zr_l.path + ' was closed (DynLib.close)')
+	}
+	zr_p := dl.sym(zr_l.h, zr_name)
+	if zr_p == unsafe { nil } {
+		panic('DynLib.lookup: symbol not found: ' + zr_name)
+	}
+	return zr_p
+}
+
+// (closing twice is closing once)
+pub fn zdynlib_close(zr_l &ZDynLib) {
+	mut zr_dl := unsafe { zr_l }
+	if zr_dl.closed {
+		return
+	}
+	zr_dl.closed = true
+	dl.close(zr_dl.h)
+}
+// == dynlib end ==
+
 pub fn zunwrap[T](zr_x ?T) T {
 	return zr_x or { zbr_panic('a nil unwrapped') }
 }

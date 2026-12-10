@@ -1,0 +1,26 @@
+# v_plugin_check.sh: a host looking up interfaces that cannot cross a plugin table on the V
+# route -- each refused at emit by the method's name; IFine is the control that is not.
+
+class Box
+    var n: int = 0
+
+interface IBad
+    def names(xs: List(str)): int
+    def make(): Box
+    def risky(x: int): int throws
+
+interface IFine
+    def fine(x: float, b: bool): bool
+
+interface IBase
+    def a(): int
+
+interface IMore implements IBase
+    def b(): int
+
+def main()
+    var lib = DynLib.open(sys.args().at(1))
+    var bad = lib.lookup(IBad, "bad")
+    var fine = lib.lookup(IFine, "fine")
+    var more = lib.lookup(IMore, "more")
+    print(fine.fine(1.0, true))

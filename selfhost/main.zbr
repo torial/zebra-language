@@ -2028,6 +2028,9 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
             print("  plugin table(s) exported: " + res.plugins.join(", ") + " -- ABI 1; only int, float, bool and str cross (DynLib on the V route)")
         if shared and res.plugins.count() == 0
             print("  --shared, but the file has no @export class: the library exports no plugin table")
+        if res.hosts.count() > 0
+            # (the measurements are beside the `build it: v -shared` line below)
+            print("  loads plugins as: " + res.hosts.join(", ") + " -- ABI 1; on Windows build this program with -cc clang, as the libraries are (a tcc host cannot call a clang library)")
         if res.uses_gui and gui_backend == ""
             # the Zig target's default section is the tui's headless Gui; the V
             # target has none, so the file names types nothing defines

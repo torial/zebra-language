@@ -6609,9 +6609,27 @@ from the Zig route, each said where it applies:
 - `--no-gc` is refused with an `@export` class (the table needs V's collector).
 - On Windows, build the library AND the host with `-cc clang` (the build line says so): V's
   tcc drops the export, and a tcc host cannot call a clang library.
-- The host side (`DynLib.lookup` on V) is not built yet, so a V-route library is loaded by
-  a host written by hand today; a Zig-built host cannot load it, nor the reverse.
-  Gated by `tools/v_plugin_check.sh`.
+- A library of one route is not a library of the other: a Zig-built host cannot load a
+  V-route plugin, nor the reverse.
+
+**A host on the V route** (2026-12-09) is the same source: `DynLib.open(path)`,
+`lib.lookup(IGreeter, "greeter")`, `lib.close()`; `DynLib` is also a type a parameter or a
+field may have. `lookup` calls the library's factory for its table and checks it before
+answering: a symbol that is not there, a table of another ABI version, and a table built
+against another `IGreeter` (its methods or their types differ) each stop the program by name.
+What it answers is an `IGreeter` whose methods call through the table. What differs from the
+Zig route:
+- The same types cross, and the same refusals are made at emit, naming the method: a
+  `lookup` of an interface with any other parameter or result type, a `throws` method, or an
+  interface that is generic or extends another.
+- A `str` a method answers is the host's own copy, so it stays valid after `lib.close()`.
+- A method called after `lib.close()`, and a `lookup` after it, stop the program naming
+  the method and the library (the Zig route does not check). Closing twice is closing once.
+- `DynLib.open` on a library that cannot be loaded stops the program with the path and the
+  loader's reason, in a `throws` def too (the Zig route raises there).
+- The emit says `loads plugins as: IGreeter`; on Windows build the host with `-cc clang`.
+
+Both sides are gated by `tools/v_plugin_check.sh`.
 
 ### Simple C-callable exports — `export def`
 

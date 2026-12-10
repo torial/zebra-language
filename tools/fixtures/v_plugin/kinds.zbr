@@ -1,0 +1,50 @@
+# v_plugin_check.sh: a plugin whose methods carry every kind that crosses a table, each
+# way, and keep state between calls (the table is a singleton).
+
+interface IKinds
+    def add(a: int, b: int): int
+    def scale(x: float, k: float): float
+    def flip(b: bool): bool
+    def both(a: bool, b: bool): bool
+    def shout(s: str, times: int): str
+    def note(s: str)
+    def notes(): int
+    def last(): str
+    def big(n: int, unit: str): str
+    def len(s: str): int
+
+@export("kinds")
+class Kinds implements IKinds
+    var count: int = 0
+    var kept: str = ""
+    def add(a: int, b: int): int
+        return a + b
+    def scale(x: float, k: float): float
+        return x * k
+    def flip(b: bool): bool
+        return not b
+    def both(a: bool, b: bool): bool
+        return a and b
+    def shout(s: str, times: int): str
+        var out: str = ""
+        var i: int = 0
+        while i < times
+            out = out + s.upper()
+            i = i + 1
+        return out
+    def note(s: str)
+        .count = .count + 1
+        .kept = s
+    def notes(): int
+        return .count
+    def last(): str
+        return .kept
+    def big(n: int, unit: str): str
+        var sb = StringBuilder()
+        var i: int = 0
+        while i < n
+            sb.append(unit)
+            i = i + 1
+        return sb.toString()
+    def len(s: str): int
+        return s.len

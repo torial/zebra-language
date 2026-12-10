@@ -1,0 +1,16 @@
+# v_plugin_check.sh: a plugin that is itself a host -- both blocks in one file (the sink's
+# type is declared once).
+
+interface IGreeter
+    def greet(name: str): str
+    def version(): int
+
+interface IRelay
+    def relay(path: str, name: str): str
+
+@export("relay")
+class Relay implements IRelay
+    def relay(path: str, name: str): str
+        var lib = DynLib.open(path)
+        var g: IGreeter = lib.lookup(IGreeter, "greeter")
+        return g.greet(name) + " (relayed, v" + g.version().toString() + ")"

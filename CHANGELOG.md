@@ -34,8 +34,15 @@ confirmed via `tools/bootstrap_check.sh`.
   singleton instance, and each call registered with the library's collector, so host threads
   can call in. Only `int`, `float`, `bool` and `str` cross; anything else, and a `throws`
   method, is refused at emit naming the method. `--shared` was accepted and ignored on this
-  route until now. The host side (`DynLib.lookup` on V) is next. Gated by
+  route until now. Gated by
   `tools/v_plugin_check.sh` (`v-plugin-emit`, FAST; `v-plugin`, in `--v`).
+
+- **Added:** on the V route, a program can load a plugin: `DynLib.open(path)`,
+  `lib.lookup(IFoo, "sym")` and `lib.close()` (QUICKSTART 44). `lookup` checks the library's
+  table (its ABI version, and that it was built against the same `IFoo`) and refuses by name;
+  a `str` result is copied into the host; a call after `close()` stops by name. Until now
+  the route emitted these three calls as V that could not build, and reported nothing
+  refused. The runtime's `dl` section is left out of a program that opens no library.
 
 - **Fixed (GH-69):** `Dir.tryDeleteAll` answers `true` only when nothing is left at the path.
   Given a file the system would not remove (held open by another process without delete

@@ -1,0 +1,28 @@
+# v_plugin_check.sh: what a host on the V route says when it cannot go on -- each mode must
+# stop by name. hello is the control that goes through.
+
+interface IGreeter
+    def greet(name: str): str
+    def version(): int
+
+def main()
+    var mode: str = sys.args().at(2)
+    if mode == "missing"
+        var none = DynLib.open(sys.args().at(1) + ".not-there")
+        print("opened a library that is not there")
+        none.close()
+        return
+    var lib = DynLib.open(sys.args().at(1))
+    if mode == "nosym"
+        var g0 = lib.lookup(IGreeter, "no_such_symbol")
+        print("looked up a symbol that is not there: ${g0.version()}")
+        return
+    var g = lib.lookup(IGreeter, "greeter")
+    print(g.greet("World") + " v" + g.version().toString())
+    if mode == "closed"
+        lib.close()
+        print("after close: ${g.version()}")
+    if mode == "closed-lookup"
+        lib.close()
+        var g1 = lib.lookup(IGreeter, "greeter")
+        print("looked up after close: ${g1.version()}")
