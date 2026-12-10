@@ -294,14 +294,14 @@ per-tier counts, computed from the registrations rather than written down.
 | tier | gates | cost (measured range) | run it when |
 |---|---|---|---|
 | `--static` | 19 <!-- doc-gen: 19 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) )) --> | **108-121 s** (was 14 s) | you edited docs, ledgers, or `tools/` |
-| `--fast` | 42 <!-- doc-gen: 42 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) )) --> | **~2.5 min** | mid-change, before you believe anything |
-| (default) | 46 <!-- doc-gen: 46 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) )) --> | **7–20 min** | after any `.zbr` edit |
-| `--full` | 54 <!-- doc-gen: 54 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_full "' tools/gates.sh) )) --> | **36–83 min** | before committing a codegen change |
-| `--daily` | 65 <!-- doc-gen: 65 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_full "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_daily "' tools/gates.sh) )) --> | **37–130 min** | once a day |
+| `--fast` | 43 <!-- doc-gen: 43 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) )) --> | **~2.5 min** | mid-change, before you believe anything |
+| (default) | 47 <!-- doc-gen: 47 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) )) --> | **7–20 min** | after any `.zbr` edit |
+| `--full` | 55 <!-- doc-gen: 55 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_full "' tools/gates.sh) )) --> | **36–83 min** | before committing a codegen change |
+| `--daily` | 66 <!-- doc-gen: 66 = echo $(( $(grep -cE '^[[:space:]]*(run|pin)_static "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_fast "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_quick "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_full "' tools/gates.sh) + $(grep -cE '^[[:space:]]*(run|pin)_daily "' tools/gates.sh) )) --> | **37–130 min** | once a day |
 
 **`--v` IS A FOCUS SET, NOT A RUNG (2026-10-30, Sean: "a tier with a V-specific focus").**
-It runs only the gates registered `run_v` -- today one, `v-check`
-<!-- doc-gen: 1 = grep -cE '^[[:space:]]*(run|pin)_v "' tools/gates.sh --> -- and no ladder
+It runs only the gates registered `run_v` -- today two, `v-check` and `v-plugin` (2026-12-09)
+<!-- doc-gen: 2 = grep -cE '^[[:space:]]*(run|pin)_v "' tools/gates.sh --> -- and no ladder
 tier runs or counts them, because they need a V toolchain the ladder does not and answer a
 different question. `v-check` is `tools/v_check.sh` under the V the engine pins (master c4dee97
 since 2026-11-15 -- its net.http checks certificates by default, BUG-748 -- b399a50 from
@@ -1493,6 +1493,25 @@ bash tools/stdin_read_check.sh  # THE STDIN-READER GATE, registered as `stdin-re
                                 #   3 4 MB in under 1.5 s, min of two -- 3.84 s on the old
                                 #   runtime (red-checked with it), 0.42 s fixed. CANNOT SEE:
                                 #   File reads, or stdin from a console rather than a pipe.
+bash tools/v_plugin_check.sh    # THE V-ROUTE PLUGIN GATE (DynLib on V, library side, 2026-12-09):
+                                #   `--emit-only` is registered as `v-plugin-emit` (FAST, no V):
+                                #   an @export class emits a plugin table whose interface text is
+                                #   the golden `IGreeter|greet(str):str|version():int`, whose hash
+                                #   equals FNV-1a 64 computed in PYTHON (an oracle outside the
+                                #   compiler), and a List parameter, a class result, a throws method
+                                #   and an init with arguments are refused naming each, beside a
+                                #   float/bool method that is not (the control). The full run is
+                                #   `v-plugin` in the `--v` focus set (V and CLANG): the plugin and a
+                                #   HAND-WRITTEN host (tools/fixtures/v_plugin/host.v) built with
+                                #   clang -- hello, 4200 calls from 21 threads with 0 wrong, and the
+                                #   host refusing an interface with one more method and ABI 2 by
+                                #   name (the negative controls). Red-checked with the real attacker:
+                                #   the plugin without its collector bracketing dies in the library's
+                                #   collector (0x80000003) on the first host thread. Clang on both
+                                #   sides because tcc drops the export when V's math is linked and a
+                                #   tcc host exits 127 calling a clang library. CANNOT SEE: the host
+                                #   side (the engine seat's, next), closing a library
+                                #   (vlang/v#33690), any OS but Windows, two tables in one library.
 bash tools/try_delete_held_check.sh  # THE HELD-FILE GATE, registered as `try-delete-held` (FAST,
                                 #   ~1 min, 2026-12-09, GH-69). Dir.tryDeleteAll promises TRUE iff
                                 #   nothing is left at the path (BUG-513), so a caller can retry on
@@ -2854,7 +2873,7 @@ than "what do we know":
 | **a bug number resolves to exactly one bug** | `lint_bug_numbers` (+ allocator line) | 199 slots, 2 ledgers |
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
-| **our own tools are not lying** | `hazard_lint` (+ its controls) | 134 scripts | <!-- doc-gen: 134 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
+| **our own tools are not lying** | `hazard_lint` (+ its controls) | 135 scripts | <!-- doc-gen: 135 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
 | docs' checkable claims still resolve | `doc_lint` | 50 tracked documents <!-- doc-gen: 50 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |

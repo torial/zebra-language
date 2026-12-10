@@ -29,6 +29,14 @@ confirmed via `tools/bootstrap_check.sh`.
   `vscode-extension.yml` takes a `version` when dispatched, so the release's packaging step can
   run by hand.
 
+- **Added:** on the V route, `--shared` and `@export("sym") class Foo implements IFoo` build a
+  plugin library: a C-ABI table of function pointers (ABI 1) with a hash of the interface, a
+  singleton instance, and each call registered with the library's collector, so host threads
+  can call in. Only `int`, `float`, `bool` and `str` cross; anything else, and a `throws`
+  method, is refused at emit naming the method. `--shared` was accepted and ignored on this
+  route until now. The host side (`DynLib.lookup` on V) is next. Gated by
+  `tools/v_plugin_check.sh` (`v-plugin-emit`, FAST; `v-plugin`, in `--v`).
+
 - **Fixed (GH-69):** `Dir.tryDeleteAll` answers `true` only when nothing is left at the path.
   Given a file the system would not remove (held open by another process without delete
   sharing, or in a read-only directory), both routes answered `true` with the file still there:

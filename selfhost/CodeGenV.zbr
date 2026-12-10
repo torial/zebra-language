@@ -72,8 +72,10 @@ class VResult
     var uses_gui: bool       # Gui / CodeEditor named: the file needs a --gui-backend section to build
     var unverified: int      # method calls on a receiver whose type the emitter did not know: not checked against the runtime
     var unchecked_arith: int # integer arithmetic the emitter could not route through a checked helper (BUG-667): V wraps there
+    var plugins: List(str)   # `sym (IFace)` for each @export class: the plugin tables a `v -shared` build exports
 
-    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0)
+    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0, plugins: List(str) = List(str)())
+        .plugins = plugins
         .source = source
         .refused = refused
         .needs_math = needs_math
@@ -381,6 +383,9 @@ class VGen
     var show_fields: HashMap(str, List(str))   # BUG-746: a class's / struct's fields in declared order, for its printed text
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
+    var plugin_classes: List(DeclClass)        # @export("sym") classes: each gets a plugin table (genPluginTables)
+    var plugin_ifaces: List(DeclInterface)     # every interface of the program, for the tables' method lists
+    var plugin_syms: List(str)                 # `sym (IFace)` per table emitted, for the driver's report
     var body_refusal: str                      # refused in every body emitted while set (a struct implementing an interface: its methods)
     var derived_hash: HashMap(str, bool)       # BUG-782a: the structs whose hash() only @derive(Hash) writes (none is written here)
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
@@ -519,6 +524,9 @@ class VGen
         .show_fields = HashMap(str, List(str))()
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
+        .plugin_classes = List(DeclClass)()
+        .plugin_ifaces = List(DeclInterface)()
+        .plugin_syms = List(str)()
         .body_refusal = ""
         .derived_hash = HashMap(str, bool)()
         .iface_impls = HashMap(str, List(str))()
@@ -2135,6 +2143,8 @@ class VGen
                     on Decl.use_ as u
                         var segs: List(str) = u.path.split("/")
                         .module_names.add(segs.at(segs.count() - 1))
+                    on Decl.interface_ as pi
+                        .plugin_ifaces.add(pi)
                     else
                         pass
         for m in ms
@@ -2250,7 +2260,252 @@ class VGen
             .line("\teprintln('" + root_tests.count().toString() + " passed, 0 failed')")
             .line("}")
             .line("")
+        .genPluginTables()
         return .sb.build()
+
+
+    # ---- plugin table, library side (DynLib on V, 2026-12-09) -------------------------
+    # `@export("sym") class Foo implements IFoo` makes the file a plugin: built with
+    # `v -shared`, it exports a C function `sym` that a host finds with DynLib.lookup.
+    # The contract is a TABLE OF C FUNCTION POINTERS that we own (ABI version 1), not
+    # V's own interface exports: a plugin is a distributed binary, so host and plugin
+    # are built by different V versions, and V's interface layout carries no promise.
+    #   struct { abi u32; count u32; hash u64; self voidptr; one fn pointer per method }
+    # in the interface's declared order. hash = pluginIfaceHash(pluginIfaceText(iface)),
+    # so a host built against another IFoo refuses by name instead of calling through
+    # the wrong slot. A method's C shape: `self voidptr` first; int -> i64, float -> f64,
+    # bool -> u8, a str argument -> (ptr, len), cloned on entry; a str RESULT is not
+    # returned but handed to a sink (ctx, sink(ctx, ptr, len)) the host copies from
+    # while the library still holds it. Only int, float, bool and str cross: each image
+    # has its own collector (on Windows even with -d dynamic_boehm), so a reference
+    # container could be freed under the other side, and a deep copy would change
+    # Zebra's reference semantics -- anything else is refused by method name. A throws
+    # method is refused until V's `!T` has been tried across the table.
+    # Every entry point brackets the call with zp_enter / zp_leave: a host thread is
+    # unknown to the library's collector, which aborts on it unregistered and crashes
+    # on a registered thread that has exited (measured, Fable 2026-12-09).
+    # The instance is a SINGLETON made on the factory's first call, as the Zig route's
+    # @export factory is (CodeGen.zbr): two lookups share one object, and the module
+    # global holding it is the keep-alive. The first call also runs zglobals_init, the
+    # Zig route's _libInit. Not synchronised: two threads making the FIRST lookup at
+    # once is a race, as it is on the Zig route.
+    # The host side (DynLib.lookup over vlib/dl) is the next block, Fable's.
+    def genPluginTables()
+        if .plugin_classes.count() == 0
+            return
+        .line("// ---- plugin tables (DynLib on V, ABI 1; the contract: CodeGenV.zbr, genPluginTables) ----")
+        .line("fn C.GC_thread_is_registered() int")
+        # V's builtin declares GC_get_stack_base / GC_register_my_thread with a voidptr and
+        # writes that prototype into the C when they are called; the runtime includes gc.h
+        # (zebra_rt.v), whose prototypes take a struct pointer, and tcc and clang refuse the
+        # redefinition. Through these aliases V writes no prototype (a `fn C.` declared in
+        # the program gets none) and the call resolves to gc.h's own.
+        .line("#flag -Dzp_gc_get_stack_base=GC_get_stack_base")
+        .line("#flag -Dzp_gc_register_my_thread=GC_register_my_thread")
+        .line("fn C.zp_gc_get_stack_base(voidptr) int")
+        .line("fn C.zp_gc_register_my_thread(voidptr) int")
+        .line("")
+        .line("type ZPluginSink = fn (ctx voidptr, p &u8, n i64)")
+        .line("")
+        .line("// a host thread is unknown to this library's collector: registered for the call, and")
+        .line("// unregistered on the way out only if this call registered it")
+        .line("fn zp_enter() bool {")
+        .line("\tif C.GC_thread_is_registered() == 0 {")
+        .line("\t\tsb := C.GC_stack_base{}")
+        .line("\t\tC.zp_gc_get_stack_base(&sb)")
+        .line("\t\tC.zp_gc_register_my_thread(&sb)")
+        .line("\t\treturn true")
+        .line("\t}")
+        .line("\treturn false")
+        .line("}")
+        .line("")
+        .line("fn zp_leave(mine bool) {")
+        .line("\tif mine {")
+        .line("\t\tC.GC_unregister_my_thread()")
+        .line("\t}")
+        .line("}")
+        .line("")
+        .line("// a str argument: copied into this library's heap (the host's may be collected under it)")
+        .line("fn zp_str(p &u8, n i64) string {")
+        .line("\tif n <= 0 || p == unsafe { nil } {")
+        .line("\t\treturn ''")
+        .line("\t}")
+        .line("\treturn unsafe { p.vstring_with_len(int(n)) }.clone()")
+        .line("}")
+        .line("")
+        .line("__global zp_inited = false")
+        .line("")
+        .line("// the first lookup of any table runs the module-level vars' initialisers (the Zig route's _libInit)")
+        .line("fn zp_lib_init() {")
+        .line("\tif !zp_inited {")
+        .line("\t\tzp_inited = true")
+        if .global_inits.count() > 0
+            .line("\t\tzglobals_init()")
+        .line("\t}")
+        .line("}")
+        .line("")
+        .has_globals = true
+        for c in .plugin_classes
+            .genPluginTable(c)
+
+    def pluginIface(c: DeclClass): DeclInterface?
+        # the FIRST listed interface, as the Zig route's factory wraps it (QUICKSTART 44)
+        if c.ifaces.count() == 0
+            .refuse("@export class " + c.name + " implements no interface: a plugin table is built for one (DynLib on the V route)", c.span)
+            return nil
+        var iname: str = ""
+        branch c.ifaces.at(0)
+            on TypeRef.named as n
+                iname = n.name
+            else
+                pass
+        for i in .plugin_ifaces
+            if i.name == iname
+                return i
+        .refuse("@export class " + c.name + ": its interface is not a plain one declared in this program, so no plugin table can be built (DynLib on the V route)", c.span)
+        return nil
+
+    def genPluginTable(c: DeclClass)
+        if c.export_sym as sym
+            if .pluginIface(c) as iface
+                if iface.type_params.count() > 0 or iface.ifaces.count() > 0
+                    .refuse("@export class " + c.name + ": interface " + iface.name + " is generic or extends another, and a plugin table carries a plain one (DynLib on the V route)", c.span)
+                    return
+                var methods = List(DeclMethod)()
+                for mem in iface.members
+                    branch mem
+                        on Decl.method as im
+                            methods.add(im)
+                        else
+                            pass
+                var ok: bool = true
+                for im in methods
+                    if im.throws_
+                        .refuse("plugin method " + iface.name + "." + im.name + " throws: an error does not cross a plugin table yet (DynLib on the V route)", im.span)
+                        ok = false
+                    for prm in im.params
+                        if pluginKind(prm.type_) == ""
+                            .refuse("plugin method " + iface.name + "." + im.name + ": parameter `" + prm.name + "` is not int, float, bool or str, and only those cross a plugin table (each side has its own collector; DynLib on the V route)", im.span)
+                            ok = false
+                    if im.return_type as rt
+                        var rk: str = pluginKind(rt)
+                        if rk == "" or rk == "void"
+                            if rk == ""
+                                .refuse("plugin method " + iface.name + "." + im.name + ": its result is not int, float, bool or str, and only those cross a plugin table (each side has its own collector; DynLib on the V route)", im.span)
+                                ok = false
+                # the factory makes the instance with no arguments, as the Zig route's does
+                for mem in c.members
+                    branch mem
+                        on Decl.init as ini
+                            if ini.params.count() > 0
+                                .refuse("@export class " + c.name + ": its init takes arguments, and the plugin factory makes the instance with none (DynLib on the V route)", ini.span)
+                                ok = false
+                        else
+                            pass
+                if not ok
+                    return
+                var tag: str = vSafe(sym)
+                var tbl: str = "ZPT_" + tag
+                var text: str = pluginIfaceText(iface)
+                .line("// plugin `" + sym + "`: " + c.name + " as " + iface.name + " -- " + text)
+                .line("struct " + tbl + " {")
+                .line("\tabi   u32")
+                .line("\tcount u32")
+                .line("\thash  u64")
+                .line("\tself  voidptr")
+                for im in methods
+                    .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = unsafe { nil }")
+                .line("}")
+                .line("")
+                .line("__global zpt_" + tag + " = &" + tbl + "(unsafe { nil })")
+                .line("__global zps_" + tag + " = &" + c.name + "(unsafe { nil })")
+                .line("")
+                for im in methods
+                    .genPluginThunk(tag, c.name, im)
+                .line("@[export: '" + sym + "']")
+                .line("fn zpt_" + tag + "_factory() &" + tbl + " {")
+                .line("\tmine := zp_enter()")
+                .line("\tif zpt_" + tag + " == unsafe { nil } {")
+                .line("\t\tzp_lib_init()")
+                .line("\t\tzps_" + tag + " = " + ctorName(c.name) + "()")
+                .line("\t\tzpt_" + tag + " = &" + tbl + "{")
+                .line("\t\t\tabi:   1")
+                .line("\t\t\tcount: " + methods.count().toString())
+                .line("\t\t\thash:  " + pluginIfaceHash(text))
+                .line("\t\t\tself:  voidptr(zps_" + tag + ")")
+                for im in methods
+                    .line("\t\t\tm_" + vSafe(im.name) + ": zpt_" + tag + "_" + vSafe(im.name))
+                .line("\t\t}")
+                .line("\t}")
+                .line("\tzp_leave(mine)")
+                .line("\treturn zpt_" + tag + "")
+                .line("}")
+                .line("")
+                .plugin_syms.add(sym + " (" + iface.name + ")")
+
+    def genPluginThunk(tag: str, cls: str, im: DeclMethod)
+        var params: List(str) = List(str)()
+        params.add("self voidptr")
+        var pre: List(str) = List(str)()
+        var args: List(str) = List(str)()
+        var k: int = 0
+        for prm in im.params
+            var a: str = "a" + k.toString()
+            var pk: str = pluginKind(prm.type_)
+            if pk == "str"
+                params.add(a + "p &u8")
+                params.add(a + "n i64")
+                pre.add(a + " := zp_str(" + a + "p, " + a + "n)")
+                args.add(a)
+            else if pk == "bool"
+                params.add(a + " u8")
+                args.add(a + " != 0")
+            else if pk == "float"
+                params.add(a + " f64")
+                args.add(a)
+            else
+                params.add(a + " i64")
+                args.add(a)
+            k = k + 1
+        var rk: str = "void"
+        if im.return_type as rt
+            rk = pluginKind(rt)
+        if rk == "str"
+            params.add("ctx voidptr")
+            params.add("sink ZPluginSink")
+        var mname: str = vSafe(im.name)
+        if im.name == "toString" and im.params.count() == 0
+            mname = "str"
+        var head: str = "fn zpt_" + tag + "_" + vSafe(im.name) + "(" + params.join(", ") + ")"
+        if rk == "int"
+            head = head + " i64"
+        else if rk == "float"
+            head = head + " f64"
+        else if rk == "bool"
+            head = head + " u8"
+        .line(head + " {")
+        .line("\tmine := zp_enter()")
+        for pl in pre
+            .line("\t" + pl)
+        .line("\tmut o := unsafe { &" + cls + "(self) }")
+        var call: str = "o." + mname + "(" + args.join(", ") + ")"
+        if rk == "void"
+            .line("\t" + call)
+            .line("\tzp_leave(mine)")
+        else if rk == "str"
+            .line("\tr := " + call)
+            .line("\tsink(ctx, r.str, i64(r.len))   // the host copies it while this library still holds it")
+            .line("\tzp_leave(mine)")
+        else if rk == "bool"
+            .line("\tr := " + call)
+            .line("\tzp_leave(mine)")
+            .line("\treturn if r { u8(1) } else { u8(0) }")
+        else
+            .line("\tr := " + call)
+            .line("\tzp_leave(mine)")
+            .line("\treturn r")
+        .line("}")
+        .line("")
 
     # BUG-810: `name` implements each interface of `ifaces` that is named plainly. A
     # generic interface (`Comparable(Score)`) is not noted: a value of it is not compared
@@ -3557,6 +3812,8 @@ class VGen
 
     # ── classes ────────────────────────────────────────────────────────────
     def genClass(c: DeclClass)
+        if c.export_sym != nil
+            .plugin_classes.add(c)   # its table is emitted after every module (genPluginTables)
         if c.type_params.count() > 0
             .refuse("class " + c.name + " with type parameters", c.span)
         if c.mixins.count() > 0
@@ -9458,6 +9715,91 @@ def isFloatLit(e: Expr): bool
 # the entry: the V source for a module, with the refusals
 # (`section`: the text of a section the caller appends after the runtime -- the
 # libui-ng GUI section -- or ""; read for the names it defines, never emitted here)
+# ---- plugin table: the interface's text and hash (DynLib on V; both sides call these) ----
+# The text a plugin table's hash is taken over: `IFace|m(t,t):t|...` with Zebra's own type
+# names, nothing after the `:` for a method with no result, methods in declared order. The
+# library side (genPluginTable) and the host side (DynLib.lookup) must compute it the same
+# way, so both call this. Pinned by its golden in tools/v_check.sh.
+def pluginIfaceText(iface: DeclInterface): str
+    var out: str = iface.name
+    for mem in iface.members
+        branch mem
+            on Decl.method as im
+                var ps: List(str) = List(str)()
+                for prm in im.params
+                    ps.add(pluginKind(prm.type_))
+                var r: str = ""
+                if im.return_type as rt
+                    r = pluginKind(rt)
+                    if r == "void"
+                        r = ""
+                out = out + "|" + im.name + "(" + ps.join(",") + "):" + r
+            else
+                pass
+    return out
+
+# FNV-1a 64 over the text's bytes, as a V literal (`0x` + 16 hex digits). Spelled without
+# toHex, which the V route does not map, so the compiler can still build itself there.
+def pluginIfaceHash(text: str): str
+    var h: int = -3750763034362895579   # 0xcbf29ce484222325, the offset basis, as an i64
+    for b in text.bytes()
+        var bv: int = b
+        h = h ^ bv
+        h = h *% 1099511628211           # 0x100000001b3, the prime; wrapping, as FNV is mod 2^64
+    var digits: str = "0123456789abcdef"
+    var out: str = ""
+    var i: int = 15
+    while i >= 0
+        var nib: int = (h >> (i * 4)) & 15
+        out = out + digits.substring(nib, nib + 1)
+        i = i - 1
+    return "0x" + out
+
+# What may cross a plugin table: "int", "float", "bool", "str", "void" (no type), or "" (not
+# crossable: refused by the caller, naming the method).
+def pluginKind(t: TypeRef?): str
+    if t as tr
+        branch tr
+            on TypeRef.named as n
+                if n.name == "int" or n.name == "float" or n.name == "bool" or n.name == "str"
+                    return n.name
+                return ""
+            on TypeRef.void_
+                return "void"
+            else
+                return ""
+    return ""   # an untyped parameter: nothing to say what crosses
+
+# The C type of a table slot: `fn (voidptr, ...) ret`, matching genPluginThunk.
+def pluginFnType(im: DeclMethod): str
+    var ps: List(str) = List(str)()
+    ps.add("voidptr")
+    for prm in im.params
+        var pk: str = pluginKind(prm.type_)
+        if pk == "str"
+            ps.add("&u8")
+            ps.add("i64")
+        else if pk == "bool"
+            ps.add("u8")
+        else if pk == "float"
+            ps.add("f64")
+        else
+            ps.add("i64")
+    var rk: str = "void"
+    if im.return_type as rt
+        rk = pluginKind(rt)
+    var ret: str = ""
+    if rk == "str"
+        ps.add("voidptr")
+        ps.add("ZPluginSink")
+    else if rk == "int"
+        ret = " i64"
+    else if rk == "float"
+        ret = " f64"
+    else if rk == "bool"
+        ret = " u8"
+    return "fn (" + ps.join(", ") + ")" + ret
+
 def generateV(ms: List(Module), runtime: str, section: str): VResult
     var g = VGen()
     g.noteRuntime(runtime)
@@ -9547,4 +9889,4 @@ def generateV(ms: List(Module), runtime: str, section: str): VResult
         eq_tail = eq_tail + "\n" + eh
     if eq_tail != ""
         show_tail = show_tail + "\n// -- Zebra's `==` for the classes, structs and containers this program compares (BUG-786) --" + eq_tail
-    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked)
+    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked, plugins: g.plugin_syms)

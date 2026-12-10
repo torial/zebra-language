@@ -1,0 +1,28 @@
+# v_plugin_check.sh: an interface whose methods cannot cross a plugin table on the V route
+# (a List parameter, a class result, a throws method) and an init with arguments -- each
+# refused at emit by name; the float/bool method is the control that crosses.
+
+class Box
+    var n: int = 0
+
+interface IBad
+    def names(xs: List(str)): int
+    def make(): Box
+    def risky(x: int): int throws
+    def fine(x: float, b: bool): bool
+
+@export("bad")
+class Bad implements IBad
+    var seed: int = 0
+    cue init(seed: int)
+        .seed = seed
+    def names(xs: List(str)): int
+        return xs.count()
+    def make(): Box
+        return Box()
+    def risky(x: int): int throws
+        if x < 0
+            raise "negative"
+        return x
+    def fine(x: float, b: bool): bool
+        return b

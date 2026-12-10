@@ -1,0 +1,13 @@
+# v_plugin_check.sh: an @export class with two interfaces -- the table carries the FIRST (IA), as the Zig route's factory wraps the first.
+
+interface IA
+    def a(): int
+interface IB
+    def b(): int
+
+@export("two")
+class Two implements IA, IB
+    def a(): int
+        return 1
+    def b(): int
+        return 2

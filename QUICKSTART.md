@@ -6597,6 +6597,22 @@ returned from the library is memory the library's arena owns, valid until `lib.c
 - The class init must take no arguments (the factory calls `ClassName.init()` internally).
 - The round trip is gated (`tools/dynlib_roundtrip_check.sh`, FULL tier, BUG-356).
 
+**On the V route** (`zebra --target v --shared greeter.zbr`, 2026-12-09) the library side
+emits a plugin TABLE rather than an interface pointer: a C-ABI table of function pointers
+carrying an ABI version and a hash of the interface, so a host built against a different
+interface refuses by name at `lookup` instead of calling through the wrong slot. What differs
+from the Zig route, each said where it applies:
+- Only `int`, `float`, `bool` and `str` cross: each side has its own collector, so a `List`,
+  a class or a map handed across could be freed under the other side. Any other parameter
+  or result, and a `throws` method, is refused at emit naming the method. A `str` is copied
+  on the way in and on the way out.
+- `--no-gc` is refused with an `@export` class (the table needs V's collector).
+- On Windows, build the library AND the host with `-cc clang` (the build line says so): V's
+  tcc drops the export, and a tcc host cannot call a clang library.
+- The host side (`DynLib.lookup` on V) is not built yet, so a V-route library is loaded by
+  a host written by hand today; a Zig-built host cannot load it, nor the reverse.
+  Gated by `tools/v_plugin_check.sh`.
+
 ### Simple C-callable exports — `export def`
 
 For individual functions with C-compatible types, use `export def`:

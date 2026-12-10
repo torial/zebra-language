@@ -714,6 +714,10 @@ run_fast "stdin-read"    "passed"   bash tools/stdin_read_check.sh
 # elsewhere) answered true on both routes: "absent" was asked of a directory. The Zig route
 # here; `V=<v.exe> bash tools/try_delete_held_check.sh --v` runs the V route by hand.
 run_fast "try-delete-held" "2/2"    bash tools/try_delete_held_check.sh
+# DynLib on the V route, library side: an @export class emits a plugin table (ABI 1) whose
+# interface text, FNV hash (checked against a Python oracle) and refusals by method name are
+# checked here with the compiler alone; the V focus set builds and runs it.
+run_fast "v-plugin-emit" "emit legs 5/5" bash tools/v_plugin_check.sh --emit-only
 # BUG-667 / BUG-668: every function emitted into a user module opens with
 # `@setRuntimeSafety(true)`, or a ReleaseFast build carries on through overflow and a nil
 # unwrap. Derived from the OUTPUT (the committed selfhost/*.zig plus a sample emitted now),
@@ -884,6 +888,9 @@ run_daily "node-addon"   "node-addon tests: PASS" bash tools/node_addon_test.sh
 # from 2026-11-08, ee6d62a before -- engine docs/V_HOST_PORT.md, "The V pin moved");
 # V=<v.exe> overrides, and the gate REFUSES (exit 2) when that V is not installed.
 run_v "v-check" "v_check: ok" env V="${V:-/c/Projects/v-c4dee97/v.exe}" bash tools/v_check.sh
+# DynLib on the V route: the plugin built with clang, loaded by a hand-written V host --
+# hello, 4200 calls from 21 threads, and the hash and ABI refusals as negative controls.
+run_v "v-plugin" "v-plugin: 9/9" env V="${V:-/c/Projects/v-c4dee97/v.exe}" CLANG="${CLANG:-/c/Projects/llvm-mingw/bin/clang.exe}" bash tools/v_plugin_check.sh
 # -- Did every gate actually RUN? ---------------------------------------------
 #
 # The summary used to print "$PASSED/$PASSED PASS" -- both numbers the same, which is a

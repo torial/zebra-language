@@ -1,0 +1,16 @@
+# v_plugin_check.sh negative control: IGreeter with one more method. A host built against
+# the two-method IGreeter must refuse it by name at lookup (the table hash differs).
+
+interface IGreeter
+    def greet(name: str): str
+    def version(): int
+    def extra(): int
+
+@export("greeter")
+class HelloGreeter implements IGreeter
+    def greet(name: str): str
+        return "Hello, " + name
+    def version(): int
+        return 7
+    def extra(): int
+        return 1

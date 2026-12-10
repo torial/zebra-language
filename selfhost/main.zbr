@@ -1914,7 +1914,7 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
         sys.errln("error: " + warned.toString() + " warning(s) with --warnings-as-errors: nothing written")
         sys.exit(1)
 
-def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false)
+def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false)
     var modules = List(Module)()
     var visited = List(str)()
     # --also=a.zbr,b.zbr: modules a host calls that the root does not use
@@ -1962,6 +1962,12 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
             sys.errln("zebra --target v: --gui-backend=tui has no V-target section yet (libui_ng has)")
             sys.exit(1)
         var res: VResult = generateV(modules, File.read(rt_path), gui_section)
+        if res.plugins.count() > 0 and not gc_on
+            # each entry point registers the host's thread with this library's collector
+            # (zp_enter in CodeGenV's genPluginTables); under -gc none there is no collector
+            # to register with, and V's link would fail on the GC_ names instead of saying so
+            sys.errln("zebra --target v: " + path + ": an @export class makes a plugin table (" + res.plugins.join(", ") + "), and a plugin table needs V's collector: drop --no-gc. Nothing written")
+            sys.exit(1)
         var gui_note: str = ""
         if gui_section != ""
             res.source = res.source + "\n" + gui_section
@@ -2018,6 +2024,10 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         # printed at zero too: a count that only appears when it is bad has no baseline
         print("  " + res.unverified.toString() + " method call(s) on a receiver whose type the emitter did not know: not checked against the runtime")
         print("  " + res.unchecked_arith.toString() + " integer operation(s) on an operand of unknown type: not overflow-checked (V wraps there)")
+        if res.plugins.count() > 0
+            print("  plugin table(s) exported: " + res.plugins.join(", ") + " -- ABI 1; only int, float, bool and str cross (DynLib on the V route)")
+        if shared and res.plugins.count() == 0
+            print("  --shared, but the file has no @export class: the library exports no plugin table")
         if res.uses_gui and gui_backend == ""
             # the Zig target's default section is the tui's headless Gui; the V
             # target has none, so the file names types nothing defines
@@ -2037,6 +2047,15 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
             # attach mingw's headers lack), and the Common-Controls manifest beside the exe
             print("  build it: set ZEBRA_LIBUI_NG=<libui-ng checkout>; v -cc clang -cflags -Wno-incompatible-pointer-types -subsystem console -gc none -enable-globals -o <app>.exe " + out)
             print("  then copy the Common-Controls v6 manifest beside it as <app>.exe.manifest (the Zig scaffold's app.manifest), and run; ZGUI_SCRIPT=\"click:<label>;quit\" ZGUI_TRACE=1 drives it headless")
+        else if shared
+            # BUG-356's flag on this route (it was accepted and ignored until 2026-12-09):
+            # the file is a library, so the line says how to build one, not how to run it.
+            # clang, and the HOST too, on Windows (measured 2026-12-09, V c4dee97): tcc links
+            # V's math module with a .def that becomes the DLL's whole export list, so the
+            # plugin's symbol is not exported at all; a tcc-built host exits 127 on its first
+            # call into a clang-built library; and a tcc library closed with lib.close()
+            # crashes its host at exit (vlang/v#33690).
+            print("  build it: v -shared -cc clang -gc boehm" + globals_flag + " -o <name> " + out + "   (a library a host opens with DynLib.open; on Windows build the host with -cc clang too -- tcc drops this export, and a tcc host cannot call a clang library)")
         else if gc_on
             print("  run it: v -gc boehm" + globals_flag + " run " + out + "   (V's collector, the default; --no-gc for none)")
         else
@@ -5443,7 +5462,7 @@ def main()
     # emitter, the .v written beside the source; what the subset refused is
     # printed by name and line. No Zig, no runtime module, no build.
     if mode_v
-        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"))
+        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared)
         sys.exit(0)
     var mc = MultiCompiler(preamble_path, output_dir)
     mc.strip_contracts = turbo
