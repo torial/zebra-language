@@ -2516,6 +2516,26 @@ def runtimeObjMethods(tn: str): str
         return " lookup close "
     return ""
 
+# GH-73: the type of `lib.lookup(IFace, "sym")` -- the interface its first argument names.
+# Two arguments, the first an interface of this module or a dependency; anything else is
+# refused here, by name, rather than by the emitter (the V route did) or by zig (the Zig
+# route's `@ptrCast` to a class or a missing symbol name).
+def dynLibLookupType(c: ExprCall, mem: ExprMember, ctx: InferCtx): Type_
+    var usage: str = " -- it is `lib.lookup(IGreeter, \"greeter\")`: the interface the library's @export class implements, then the name its @export gives"
+    if c.args.len != 2
+        ctx.addErr(ctx.file, mem.span.line, mem.span.col, "DynLib.lookup takes two arguments, not " + c.args.len.toString() + usage)
+        return Type_.unknown_
+    if c.args.at(0).value is Expr.ident as li_id
+        if ctx.module_types.isInterface(li_id.name) or ctx.dep_types.isInterface(li_id.name)
+            return Type_.named(li_id.name)
+        var li_what: str = "not a type this program declares"
+        if ctx.hasClassAny(li_id.name)
+            li_what = "a class, not an interface"
+        ctx.addErr(ctx.file, li_id.span.line, li_id.span.col, "DynLib.lookup: `" + li_id.name + "` is " + li_what + usage)
+        return Type_.unknown_
+    ctx.addErr(ctx.file, mem.span.line, mem.span.col, "DynLib.lookup's first argument names an interface" + usage)
+    return Type_.unknown_
+
 def runtimeObjFields(tn: str): str
     if tn == "HttpResponse"
         return " status text headers "
@@ -5085,6 +5105,11 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                             if mem.member == "open"
                                 return Type_.optional(Type_.sqlite_db)
                             return Type_.void_
+                        # GH-73: `DynLib.open(path)` is a DynLib. It had no type, so a local
+                        # bound to it was unchecked (`lib.lokup` passed the front end) and its
+                        # `lookup` result could not be typed. A user name `DynLib` keeps its own.
+                        if bname == "DynLib" and mem.member == "open" and not ctx.hasLocal(bname) and not ctx.hasClassAny(bname)
+                            return Type_.named("DynLib")
                         # Net.resolve → List(str). Without this the result infers as
                         # unresolved, so `results.len` emits raw `.len` on an ArrayList
                         # instead of `.items.len` (divergence audit: dns_test). Bootstrap
@@ -5308,6 +5333,12 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                             ctx.addErr(ctx.file, iz_lit.span.line, iz_lit.span.col,
                                                        "DateTime.inZone(\"" + iz_lit.text + "\"): not a zone the runtime knows" + zoneHint(iz_lit.text))
                                 return dateTimeMethodType(mem.member)
+                            # GH-73: `lib.lookup(IFace, "sym")` is an IFace, so an unannotated
+                            # local can call the interface's methods -- before this it was
+                            # untyped, and a method named like a container's (`add`, `count`)
+                            # was refused as an unresolvable List call.
+                            if tn == "DynLib" and mem.member == "lookup" and not ctx.hasClassAny("DynLib")
+                                return dynLibLookupType(c, mem, ctx)
                             # BUG-680: CsvTable / CsvWriter / HttpResponse refuse an unknown method.
                             var ro_ms: str = runtimeObjMethods(tn)
                             if runtimeObjCovered(tn) and not ctx.hasClassAny(tn)

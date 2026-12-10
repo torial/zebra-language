@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-73):** `DynLib.open(path)` has the type `DynLib` and `lib.lookup(IFace, "sym")` the
+  type `IFace`, on both routes. An unannotated `var c = lib.lookup(ICalc, "calc")` can now call
+  `c.add(...)` and `c.count()`, which were refused as unresolvable List calls. A method `DynLib`
+  does not have (`lib.lokup`), a class as `lookup`'s first argument, and a `lookup` without the
+  symbol name are refused at the front end by name; they reached the emitter before.
+
 - **Changed:** the VS Code extension is downloadable from the v0.9.0 release
   (`zebra-vscode-0.9.0.vsix`, attached 2026-12-09, checksum in `SHA256SUMS.txt`); every later
   release attaches its own. The README and `install/README-INSTALL.md` say how to install it.

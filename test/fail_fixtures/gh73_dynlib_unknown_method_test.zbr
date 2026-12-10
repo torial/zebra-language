@@ -1,0 +1,9 @@
+# GH-73: `DynLib.open` is a DynLib, so a method it does not have is refused by name. Before,
+# the local was untyped and `lib.lokup(...)` passed the front end.
+interface IGreeter
+    def greet(name: str): str
+
+def main()
+    var lib = DynLib.open("x.dll")
+    var g = lib.lokup(IGreeter, "greeter")
+    lib.close()

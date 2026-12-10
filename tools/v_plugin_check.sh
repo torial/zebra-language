@@ -58,9 +58,9 @@
 # passed without the copy); the lookup without its hash check calls the one-more-method
 # library and prints a greeting (H3); a method without its closed check dies of a
 # segmentation fault with no word (H2).
-# Why clang, both sides (measured 2026-12-09, V c4dee97, Windows): tcc links V's math
-# module with a .def that becomes the DLL's whole export list (the table's symbol is not
-# exported); a tcc host exits 127 on its first call into a clang library; and a tcc
+# Why clang, both sides (measured 2026-12-09, V c4dee97, Windows): tcc on c4dee97 builds a
+# DLL with an EMPTY export table and says nothing, even for a one-function library (fixed
+# in 0.5.3; the engine seat counted the exports); a tcc host exits 127 on its first call into a clang library; and a tcc
 # library a host closes crashes it at exit (vlang/v#33690). H1 and H2 close a CLANG library,
 # which is sound; a tcc library is closed by no leg.
 # CANNOT SEE: a host or a library of the Zig route (the two routes' libraries are not each

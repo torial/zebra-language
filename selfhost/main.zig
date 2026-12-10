@@ -3584,7 +3584,7 @@ pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, g
 // zbr:selfhost/main.zbr:2053
                     if (shared) {
 // zbr:selfhost/main.zbr:2061
-                        _zbr_print("{s}\n", .{_str_concat(_str_concat(_str_concat(_str_concat("  build it: v -shared -cc clang -gc boehm", globals_flag, _zbr_rt._allocator), " -o <name> ", _zbr_rt._allocator), out, _zbr_rt._allocator), "   (a library a host opens with DynLib.open; on Windows build the host with -cc clang too -- tcc drops this export, and a tcc host cannot call a clang library)", _zbr_rt._allocator)});
+                        _zbr_print("{s}\n", .{_str_concat(_str_concat(_str_concat(_str_concat("  build it: v -shared -cc clang -gc boehm", globals_flag, _zbr_rt._allocator), " -o <name> ", _zbr_rt._allocator), out, _zbr_rt._allocator), "   (a library a host opens with DynLib.open; on Windows build the host with -cc clang too -- tcc on this V exports nothing, and a tcc host cannot call a clang library)", _zbr_rt._allocator)});
                     } else {
 // zbr:selfhost/main.zbr:2062
                         if (gc_on) {

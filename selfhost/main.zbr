@@ -2053,12 +2053,12 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         else if shared
             # BUG-356's flag on this route (it was accepted and ignored until 2026-12-09):
             # the file is a library, so the line says how to build one, not how to run it.
-            # clang, and the HOST too, on Windows (measured 2026-12-09, V c4dee97): tcc links
-            # V's math module with a .def that becomes the DLL's whole export list, so the
-            # plugin's symbol is not exported at all; a tcc-built host exits 127 on its first
+            # clang, and the HOST too, on Windows (measured 2026-12-09, V c4dee97): tcc on
+            # c4dee97 builds a DLL with an EMPTY export table and says nothing (even a
+            # one-function library; fixed in 0.5.3); a tcc-built host exits 127 on its first
             # call into a clang-built library; and a tcc library closed with lib.close()
             # crashes its host at exit (vlang/v#33690).
-            print("  build it: v -shared -cc clang -gc boehm" + globals_flag + " -o <name> " + out + "   (a library a host opens with DynLib.open; on Windows build the host with -cc clang too -- tcc drops this export, and a tcc host cannot call a clang library)")
+            print("  build it: v -shared -cc clang -gc boehm" + globals_flag + " -o <name> " + out + "   (a library a host opens with DynLib.open; on Windows build the host with -cc clang too -- tcc on this V exports nothing, and a tcc host cannot call a clang library)")
         else if gc_on
             print("  run it: v -gc boehm" + globals_flag + " run " + out + "   (V's collector, the default; --no-gc for none)")
         else

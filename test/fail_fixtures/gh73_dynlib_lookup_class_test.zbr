@@ -1,0 +1,9 @@
+# GH-73: the first argument of `lib.lookup` names an interface; a class is refused by name
+# (the V route's emitter refused it, the Zig route let zig find it).
+class Box
+    var n: int = 0
+
+def main()
+    var lib = DynLib.open("x.dll")
+    var b = lib.lookup(Box, "x")
+    lib.close()

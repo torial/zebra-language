@@ -1,0 +1,8 @@
+# GH-73: `lib.lookup` takes the interface AND the symbol name; one argument is refused.
+interface IGreeter
+    def greet(name: str): str
+
+def main()
+    var lib = DynLib.open("x.dll")
+    var g = lib.lookup(IGreeter)
+    lib.close()

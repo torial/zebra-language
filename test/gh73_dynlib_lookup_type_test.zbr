@@ -1,0 +1,19 @@
+# GH-73: `lib.lookup(IFace, "sym")` has the type IFace, so an unannotated local can call the
+# interface's methods -- including ones named like a container's (`add`, `count`), which were
+# refused as unresolvable List calls ("cannot infer the type of `c`"). Emit and compile only:
+# running it needs a library, which tools/dynlib_roundtrip_check.sh and v_plugin_check.sh build.
+interface ICalc
+    def add(a: int, b: int): int
+    def count(): int
+
+def useIt(path: str)
+    var lib = DynLib.open(path)
+    var c = lib.lookup(ICalc, "calc")
+    print(c.add(40, 2))
+    print(c.count())
+    lib.close()
+
+def main()
+    if sys.args().count() > 5
+        useIt("calc.dll")
+    print("gh73: OK")

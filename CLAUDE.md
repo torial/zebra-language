@@ -1508,7 +1508,7 @@ bash tools/v_plugin_check.sh    # THE V-ROUTE PLUGIN GATE (DynLib on V, both sid
                                 #   name (the negative controls). Red-checked with the real attacker:
                                 #   the plugin without its collector bracketing dies in the library's
                                 #   collector (0x80000003) on the first host thread. Clang on both
-                                #   sides because tcc drops the export when V's math is linked and a
+                                #   sides because tcc on c4dee97 exports nothing from a DLL (fixed in 0.5.3) and a
                                 #   tcc host exits 127 calling a clang library. THE HOST SIDE
                                 #   (`DynLib.open` / `lookup` / `close` in a Zebra program, the
                                 #   engine seat's): three more emit legs (a lookup of an interface
@@ -3953,7 +3953,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1172** <!-- doc-gen: 1172 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1173** <!-- doc-gen: 1173 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

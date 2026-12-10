@@ -1288,6 +1288,13 @@ smoke_tc_fail test/diag_type_mismatch_test.zbr 'var count: int = "not a number"'
 smoke_run test/dynlib_iface_test.zbr "Hello, World!"
 # Throws interface: vtable shim must propagate anyerror! and `try` correctly.
 smoke_run test/dynlib_iface_throws_test.zbr "dynlib_iface_throws: OK"
+# GH-73: `DynLib.open` is a DynLib and `lib.lookup(IFace, "sym")` an IFace, so an unannotated
+# local calls the interface's methods (`add`, `count` were refused as List calls); a class or
+# one argument to `lookup`, and a method DynLib does not have, are refused by name.
+smoke_run test/gh73_dynlib_lookup_type_test.zbr "gh73: OK"
+smoke_tc_fail test/fail_fixtures/gh73_dynlib_lookup_class_test.zbr '8:24: error: DynLib.lookup: `Box` is a class, not an interface'
+smoke_tc_fail test/fail_fixtures/gh73_dynlib_lookup_arity_test.zbr "7:17: error: DynLib.lookup takes two arguments, not 1"
+smoke_tc_fail test/fail_fixtures/gh73_dynlib_unknown_method_test.zbr "8:17: error: 'DynLib' has no method 'lokup'"
 # Interface method return-type inference: print format spec + vtable dispatch for same-module interfaces.
 smoke_run test/iface_print_test.zbr "iface_print: OK"
 # Tuple type inference: element types inferred from tuple_lit + member access (.0/.1); destructuring binds correct types.
