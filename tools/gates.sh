@@ -349,8 +349,15 @@ _run() {
     # So: a NEW gate whose tool reports a count but exits 0 regardless would pass this
     # matcher while reporting failures. If you add one, either make it exit non-zero or
     # give it an expectation that is not a count prefix.
+    # A SUBSTRING TEST, NOT `echo "$out" | grep -qF` (2026-12-11). Under `set -o pipefail`
+    # that pipeline FAILS when it matches early: grep -q exits at the first match, echo is
+    # killed writing the rest (SIGPIPE, 141), and pipefail reports the pipeline as "no
+    # match". The FULL tier on f383e22 printed `smoke FAIL  selfhost smoke: 1566/1566
+    # passed` with smoke exiting 0, because `bug477_passed_closure_test_run` put "passed"
+    # 223 lines before the end. It depends on how much is left unread when grep exits, so
+    # it was timing-dependent at 13 KB and is certain past a pipe buffer.
     local ok=0
-    if [[ $rc -eq 0 ]] && { [[ -z "$expect" ]] || echo "$out" | grep -qF "$expect"; }; then ok=1; fi
+    if [[ $rc -eq 0 ]] && { [[ -z "$expect" ]] || [[ "$out" == *"$expect"* ]]; }; then ok=1; fi
     # A PINNED gate is one known to be RED, with a ticket. It still RUNS and is still
     # PRINTED -- the alternative (leave it out of every tier and write a paragraph asking
     # someone to remember) is what let `zig build test` sit broken for months (BUG-279)
