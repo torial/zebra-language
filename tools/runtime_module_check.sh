@@ -237,7 +237,7 @@ if [ "$got" = "bug539 static: 2/1" ]; then
 else
     fail "BUG-539 inline static main: expected 'bug539 static: 2/1', got: $got"
 fi
-if out=$("$ZEBRA" test --no-runtime-module test/bug539_test_entry_test.zbr 2>&1) && ! printf '%s' "$out" | grep -qF "FAIL:"; then
+if out=$("$ZEBRA" test --no-runtime-module test/bug539_test_entry_test.zbr 2>&1) && ! grep -qF "FAIL:" <<<"$out"; then
     pass "BUG-539: the zebra test entry initialises its dependencies on the INLINE path"
 else
     fail "BUG-539 inline zebra test: $(printf '%s' "$out" | tail -3)"
@@ -273,7 +273,7 @@ got=$("$ZEBRA" --emit-zig --output-dir "$missing" "$hw/hw.zbr" 2>&1)
 # program carries `pub const panic = std.debug.FullPanic(...)`): look for the runtime's
 # panic banner, not the word (refuter, 2026-09-08 — this conjunct failed on Linux and
 # would have on Windows too).
-if echo "$got" | grep -q "created output directory"    && [ -f "$missing/hw.zig" ]    && ! echo "$got" | grep -qE "^thread [0-9]+ panic|panic: "; then
+if grep -q "created output directory" <<<"$got"    && [ -f "$missing/hw.zig" ]    && ! grep -qE "^thread [0-9]+ panic|panic: " <<<"$got"; then
     pass "--output-dir at a missing path is created, announced, and emitted into"
 else
     fail "--output-dir at a missing path: expected a 'created output directory' line and hw.zig, got: $got"
@@ -282,7 +282,7 @@ fi
 # ...and the SILENT half: an existing directory must not grow a new line of noise. A
 # fix that announced on every run would be its own regression.
 got2=$("$ZEBRA" --emit-zig --output-dir "$missing" "$hw/hw.zbr" 2>&1)
-if ! echo "$got2" | grep -q "created output directory"; then
+if ! grep -q "created output directory" <<<"$got2"; then
     pass "--output-dir at an EXISTING path stays silent"
 else
     fail "--output-dir announced a creation for a directory that already existed"
@@ -331,7 +331,7 @@ if [ "$st_ok" = 1 ]; then
     printf 'def helper(): int\n    return 1\n' > "$hw/fe/fedep.zbr"
     printf 'use fedep\ndef main()\n    var s: str = 5\n    print(s)\n' > "$hw/fe/feroot.zbr"
     err=$(zrun "$hw/fe/feroot.zbr")
-    if [ "$(ndirs)" -eq 0 ] && ! printf '%s' "$err" | grep -q 'scratch build is kept'; then
+    if [ "$(ndirs)" -eq 0 ] && ! grep -q 'scratch build is kept' <<<"$err"; then
         pass "a front-end failure leaves no scratch directory (deps already written are removed)"
     else
         fail "a front-end failure left $(ndirs) directory(ies) -- one per failed attempt is BUG-244 again"

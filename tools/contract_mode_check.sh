@@ -89,11 +89,11 @@ run_mode() {
     # mistaken for the next one's.
     dir="$WORK/out.$$.$CHECKS"; mkdir -p "$dir"
     out="$("$ZEBRA" "$@" --output-dir "$dir" "$src" 2>&1)"; rc=$?
-    if ! printf '%s' "$out" | grep -q "wrote "; then
+    if ! grep -q "wrote " <<<"$out"; then
         printf 'BUILD-FAILED'
         return
     fi
-    if printf '%s' "$out" | grep -q "$sentinel"; then
+    if grep -q "$sentinel" <<<"$out"; then
         printf 'stripped'
     elif [ "$rc" -ne 0 ]; then
         printf 'fired'

@@ -904,6 +904,14 @@ python tools/hazard_lint.py        # THE TOOLING GATE (static, instant, no build
                                 #   a failing capture ends an errexit script before `rc=$?`
                                 #   runs). Write `rc=0; x=$(cmd) || rc=$?`. Red on the pre-fix
                                 #   selfhost_smoke.sh (its line 835); blind to a multi-line $(...).
+                                #   H17 `echo "$x" | grep -q` under pipefail (2026-12-11: the
+                                #   FULL board printed `smoke FAIL ... 1566/1566 passed` with smoke
+                                #   exiting 0 -- grep -q exits at an EARLY match, echo dies of
+                                #   SIGPIPE, pipefail reads "no match"; negated, smoke's `.zig:`
+                                #   leak check read a present leak as absent, 20/20 with ~180 KB
+                                #   after the match). Write `grep -q PAT <<<"$x"`. `--rev f383e22`
+                                #   names all 27 sites. Blind to a COMMAND piped into grep -q,
+                                #   whose own status is part of the assertion (~10 such sites).
                                 #   Suppress with
                                 #   `# hazard-ok:<code> <reason>` — a reason is REQUIRED,
                                 #   because an unexplained suppression is how a gate goes

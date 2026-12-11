@@ -43,7 +43,7 @@ fresh() { cp tools/gates.sh "$PROBE"; }
 expect() {  # <name> <want-rc> <want-substring>   (the probe is already mutated)
     local name="$1" want_rc="$2" want="$3" out rc
     out=$(bash "$PROBE" --static 2>&1); rc=$?
-    if [[ "$rc" == "$want_rc" ]] && echo "$out" | grep -qF "$want"; then
+    if [[ "$rc" == "$want_rc" ]] && grep -qF "$want" <<<"$out"; then
         printf '  ok    %-34s rc=%s, said "%s"\n' "$name" "$rc" "$want"
         PASS=$((PASS+1))
     else
@@ -123,7 +123,7 @@ rexpect() {  # <name> <want-rc> <want-substring> <gates.sh args...>  (hooked key
     else
         out=$(GATES_RESUME_DIR="$RDIR/store" GATES_RESUME_KEY_FILE="$KF" bash "$PROBE" "$@" 2>&1); rc=$?
     fi
-    if [[ "$rc" == "$want_rc" ]] && echo "$out" | grep -qF "$want"; then
+    if [[ "$rc" == "$want_rc" ]] && grep -qF "$want" <<<"$out"; then
         printf '  ok    %-34s rc=%s, said "%s"\n' "$name" "$rc" "$want"
         PASS=$((PASS+1))
     else

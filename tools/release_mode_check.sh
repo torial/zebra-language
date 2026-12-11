@@ -153,7 +153,7 @@ fi
 _idx_probe() {   # $1 = label, $2 = zebra source
     local out
     out="$("$ZEBRA" --release "$2" 2>&1)"
-    if printf '%s' "$out" | grep -q "index out of range"; then
+    if grep -q "index out of range" <<<"$out"; then
         say ok "$1 refused in --release"
     else
         say FAIL "$1 was NOT refused in --release -- an out-of-range read returned a fabricated value"
@@ -218,7 +218,7 @@ def main()
     print("conversion ok: ${n.toUint8()}")
 ZBR
 _conv_out="$("$ZEBRA" --release "$_idx_dir/conv_out.zbr" 2>&1)"
-if printf '%s' "$_conv_out" | grep -q "integer conversion out of range: 300 does not fit"; then
+if grep -q "integer conversion out of range: 300 does not fit" <<<"$_conv_out"; then
     say ok "out-of-range conversion refused in --release"
 else
     say FAIL "out-of-range conversion was NOT refused in --release -- it fabricated a value"
@@ -340,7 +340,7 @@ def main()
 ZBR
 for _so_shape in "" "--single-file"; do
     _so_out="$("$ZEBRA" --release $_so_shape "$_so_dir/deep.zbr" 2>&1)"
-    if printf '%s' "$_so_out" | grep -q "^start" && printf '%s' "$_so_out" | grep -q "Stack overflow"; then
+    if grep -q "^start" <<<"$_so_out" && grep -q "Stack overflow" <<<"$_so_out"; then
         say ok "stack overflow reported in --release ${_so_shape:-(module shape)}"
     else
         say FAIL "stack overflow NOT reported in --release ${_so_shape:-(module shape)} -- a shipped binary dies silently (BUG-468)"

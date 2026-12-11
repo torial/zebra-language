@@ -106,10 +106,10 @@ fi
 # ── Leg 2: $FRAMES headless frames on the stub, no fault, no panic ─────────────
 out=$(ZEBRA_GUI_STUB_FRAMES="$FRAMES" timeout 300 "$ZEBRA" "$EXAMPLE" < /dev/null 2>&1); rc=$?
 frames_seen=$(printf '%s\n' "$out" | grep -c '^\[gui\] frame [0-9]')
-if printf '%s' "$out" | grep -qiE 'segmentation fault|access violation|EXCEPTION_ACCESS|at address 0x0\b'; then
+if grep -qiE 'segmentation fault|access violation|EXCEPTION_ACCESS|at address 0x0\b' <<<"$out"; then
     bad "the program hit a MEMORY fault (rc=$rc, after $frames_seen frame(s)) — the BUG-229 class:"
     printf '%s' "$out" | grep -aiE 'segmentation|access violation|address' | head -3 | sed 's/^/        /'
-elif printf '%s' "$out" | grep -qE 'thread [0-9]+ panic: '; then
+elif grep -qE 'thread [0-9]+ panic: ' <<<"$out"; then
     # UNANCHORED on purpose: the banner can share a line with earlier output.
     bad "the program PANICKED (rc=$rc, after $frames_seen of $FRAMES frame(s)) — BUG-358's class if past frame 64:"
     printf '%s' "$out" | grep -aoE 'thread [0-9]+ panic: .*' | head -2 | sed 's/^/        /'

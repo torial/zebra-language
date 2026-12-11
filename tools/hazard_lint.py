@@ -561,9 +561,40 @@ def check_h16(path, text, lines, tree=None):
     return out
 
 
+# --------------------------------------------------------------------------- H17
+# RECEIPT (2026-12-11): the FULL tier on f383e22 printed `smoke FAIL  selfhost smoke:
+# 1566/1566 passed` with smoke exiting 0. gates.sh matched with `echo "$out" | grep -qF`
+# under `set -o pipefail`: grep -q exits at its FIRST match, echo is killed writing the
+# rest (SIGPIPE, 141), and pipefail reports the pipeline as failed -- "no match". The
+# fixture name `bug477_passed_closure_test_run` put "passed" 13 KB before the end. The
+# NEGATED form is worse: `! echo "$got" | grep -q "\.zig:"` reads a present leak as
+# absent (20/20 with ~180 KB after the match). Write `grep -q PAT <<<"$x"` (no producer
+# process) or `[[ $x == *lit* ]]`.
+# CANNOT SEE: a COMMAND piped into grep -q (`"$ZEBRA" t.zbr | grep -q X`) -- its own exit
+# status is part of what such a line asserts, so each needs judgement, not a rewrite; and
+# a script that inherits pipefail from a caller that sources it.
+PIPEFAIL = re.compile(r"^\s*set\s+(?:-[a-zA-Z]+\s+)*-[a-zA-Z]*o\s+pipefail\b|^\s*set\s+-o\s+pipefail\b"
+                      r"|^\s*set\s+-[a-zA-Z]*euo\b", re.M)
+STR_INTO_GREPQ = re.compile(r"""(?:\becho|\bprintf\s+['"]%s['"])\s+"[^"]*"\s*\|\s*grep\s+(?:-[a-zA-Z]*q[a-zA-Z]*|--quiet)\b""")
+
+
+def check_h17(path, text, lines, tree=None):
+    if "pipefail" not in text or not PIPEFAIL.search(text):
+        return []
+    out = []
+    for i, ln in enumerate(lines, 1):
+        code = re.sub(r"(^|\s)#.*$", "", ln)
+        if STR_INTO_GREPQ.search(code):
+            out.append(Hazard("H17", path, i,
+                              "`echo \"$x\" | grep -q` under pipefail: an EARLY match kills echo "
+                              "(SIGPIPE) and the pipeline reads as no-match -- a false FAIL, or a "
+                              "false PASS when negated. Write `grep -q PAT <<<\"$x\"`"))
+    return out
+
+
 PY_CHECKS = [check_h1, check_h2, check_h3, check_h4, check_h5, check_h6, check_h12, check_h14, check_h15]
 SH_CHECKS = [check_h2, check_h4, check_h5, check_h10, check_h11, check_h12, check_h13, check_h14, check_h15,
-             check_h16]
+             check_h16, check_h17]
 
 
 def scan_text(path, text):
@@ -626,6 +657,9 @@ CONTROLS = {
     # the 2026-12-08 smoke shape, on two lines and on one
     "H16": ("ctl_h16.sh", 'set -euo pipefail\ngot=$(timeout 60 "$ZEBRA" t.zbr 2>&1)\nrc=$?\n'),
     "H16same": ("ctl_h16s.sh", 'set -e\nout=$(false); rc=$?\n'),
+    # the 2026-12-11 gates.sh matcher, and smoke's negated leak check
+    "H17": ("ctl_h17.sh", 'set -uo pipefail\nif echo "$out" | grep -qF "$expect"; then ok=1; fi\n'),
+    "H17neg": ("ctl_h17n.sh", 'set -euo pipefail\n! printf \'%s\' "$got" | grep -q "\\.zig:"\n'),
 }
 
 
@@ -676,6 +710,10 @@ CLEAN_CONTROLS = [
     # a capture followed by an unrelated line, and `set -x` (no e) is not errexit
     ("H16", "ctl_h16_unrelated.sh", 'set -eu\nv=$(zig version)\necho "$v"\n'),
     ("H16", "ctl_h16_setx.sh", 'set -x\ngot=$(false)\nrc=$?\n'),
+    # the fixed forms; the same pipe with no pipefail (status is grep's alone); a comment
+    ("H17", "ctl_h17_fixed.sh", 'set -uo pipefail\ngrep -qF "$expect" <<<"$out" && ok=1\n[[ $out == *x* ]]\n'),
+    ("H17", "ctl_h17_nopipefail.sh", 'set -eu\nif echo "$out" | grep -qF x; then :; fi\n'),
+    ("H17", "ctl_h17_comment.sh", 'set -o pipefail\n# was: echo "$out" | grep -qF "$expect"\n'),
 ]
 
 

@@ -174,7 +174,7 @@ if [[ ! -x "$ZEXE" ]]; then
 else
     probe=$(mktemp -t doctor-XXXXXX).zbr
     printf 'def main()\n    print("doctor ok")\n' > "$probe"
-    if out=$(timeout 180 "./$ZEXE" run "$probe" 2>&1) && echo "$out" | grep -qF "doctor ok"; then
+    if out=$(timeout 180 "./$ZEXE" run "$probe" 2>&1) && grep -qF "doctor ok" <<<"$out"; then
         ok "zebra.exe compiles and runs a hello-world"
     else
         wrong "zebra.exe present but cannot run a hello-world"

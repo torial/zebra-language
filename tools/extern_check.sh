@@ -72,7 +72,7 @@ check_one() {
         for c in self; do
             local bin="$SELF"
             local out; out="$("$bin" -c "$zbr" 2>&1)"
-            if [ -n "$out" ] && printf '%s' "$out" | grep -qi -- "$arg"; then
+            if [ -n "$out" ] && grep -qi -- "$arg" <<<"$out"; then
                 grn "$base [$c] refused, naming '$arg'"
             elif "$bin" -c "$zbr" >/dev/null 2>&1; then
                 red "$base [$c] ACCEPTED but should be refused"

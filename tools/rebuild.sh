@@ -152,7 +152,7 @@ if [[ $REGEN -eq 1 ]]; then
             missing=""
             for c in $changed; do
                 base="$(basename "$c" .zbr)"
-                echo " $MODULES " | grep -qF " $base " || missing="$missing $base"
+                grep -qF " $base " <<<" $MODULES " || missing="$missing $base"
             done
             if [[ -n "$missing" ]]; then
                 echo
@@ -232,7 +232,7 @@ step "result"
 if [[ -x "$ZEXE" ]]; then
     printf 'def main()\n    print("rebuild ok")\n' > "${ZBR_BS}-rebuild_probe.zbr"
     if out=$(timeout 120 "./$ZEXE" run "${ZBR_BS}-rebuild_probe.zbr" 2>&1) \
-       && echo "$out" | grep -qF "rebuild ok"; then
+       && grep -qF "rebuild ok" <<<"$out"; then
         echo "  zebra.exe builds and runs"
         # Record WHICH generated Zig this binary was built from, so doctor can tell a
         # finished build from an interrupted one. CONTENT, not mtime: bootstrap_check

@@ -222,7 +222,7 @@ smoke_run_fail() {
         echo "  FAIL: $label (expected failure, got exit 0)" >&2
         FAIL=$((FAIL + 1))
     else
-        if echo "$got" | grep -qF -- "$expected_msg" && ! echo "$got" | grep -q "\.zig:"; then
+        if grep -qF -- "$expected_msg" <<<"$got" && ! grep -q "\.zig:" <<<"$got"; then
             echo "  PASS: $label"
             PASS=$((PASS + 1))
         else
@@ -252,7 +252,7 @@ smoke_run_fail_once() {
         return
     fi
     n=$(echo "$got" | grep -cF -- "$expected_msg" || true)   # grep -c exits 1 on a count of 0; under set -e that killed smoke
-    if [[ "$n" -eq 1 ]] && ! echo "$got" | grep -q "\.zig:"; then
+    if [[ "$n" -eq 1 ]] && ! grep -q "\.zig:" <<<"$got"; then
         echo "  PASS: $label"
         PASS=$((PASS + 1))
     else
@@ -683,7 +683,7 @@ smoke_run() {
     label="$(basename "$zbr" .zbr)_run"
     local got
     if got=$(zbr_run_retrying "$ZEBRA" "$zbr" 2>&1); then
-        if echo "$got" | grep -qF -- "$expected"; then
+        if grep -qF -- "$expected" <<<"$got"; then
             echo "  PASS: $label"
             PASS=$((PASS + 1))
         else
@@ -794,7 +794,7 @@ smoke_run_flag() {
     label="$(basename "$zbr" .zbr)_run"
     local got
     if got=$(zbr_run_retrying "$ZEBRA" "$flag" "$zbr" 2>&1); then
-        if echo "$got" | grep -qF -- "$expected"; then
+        if grep -qF -- "$expected" <<<"$got"; then
             echo "  PASS: $label"
             PASS=$((PASS + 1))
         else
@@ -848,11 +848,11 @@ smoke_run_bounded() {
         echo "  FAIL: $label (non-zero exit $rc)" >&2
         echo "$got" >&2
         FAIL=$((FAIL + 1))
-    elif [[ -n "$forbidden" ]] && echo "$got" | grep -qF -- "$forbidden"; then
+    elif [[ -n "$forbidden" ]] && grep -qF -- "$forbidden" <<<"$got"; then
         echo "  FAIL: $label ('$forbidden' must not appear in output)" >&2
         echo "    got: $got" >&2
         FAIL=$((FAIL + 1))
-    elif echo "$got" | grep -qF -- "$expected"; then
+    elif grep -qF -- "$expected" <<<"$got"; then
         echo "  PASS: $label"
         PASS=$((PASS + 1))
     else
@@ -2449,7 +2449,7 @@ smoke_run test/bug352_loop_var_shadows_field_test.zbr "bug352: ok"
 smoke_run test/bug353_file_write_order_test.zbr "bug353: ok"
 smoke_run_bounded test/sys_process_exit_code_test.zbr "sys_process_exit_code_test: ok" 120
 # BUG-347: program-argument passthrough after `--` (inline: smoke_run has no argv slot)
-if got=$(zbr_run_retrying "$ZEBRA" test/prog_args_passthrough_test.zbr -- alpha "b c" --verbose 2>&1) && echo "$got" | grep -qF "prog_args: alpha|b c|--verbose|"; then
+if got=$(zbr_run_retrying "$ZEBRA" test/prog_args_passthrough_test.zbr -- alpha "b c" --verbose 2>&1) && grep -qF "prog_args: alpha|b c|--verbose|" <<<"$got"; then
     echo "  PASS: prog_args_passthrough_test_run"; PASS=$((PASS + 1))
 else
     echo "  FAIL: prog_args_passthrough_test_run" >&2; echo "    got: $got" >&2; FAIL=$((FAIL + 1))

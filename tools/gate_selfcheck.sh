@@ -195,7 +195,7 @@ case "$r" in
     *"0 hazard"*) : ;;   # clean baseline as expected; the planted leg is below
     *)            bad "oom-unreachable lint is NOT clean on an unperturbed tree: $r" ;;
 esac
-if printf '%s' "$r" | grep -q '0 hazard'; then
+if grep -q '0 hazard' <<<"$r"; then
     cp -p selfhost/CodeGen.zbr "$OUT/cg.bak"
     printf '\ndef _selfcheckProbe()\n    w.emit("_allocator.alloc(u8, 4) catch unreachable")\n' \
         >> selfhost/CodeGen.zbr
@@ -226,7 +226,7 @@ PYEOF
         got=$(run_rc $PY tools/bug_fixture_check.py --gate)
         cp -p "$OUT/BUGS.bak" BUGS.md
         # rc alone is ambiguous — a crash also exits 1 — so require the planted bug be NAMED.
-        if [ "$got" -eq 1 ] && printf '%s' "$(last_out)" | grep -q 'BUG-901'; then
+        if [ "$got" -eq 1 ] && grep -q 'BUG-901' <<<"$(last_out)"; then
             pass "bug-fixture catches a newly FIXED bug with no test (and names it)"
         elif [ "$got" -eq 0 ]; then
             bad "bug-fixture accepted a FIXED bug with NO fixture"
