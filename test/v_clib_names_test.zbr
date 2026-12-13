@@ -1,3 +1,4 @@
+# redcheck: passes-on-base the Zig route never wrote a def under its bare C name; the red half is tools/v_check.sh row `clib names` (the V route, red before 4f5118a)
 # A def named like a C library function builds and runs on the V route (2026-12-13, found by
 # GH-75's fixtures, which have a `def trunc`). V writes a main-module function into its C
 # under its bare name unless vlib declares `C.<name>`, so `def trunc(f: float): int` was the
