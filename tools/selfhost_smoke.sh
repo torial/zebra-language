@@ -3261,6 +3261,10 @@ smoke_run_fail test/gh75_abs_min_trap_test.zbr "integer overflow: Math.abs(-9223
 smoke_run_fail test/gh75_appendchar_trap_test.zbr "appendChar: -1 is not a byte (0..255)"
 smoke_run_fail test/gh75_substring_trap_test.zbr "slice out of range: [1..9] (length 3)"
 smoke_run_fail test/gh75_charat_trap_test.zbr "index out of range: -1 (length 3)"
+# defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
+# where the V route used to write them bare into its C (`def trunc` did not build there)
+smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"
+smoke_run test/v_clib_names_test.zbr "v_clib_names: OK"
 # BUG-738: `s.hash()` never worked (a checker entry with no codegen arm); refused by name.
 smoke_run test/bug773_builtin_hash_test.zbr "str [-5808556873153909620] [-6615550055289275125] [-3750763034362895579] [true]"
 smoke_run test/bug773_builtin_hash_test.zbr "int [1000385178204227360] [-8289690350564177859] [-8064062821143829734] [true] [true]"

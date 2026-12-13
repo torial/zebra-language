@@ -1,4 +1,6 @@
 #!/bin/bash
+# pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt out of range (refused there until now), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
+# pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
 # pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
@@ -462,13 +464,17 @@ fl_body() {   # <name> -> the expression bound to `y`
     tointtop) printf '(d * 9223372036854775807.0).toInt()' ;;
     tointlow) printf '(d * -9223372036854777856.0).toInt()' ;;
     tointinf) printf '(d / dz).toInt()' ;;
+    tointninf) printf '((dz - d) / dz).toInt()' ;;
+    tointnan) printf '(dz / dz).toInt()' ;;
+    tointbig) printf '(d * 1.0e300).toInt()' ;;
+    tointmid) printf '(d * -1.5e19).toInt()' ;;
     mod32)    printf 'one %% zero' ;;
     mod64)    printf 'd %% dz' ;;
     modinf)   printf '(d / dz) %% d' ;;
   esac
 }
-fl_bad=""; fl_n=0
-for p in toint32 toint64 tointtop tointlow tointinf mod32 mod64 modinf; do
+fl_bad=""; fl_n=0; fl_said=""
+for p in toint32 toint64 tointtop tointlow tointinf tointninf tointnan tointbig tointmid mod32 mod64 modinf; do
   fl_n=$((fl_n + 1))
   { printf 'def main()\n    var n = sys.args().count()\n    var one: float32 = n.toFloat32()\n    var zero: float32 = one - one\n    var d: float = n * 1.0\n    var dz: float = d - d\n    var y = '; fl_body $p; printf '\n    print("SURVIVED %s: ${y}")\n' $p; } > "$OUT/fl_$p.zbr"
   (cd "$OUT" && "$ZEBRA" fl_$p.zbr > "$OUT/fl_${p}_zig_out.txt" 2> "$OUT/fl_${p}_zig_err.txt"); zrc=$?
@@ -478,8 +484,13 @@ for p in toint32 toint64 tointtop tointlow tointinf mod32 mod64 modinf; do
   case $p in
     toint*)
       zmsg=$(grep -o 'panic: .*' "$OUT/fl_${p}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
-      if [ "$zrc" = 0 ] || [ "$zmsg" != 'integer part of floating point value out of bounds' ]; then fl_bad="$fl_bad $p(zig exit $zrc, no out-of-bounds trap: NO CONTROL)"
-      elif [ "$vrc" = 0 ] || grep -q SURVIVED "$OUT/fl_${p}_v_out.txt" || ! grep -qF "$zmsg" "$OUT/fl_${p}_v_err.txt"; then fl_bad="$fl_bad $p(v exit $vrc, wanted '$zmsg': $(head -c 90 "$OUT/fl_${p}_v_out.txt" | tr '\n' ' '))"; fi ;;
+      # GH-75: the Zig route names the conversion and the value (`{e}`: the shortest digits,
+      # `1e30`); the V route's text must be that line whole, digits and all
+      zval=${zmsg#float conversion out of range: }; zval=${zval% does not fit in int}
+      vmsg=$(grep -o 'V panic: .*' "$OUT/fl_${p}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+      if [ "$zrc" = 0 ] || [ "$zmsg" != "float conversion out of range: $zval does not fit in int" ] || [ -z "$zval" ]; then fl_bad="$fl_bad $p(zig exit $zrc, no conversion trap: NO CONTROL)"
+      elif [ "$vrc" = 0 ] || grep -q SURVIVED "$OUT/fl_${p}_v_out.txt" || [ "$vmsg" != "$zmsg" ]; then fl_bad="$fl_bad $p(v exit $vrc said '$vmsg', wanted '$zmsg': $(head -c 90 "$OUT/fl_${p}_v_out.txt" | tr '\n' ' '))"
+      else fl_said="$fl_said $zval"; fi ;;
     mod*)
       if [ "$zrc" != 0 ] || ! grep -q 'SURVIVED .*nan' "$OUT/fl_${p}_zig_out.txt"; then fl_bad="$fl_bad $p(zig exit $zrc and no NaN printed: NO CONTROL)"
       elif [ "$vrc" != 0 ] || ! diff -q "$OUT/fl_${p}_zig_out.txt" "$OUT/fl_${p}_v_out.txt" > /dev/null; then fl_bad="$fl_bad $p(v exit $vrc printed '$(head -c 60 "$OUT/fl_${p}_v_out.txt" | tr -d '\r\n')', zig '$(head -c 60 "$OUT/fl_${p}_zig_out.txt" | tr -d '\r\n')')"; fi ;;
@@ -506,7 +517,66 @@ elif ! grep -qxF 'sum   0.3 0.30000000000000004 true 0.33333334' "$OUT/control_v
 elif ! grep -qE '^  0 integer operation' "$OUT/v_float32_test_emit.txt"; then echo "float32: FAILED -- the fixture's emit left an integer operation unchecked: $(grep 'not overflow-checked' "$OUT/v_float32_test_emit.txt")"; fail=1
 elif ! grep -q 'zshow_f32(' "$WT/test/v_float32_test_prog.v" || ! grep -q 'f32(zfmod(' "$WT/test/v_float32_test_prog.v" || ! grep -q 'zfloat_int(' "$WT/test/v_float32_test_prog.v"; then echo "float32: FAILED -- the emitted V does not reach zshow_f32, zfmod in f32 or zfloat_int: the comparison ran something else"; fail=1
 elif [ "$fl_ref16" = 0 ] || [ "$fl_refmath" = 0 ]; then echo "float32: FAILED -- not refused by name: f16 ($fl_ref16 lines), Math.sqrt on a float32 ($fl_refmath lines)"; grep -E '^    |error' "$OUT/fl_refuse_emit.txt" | head -4 | cut -c1-160; fail=1
-else echo "float32: ok -- $fl_n edge programs behave alike on both backends (five float-to-int conversions out of range die with the Zig route's message; three remainders with no value print the same NaN); f16 and Math.* on a float32 are refused by name"; fi
+elif [ "$(echo $fl_said | wc -w)" != 9 ] || [ "${fl_said#* nan}" = "$fl_said" ] || [ "${fl_said#* -inf}" = "$fl_said" ]; then echo "float32: FAILED -- the nine conversions did not each name their value, a nan and a -inf among them (said:$fl_said)"; fail=1
+else echo "float32: ok -- $fl_n edge programs behave alike on both backends (nine float-to-int conversions out of range, a NaN among them, die with the Zig route's line whole, the values said:$fl_said; three remainders with no value print the same NaN); f16 and Math.* on a float32 are refused by name"; fi
+echo "── GH-75: the runtime traps that name the Zebra operation, on both routes (2026-12-13) ──"
+# The Zig route's four traps (and substring / charAt, their siblings) say the operation and
+# the value since ac46d24 / 4970acc. On the V route, until this row: a str slice and
+# substring said V's own `substr(1, 9) out of bounds (len=3) s=abc`; Math.abs(int min)
+# answered int min and CARRIED ON; appendChar(-1) appended byte 255 and CARRIED ON; charAt
+# was refused by the emitter; a NaN's toInt() answered int min. Each fixture is the Zig
+# smoke's own (one trap a program, since nothing prints after one): both routes must stop
+# before "not reached" with the SAME line, and the Zig run's line must be the agreed words
+# or there is NO CONTROL. gh75_trap_messages is the in-range side, compared whole.
+compare gh75_trap_messages_test "$WT" test/gh75_trap_messages_test.zbr "$OUT/control_gh75_trap_messages_test.txt" "$WT/test/gh75_trap_messages_test_prog.v"
+rows=$((rows + 1))
+g75_want() {
+  case $1 in
+    slice_past_end) printf 'slice out of range: [0..1] (length 0)' ;;
+    slice_negative) printf 'slice out of range: [-1..2] (length 3)' ;;
+    substring)      printf 'slice out of range: [1..9] (length 3)' ;;
+    charat)         printf 'index out of range: -1 (length 3)' ;;
+    toint_nan)      printf 'float conversion out of range: nan does not fit in int' ;;
+    abs_min)        printf 'integer overflow: Math.abs(-9223372036854775808) does not fit in int' ;;
+    appendchar)     printf 'appendChar: -1 is not a byte (0..255)' ;;
+  esac
+}
+g75_bad=""; g75_n=0
+for t in slice_past_end slice_negative substring charat toint_nan abs_min appendchar; do
+  g75_n=$((g75_n + 1))
+  cp "$WT/test/gh75_${t}_trap_test.zbr" "$OUT/g75_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" g75_$t.zbr > "$OUT/g75_${t}_zig_out.txt" 2> "$OUT/g75_${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/g75_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v g75_$t.zbr > "$OUT/g75_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/g75_$t.v" ]; then g75_bad="$g75_bad $t(nothing emitted: $(refusal_lines "$OUT/g75_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/g75_$t.v" > "$OUT/g75_${t}_v_out.txt" 2> "$OUT/g75_${t}_v_err.txt"); vrc=$?
+  zmsg=$(grep -o 'panic: .*' "$OUT/g75_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  vmsg=$(grep -o 'V panic: .*' "$OUT/g75_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$(g75_want $t)" ] || grep -q 'not reached' "$OUT/g75_${t}_zig_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/g75_${t}_zig_out.txt"); then g75_bad="$g75_bad $t(zig exit $zrc said '$zmsg': NO CONTROL)"
+  elif [ "$vrc" = 0 ] || grep -q 'not reached' "$OUT/g75_${t}_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/g75_${t}_v_out.txt") || [ "$vmsg" != "$zmsg" ]; then g75_bad="$g75_bad $t(v exit $vrc said '$vmsg', wanted '$zmsg'; printed: $(head -c 60 "$OUT/g75_${t}_v_out.txt" | tr '\r\n' '  '))"; fi
+done
+if [ -n "$g75_bad" ]; then echo "gh75: FAILED -- a trap did not stop alike on both backends:$g75_bad"; fail=1
+elif ! grep -q 'zstr_slice(' "$OUT/g75_substring.v" || ! grep -q 'zstr_at(' "$OUT/g75_charat.v" || ! grep -q 'zabs_int(' "$OUT/g75_abs_min.v"; then echo "gh75: FAILED -- the emitted V does not reach zstr_slice, zstr_at or zabs_int: the comparison ran something else"; fail=1
+else echo "gh75: ok -- $g75_n programs stop on both backends before their last line with the same words (a str slice past the end and from a negative start, substring, charAt, a NaN's toInt, Math.abs of int min, appendChar of -1); the in-range side is identical"; fi
+echo "── a def named like a C library function, on both routes (2026-12-13) ──"
+# V writes a main-module function into its C under its BARE name unless vlib declares
+# `C.<name>` (then `main__<name>`): `def trunc(f: float): int` -- GH-75's own fixtures have
+# one -- was the C compiler's "incompatible types for redefinition of 'trunc'" and no
+# program. The emitter moves a def of such a name aside (CodeGenV.zbr cLibFnNames). The
+# fixture's 61 defs take two ints, which no C function of their names does, so none builds
+# by agreeing with a header. Its control is in the emitted text: with `trunc_` written back
+# as `trunc`, the same V must refuse the file, or this V no longer collides and the row
+# proves nothing about the list.
+compare v_clib_names_test "$WT" test/v_clib_names_test.zbr "$OUT/control_v_clib_names_test.txt" "$WT/test/v_clib_names_test_prog.v"
+rows=$((rows + 1))
+if [ -f "$WT/test/v_clib_names_test_prog.v" ]; then
+  sed 's/\btrunc_(/trunc(/g' "$WT/test/v_clib_names_test_prog.v" > "$OUT/clib_red.v"
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/clib_red.v" > "$OUT/clib_red_out.txt" 2>&1); clrc=$?
+else clrc=-1; fi
+if ! grep -qxF 'v_clib_names: OK' <(tr -d '\r' < "$OUT/control_v_clib_names_test.txt"); then echo "clib names: FAILED -- NO CONTROL: the Zig run did not print the fixture's last line"; fail=1
+elif [ "$(grep -c '^fn [a-z0-9_]*_(a i64, b i64) i64' "$WT/test/v_clib_names_test_prog.v")" != 61 ]; then echo "clib names: FAILED -- $(grep -c '^fn [a-z0-9_]*_(a i64, b i64) i64' "$WT/test/v_clib_names_test_prog.v") of the fixture's 61 defs are moved aside in the emitted V; left bare: $(grep -o '^fn [a-z0-9_]*(a i64, b i64) i64' "$WT/test/v_clib_names_test_prog.v" | grep -v '_(' | cut -d'(' -f1 | cut -c4- | tr '\n' ' ')"; fail=1
+elif [ "$clrc" = 0 ] || ! grep -q "trunc" "$OUT/clib_red_out.txt"; then echo "clib names: FAILED -- the control did not fail: with trunc_ written back as trunc this V built the file (exit $clrc), so the row no longer shows a collision"; fail=1
+else echo "clib names: ok -- 61 defs named like C library functions are moved aside, and the program prints the same on both routes; with one written back bare this V refuses the file ($(grep -o "redefinition of '[a-z]*'" "$OUT/clib_red_out.txt" | head -1))"; fi
 echo "── a builtin receiver's method through ?. and beside a class's of the same name (2026-11-17) ──"
 # BUG-765 made the Zig route build `xs?.contains(5)`; its fixture was the first comparison of
 # one, and it differed: the V route had no type for a builtin receiver's predicate, so the

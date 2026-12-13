@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-75, the V route): the same six operations stop with the same words under
+  `--target v`.** There, `Math.abs(n)` of int min answered int min and the program carried on;
+  `sb.appendChar(-1)` appended byte 255 and carried on; `NaN.toInt()` answered int min; a `str`
+  slice or `substring` out of range said V's own `substr(1, 9) out of bounds (len=3) s=abc`; a
+  float out of range said the Zig route's old text; and `s.charAt(i)` was refused by the emitter.
+  Each now goes through the V runtime (`zstr_slice`, `zstr_at`, `zabs_int`, `zfloat_int`,
+  `append_char`) and prints the line the Zig route prints, the float in the same shortest digits
+  (`1e300`, `-1.5e19`, `inf`, `nan`). `s.charAt(i)` is emitted: the byte at `i`, as `s[i]` is.
+- **Fixed (the V route): a def named like a C library function builds.** V writes a
+  main-module function into its C under its bare name unless its own library declares the C
+  function, so `def trunc(f: float): int` (or `sin`, `exp`, `bind`, `recv`, `link`) was the C
+  compiler's `incompatible types for redefinition of 'trunc'` and no program. The emitter moves
+  a def of such a name aside, as it does one named like a function of V's builtin module.
 - **Fixed (GH-75, siblings): `s.substring(a, b)` and `s.charAt(i)` are checked like `s[a..b]` and
   `s[i]`.** A bad bound printed Zig's text (`index out of bounds: index 9, len 3`, or `integer
   does not fit in destination type` for a negative one); they now say `slice out of range: [1..9]

@@ -459,8 +459,13 @@ pub fn (mut zr_b ZStringBuilder) append(zr_s string) {
 	zr_b.parts << zr_s
 }
 
-// StringBuilder.appendChar(byte): one byte (2026-10-14, toolbar_smoke's RGBA icons)
+// StringBuilder.appendChar(byte): one byte (2026-10-14, toolbar_smoke's RGBA icons).
+// GH-75: a value that is no byte stops the program with the Zig route's words
+// (_zbr_char_byte); the cast alone kept the low eight bits and carried on.
 pub fn (mut zr_b ZStringBuilder) append_char(zr_c i64) {
+	if zr_c < 0 || zr_c > 255 {
+		zbr_panic('appendChar: ${zr_c} is not a byte (0..255)')
+	}
 	zr_b.parts << [u8(zr_c)].bytestr()
 }
 
@@ -1517,18 +1522,57 @@ pub fn zfit(zr_x i64, zr_lo i64, zr_hi i64) i64 {
 	return zr_x
 }
 
-// A float's toInt() (BUG-768): truncated toward zero; a value whose integer part an int
-// cannot hold traps with the Zig route's words (V's own cast is C's, which answers
-// -9223372036854775808 for it and carries on). A NaN is that same number on the Zig
-// route's x86-64 (its check compares, and a NaN compares false), so it is written out here.
-pub fn zfloat_int(zr_x f64) i64 {
-	if zr_x >= 9223372036854775808.0 || zr_x < -9223372036854775808.0 {
-		zbr_panic('integer part of floating point value out of bounds')
-	}
+// A float as the Zig route's `{e}` writes it (GH-75: the value in a conversion trap):
+// the shortest digits that read back as the same float, one before the point, then `e`
+// and the exponent bare -- 1e300, -1e300, 1.5e19, 9.223372036854776e18, inf, -inf, nan.
+// V's shortest form is the same digits spelled `1e+300`, `5e-01`, `+inf`.
+pub fn zfloat_e(zr_x f64) string {
 	if zr_x != zr_x {
-		return i64(-9223372036854775807) - 1
+		return 'nan'
+	}
+	if math.is_inf(zr_x, 1) {
+		return 'inf'
+	}
+	if math.is_inf(zr_x, -1) {
+		return '-inf'
+	}
+	zr_t := strconv.ftoa_64(zr_x)
+	zr_at := zr_t.index('e') or { return zr_t }
+	zr_mant := zr_t[..zr_at]
+	mut zr_exp := zr_t[zr_at + 1..]
+	mut zr_sign := ''
+	if zr_exp.starts_with('-') {
+		zr_sign = '-'
+		zr_exp = zr_exp[1..]
+	} else if zr_exp.starts_with('+') {
+		zr_exp = zr_exp[1..]
+	}
+	zr_exp = zr_exp.trim_left('0')
+	if zr_exp == '' {
+		zr_exp = '0'
+		zr_sign = ''
+	}
+	return zr_mant + 'e' + zr_sign + zr_exp
+}
+
+// A float's toInt() (BUG-768, GH-75): truncated toward zero; a value whose integer part an
+// int cannot hold stops the program with the Zig route's words (_zbr_float_to_int), and so
+// does a NaN (V's own cast is C's, which answers -9223372036854775808 for both and carries
+// on). The test is written so that a NaN FAILS it: every comparison with a NaN is false.
+pub fn zfloat_int(zr_x f64) i64 {
+	if !(zr_x >= -9223372036854775808.0 && zr_x < 9223372036854775808.0) {
+		zbr_panic('float conversion out of range: ${zfloat_e(zr_x)} does not fit in int')
 	}
 	return i64(zr_x)
+}
+
+// Math.abs(n) on an int (GH-75): the absolute value of int min has no int. V's math.abs
+// answered int min itself and carried on; the Zig route stops (_zbr_abs_int).
+pub fn zabs_int(zr_x i64) i64 {
+	if zr_x == i64(-9223372036854775807) - 1 {
+		zbr_panic('integer overflow: Math.abs(${zr_x}) does not fit in int')
+	}
+	return if zr_x < 0 { -zr_x } else { zr_x }
 }
 
 // `x % y` on floats (BUG-768): C's fmod, the dividend's sign. The cases with no remainder
@@ -3655,6 +3699,26 @@ pub fn zstr_try_float(zr_s string) ?f64 {
 
 pub fn zstr_char_at(zr_s string, zr_i i64) string {
 	return zr_s[int(zr_i)..int(zr_i + 1)]   // int bounds: an i64 bound panics in range under MSVC, with or without -prod (vlang/v#30352)
+}
+
+// `s[a..b]` and `s.substring(a, b)` on a str (GH-75): a bound that is wrong stops the
+// program with the Zig route's words (_zbr_str_slice) -- the bounds as written and the
+// length in bytes -- where V's own said `substr(1, 9) out of bounds (len=3) s=abc`. The
+// sign test comes first, as there.
+pub fn zstr_slice(zr_s string, zr_a i64, zr_b i64) string {
+	if zr_a < 0 || zr_b < zr_a || zr_b > i64(zr_s.len) {
+		zbr_panic('slice out of range: [${zr_a}..${zr_b}] (length ${zr_s.len})')
+	}
+	return zr_s[int(zr_a)..int(zr_b)]   // int bounds: vlang/v#30352, as above
+}
+
+// `s.charAt(i)` on a str (GH-75): the byte at i, as `s[i]` is, and out of range the Zig
+// route's words for both (_zbr_at).
+pub fn zstr_at(zr_s string, zr_i i64) u8 {
+	if zr_i < 0 || zr_i >= i64(zr_s.len) {
+		zbr_panic('index out of range: ${zr_i} (length ${zr_s.len})')
+	}
+	return zr_s[int(zr_i)]
 }
 
 pub fn zstr_split(zr_s string, zr_sep string) &ZList[string] {

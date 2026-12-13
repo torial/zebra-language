@@ -218,6 +218,21 @@ def isLiteralExpr(e: Expr): bool
 def isVBuiltinPublic(s: str): bool
     return vBuiltinPublicNames().contains(" " + s + " ")
 
+# The C library's own function names: ISO C's, and the POSIX and Windows CRT ones the
+# headers of a V build declare. V writes a main-module function into its C under its BARE
+# name unless vlib declares `C.<name>` (then it is `main__<name>`), so `def trunc(f: float):
+# int` was the C compiler's "incompatible types for redefinition of 'trunc'" and no program
+# -- of a hundred such names tried on 2026-12-13, forty-eight were written bare (trunc, exp,
+# sin, tan, atan2, nan, fmax, bind, recv, link ...), under V c4dee97 and 0.5.3 alike. A
+# program def of one of these names is moved aside by freeFnName, as a builtin's is; moving
+# one V would have prefixed costs nothing. Only a FREE function collides: a method's C name
+# carries its type.
+def cLibFnNames(): str
+    return " acos asin atan atan2 cos sin tan acosh asinh atanh cosh sinh tanh exp exp2 expm1 frexp ilogb ldexp log log10 log1p log2 logb modf scalbn scalbln cbrt fabs hypot pow sqrt erf erfc lgamma tgamma ceil floor nearbyint rint lrint llrint round lround llround trunc fmod remainder remquo copysign nan nextafter nexttoward fdim fmax fmin fma acosf asinf atanf atan2f cosf sinf tanf acoshf asinhf atanhf coshf sinhf tanhf expf exp2f expm1f frexpf ilogbf ldexpf logf log10f log1pf log2f logbf modff scalbnf scalblnf cbrtf fabsf hypotf powf sqrtf erff erfcf lgammaf tgammaf ceilf floorf nearbyintf rintf lrintf llrintf roundf lroundf llroundf truncf fmodf remainderf remquof copysignf nanf nextafterf nexttowardf fdimf fmaxf fminf fmaf acosl asinl atanl atan2l cosl sinl tanl acoshl asinhl atanhl coshl sinhl tanhl expl exp2l expm1l frexpl ilogbl ldexpl logl log10l log1pl log2l logbl modfl scalbnl scalblnl cbrtl fabsl hypotl powl sqrtl erfl erfcl lgammal tgammal ceill floorl nearbyintl rintl lrintl llrintl roundl lroundl llroundl truncl fmodl remainderl remquol copysignl nanl nextafterl nexttowardl fdiml fmaxl fminl fmal j0 j1 jn y0 y1 yn gamma significand drem finite isnan isinf signbit fpclassify abs labs llabs div ldiv lldiv atof atoi atol atoll strtod strtof strtold strtol strtoll strtoul strtoull rand srand calloc malloc realloc free abort atexit exit getenv system bsearch qsort mblen mbtowc wctomb mbstowcs wcstombs aligned_alloc at_quick_exit quick_exit putenv setenv unsetenv mkstemp realpath random srandom itoa ltoa ultoa remove rename tmpfile tmpnam fclose fflush fopen freopen setbuf setvbuf fprintf fscanf printf scanf snprintf sprintf sscanf vfprintf vfscanf vprintf vscanf vsnprintf vsprintf vsscanf fgetc fgets fputc fputs getc getchar gets putc putchar puts ungetc fread fwrite fgetpos fseek fsetpos ftell rewind clearerr feof ferror perror fileno fdopen popen pclose getline memcpy memmove strcpy strncpy strcat strncat memcmp strcmp strcoll strncmp strxfrm memchr strchr strcspn strpbrk strrchr strspn strstr strtok memset strerror strlen strdup strndup strnlen stricmp strcasecmp strncasecmp index rindex clock difftime mktime time asctime ctime gmtime localtime strftime timespec_get nanosleep tzset isalnum isalpha isblank iscntrl isdigit isgraph islower isprint ispunct isspace isupper isxdigit tolower toupper signal raise setjmp longjmp setlocale localeconv wcslen wcscpy wcscat wcscmp wcschr read write open close lseek dup dup2 access chmod chdir getcwd mkdir rmdir unlink isatty pipe sleep usleep getpid fork execv execve execvp wait waitpid kill alarm pause link symlink readlink stat fstat lstat umask chown truncate ftruncate fsync select poll socket bind listen accept connect send recv sendto recvfrom shutdown closesocket getsockopt setsockopt gethostbyname gethostname getaddrinfo freeaddrinfo htons ntohs htonl ntohl inet_addr inet_ntoa getch putch kbhit spawnv "
+
+def isCLibFn(s: str): bool
+    return cLibFnNames().contains(" " + s + " ")
+
 # the letters this route's runtime writes its generic FUNCTIONS over (zebra_rt.v: `fn f[T]`,
 # `fn g[K, V]`), in order: a struct, class or sig of one gets no specialization of an inferred
 # call (vlang/v#33201). tools/v_check.sh holds this list against the runtime's text.
@@ -3024,8 +3039,8 @@ class VGen
                             return .prefixedFn(u, name)
                 return .prefixedFn(mods.at(0), name)
         var plain: str = vSafe(name)
-        if isVBuiltinPublic(plain) and .def_modules.get(name) != nil
-            return plain + "_"   # a program def named like a public builtin function (see vBuiltinPublicNames)
+        if (isVBuiltinPublic(plain) or isCLibFn(plain)) and .def_modules.get(name) != nil
+            return plain + "_"   # a program def named like a public builtin function (see vBuiltinPublicNames) or like the C library's (cLibFnNames)
         return plain
 
     # the V name of a free function reached THROUGH a module (`Mod.name`): that
@@ -6793,6 +6808,7 @@ class VGen
                 var a: str = ""
                 var b: str = ""
                 var sl_m: int = .seq_texts.count()
+                var sl_str: bool = sl.start != nil and sl.stop_ != nil and .vTypeOf(sl.object) == "string"
                 var sl_o: str = .opStr(.exprStr(sl.object), sl.object)   # BUG-881: the object, the start, the stop
                 if sl.start as st
                     a = .opStr(.exprStr(st), st)
@@ -6800,6 +6816,12 @@ class VGen
                     b = .exprStr(sp)
                     if .seqLive()
                         .seqSee(.opHow(sp))
+                if sl_str
+                    # GH-75: a str slice with both bounds goes through the runtime, which
+                    # stops with the Zig route's words when a bound is wrong (V's own were
+                    # `substr(1, 9) out of bounds (len=3) s=abc`). A List slice and an open
+                    # bound are as they were, as on the Zig route (GH-76).
+                    return .opsDone(.rtFree("zstr_slice(" + sl_o + ", " + a + ", " + b + ")", sl.span), sl_m)
                 return .opsDone(sl_o + "[int(" + a + ")..int(" + b + ")]", sl_m)   # int bounds: an i64 bound panics in range under MSVC, with or without -prod (vlang/v#30352)
             on Expr.cast as ca
                 if .vTypeOf(ca.expr) == "&ZJson"
@@ -8049,6 +8071,8 @@ class VGen
                     # the same computation on both routes.
                     .refuse("Math." + name + " on a float32 argument (the Zig route computes it in float32, this route's math is f64: pass `x.toFloat()`, and narrow the result with `toFloat32()` where a float32 is wanted)", span)
                     break
+            if name == "abs" and args.count() == 1 and .vTypeOf(args.at(0).value) == "i64"
+                return .rtFree("zabs_int(" + .argsStr(args) + ")", span)   # GH-75: Math.abs(int min) stops, as on the Zig route (V's math.abs answered int min)
             if name == "sqrt" or name == "abs" or name == "floor" or name == "ceil" or name == "sin" or name == "cos" or name == "tan" or name == "pow" or name == "min" or name == "max" or name == "atan2"
                 return "math." + name + "(" + .argsStr(args) + ")"
             if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)
@@ -8585,8 +8609,9 @@ class VGen
                 return "zjoin_with(" + obj + ", " + .argsStr(args) + ", " + .showFn(jel, false) + ")"
             return "zjoin(" + obj + ", " + .argsStr(args) + ")"
         if name == "charAt" and args.count() == 1
-            .refuse("str.charAt (Zebra's char is a number whose toString prints it; V has no char type to match -- the next slice decides a char's spelling)", span)
-            return "zstr_char_at(" + obj + ", " + .argsStr(args) + ")"
+            # GH-75: the byte at i, as `s[i]` is on both routes (refused here until
+            # 2026-12-13); out of range stops with the Zig route's words for both
+            return .rtFree("zstr_at(" + obj + ", " + .argsStr(args) + ")", span)
         if name == "padLeft" and args.count() == 2: return "zstr_pad_left(" + obj + ", " + .argsStr(args) + ")"
         if name == "padRight" and args.count() == 2: return "zstr_pad_right(" + obj + ", " + .argsStr(args) + ")"
         if name == "tryInt" and args.count() == 0: return "zstr_try_int(" + obj + ")"
@@ -8615,7 +8640,7 @@ class VGen
         if name == "endsWith" and args.count() == 1: return obj + ".ends_with(" + .argsStr(args) + ")"
         if name == "substring" and args.count() == 2
             var sub_b: str = .pairStr(args.at(0).value, args.at(1).value)   # BUG-881: the start, then the end
-            return "zr_s(" + obj + "[int(" + .pair_l + ")..int(" + sub_b + ")])"   # int bounds: MSVC (vlang/v#30352); a copy in V master (the probe of 2026-11-09)
+            return "zr_s(" + .rtFree("zstr_slice(" + obj + ", " + .pair_l + ", " + sub_b + ")", span) + ")"   # GH-75: checked like s[a..b], the Zig route's words; a copy in V master (the probe of 2026-11-09)
         if name == "split" and args.count() == 1: return obj + ".split(" + .argsStr(args) + ")"
         if name == "trim" and args.count() == 0: return "zr_s(" + obj + ".trim_space())"
         if (name == "upper" or name == "toUpper") and args.count() == 0: return "zr_s(zstr_upper(" + obj + "))"   # ASCII letters only, as the Zig route (V's to_upper goes through runes)
@@ -9618,6 +9643,8 @@ def specSignCode(sign: str): str
 def vStringMethodRet(name: str, argc: int): str
     if argc == 1 and (name == "indexOf" or name == "lastIndexOf" or name == "count")
         return "i64"
+    if argc == 1 and name == "charAt"
+        return "u8"   # zstr_at: a byte, as `s[i]` is
     if argc == 0 and name == "tryInt"
         return "?i64"
     if argc == 0 and name == "tryFloat"

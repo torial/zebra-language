@@ -1,0 +1,196 @@
+# A def named like a C library function builds and runs on the V route (2026-12-13, found by
+# GH-75's fixtures, which have a `def trunc`). V writes a main-module function into its C
+# under its bare name unless vlib declares `C.<name>`, so `def trunc(f: float): int` was the
+# C compiler's "incompatible types for redefinition of 'trunc'"; CodeGenV's freeFnName moves
+# such a name aside (cLibFnNames). Every def here has a signature C's does not, so none can
+# pass by agreeing with the header: two ints in, their own arithmetic out.
+def trunc(a: int, b: int): int
+    return a * 2 + b
+def exp(a: int, b: int): int
+    return a * 3 + b
+def sin(a: int, b: int): int
+    return a * 4 + b
+def tan(a: int, b: int): int
+    return a * 5 + b
+def atan2(a: int, b: int): int
+    return a * 6 + b
+def nan(a: int, b: int): int
+    return a * 7 + b
+def fmax(a: int, b: int): int
+    return a * 8 + b
+def bind(a: int, b: int): int
+    return a * 9 + b
+def recv(a: int, b: int): int
+    return a * 10 + b
+def link(a: int, b: int): int
+    return a * 11 + b
+def lround(a: int, b: int): int
+    return a * 12 + b
+def frexp(a: int, b: int): int
+    return a * 13 + b
+def erf(a: int, b: int): int
+    return a * 14 + b
+def cbrt(a: int, b: int): int
+    return a * 15 + b
+def hypot(a: int, b: int): int
+    return a * 16 + b
+def strtol(a: int, b: int): int
+    return a * 17 + b
+def strcpy(a: int, b: int): int
+    return a * 18 + b
+def bsearch(a: int, b: int): int
+    return a * 19 + b
+def isalpha(a: int, b: int): int
+    return a * 20 + b
+def tmpfile(a: int, b: int): int
+    return a * 21 + b
+def logb(a: int, b: int): int
+    return a * 22 + b
+def labs(a: int, b: int): int
+    return a * 23 + b
+def floor(a: int, b: int): int
+    return a * 24 + b
+def abs(a: int, b: int): int
+    return a * 25 + b
+def atoi(a: int, b: int): int
+    return a * 26 + b
+def puts(a: int, b: int): int
+    return a * 27 + b
+def remove(a: int, b: int): int
+    return a * 28 + b
+def rename(a: int, b: int): int
+    return a * 29 + b
+def read(a: int, b: int): int
+    return a * 30 + b
+def write(a: int, b: int): int
+    return a * 31 + b
+def open(a: int, b: int): int
+    return a * 32 + b
+def close(a: int, b: int): int
+    return a * 33 + b
+def sleep(a: int, b: int): int
+    return a * 34 + b
+def index(a: int, b: int): int
+    return a * 35 + b
+def signal(a: int, b: int): int
+    return a * 36 + b
+def div(a: int, b: int): int
+    return a * 37 + b
+def round(a: int, b: int): int
+    return a * 38 + b
+def pow(a: int, b: int): int
+    return a * 39 + b
+def sqrt(a: int, b: int): int
+    return a * 40 + b
+def log(a: int, b: int): int
+    return a * 41 + b
+def printf(a: int, b: int): int
+    return a * 42 + b
+def strlen(a: int, b: int): int
+    return a * 43 + b
+def rand(a: int, b: int): int
+    return a * 44 + b
+def strcmp(a: int, b: int): int
+    return a * 45 + b
+def memcpy(a: int, b: int): int
+    return a * 46 + b
+def qsort(a: int, b: int): int
+    return a * 47 + b
+def getenv(a: int, b: int): int
+    return a * 48 + b
+def system(a: int, b: int): int
+    return a * 49 + b
+def clock(a: int, b: int): int
+    return a * 50 + b
+def gamma(a: int, b: int): int
+    return a * 51 + b
+def fma(a: int, b: int): int
+    return a * 52 + b
+def modf(a: int, b: int): int
+    return a * 53 + b
+def send(a: int, b: int): int
+    return a * 54 + b
+def listen(a: int, b: int): int
+    return a * 55 + b
+def accept(a: int, b: int): int
+    return a * 56 + b
+def connect(a: int, b: int): int
+    return a * 57 + b
+def socket(a: int, b: int): int
+    return a * 58 + b
+def stat(a: int, b: int): int
+    return a * 59 + b
+def kill(a: int, b: int): int
+    return a * 60 + b
+def wait(a: int, b: int): int
+    return a * 61 + b
+def pipe(a: int, b: int): int
+    return a * 62 + b
+
+def main()
+    var total = 0
+    total += trunc(1, 1)
+    total += exp(2, 1)
+    total += sin(3, 1)
+    total += tan(4, 1)
+    total += atan2(5, 1)
+    total += nan(6, 1)
+    total += fmax(7, 1)
+    total += bind(8, 1)
+    total += recv(9, 1)
+    total += link(10, 1)
+    total += lround(11, 1)
+    total += frexp(12, 1)
+    total += erf(13, 1)
+    total += cbrt(14, 1)
+    total += hypot(15, 1)
+    total += strtol(16, 1)
+    total += strcpy(17, 1)
+    total += bsearch(18, 1)
+    total += isalpha(19, 1)
+    total += tmpfile(20, 1)
+    total += logb(21, 1)
+    total += labs(22, 1)
+    total += floor(23, 1)
+    total += abs(24, 1)
+    total += atoi(25, 1)
+    total += puts(26, 1)
+    total += remove(27, 1)
+    total += rename(28, 1)
+    total += read(29, 1)
+    total += write(30, 1)
+    total += open(31, 1)
+    total += close(32, 1)
+    total += sleep(33, 1)
+    total += index(34, 1)
+    total += signal(35, 1)
+    total += div(36, 1)
+    total += round(37, 1)
+    total += pow(38, 1)
+    total += sqrt(39, 1)
+    total += log(40, 1)
+    total += printf(41, 1)
+    total += strlen(42, 1)
+    total += rand(43, 1)
+    total += strcmp(44, 1)
+    total += memcpy(45, 1)
+    total += qsort(46, 1)
+    total += getenv(47, 1)
+    total += system(48, 1)
+    total += clock(49, 1)
+    total += gamma(50, 1)
+    total += fma(51, 1)
+    total += modf(52, 1)
+    total += send(53, 1)
+    total += listen(54, 1)
+    total += accept(55, 1)
+    total += connect(56, 1)
+    total += socket(57, 1)
+    total += stat(58, 1)
+    total += kill(59, 1)
+    total += wait(60, 1)
+    total += pipe(61, 1)
+    print("${trunc(3, 4)} ${sin(2, 1)} ${bind(5, 5)}")
+    assert total == 79483
+    print("clib names: 61 defs, total ${total}")
+    print("v_clib_names: OK")
