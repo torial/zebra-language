@@ -9,6 +9,7 @@ pub const std_options = _zbr_rt.std_options;
 const _zbr_val = _zbr_rt._zbr_val;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zebra_gt = _zbr_rt._zebra_gt;
@@ -372,7 +373,7 @@ pub fn _zbr_fn_zigLitWrittenWords(code: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/AstWalk.zbr:221
             if ((!binary)) {
 // zbr:selfhost/AstWalk.zbr:222
-                out.append(_zbr_rt._allocator, _intern(code[@intCast(ws)..@intCast(we)])) catch @panic("OOM");
+                out.append(_zbr_rt._allocator, _intern(_zbr_str_slice(code, ws, we))) catch @panic("OOM");
             }
 // zbr:selfhost/AstWalk.zbr:223
             i = we;
@@ -417,9 +418,9 @@ pub fn _zbr_fn_zigLitWrittenWords(code: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/AstWalk.zbr:241
                     if (((_zebra_lt(j, n) and (_zbr_at(code, j) == '=')) and (_zebra_ge((j + 1), n) or (_zbr_at(code, (j + 1)) != '=')))) {
 // zbr:selfhost/AstWalk.zbr:242
-                        if (_zbr_fn_isCompoundAssignOp(code[@intCast(os)..@intCast(j)])) {
+                        if (_zbr_fn_isCompoundAssignOp(_zbr_str_slice(code, os, j))) {
 // zbr:selfhost/AstWalk.zbr:243
-                            out.append(_zbr_rt._allocator, _intern(code[@intCast(start)..@intCast(i)])) catch @panic("OOM");
+                            out.append(_zbr_rt._allocator, _intern(_zbr_str_slice(code, start, i))) catch @panic("OOM");
                         }
                     }
                 }
@@ -500,7 +501,7 @@ pub fn _zbr_fn_zigStmtNeedsSemicolon(code: []const u8) bool {
         return false;
     }
 // zbr:selfhost/AstWalk.zbr:281
-    if (((_zebra_ge(j, 3) and std.mem.eql(u8, t[@intCast((j - 3))..@intCast((j + 1))], "else")) and ((j == 3) or (!_zbr_fn_isZigIdentChar(_zbr_at(t, (j - 4))))))) {
+    if (((_zebra_ge(j, 3) and std.mem.eql(u8, _zbr_str_slice(t, (j - 3), (j + 1)), "else")) and ((j == 3) or (!_zbr_fn_isZigIdentChar(_zbr_at(t, (j - 4))))))) {
 // zbr:selfhost/AstWalk.zbr:282
         return false;
     }
@@ -2424,13 +2425,13 @@ pub const _zbr_ty_ToStrRule = struct {
 // zbr:selfhost/AstWalk.zbr:1256
         if (std.mem.startsWith(u8, k, "t:")) {
 // zbr:selfhost/AstWalk.zbr:1257
-            const key: []const u8 = _str_concat(_str_concat(k[@intCast(2)..@intCast(@as(i64, @intCast(k.len)))], ".", _zbr_rt._allocator), m, _zbr_rt._allocator);
+            const key: []const u8 = _str_concat(_str_concat(_zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), ".", _zbr_rt._allocator), m, _zbr_rt._allocator);
 // zbr:selfhost/AstWalk.zbr:1258
             if (self.bits.contains(key)) {
 // zbr:selfhost/AstWalk.zbr:1259
                 if ((self.bits.get(key).?)) {
 // zbr:selfhost/AstWalk.zbr:1260
-                    self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which changes `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "` (", _zbr_rt._allocator), k[@intCast(2)..@intCast(@as(i64, @intCast(k.len)))], _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), " ", _zbr_rt._allocator), (self.reasons.get(key).?), _zbr_rt._allocator), ")", _zbr_rt._allocator));
+                    self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which changes `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "` (", _zbr_rt._allocator), _zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), " ", _zbr_rt._allocator), (self.reasons.get(key).?), _zbr_rt._allocator), ")", _zbr_rt._allocator));
 // zbr:selfhost/AstWalk.zbr:1261
                     return true;
                 }
@@ -2441,7 +2442,7 @@ pub const _zbr_ty_ToStrRule = struct {
 // zbr:selfhost/AstWalk.zbr:1263
         if (std.mem.startsWith(u8, k, "s:")) {
 // zbr:selfhost/AstWalk.zbr:1264
-            if ((std.mem.indexOf(u8, self.dep_recv, _str_concat(_str_concat(_str_concat(_str_concat(" ", k[@intCast(2)..@intCast(@as(i64, @intCast(k.len)))], _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "+ ", _zbr_rt._allocator)) != null)) {
+            if ((std.mem.indexOf(u8, self.dep_recv, _str_concat(_str_concat(_str_concat(_str_concat(" ", _zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "+ ", _zbr_rt._allocator)) != null)) {
 // zbr:selfhost/AstWalk.zbr:1265
                 self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which may change the struct `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "`", _zbr_rt._allocator));
 // zbr:selfhost/AstWalk.zbr:1266

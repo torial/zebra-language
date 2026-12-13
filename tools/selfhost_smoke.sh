@@ -3259,6 +3259,8 @@ smoke_run_fail test/gh75_slice_negative_trap_test.zbr "slice out of range: [-1..
 smoke_run_fail test/gh75_toint_nan_trap_test.zbr "float conversion out of range: nan does not fit in int"
 smoke_run_fail test/gh75_abs_min_trap_test.zbr "integer overflow: Math.abs(-9223372036854775808) does not fit in int"
 smoke_run_fail test/gh75_appendchar_trap_test.zbr "appendChar: -1 is not a byte (0..255)"
+smoke_run_fail test/gh75_substring_trap_test.zbr "slice out of range: [1..9] (length 3)"
+smoke_run_fail test/gh75_charat_trap_test.zbr "index out of range: -1 (length 3)"
 # BUG-738: `s.hash()` never worked (a checker entry with no codegen arm); refused by name.
 smoke_run test/bug773_builtin_hash_test.zbr "str [-5808556873153909620] [-6615550055289275125] [-3750763034362895579] [true]"
 smoke_run test/bug773_builtin_hash_test.zbr "int [1000385178204227360] [-8289690350564177859] [-8064062821143829734] [true] [true]"

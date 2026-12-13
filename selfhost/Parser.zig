@@ -9,6 +9,7 @@ pub const std_options = _zbr_rt.std_options;
 const _zbr_val = _zbr_rt._zbr_val;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zebra_gt = _zbr_rt._zebra_gt;
@@ -131,9 +132,9 @@ pub fn _zbr_fn_caseOnlyMatch(path: []const u8) []const u8 {
 // zbr:selfhost/Parser.zbr:103
     if (_zebra_ge(cut, 0)) {
 // zbr:selfhost/Parser.zbr:104
-        base = path[@intCast((cut + 1))..@intCast(@as(i64, @intCast(path.len)))];
+        base = _zbr_str_slice(path, (cut + 1), @as(i64, @intCast(path.len)));
 // zbr:selfhost/Parser.zbr:105
-        dir = path[@intCast(0)..@intCast(cut)];
+        dir = _zbr_str_slice(path, 0, cut);
 // zbr:selfhost/Parser.zbr:106
         if (std.mem.eql(u8, dir, "")) {
 // zbr:selfhost/Parser.zbr:107
@@ -554,7 +555,7 @@ pub fn _zbr_fn_useBindName(path: []const u8) []const u8 {
         return path;
     }
 // zbr:selfhost/Parser.zbr:369
-    return path[@intCast((dot + 1))..@intCast(@as(i64, @intCast(path.len)))];
+    return _zbr_str_slice(path, (dot + 1), @as(i64, @intCast(path.len)));
 }
 
 pub const _zbr_ty_PModule = struct {
@@ -2891,7 +2892,7 @@ pub const _zbr_ty_Parser = struct {
 // zbr:selfhost/Parser.zbr:1611
                                                             if (_zebra_ge(@as(i64, @intCast(raw_tag.len)), 2)) {
 // zbr:selfhost/Parser.zbr:1612
-                                                                tag_val = raw_tag[@intCast(1)..@intCast((@as(i64, @intCast(raw_tag.len)) - 1))];
+                                                                tag_val = _zbr_str_slice(raw_tag, 1, (@as(i64, @intCast(raw_tag.len)) - 1));
                                                             }
 // zbr:selfhost/Parser.zbr:1613
                                                             pending_tags.append(_zbr_rt._allocator, _intern(tag_val)) catch @panic("OOM");
@@ -2976,7 +2977,7 @@ pub const _zbr_ty_Parser = struct {
 // zbr:selfhost/Parser.zbr:1648
                                                                     if (_zebra_ge(@as(i64, @intCast(export_raw.len)), 2)) {
 // zbr:selfhost/Parser.zbr:1649
-                                                                        export_raw = export_raw[@intCast(1)..@intCast((@as(i64, @intCast(export_raw.len)) - 1))];
+                                                                        export_raw = _zbr_str_slice(export_raw, 1, (@as(i64, @intCast(export_raw.len)) - 1));
                                                                     }
                                                                 }
 // zbr:selfhost/Parser.zbr:1650
@@ -4110,7 +4111,7 @@ pub const _zbr_ty_Parser = struct {
 // zbr:selfhost/Parser.zbr:2185
                                                 if (_zebra_ge(@as(i64, @intCast(raw_tag.len)), 2)) {
 // zbr:selfhost/Parser.zbr:2186
-                                                    tag_val = raw_tag[@intCast(1)..@intCast((@as(i64, @intCast(raw_tag.len)) - 1))];
+                                                    tag_val = _zbr_str_slice(raw_tag, 1, (@as(i64, @intCast(raw_tag.len)) - 1));
                                                 }
 // zbr:selfhost/Parser.zbr:2187
                                                 pending_tags.append(_zbr_rt._allocator, _intern(tag_val)) catch @panic("OOM");
@@ -4401,7 +4402,7 @@ pub const _zbr_ty_Parser = struct {
 // zbr:selfhost/Parser.zbr:2318
                 if (_zebra_ge(@as(i64, @intCast(raw.len)), 2)) {
 // zbr:selfhost/Parser.zbr:2319
-                    msg = raw[@intCast(1)..@intCast((@as(i64, @intCast(raw.len)) - 1))];
+                    msg = _zbr_str_slice(raw, 1, (@as(i64, @intCast(raw.len)) - 1));
                 }
             }
 // zbr:selfhost/Parser.zbr:2320

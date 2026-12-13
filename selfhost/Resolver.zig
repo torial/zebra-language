@@ -10,6 +10,7 @@ const _prog_alloc = _zbr_rt._prog_alloc;
 const _zbr_val = _zbr_rt._zbr_val;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_gt = _zbr_rt._zebra_gt;
 const _zebra_ge = _zbr_rt._zebra_ge;
@@ -358,7 +359,7 @@ pub const _zbr_ty_Resolver = struct {
 // zbr:selfhost/Resolver.zbr:251
                 const dot: i64 = (if (std.mem.indexOf(u8, src, ".")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/Resolver.zbr:252
-                self.errors.append(_zbr_rt._allocator, _zbr_ty_ResolveError.init(self.fmtErrAt((self.dflt_line.get(src).?), (self.dflt_col.get(src).?), _str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", src[@intCast((dot + 1))..@intCast(@as(i64, @intCast(src.len)))], _zbr_rt._allocator), " of ", _zbr_rt._allocator), src[@intCast(0)..@intCast(dot)], _zbr_rt._allocator), " needs itself: it calls a def whose own default comes back to it, without end (pass an argument somewhere on the way)", _zbr_rt._allocator)))) catch @panic("OOM");
+                self.errors.append(_zbr_rt._allocator, _zbr_ty_ResolveError.init(self.fmtErrAt((self.dflt_line.get(src).?), (self.dflt_col.get(src).?), _str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", _zbr_str_slice(src, (dot + 1), @as(i64, @intCast(src.len))), _zbr_rt._allocator), " of ", _zbr_rt._allocator), _zbr_str_slice(src, 0, dot), _zbr_rt._allocator), " needs itself: it calls a def whose own default comes back to it, without end (pass an argument somewhere on the way)", _zbr_rt._allocator)))) catch @panic("OOM");
             }
         }
     }
@@ -719,7 +720,7 @@ pub const _zbr_ty_Resolver = struct {
 // zbr:selfhost/Resolver.zbr:429
             if (_zebra_ge(bar, 0)) {
 // zbr:selfhost/Resolver.zbr:430
-                tp_name = tp[@intCast(0)..@intCast(bar)];
+                tp_name = _zbr_str_slice(tp, 0, bar);
             }
 // zbr:selfhost/Resolver.zbr:431
             if (self.top_lines.get(_str_concat("type:", tp_name, _zbr_rt._allocator))) |tline| {
@@ -763,7 +764,7 @@ pub const _zbr_ty_Resolver = struct {
 // zbr:selfhost/Resolver.zbr:455
             if (_zebra_ge(bar, 0)) {
 // zbr:selfhost/Resolver.zbr:456
-                tp_name = tp[@intCast(0)..@intCast(bar)];
+                tp_name = _zbr_str_slice(tp, 0, bar);
             }
 // zbr:selfhost/Resolver.zbr:457
             self.class_scope.put(_intern(tp_name), 6) catch @panic("OOM");

@@ -1142,7 +1142,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:609
                 if (std.mem.startsWith(u8, ln, "pub ")) {
 // zbr:selfhost/CodeGenV.zbr:610
-                    ln = ln[@intCast(4)..@intCast(@as(i64, @intCast(ln.len)))];
+                    ln = _zbr_str_slice(ln, 4, @as(i64, @intCast(ln.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:611
                 if (std.mem.startsWith(u8, ln, "fn (")) {
@@ -1151,11 +1151,11 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:613
                     if ((_zebra_gt(close, 4) and _zebra_lt((close + 2), @as(i64, @intCast(ln.len))))) {
 // zbr:selfhost/CodeGenV.zbr:614
-                        const recv: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, ln[@intCast(4)..@intCast(close)], " "); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
+                        const recv: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, _zbr_str_slice(ln, 4, close), " "); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
 // zbr:selfhost/CodeGenV.zbr:615
                         const ty: []const u8 = _zbr_fn_rtBaseType(_zbr_at(recv.items, (@as(i64, @intCast(recv.items.len)) - 1)));
 // zbr:selfhost/CodeGenV.zbr:616
-                        const mname: []const u8 = _zbr_fn_identPrefix(ln[@intCast((close + 2))..@intCast(@as(i64, @intCast(ln.len)))]);
+                        const mname: []const u8 = _zbr_fn_identPrefix(_zbr_str_slice(ln, (close + 2), @as(i64, @intCast(ln.len))));
 // zbr:selfhost/CodeGenV.zbr:617
                         if ((!std.mem.eql(u8, ty, "") and !std.mem.eql(u8, mname, ""))) {
 // zbr:selfhost/CodeGenV.zbr:618
@@ -1168,7 +1168,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:620
                     if (std.mem.startsWith(u8, ln, "fn ")) {
 // zbr:selfhost/CodeGenV.zbr:621
-                        const fname: []const u8 = _zbr_fn_identPrefix(ln[@intCast(3)..@intCast(@as(i64, @intCast(ln.len)))]);
+                        const fname: []const u8 = _zbr_fn_identPrefix(_zbr_str_slice(ln, 3, @as(i64, @intCast(ln.len))));
 // zbr:selfhost/CodeGenV.zbr:622
                         if (!std.mem.eql(u8, fname, "")) {
 // zbr:selfhost/CodeGenV.zbr:623
@@ -1180,7 +1180,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:626
                             if (std.mem.startsWith(u8, ln, kw)) {
 // zbr:selfhost/CodeGenV.zbr:627
-                                const tname: []const u8 = _zbr_fn_identPrefix(ln[@intCast(@as(i64, @intCast(kw.len)))..@intCast(@as(i64, @intCast(ln.len)))]);
+                                const tname: []const u8 = _zbr_fn_identPrefix(_zbr_str_slice(ln, @as(i64, @intCast(kw.len)), @as(i64, @intCast(ln.len))));
 // zbr:selfhost/CodeGenV.zbr:628
                                 if (!std.mem.eql(u8, tname, "")) {
 // zbr:selfhost/CodeGenV.zbr:629
@@ -1210,7 +1210,7 @@ pub const _zbr_ty_VGen = struct {
             return r;
         }
 // zbr:selfhost/CodeGenV.zbr:639
-        const next: []const u8 = r[@intCast(@as(i64, @intCast(name.len)))..@intCast((@as(i64, @intCast(name.len)) + 1))];
+        const next: []const u8 = _zbr_str_slice(r, @as(i64, @intCast(name.len)), (@as(i64, @intCast(name.len)) + 1));
 // zbr:selfhost/CodeGenV.zbr:640
         if ((!std.mem.eql(u8, next, "(") and !std.mem.eql(u8, next, "["))) {
 // zbr:selfhost/CodeGenV.zbr:641
@@ -1253,7 +1253,7 @@ pub const _zbr_ty_VGen = struct {
             return r;
         }
 // zbr:selfhost/CodeGenV.zbr:660
-        const mname: []const u8 = _zbr_fn_identPrefix(r[@intCast((@as(i64, @intCast(obj.len)) + 1))..@intCast(@as(i64, @intCast(r.len)))]);
+        const mname: []const u8 = _zbr_fn_identPrefix(_zbr_str_slice(r, (@as(i64, @intCast(obj.len)) + 1), @as(i64, @intCast(r.len))));
 // zbr:selfhost/CodeGenV.zbr:661
         if (((!std.mem.eql(u8, mname, "") and !std.mem.eql(u8, mname, "str")) and (self.rt_methods.get(_str_concat(_str_concat(base, ".", _zbr_rt._allocator), mname, _zbr_rt._allocator)) == null))) {
 // zbr:selfhost/CodeGenV.zbr:662
@@ -1862,12 +1862,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:960
         if (std.mem.startsWith(u8, t, "?")) {
 // zbr:selfhost/CodeGenV.zbr:961
-            t = t[@intCast(1)..@intCast(@as(i64, @intCast(t.len)))];
+            t = _zbr_str_slice(t, 1, @as(i64, @intCast(t.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:962
         if (std.mem.startsWith(u8, t, "&")) {
 // zbr:selfhost/CodeGenV.zbr:963
-            t = t[@intCast(1)..@intCast(@as(i64, @intCast(t.len)))];
+            t = _zbr_str_slice(t, 1, @as(i64, @intCast(t.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:964
         return ((self.isClassName(t) or self.isStructName(t)) or self.isIfaceName(t));
@@ -2181,7 +2181,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1138
                 if (std.mem.startsWith(u8, s, "?")) {
 // zbr:selfhost/CodeGenV.zbr:1140
-                    const core: []const u8 = s[@intCast(1)..@intCast(@as(i64, @intCast(s.len)))];
+                    const core: []const u8 = _zbr_str_slice(s, 1, @as(i64, @intCast(s.len)));
 // zbr:selfhost/CodeGenV.zbr:1141
                     if ((std.mem.startsWith(u8, core, "&") or self.isUnionName(core))) {
 // zbr:selfhost/CodeGenV.zbr:1142
@@ -2392,7 +2392,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1219
         if (std.mem.startsWith(u8, t, "?")) {
 // zbr:selfhost/CodeGenV.zbr:1220
-            t = t[@intCast(1)..@intCast(@as(i64, @intCast(t.len)))];
+            t = _zbr_str_slice(t, 1, @as(i64, @intCast(t.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:1221
         if (std.mem.eql(u8, t, un)) {
@@ -2514,7 +2514,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1286
         if ((std.mem.startsWith(u8, vt, "?") and _zebra_gt(@as(i64, @intCast(vt.len)), 1))) {
 // zbr:selfhost/CodeGenV.zbr:1287
-            const payload: []const u8 = vt[@intCast(1)..@intCast(@as(i64, @intCast(vt.len)))];
+            const payload: []const u8 = _zbr_str_slice(vt, 1, @as(i64, @intCast(vt.len)));
 // zbr:selfhost/CodeGenV.zbr:1288
             return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("zunwrap_at[", payload, _zbr_rt._allocator), "](zopt_id[", _zbr_rt._allocator), payload, _zbr_rt._allocator), "](", _zbr_rt._allocator), rendered, _zbr_rt._allocator), "), ", _zbr_rt._allocator), self.vStringLit(at), _zbr_rt._allocator), ")", _zbr_rt._allocator);
         }
@@ -2578,7 +2578,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1318
         if (std.mem.startsWith(u8, vt, "?")) {
 // zbr:selfhost/CodeGenV.zbr:1319
-            return self.isIfaceName(vt[@intCast(1)..@intCast(@as(i64, @intCast(vt.len)))]);
+            return self.isIfaceName(_zbr_str_slice(vt, 1, @as(i64, @intCast(vt.len))));
         }
 // zbr:selfhost/CodeGenV.zbr:1320
         return self.isIfaceName(vt);
@@ -2595,7 +2595,7 @@ pub const _zbr_ty_VGen = struct {
             et = self.vTypeOf(e);
         }
 // zbr:selfhost/CodeGenV.zbr:1328
-        return (std.mem.startsWith(u8, et, "&") and self.isClassName(et[@intCast(1)..@intCast(@as(i64, @intCast(et.len)))]));
+        return (std.mem.startsWith(u8, et, "&") and self.isClassName(_zbr_str_slice(et, 1, @as(i64, @intCast(et.len)))));
     }
 
     // zbr:selfhost/CodeGenV.zbr:1334
@@ -2638,12 +2638,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1364
         if (std.mem.startsWith(u8, w, "!")) {
 // zbr:selfhost/CodeGenV.zbr:1365
-            w = w[@intCast(1)..@intCast(@as(i64, @intCast(w.len)))];
+            w = _zbr_str_slice(w, 1, @as(i64, @intCast(w.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:1366
         if (std.mem.startsWith(u8, w, "?")) {
 // zbr:selfhost/CodeGenV.zbr:1367
-            w = w[@intCast(1)..@intCast(@as(i64, @intCast(w.len)))];
+            w = _zbr_str_slice(w, 1, @as(i64, @intCast(w.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:1368
         if ((!self.isIfaceName(w))) {
@@ -2741,7 +2741,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1424
                         if (std.mem.startsWith(u8, pt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:1425
-                            pt = pt[@intCast(1)..@intCast(@as(i64, @intCast(pt.len)))];
+                            pt = _zbr_str_slice(pt, 1, @as(i64, @intCast(pt.len)));
                         }
                     }
 // zbr:selfhost/CodeGenV.zbr:1426
@@ -2901,7 +2901,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1517
                             if (std.mem.startsWith(u8, pt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:1518
-                                pt = pt[@intCast(1)..@intCast(@as(i64, @intCast(pt.len)))];
+                                pt = _zbr_str_slice(pt, 1, @as(i64, @intCast(pt.len)));
                             }
                         }
 // zbr:selfhost/CodeGenV.zbr:1519
@@ -2990,13 +2990,13 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1567
         if ((std.mem.startsWith(u8, vt, "&ZMap[") and std.mem.endsWith(u8, vt, "]"))) {
 // zbr:selfhost/CodeGenV.zbr:1568
-            const inner: []const u8 = vt[@intCast(6)..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+            const inner: []const u8 = _zbr_str_slice(vt, 6, (@as(i64, @intCast(vt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:1569
             const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:1570
             if (_zebra_gt(cut, 0)) {
 // zbr:selfhost/CodeGenV.zbr:1571
-                return inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))];
+                return _zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len)));
             }
 // zbr:selfhost/CodeGenV.zbr:1572
             return "";
@@ -3085,7 +3085,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1616
                 if (std.mem.startsWith(u8, pt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:1617
-                    pt = pt[@intCast(1)..@intCast(@as(i64, @intCast(pt.len)))];
+                    pt = _zbr_str_slice(pt, 1, @as(i64, @intCast(pt.len)));
                 }
             }
 // zbr:selfhost/CodeGenV.zbr:1618
@@ -3425,9 +3425,9 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:1796
             var held = _zbr_new(_ZbrList(_zbr_ty_Decl));
 // zbr:selfhost/CodeGenV.zbr:1797
-            held.append(_zbr_rt._allocator, _zbr_ty_Decl{ .namespace_ = blk_box_4: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "namespace_")) = _zbr_ty_DeclNamespace.init(ns.span, ns.name[@intCast((dot + 1))..@intCast(@as(i64, @intCast(ns.name.len)))], ns.decls); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_4 _bp; } }) catch @panic("OOM");
+            held.append(_zbr_rt._allocator, _zbr_ty_Decl{ .namespace_ = blk_box_4: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "namespace_")) = _zbr_ty_DeclNamespace.init(ns.span, _zbr_str_slice(ns.name, (dot + 1), @as(i64, @intCast(ns.name.len))), ns.decls); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_4 _bp; } }) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:1798
-            self.flattenNamespace(_zbr_ty_DeclNamespace.init(ns.span, ns.name[@intCast(0)..@intCast(dot)], held), parent, parent_path, sees, file, uses, stems, types, out);
+            self.flattenNamespace(_zbr_ty_DeclNamespace.init(ns.span, _zbr_str_slice(ns.name, 0, dot), held), parent, parent_path, sees, file, uses, stems, types, out);
 // zbr:selfhost/CodeGenV.zbr:1799
             return;
         }
@@ -3785,7 +3785,7 @@ pub const _zbr_ty_VGen = struct {
     pub fn checkTypeLetter(self: *_zbr_ty_VGen, kind: []const u8, name: []const u8, v_takes_it: bool, span: _zbr_ty_Span) void {
         @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:1980
-        if ((_zebra_gt(@as(i64, @intCast(name.len)), 0) and (std.mem.indexOf(u8, "abcdefghijklmnopqrstuvwxyz_", name[@intCast(0)..@intCast(1)]) != null))) {
+        if ((_zebra_gt(@as(i64, @intCast(name.len)), 0) and (std.mem.indexOf(u8, "abcdefghijklmnopqrstuvwxyz_", _zbr_str_slice(name, 0, 1)) != null))) {
 // zbr:selfhost/CodeGenV.zbr:1983
             self.refuse(_str_concat(_str_concat(_str_concat(kind, " ", _zbr_rt._allocator), name, _zbr_rt._allocator), ": a type name that does not begin with a capital letter (V takes a type's name only with one: rename it)", _zbr_rt._allocator), span);
 // zbr:selfhost/CodeGenV.zbr:1984
@@ -5292,7 +5292,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:2736
         if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:2737
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:2738
         if (self.iface_impls.get(iface)) |impls| {
@@ -6566,7 +6566,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3348
         if (is_ref) {
 // zbr:selfhost/CodeGenV.zbr:3349
-            name = bt[@intCast(1)..@intCast(@as(i64, @intCast(bt.len)))];
+            name = _zbr_str_slice(bt, 1, @as(i64, @intCast(bt.len)));
 // zbr:selfhost/CodeGenV.zbr:3350
             spread = _str_concat(_str_concat("...(*", base, _zbr_rt._allocator), ")", _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:3351
@@ -6808,7 +6808,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3462
                 if (self.static_decl.get(v.name)) |sdn| {
 // zbr:selfhost/CodeGenV.zbr:3465
-                    self.current_class = _intern(sdn[@intCast(0)..@intCast((if (std.mem.indexOf(u8, sdn, ".")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1)))]);
+                    self.current_class = _intern(_zbr_str_slice(sdn, 0, (if (std.mem.indexOf(u8, sdn, ".")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1))));
 // zbr:selfhost/CodeGenV.zbr:3466
                     if (self.static_ctx.get(v.name)) |sctx| {
 // zbr:selfhost/CodeGenV.zbr:3467
@@ -7002,7 +7002,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3562
                 for (glines.items) |gl| {
 // zbr:selfhost/CodeGenV.zbr:3563
-                    self.global_inits.append(_zbr_rt._allocator, _intern(gl[@intCast(0)..@intCast((@as(i64, @intCast(gl.len)) - 1))])) catch @panic("OOM");
+                    self.global_inits.append(_zbr_rt._allocator, _intern(_zbr_str_slice(gl, 0, (@as(i64, @intCast(gl.len)) - 1)))) catch @panic("OOM");
                 }
 // zbr:selfhost/CodeGenV.zbr:3564
                 self.global_inits.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat(gname, " = ", _zbr_rt._allocator), rhs, _zbr_rt._allocator))) catch @panic("OOM");
@@ -7344,16 +7344,16 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3759
         const pname: []const u8 = _zbr_at(fsig.names.items, i);
 // zbr:selfhost/CodeGenV.zbr:3760
-        if ((std.mem.startsWith(u8, callee, ".") and self.sharedDefaultDiffers(callee[@intCast(1)..@intCast(@as(i64, @intCast(callee.len)))], i))) {
+        if ((std.mem.startsWith(u8, callee, ".") and self.sharedDefaultDiffers(_zbr_str_slice(callee, 1, @as(i64, @intCast(callee.len))), i))) {
 // zbr:selfhost/CodeGenV.zbr:3761
             var owners_txt: []const u8 = "";
 // zbr:selfhost/CodeGenV.zbr:3762
-            if (self.method_owners.get(callee[@intCast(1)..@intCast(@as(i64, @intCast(callee.len)))])) |mo2| {
+            if (self.method_owners.get(_zbr_str_slice(callee, 1, @as(i64, @intCast(callee.len))))) |mo2| {
 // zbr:selfhost/CodeGenV.zbr:3763
                 owners_txt = _zbr_fn_zjoinStr(mo2, ", ");
             }
 // zbr:selfhost/CodeGenV.zbr:3764
-            self.refuseOnce(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", pname, _zbr_rt._allocator), " of the method ", _zbr_rt._allocator), callee[@intCast(1)..@intCast(@as(i64, @intCast(callee.len)))], _zbr_rt._allocator), ": ", _zbr_rt._allocator), owners_txt, _zbr_rt._allocator), " each declare a method of this name, their defaults there are not one literal, and the receiver's type is not known at this call (bind the receiver to a local whose type is written, or pass the argument) (called in ", _zbr_rt._allocator), self.current_file, _zbr_rt._allocator), ")", _zbr_rt._allocator));
+            self.refuseOnce(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", pname, _zbr_rt._allocator), " of the method ", _zbr_rt._allocator), _zbr_str_slice(callee, 1, @as(i64, @intCast(callee.len))), _zbr_rt._allocator), ": ", _zbr_rt._allocator), owners_txt, _zbr_rt._allocator), " each declare a method of this name, their defaults there are not one literal, and the receiver's type is not known at this call (bind the receiver to a local whose type is written, or pass the argument) (called in ", _zbr_rt._allocator), self.current_file, _zbr_rt._allocator), ")", _zbr_rt._allocator));
 // zbr:selfhost/CodeGenV.zbr:3765
             return "0";
         }
@@ -7682,7 +7682,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3929
                 if (std.mem.startsWith(u8, pt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:3930
-                    pt = pt[@intCast(1)..@intCast(@as(i64, @intCast(pt.len)))];
+                    pt = _zbr_str_slice(pt, 1, @as(i64, @intCast(pt.len)));
                 }
             }
 // zbr:selfhost/CodeGenV.zbr:3931
@@ -7708,7 +7708,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3942
         if (std.mem.startsWith(u8, ret, "!?")) {
 // zbr:selfhost/CodeGenV.zbr:3943
-            return _str_concat(_str_concat("!ZOpt[", ret[@intCast(2)..@intCast(@as(i64, @intCast(ret.len)))], _zbr_rt._allocator), "]", _zbr_rt._allocator);
+            return _str_concat(_str_concat("!ZOpt[", _zbr_str_slice(ret, 2, @as(i64, @intCast(ret.len))), _zbr_rt._allocator), "]", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:3944
         return ret;
@@ -7770,17 +7770,17 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3981
         if (std.mem.startsWith(u8, vt, "&ZList[")) {
 // zbr:selfhost/CodeGenV.zbr:3981
-            return _str_concat(_str_concat(" = new_zlist", vt[@intCast(6)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat(" = new_zlist", _zbr_str_slice(vt, 6, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:3982
         if (std.mem.startsWith(u8, vt, "&ZMap[")) {
 // zbr:selfhost/CodeGenV.zbr:3982
-            return _str_concat(_str_concat(" = new_zmap", vt[@intCast(5)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat(" = new_zmap", _zbr_str_slice(vt, 5, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:3983
         if (std.mem.startsWith(u8, vt, "&ZSet[")) {
 // zbr:selfhost/CodeGenV.zbr:3983
-            return _str_concat(_str_concat(" = new_zset", vt[@intCast(5)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat(" = new_zset", _zbr_str_slice(vt, 5, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:3984
         if (std.mem.eql(u8, vt, "&ZStringBuilder")) {
@@ -8198,7 +8198,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4195
                             if (std.mem.startsWith(u8, fpt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:4196
-                                fpt = fpt[@intCast(1)..@intCast(@as(i64, @intCast(fpt.len)))];
+                                fpt = _zbr_str_slice(fpt, 1, @as(i64, @intCast(fpt.len)));
                             }
                         }
 // zbr:selfhost/CodeGenV.zbr:4197
@@ -8542,7 +8542,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4366
                 if (std.mem.startsWith(u8, oinner, "?")) {
 // zbr:selfhost/CodeGenV.zbr:4367
-                    oinner = oinner[@intCast(1)..@intCast(@as(i64, @intCast(oinner.len)))];
+                    oinner = _zbr_str_slice(oinner, 1, @as(i64, @intCast(oinner.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4368
                 self.tmpN = (self.tmpN + 1);
@@ -8579,7 +8579,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4383
                     if ((std.mem.startsWith(u8, lt, "?") and self.isNarrowed(id.name))) {
 // zbr:selfhost/CodeGenV.zbr:4384
-                        return lt[@intCast(1)..@intCast(@as(i64, @intCast(lt.len)))];
+                        return _zbr_str_slice(lt, 1, @as(i64, @intCast(lt.len)));
                     }
 // zbr:selfhost/CodeGenV.zbr:4385
                     return lt;
@@ -8669,7 +8669,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4423
                 if (std.mem.startsWith(u8, ot, "&")) {
 // zbr:selfhost/CodeGenV.zbr:4424
-                    ot = ot[@intCast(1)..@intCast(@as(i64, @intCast(ot.len)))];
+                    ot = _zbr_str_slice(ot, 1, @as(i64, @intCast(ot.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4425
                 if ((std.mem.startsWith(u8, ot, "ZTuple") and _zbr_fn_isDigits(m.member))) {
@@ -8700,7 +8700,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4443
                         if (std.mem.startsWith(u8, own0, "&")) {
 // zbr:selfhost/CodeGenV.zbr:4444
-                            own0 = own0[@intCast(1)..@intCast(@as(i64, @intCast(own0.len)))];
+                            own0 = _zbr_str_slice(own0, 1, @as(i64, @intCast(own0.len)));
                         }
 // zbr:selfhost/CodeGenV.zbr:4445
                         if ((self.isClassName(own0) or self.isStructName(own0))) {
@@ -8730,7 +8730,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4458
                         if (std.mem.startsWith(u8, rown, "&")) {
 // zbr:selfhost/CodeGenV.zbr:4459
-                            rown = rown[@intCast(1)..@intCast(@as(i64, @intCast(rown.len)))];
+                            rown = _zbr_str_slice(rown, 1, @as(i64, @intCast(rown.len)));
                         }
 // zbr:selfhost/CodeGenV.zbr:4460
                         if (!std.mem.eql(u8, rown, "")) {
@@ -9030,7 +9030,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4585
                         if ((std.mem.startsWith(u8, ot, "chan ") and ((std.mem.eql(u8, cm.member, "recv") or std.mem.eql(u8, cm.member, "tryRecv")) or std.mem.eql(u8, cm.member, "recvTimeout")))) {
 // zbr:selfhost/CodeGenV.zbr:4586
-                            return _str_concat("?", ot[@intCast(5)..@intCast(@as(i64, @intCast(ot.len)))], _zbr_rt._allocator);
+                            return _str_concat("?", _zbr_str_slice(ot, 5, @as(i64, @intCast(ot.len))), _zbr_rt._allocator);
                         }
 // zbr:selfhost/CodeGenV.zbr:4587
                         if (std.mem.startsWith(u8, ot, "&ZAtomic[")) {
@@ -9042,19 +9042,19 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4590
                             if ((((std.mem.eql(u8, cm.member, "load") or std.mem.eql(u8, cm.member, "swap")) or std.mem.eql(u8, cm.member, "add")) or std.mem.eql(u8, cm.member, "sub"))) {
 // zbr:selfhost/CodeGenV.zbr:4591
-                                return ot[@intCast(9)..@intCast((@as(i64, @intCast(ot.len)) - 1))];
+                                return _zbr_str_slice(ot, 9, (@as(i64, @intCast(ot.len)) - 1));
                             }
                         }
 // zbr:selfhost/CodeGenV.zbr:4592
                         if ((((std.mem.eql(u8, cm.member, "get") or std.mem.eql(u8, cm.member, "fetch")) and (@as(i64, @intCast(c.args.items.len)) == 1)) and std.mem.startsWith(u8, ot, "&ZMap["))) {
 // zbr:selfhost/CodeGenV.zbr:4594
-                            const inner: []const u8 = ot[@intCast(6)..@intCast((@as(i64, @intCast(ot.len)) - 1))];
+                            const inner: []const u8 = _zbr_str_slice(ot, 6, (@as(i64, @intCast(ot.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:4595
                             const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:4596
                             if (_zebra_gt(cut, 0)) {
 // zbr:selfhost/CodeGenV.zbr:4597
-                                const vt: []const u8 = inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))];
+                                const vt: []const u8 = _zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len)));
 // zbr:selfhost/CodeGenV.zbr:4598
                                 if (std.mem.eql(u8, cm.member, "get")) {
 // zbr:selfhost/CodeGenV.zbr:4599
@@ -9101,12 +9101,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4618
                             if ((std.mem.eql(u8, cm.member, "items") and std.mem.startsWith(u8, ot, "&ZSet["))) {
 // zbr:selfhost/CodeGenV.zbr:4619
-                                return _str_concat(_str_concat("&ZList[", ot[@intCast(6)..@intCast((@as(i64, @intCast(ot.len)) - 1))], _zbr_rt._allocator), "]", _zbr_rt._allocator);
+                                return _str_concat(_str_concat("&ZList[", _zbr_str_slice(ot, 6, (@as(i64, @intCast(ot.len)) - 1)), _zbr_rt._allocator), "]", _zbr_rt._allocator);
                             }
 // zbr:selfhost/CodeGenV.zbr:4620
                             if (((std.mem.eql(u8, cm.member, "keys") or std.mem.eql(u8, cm.member, "values")) and std.mem.startsWith(u8, ot, "&ZMap["))) {
 // zbr:selfhost/CodeGenV.zbr:4621
-                                const inner: []const u8 = ot[@intCast(6)..@intCast((@as(i64, @intCast(ot.len)) - 1))];
+                                const inner: []const u8 = _zbr_str_slice(ot, 6, (@as(i64, @intCast(ot.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:4622
                                 const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:4623
@@ -9114,10 +9114,10 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4624
                                     if (std.mem.eql(u8, cm.member, "keys")) {
 // zbr:selfhost/CodeGenV.zbr:4625
-                                        return _str_concat(_str_concat("&ZList[", inner[@intCast(0)..@intCast(cut)], _zbr_rt._allocator), "]", _zbr_rt._allocator);
+                                        return _str_concat(_str_concat("&ZList[", _zbr_str_slice(inner, 0, cut), _zbr_rt._allocator), "]", _zbr_rt._allocator);
                                     }
 // zbr:selfhost/CodeGenV.zbr:4626
-                                    return _str_concat(_str_concat("&ZList[", inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))], _zbr_rt._allocator), "]", _zbr_rt._allocator);
+                                    return _str_concat(_str_concat("&ZList[", _zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len))), _zbr_rt._allocator), "]", _zbr_rt._allocator);
                                 }
                             }
                         }
@@ -9147,7 +9147,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4640
                 if (std.mem.startsWith(u8, tt, "!")) {
 // zbr:selfhost/CodeGenV.zbr:4641
-                    return tt[@intCast(1)..@intCast(@as(i64, @intCast(tt.len)))];
+                    return _zbr_str_slice(tt, 1, @as(i64, @intCast(tt.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4642
                 return tt;
@@ -9227,7 +9227,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4675
                 if (std.mem.startsWith(u8, oet, "?")) {
 // zbr:selfhost/CodeGenV.zbr:4676
-                    return oet[@intCast(1)..@intCast(@as(i64, @intCast(oet.len)))];
+                    return _zbr_str_slice(oet, 1, @as(i64, @intCast(oet.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4677
                 return oet;
@@ -9239,7 +9239,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4680
                 if (std.mem.startsWith(u8, cet, "!")) {
 // zbr:selfhost/CodeGenV.zbr:4681
-                    return cet[@intCast(1)..@intCast(@as(i64, @intCast(cet.len)))];
+                    return _zbr_str_slice(cet, 1, @as(i64, @intCast(cet.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4682
                 return cet;
@@ -9251,7 +9251,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4685
                 if (std.mem.startsWith(u8, it, "?")) {
 // zbr:selfhost/CodeGenV.zbr:4686
-                    return it[@intCast(1)..@intCast(@as(i64, @intCast(it.len)))];
+                    return _zbr_str_slice(it, 1, @as(i64, @intCast(it.len)));
                 }
 // zbr:selfhost/CodeGenV.zbr:4687
                 return it;
@@ -9556,7 +9556,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4826
         if ((std.mem.startsWith(u8, vt, "&ZList[") and std.mem.endsWith(u8, vt, "]"))) {
 // zbr:selfhost/CodeGenV.zbr:4827
-            return vt[@intCast(7)..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+            return _zbr_str_slice(vt, 7, (@as(i64, @intCast(vt.len)) - 1));
         }
 // zbr:selfhost/CodeGenV.zbr:4828
         return "";
@@ -10077,7 +10077,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5085
         if (std.mem.startsWith(u8, t, "?")) {
 // zbr:selfhost/CodeGenV.zbr:5086
-            t = t[@intCast(1)..@intCast(@as(i64, @intCast(t.len)))];
+            t = _zbr_str_slice(t, 1, @as(i64, @intCast(t.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:5087
         if (std.mem.startsWith(u8, t, "&")) {
@@ -10277,7 +10277,7 @@ pub const _zbr_ty_VGen = struct {
                                                 self.arith_unchecked = (self.arith_unchecked + 1);
                                             }
 // zbr:selfhost/CodeGenV.zbr:5191
-                                            arhs = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(aobj, ".at(", _zbr_rt._allocator), aidx, _zbr_rt._allocator), ") ", _zbr_rt._allocator), aop[@intCast(0)..@intCast((@as(i64, @intCast(aop.len)) - 1))], _zbr_rt._allocator), " ", _zbr_rt._allocator), arhs, _zbr_rt._allocator);
+                                            arhs = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(aobj, ".at(", _zbr_rt._allocator), aidx, _zbr_rt._allocator), ") ", _zbr_rt._allocator), _zbr_str_slice(aop, 0, (@as(i64, @intCast(aop.len)) - 1)), _zbr_rt._allocator), " ", _zbr_rt._allocator), arhs, _zbr_rt._allocator);
                                         }
                                     }
                                 }
@@ -10350,7 +10350,7 @@ pub const _zbr_ty_VGen = struct {
                                     }
                                 } else {
 // zbr:selfhost/CodeGenV.zbr:5230
-                                    if (((((!_zbr_fn_isPlainPlace(a.target.*)) and std.mem.startsWith(u8, tmt, "&")) and self.isClassName(tmt[@intCast(1)..@intCast(@as(i64, @intCast(tmt.len)))])) and (!_zbr_fn_isDigits(tm.member)))) {
+                                    if (((((!_zbr_fn_isPlainPlace(a.target.*)) and std.mem.startsWith(u8, tmt, "&")) and self.isClassName(_zbr_str_slice(tmt, 1, @as(i64, @intCast(tmt.len))))) and (!_zbr_fn_isDigits(tm.member)))) {
 // zbr:selfhost/CodeGenV.zbr:5231
                                         tg_m = self.seqOpenRecv(self.exprStr(tm.object.*), tm.object.*);
 // zbr:selfhost/CodeGenV.zbr:5232
@@ -10519,7 +10519,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5314
                                         const aop2: []const u8 = _zbr_fn_assignOpV(a.op);
 // zbr:selfhost/CodeGenV.zbr:5315
-                                        self.line(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(tgt, " = ", _zbr_rt._allocator), tread, _zbr_rt._allocator), " ", _zbr_rt._allocator), aop2[@intCast(0)..@intCast((@as(i64, @intCast(aop2.len)) - 1))], _zbr_rt._allocator), " (", _zbr_rt._allocator), rhs, _zbr_rt._allocator), ")", _zbr_rt._allocator));
+                                        self.line(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(tgt, " = ", _zbr_rt._allocator), tread, _zbr_rt._allocator), " ", _zbr_rt._allocator), _zbr_str_slice(aop2, 0, (@as(i64, @intCast(aop2.len)) - 1)), _zbr_rt._allocator), " (", _zbr_rt._allocator), rhs, _zbr_rt._allocator), ")", _zbr_rt._allocator));
                                     } else {
 // zbr:selfhost/CodeGenV.zbr:5317
                                         self.line(_str_concat(_str_concat(_str_concat(_str_concat(tgt, " ", _zbr_rt._allocator), _zbr_fn_assignOpV(a.op), _zbr_rt._allocator), " ", _zbr_rt._allocator), rhs, _zbr_rt._allocator));
@@ -10700,7 +10700,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5410
                     if (std.mem.startsWith(u8, self.current_ret, "!?")) {
 // zbr:selfhost/CodeGenV.zbr:5412
-                        const wt: []const u8 = self.current_ret[@intCast(2)..@intCast(@as(i64, @intCast(self.current_ret.len)))];
+                        const wt: []const u8 = _zbr_str_slice(self.current_ret, 2, @as(i64, @intCast(self.current_ret.len)));
 // zbr:selfhost/CodeGenV.zbr:5413
                         if (_zbr_fn_isNilLit(rv)) {
 // zbr:selfhost/CodeGenV.zbr:5414
@@ -10721,12 +10721,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5423
                         if (std.mem.startsWith(u8, fret, "!")) {
 // zbr:selfhost/CodeGenV.zbr:5424
-                            fret = fret[@intCast(1)..@intCast(@as(i64, @intCast(fret.len)))];
+                            fret = _zbr_str_slice(fret, 1, @as(i64, @intCast(fret.len)));
                         }
 // zbr:selfhost/CodeGenV.zbr:5425
                         if (std.mem.startsWith(u8, fret, "?")) {
 // zbr:selfhost/CodeGenV.zbr:5426
-                            fret = fret[@intCast(1)..@intCast(@as(i64, @intCast(fret.len)))];
+                            fret = _zbr_str_slice(fret, 1, @as(i64, @intCast(fret.len)));
                         }
 // zbr:selfhost/CodeGenV.zbr:5427
                         if (_zbr_fn_vIsFloat(fret)) {
@@ -11504,7 +11504,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5832
             if ((_zbr_fn_isUntypedListLit(ie) and std.mem.startsWith(u8, tname, "&ZList["))) {
 // zbr:selfhost/CodeGenV.zbr:5834
-                rhs = self.listLitWith(ie, tname[@intCast(7)..@intCast((@as(i64, @intCast(tname.len)) - 1))]);
+                rhs = self.listLitWith(ie, _zbr_str_slice(tname, 7, (@as(i64, @intCast(tname.len)) - 1)));
             } else {
 // zbr:selfhost/CodeGenV.zbr:5835
                 if ((_zbr_fn_isBareCtor(ie) and !std.mem.eql(u8, tname, ""))) {
@@ -11516,7 +11516,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5839
                     if (std.mem.startsWith(u8, tn0, "?")) {
 // zbr:selfhost/CodeGenV.zbr:5840
-                        tn0 = tn0[@intCast(1)..@intCast(@as(i64, @intCast(tn0.len)))];
+                        tn0 = _zbr_str_slice(tn0, 1, @as(i64, @intCast(tn0.len)));
                     }
 // zbr:selfhost/CodeGenV.zbr:5841
                     const decl_iface: bool = self.isIfaceName(tn0);
@@ -11588,7 +11588,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5879
                     if ((!std.mem.eql(u8, iet, "") or _zbr_fn_isIntLit(ie))) {
 // zbr:selfhost/CodeGenV.zbr:5880
-                        tname = tname[@intCast(1)..@intCast(@as(i64, @intCast(tname.len)))];
+                        tname = _zbr_str_slice(tname, 1, @as(i64, @intCast(tname.len)));
                     } else {
 // zbr:selfhost/CodeGenV.zbr:5882
                         opt_untyped = true;
@@ -11655,7 +11655,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5908
             if (opt_untyped) {
 // zbr:selfhost/CodeGenV.zbr:5909
-                rhs = _str_concat(_str_concat(_str_concat(_str_concat("zopt_id[", opt_decl[@intCast(1)..@intCast(@as(i64, @intCast(opt_decl.len)))], _zbr_rt._allocator), "](", _zbr_rt._allocator), rhs, _zbr_rt._allocator), ")", _zbr_rt._allocator);
+                rhs = _str_concat(_str_concat(_str_concat(_str_concat("zopt_id[", _zbr_str_slice(opt_decl, 1, @as(i64, @intCast(opt_decl.len))), _zbr_rt._allocator), "](", _zbr_rt._allocator), rhs, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             } else {
 // zbr:selfhost/CodeGenV.zbr:5910
                 if (!std.mem.eql(u8, opt_decl, "")) {
@@ -11747,17 +11747,17 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5944
         if (std.mem.startsWith(u8, vt, "&ZList[")) {
 // zbr:selfhost/CodeGenV.zbr:5944
-            return _str_concat(_str_concat("new_zlist", vt[@intCast(6)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat("new_zlist", _zbr_str_slice(vt, 6, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:5945
         if (std.mem.startsWith(u8, vt, "&ZMap[")) {
 // zbr:selfhost/CodeGenV.zbr:5945
-            return _str_concat(_str_concat("new_zmap", vt[@intCast(5)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat("new_zmap", _zbr_str_slice(vt, 5, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:5946
         if (std.mem.startsWith(u8, vt, "&ZSet[")) {
 // zbr:selfhost/CodeGenV.zbr:5946
-            return _str_concat(_str_concat("new_zset", vt[@intCast(5)..@intCast(@as(i64, @intCast(vt.len)))], _zbr_rt._allocator), "()", _zbr_rt._allocator);
+            return _str_concat(_str_concat("new_zset", _zbr_str_slice(vt, 5, @as(i64, @intCast(vt.len))), _zbr_rt._allocator), "()", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:5947
         if (std.mem.eql(u8, vt, "&ZStringBuilder")) {
@@ -11772,7 +11772,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5949
         if (std.mem.startsWith(u8, vt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:5949
-            return _str_concat(vt[@intCast(1)..@intCast(@as(i64, @intCast(vt.len)))], "{}", _zbr_rt._allocator);
+            return _str_concat(_zbr_str_slice(vt, 1, @as(i64, @intCast(vt.len))), "{}", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:5950
         return _str_concat(vt, "{}", _zbr_rt._allocator);
@@ -12048,7 +12048,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6088
                 if (std.mem.startsWith(u8, ct, "?")) {
 // zbr:selfhost/CodeGenV.zbr:6089
-                    const inner: []const u8 = ct[@intCast(1)..@intCast(@as(i64, @intCast(ct.len)))];
+                    const inner: []const u8 = _zbr_str_slice(ct, 1, @as(i64, @intCast(ct.len)));
 // zbr:selfhost/CodeGenV.zbr:6090
                     self.local_types.put(_intern(cap), _intern(inner)) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:6091
@@ -12152,15 +12152,15 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6140
             if (std.mem.startsWith(u8, mt, "&ZMap[")) {
 // zbr:selfhost/CodeGenV.zbr:6141
-                const inner: []const u8 = mt[@intCast(6)..@intCast((@as(i64, @intCast(mt.len)) - 1))];
+                const inner: []const u8 = _zbr_str_slice(mt, 6, (@as(i64, @intCast(mt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:6142
                 const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:6143
                 if (_zebra_gt(cut, 0)) {
 // zbr:selfhost/CodeGenV.zbr:6144
-                    self.local_types.put(_intern(kname), _intern(inner[@intCast(0)..@intCast(cut)])) catch @panic("OOM");
+                    self.local_types.put(_intern(kname), _intern(_zbr_str_slice(inner, 0, cut))) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:6145
-                    self.local_types.put(_intern(vname), _intern(inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))])) catch @panic("OOM");
+                    self.local_types.put(_intern(vname), _intern(_zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len))))) catch @panic("OOM");
                 }
             }
 // zbr:selfhost/CodeGenV.zbr:6146
@@ -12438,7 +12438,7 @@ pub const _zbr_ty_VGen = struct {
             return false;
         }
 // zbr:selfhost/CodeGenV.zbr:6292
-        const inner: []const u8 = vt[@intCast(1)..@intCast(@as(i64, @intCast(vt.len)))];
+        const inner: []const u8 = _zbr_str_slice(vt, 1, @as(i64, @intCast(vt.len)));
 // zbr:selfhost/CodeGenV.zbr:6293
         return ((((((((((std.mem.eql(u8, inner, "string") or std.mem.eql(u8, inner, "rune")) or (_zbr_fn_vIntKind(inner) != 0)) or std.mem.eql(u8, inner, "byte")) or std.mem.eql(u8, inner, "bool")) or std.mem.eql(u8, inner, "f64")) or std.mem.eql(u8, inner, "f32")) or std.mem.eql(u8, inner, "&ZJson")) or self.isContainerType(inner)) or self.isShownType(inner)) or self.isEnumName(inner));
     }
@@ -12451,7 +12451,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6299
         if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:6300
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6301
         return (!std.mem.eql(u8, bare, "") and (self.isClassName(bare) or self.isStructName(bare)));
@@ -12465,7 +12465,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6309
         if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:6310
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6311
         if ((self.own_tostring.get(bare) != null)) {
@@ -12505,7 +12505,7 @@ pub const _zbr_ty_VGen = struct {
             return _str_concat(_str_concat(_str_concat(_str_concat("zshow_list(", rendered, _zbr_rt._allocator), ", ", _zbr_rt._allocator), self.showFn(self.elemOf(vt), true), _zbr_rt._allocator), ")", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:6338
-        const inner: []const u8 = vt[@intCast(6)..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+        const inner: []const u8 = _zbr_str_slice(vt, 6, (@as(i64, @intCast(vt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:6339
         if (std.mem.startsWith(u8, vt, "&ZSet[")) {
 // zbr:selfhost/CodeGenV.zbr:6340
@@ -12521,7 +12521,7 @@ pub const _zbr_ty_VGen = struct {
             return "zshow_raw_str('')";
         }
 // zbr:selfhost/CodeGenV.zbr:6346
-        return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("zshow_map(", rendered, _zbr_rt._allocator), ", ", _zbr_rt._allocator), self.showFn(inner[@intCast(0)..@intCast(cut)], false), _zbr_rt._allocator), ", ", _zbr_rt._allocator), self.showFn(inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))], true), _zbr_rt._allocator), ")", _zbr_rt._allocator);
+        return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("zshow_map(", rendered, _zbr_rt._allocator), ", ", _zbr_rt._allocator), self.showFn(_zbr_str_slice(inner, 0, cut), false), _zbr_rt._allocator), ", ", _zbr_rt._allocator), self.showFn(_zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len))), true), _zbr_rt._allocator), ")", _zbr_rt._allocator);
     }
 
     // zbr:selfhost/CodeGenV.zbr:6355
@@ -12610,7 +12610,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6386
             if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:6387
-                bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+                bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
             }
 // zbr:selfhost/CodeGenV.zbr:6388
             const cat: i64 = self.reserveShow(key);
@@ -12667,7 +12667,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6418
             const oat: i64 = self.reserveShow(key);
 // zbr:selfhost/CodeGenV.zbr:6419
-            const inner_fn: []const u8 = self.showFn(et[@intCast(1)..@intCast(@as(i64, @intCast(et.len)))], quoted);
+            const inner_fn: []const u8 = self.showFn(_zbr_str_slice(et, 1, @as(i64, @intCast(et.len))), quoted);
 // zbr:selfhost/CodeGenV.zbr:6420
             _zbr_set(self.show_helpers.items, oat, _intern(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("fn zshow_h", _zbr_show(oat), _zbr_rt._allocator), "(zr_e ", _zbr_rt._allocator), et, _zbr_rt._allocator), ") string {\n\tif zr_v := zr_e {\n\t\treturn ", _zbr_rt._allocator), inner_fn, _zbr_rt._allocator), "(zr_v)\n\t}\n\treturn 'nil'\n}\n", _zbr_rt._allocator)));
 // zbr:selfhost/CodeGenV.zbr:6421
@@ -12699,12 +12699,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6448
         if (std.mem.startsWith(u8, bare, "?")) {
 // zbr:selfhost/CodeGenV.zbr:6449
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6450
         if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:6451
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6452
         if (std.mem.eql(u8, bare, "")) {
@@ -12790,14 +12790,14 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6492
         if (std.mem.startsWith(u8, lb, "?")) {
 // zbr:selfhost/CodeGenV.zbr:6493
-            lb = lb[@intCast(1)..@intCast(@as(i64, @intCast(lb.len)))];
+            lb = _zbr_str_slice(lb, 1, @as(i64, @intCast(lb.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6494
         var rb: []const u8 = rt;
 // zbr:selfhost/CodeGenV.zbr:6495
         if (std.mem.startsWith(u8, rb, "?")) {
 // zbr:selfhost/CodeGenV.zbr:6496
-            rb = rb[@intCast(1)..@intCast(@as(i64, @intCast(rb.len)))];
+            rb = _zbr_str_slice(rb, 1, @as(i64, @intCast(rb.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6497
         var base: []const u8 = lb;
@@ -12884,12 +12884,12 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6544
         if (std.mem.startsWith(u8, bare, "&")) {
 // zbr:selfhost/CodeGenV.zbr:6545
-            bare = bare[@intCast(1)..@intCast(@as(i64, @intCast(bare.len)))];
+            bare = _zbr_str_slice(bare, 1, @as(i64, @intCast(bare.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:6546
         if ((std.mem.startsWith(u8, vt, "?") and _zebra_gt(@as(i64, @intCast(vt.len)), 1))) {
 // zbr:selfhost/CodeGenV.zbr:6547
-            body = _str_concat(_str_concat("\treturn zopt_eq_by(zr_a, zr_b, ", self.eqFn(vt[@intCast(1)..@intCast(@as(i64, @intCast(vt.len)))]), _zbr_rt._allocator), ")\n", _zbr_rt._allocator);
+            body = _str_concat(_str_concat("\treturn zopt_eq_by(zr_a, zr_b, ", self.eqFn(_zbr_str_slice(vt, 1, @as(i64, @intCast(vt.len)))), _zbr_rt._allocator), ")\n", _zbr_rt._allocator);
         } else {
 // zbr:selfhost/CodeGenV.zbr:6548
             if (std.mem.startsWith(u8, vt, "&ZList[")) {
@@ -12904,13 +12904,13 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6552
                     if (std.mem.startsWith(u8, vt, "&ZMap[")) {
 // zbr:selfhost/CodeGenV.zbr:6554
-                        const inner: []const u8 = vt[@intCast(6)..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+                        const inner: []const u8 = _zbr_str_slice(vt, 6, (@as(i64, @intCast(vt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:6555
                         const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:6556
                         if (_zebra_gt(cut, 0)) {
 // zbr:selfhost/CodeGenV.zbr:6557
-                            body = _str_concat(_str_concat("\treturn zmap_eq_by(zr_a, zr_b, ", self.eqFn(inner[@intCast((cut + 2))..@intCast(@as(i64, @intCast(inner.len)))]), _zbr_rt._allocator), ")\n", _zbr_rt._allocator);
+                            body = _str_concat(_str_concat("\treturn zmap_eq_by(zr_a, zr_b, ", self.eqFn(_zbr_str_slice(inner, (cut + 2), @as(i64, @intCast(inner.len)))), _zbr_rt._allocator), ")\n", _zbr_rt._allocator);
                         } else {
 // zbr:selfhost/CodeGenV.zbr:6559
                             self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("`==` on a map whose V type is not understood (", vt, _zbr_rt._allocator), ")", _zbr_rt._allocator))) catch @panic("OOM");
@@ -13604,7 +13604,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6890
                 if (!std.mem.eql(u8, bt, "")) {
 // zbr:selfhost/CodeGenV.zbr:6891
-                    self.local_types.put(_intern(tmp), _intern(bt[@intCast(1)..@intCast(@as(i64, @intCast(bt.len)))])) catch @panic("OOM");
+                    self.local_types.put(_intern(tmp), _intern(_zbr_str_slice(bt, 1, @as(i64, @intCast(bt.len))))) catch @panic("OOM");
                 }
 // zbr:selfhost/CodeGenV.zbr:6892
                 const tmem = _zbr_ty_ExprMember.init(oc.span, _bx0: { const _bv = _zbr_ty_Expr{ .ident = _zbr_ty_ExprIdent.init(oc.span, tmp) }; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }, oc.member);
@@ -13698,7 +13698,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6947
                 if ((std.mem.startsWith(u8, cxt, "!?") and (!_zbr_fn_isNilLit(c.fallback.*)))) {
 // zbr:selfhost/CodeGenV.zbr:6948
-                    const inner: []const u8 = cxt[@intCast(2)..@intCast(@as(i64, @intCast(cxt.len)))];
+                    const inner: []const u8 = _zbr_str_slice(cxt, 2, @as(i64, @intCast(cxt.len)));
 // zbr:selfhost/CodeGenV.zbr:6949
                     var bind: []const u8 = "";
 // zbr:selfhost/CodeGenV.zbr:6950
@@ -13771,11 +13771,11 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:6989
                     if ((std.mem.startsWith(u8, crt, "!") and (!self.in_cond))) {
 // zbr:selfhost/CodeGenV.zbr:6990
-                        var cot: []const u8 = _str_concat("?", crt[@intCast(1)..@intCast(@as(i64, @intCast(crt.len)))], _zbr_rt._allocator);
+                        var cot: []const u8 = _str_concat("?", _zbr_str_slice(crt, 1, @as(i64, @intCast(crt.len))), _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:6991
                         if (nilable) {
 // zbr:selfhost/CodeGenV.zbr:6992
-                            cot = crt[@intCast(1)..@intCast(@as(i64, @intCast(crt.len)))];
+                            cot = _zbr_str_slice(crt, 1, @as(i64, @intCast(crt.len)));
                         }
 // zbr:selfhost/CodeGenV.zbr:6993
                         self.line(_str_concat(_str_concat(_str_concat(_str_concat("mut ", zr, _zbr_rt._allocator), " := ", _zbr_rt._allocator), cot, _zbr_rt._allocator), "(none)", _zbr_rt._allocator));
@@ -13830,23 +13830,23 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7020
         if ((((std.mem.startsWith(u8, inner, "c'") and std.mem.endsWith(u8, inner, "'")) or (std.mem.startsWith(u8, inner, "c\"") and std.mem.endsWith(u8, inner, "\""))) and _zebra_ge(@as(i64, @intCast(inner.len)), 3))) {
 // zbr:selfhost/CodeGenV.zbr:7021
-            inner = inner[@intCast(2)..@intCast((@as(i64, @intCast(inner.len)) - 1))];
+            inner = _zbr_str_slice(inner, 2, (@as(i64, @intCast(inner.len)) - 1));
         } else {
 // zbr:selfhost/CodeGenV.zbr:7022
             if (((std.mem.startsWith(u8, inner, "'") and std.mem.endsWith(u8, inner, "'")) and _zebra_ge(@as(i64, @intCast(inner.len)), 2))) {
 // zbr:selfhost/CodeGenV.zbr:7023
-                inner = inner[@intCast(1)..@intCast((@as(i64, @intCast(inner.len)) - 1))];
+                inner = _zbr_str_slice(inner, 1, (@as(i64, @intCast(inner.len)) - 1));
             }
         }
 // zbr:selfhost/CodeGenV.zbr:7024
         if ((std.mem.startsWith(u8, inner, "\\u{") and std.mem.endsWith(u8, inner, "}"))) {
 // zbr:selfhost/CodeGenV.zbr:7025
-            return _str_concat(_str_concat("rune(0x", inner[@intCast(3)..@intCast((@as(i64, @intCast(inner.len)) - 1))], _zbr_rt._allocator), ")", _zbr_rt._allocator);
+            return _str_concat(_str_concat("rune(0x", _zbr_str_slice(inner, 3, (@as(i64, @intCast(inner.len)) - 1)), _zbr_rt._allocator), ")", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:7026
         if ((std.mem.startsWith(u8, inner, "\\x") and (@as(i64, @intCast(inner.len)) == 4))) {
 // zbr:selfhost/CodeGenV.zbr:7027
-            return _str_concat(_str_concat("rune(0x", inner[@intCast(2)..@intCast(4)], _zbr_rt._allocator), ")", _zbr_rt._allocator);
+            return _str_concat(_str_concat("rune(0x", _zbr_str_slice(inner, 2, 4), _zbr_rt._allocator), ")", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:7028
         if (std.mem.eql(u8, inner, "\\0")) {
@@ -14111,7 +14111,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7180
         if (std.mem.startsWith(u8, content, "\n")) {
 // zbr:selfhost/CodeGenV.zbr:7181
-            content = content[@intCast(1)..@intCast(@as(i64, @intCast(content.len)))];
+            content = _zbr_str_slice(content, 1, @as(i64, @intCast(content.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:7182
         return self.vLiteralText(content);
@@ -14147,7 +14147,7 @@ pub const _zbr_ty_VGen = struct {
                         out = _str_concat(out, "\\$", _zbr_rt._allocator);
                     } else {
 // zbr:selfhost/CodeGenV.zbr:7199
-                        out = _str_concat(out, text[@intCast(i)..@intCast((i + 1))], _zbr_rt._allocator);
+                        out = _str_concat(out, _zbr_str_slice(text, i, (i + 1)), _zbr_rt._allocator);
                     }
                 }
             }
@@ -14203,18 +14203,18 @@ pub const _zbr_ty_VGen = struct {
                                     close = (close + 1);
                                 }
 // zbr:selfhost/CodeGenV.zbr:7229
-                                const hex: []const u8 = text[@intCast((i + 3))..@intCast(close)];
+                                const hex: []const u8 = _zbr_str_slice(text, (i + 3), close);
 // zbr:selfhost/CodeGenV.zbr:7230
                                 if (((_zebra_lt(close, n) and _zebra_ge(@as(i64, @intCast(hex.len)), 1)) and _zebra_le(@as(i64, @intCast(hex.len)), 4))) {
 // zbr:selfhost/CodeGenV.zbr:7231
-                                    out = _str_concat(_str_concat(_str_concat(out, "\\u", _zbr_rt._allocator), "0000"[@intCast(0)..@intCast((4 - @as(i64, @intCast(hex.len))))], _zbr_rt._allocator), hex, _zbr_rt._allocator);
+                                    out = _str_concat(_str_concat(_str_concat(out, "\\u", _zbr_rt._allocator), _zbr_str_slice("0000", 0, (4 - @as(i64, @intCast(hex.len)))), _zbr_rt._allocator), hex, _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:7232
                                     step = ((close + 1) - i);
                                 } else {
 // zbr:selfhost/CodeGenV.zbr:7233
                                     if (((_zebra_lt(close, n) and _zebra_ge(@as(i64, @intCast(hex.len)), 5)) and _zebra_le(@as(i64, @intCast(hex.len)), 8))) {
 // zbr:selfhost/CodeGenV.zbr:7234
-                                        out = _str_concat(_str_concat(_str_concat(out, "\\U", _zbr_rt._allocator), "00000000"[@intCast(0)..@intCast((8 - @as(i64, @intCast(hex.len))))], _zbr_rt._allocator), hex, _zbr_rt._allocator);
+                                        out = _str_concat(_str_concat(_str_concat(out, "\\U", _zbr_rt._allocator), _zbr_str_slice("00000000", 0, (8 - @as(i64, @intCast(hex.len)))), _zbr_rt._allocator), hex, _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:7235
                                         step = ((close + 1) - i);
                                     } else {
@@ -14224,7 +14224,7 @@ pub const _zbr_ty_VGen = struct {
                                 }
                             } else {
 // zbr:selfhost/CodeGenV.zbr:7239
-                                out = _str_concat(_str_concat(out, "\\", _zbr_rt._allocator), text[@intCast((i + 1))..@intCast((i + 2))], _zbr_rt._allocator);
+                                out = _str_concat(_str_concat(out, "\\", _zbr_rt._allocator), _zbr_str_slice(text, (i + 1), (i + 2)), _zbr_rt._allocator);
                             }
                         }
                     }
@@ -14243,7 +14243,7 @@ pub const _zbr_ty_VGen = struct {
                         out = _str_concat(out, "\\'", _zbr_rt._allocator);
                     } else {
 // zbr:selfhost/CodeGenV.zbr:7247
-                        out = _str_concat(out, text[@intCast(i)..@intCast((i + 1))], _zbr_rt._allocator);
+                        out = _str_concat(out, _zbr_str_slice(text, i, (i + 1)), _zbr_rt._allocator);
                     }
                 }
 // zbr:selfhost/CodeGenV.zbr:7248
@@ -14501,7 +14501,7 @@ pub const _zbr_ty_VGen = struct {
                         return self.specRefused(spec, e, "a float precision over 9");
                     }
 // zbr:selfhost/CodeGenV.zbr:7389
-                    body = _str_concat(_str_concat(_str_concat(_str_concat("zfmt_one(f64(", e, _zbr_rt._allocator), "), ", _zbr_rt._allocator), prec[@intCast(1)..@intCast(2)], _zbr_rt._allocator), ")", _zbr_rt._allocator);
+                    body = _str_concat(_str_concat(_str_concat(_str_concat("zfmt_one(f64(", e, _zbr_rt._allocator), "), ", _zbr_rt._allocator), _zbr_str_slice(prec, 1, 2), _zbr_rt._allocator), ")", _zbr_rt._allocator);
                 } else {
 // zbr:selfhost/CodeGenV.zbr:7391
                     body = _str_concat(_str_concat("zshow_f(f64(", e, _zbr_rt._allocator), "))", _zbr_rt._allocator);
@@ -14738,7 +14738,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7503
                     if (std.mem.endsWith(u8, out, "}")) {
 // zbr:selfhost/CodeGenV.zbr:7504
-                        out = _str_concat(_str_concat(_str_concat(out[@intCast(0)..@intCast((@as(i64, @intCast(out.len)) - 1))], ":", _zbr_rt._allocator), f, _zbr_rt._allocator), "}", _zbr_rt._allocator);
+                        out = _str_concat(_str_concat(_str_concat(_zbr_str_slice(out, 0, (@as(i64, @intCast(out.len)) - 1)), ":", _zbr_rt._allocator), f, _zbr_rt._allocator), "}", _zbr_rt._allocator);
                     } else {
 // zbr:selfhost/CodeGenV.zbr:7506
                         self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("a format spec (", f, _zbr_rt._allocator), ") with no expression before it", _zbr_rt._allocator))) catch @panic("OOM");
@@ -15304,7 +15304,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:7785
         if (std.mem.startsWith(u8, want0, "?")) {
 // zbr:selfhost/CodeGenV.zbr:7786
-            want0 = want0[@intCast(1)..@intCast(@as(i64, @intCast(want0.len)))];
+            want0 = _zbr_str_slice(want0, 1, @as(i64, @intCast(want0.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:7787
         const into_iface: bool = self.isIfaceName(want0);
@@ -15755,7 +15755,7 @@ pub const _zbr_ty_VGen = struct {
                     self.refuse("the emitter's own bookkeeping (BUG-881): a receiver bound before its arguments is not in the call written", span);
                 } else {
 // zbr:selfhost/CodeGenV.zbr:8012
-                    r = _str_concat(_str_concat(r[@intCast(0)..@intCast(at_)], nm, _zbr_rt._allocator), r[@intCast((at_ + @as(i64, @intCast(was.len))))..@intCast(@as(i64, @intCast(r.len)))], _zbr_rt._allocator);
+                    r = _str_concat(_str_concat(_zbr_str_slice(r, 0, at_), nm, _zbr_rt._allocator), _zbr_str_slice(r, (at_ + @as(i64, @intCast(was.len))), @as(i64, @intCast(r.len))), _zbr_rt._allocator);
                 }
             }
 // zbr:selfhost/CodeGenV.zbr:8013
@@ -15938,7 +15938,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:8104
         if (std.mem.startsWith(u8, own0, "&")) {
 // zbr:selfhost/CodeGenV.zbr:8105
-            own0 = own0[@intCast(1)..@intCast(@as(i64, @intCast(own0.len)))];
+            own0 = _zbr_str_slice(own0, 1, @as(i64, @intCast(own0.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:8106
         if ((((self.isClassName(own0) or self.isStructName(own0)) or self.isIfaceName(own0)) or _zbr_fn_anyLambdaArg(args))) {
@@ -16065,7 +16065,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:8172
         if (std.mem.startsWith(u8, own, "&")) {
 // zbr:selfhost/CodeGenV.zbr:8173
-            own = own[@intCast(1)..@intCast(@as(i64, @intCast(own.len)))];
+            own = _zbr_str_slice(own, 1, @as(i64, @intCast(own.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:8174
         if ((!std.mem.eql(u8, own, "") and ((self.isClassName(own) or self.isStructName(own)) or self.isIfaceName(own)))) {
@@ -16985,7 +16985,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:8514
         if (std.mem.startsWith(u8, rtype, "chan ")) {
 // zbr:selfhost/CodeGenV.zbr:8515
-            const et: []const u8 = rtype[@intCast(5)..@intCast(@as(i64, @intCast(rtype.len)))];
+            const et: []const u8 = _zbr_str_slice(rtype, 5, @as(i64, @intCast(rtype.len)));
 // zbr:selfhost/CodeGenV.zbr:8516
             if ((std.mem.eql(u8, name, "send") and (@as(i64, @intCast(args.items.len)) == 1))) {
 // zbr:selfhost/CodeGenV.zbr:8516
@@ -17403,7 +17403,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:8627
         if (std.mem.startsWith(u8, rt, "&")) {
 // zbr:selfhost/CodeGenV.zbr:8628
-            rt = rt[@intCast(1)..@intCast(@as(i64, @intCast(rt.len)))];
+            rt = _zbr_str_slice(rt, 1, @as(i64, @intCast(rt.len)));
         }
 // zbr:selfhost/CodeGenV.zbr:8629
         if ((!std.mem.eql(u8, rt, "") and (self.sigs.get(_str_concat(_str_concat(rt, ".", _zbr_rt._allocator), _zbr_fn_vSafe(name), _zbr_rt._allocator)) != null))) {
@@ -18480,13 +18480,13 @@ pub fn _zbr_fn_placeIndexType(vt: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9191
     if ((std.mem.startsWith(u8, vt, "&ZMap[") and std.mem.endsWith(u8, vt, "]"))) {
 // zbr:selfhost/CodeGenV.zbr:9192
-        const inner: []const u8 = vt[@intCast(6)..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+        const inner: []const u8 = _zbr_str_slice(vt, 6, (@as(i64, @intCast(vt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:9193
         const cut: i64 = (if (std.mem.indexOf(u8, inner, ", ")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/CodeGenV.zbr:9194
         if (_zebra_gt(cut, 0)) {
 // zbr:selfhost/CodeGenV.zbr:9195
-            return inner[@intCast(0)..@intCast(cut)];
+            return _zbr_str_slice(inner, 0, cut);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:9196
@@ -18876,12 +18876,12 @@ pub fn _zbr_fn_zebraConvName(method: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9352
     if (std.mem.startsWith(u8, method, "toUint")) {
 // zbr:selfhost/CodeGenV.zbr:9352
-        return _str_concat("uint", method[@intCast(6)..@intCast(@as(i64, @intCast(method.len)))], _zbr_rt._allocator);
+        return _str_concat("uint", _zbr_str_slice(method, 6, @as(i64, @intCast(method.len))), _zbr_rt._allocator);
     }
 // zbr:selfhost/CodeGenV.zbr:9353
     if (std.mem.startsWith(u8, method, "toInt")) {
 // zbr:selfhost/CodeGenV.zbr:9353
-        return _str_concat("int", method[@intCast(5)..@intCast(@as(i64, @intCast(method.len)))], _zbr_rt._allocator);
+        return _str_concat("int", _zbr_str_slice(method, 5, @as(i64, @intCast(method.len))), _zbr_rt._allocator);
     }
 // zbr:selfhost/CodeGenV.zbr:9354
     return method;
@@ -18998,7 +18998,7 @@ pub fn _zbr_fn_intArithStr(cfn: []const u8, lt: []const u8, rt: []const u8, ls: 
             return _str_concat(_str_concat(_str_concat(_str_concat("(", ul, _zbr_rt._allocator), " % ", _zbr_rt._allocator), ur, _zbr_rt._allocator), ")", _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:9393
-        return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("zu", cfn[@intCast(1)..@intCast(@as(i64, @intCast(cfn.len)))], _zbr_rt._allocator), "(", _zbr_rt._allocator), ul, _zbr_rt._allocator), ", ", _zbr_rt._allocator), ur, _zbr_rt._allocator), ")", _zbr_rt._allocator);
+        return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("zu", _zbr_str_slice(cfn, 1, @as(i64, @intCast(cfn.len))), _zbr_rt._allocator), "(", _zbr_rt._allocator), ul, _zbr_rt._allocator), ", ", _zbr_rt._allocator), ur, _zbr_rt._allocator), ")", _zbr_rt._allocator);
     }
 // zbr:selfhost/CodeGenV.zbr:9394
     return _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(j, "(zfit(", _zbr_rt._allocator), cfn, _zbr_rt._allocator), "(i64(", _zbr_rt._allocator), ls, _zbr_rt._allocator), "), i64(", _zbr_rt._allocator), rs, _zbr_rt._allocator), ")), ", _zbr_rt._allocator), _zbr_fn_vIntBounds(j), _zbr_rt._allocator), "))", _zbr_rt._allocator);
@@ -19367,7 +19367,7 @@ pub fn _zbr_fn_moduleStem(file: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9510
     if (std.mem.endsWith(u8, last, ".zbr")) {
 // zbr:selfhost/CodeGenV.zbr:9511
-        return last[@intCast(0)..@intCast((@as(i64, @intCast(last.len)) - 4))];
+        return _zbr_str_slice(last, 0, (@as(i64, @intCast(last.len)) - 4));
     }
 // zbr:selfhost/CodeGenV.zbr:9512
     return last;
@@ -19410,7 +19410,7 @@ pub fn _zbr_fn_isFixedFloatSpec(spec: []const u8) bool {
         return false;
     }
 // zbr:selfhost/CodeGenV.zbr:9530
-    return _zbr_fn_isDigits(spec[@intCast(1)..@intCast(2)]);
+    return _zbr_fn_isDigits(_zbr_str_slice(spec, 1, 2));
 }
 
 // zbr:selfhost/CodeGenV.zbr:9532
@@ -19448,7 +19448,7 @@ pub fn _zbr_fn_tupleElemType(vt: []const u8, n: []const u8) []const u8 {
         return "";
     }
 // zbr:selfhost/CodeGenV.zbr:9547
-    const inner: []const u8 = vt[@intCast((open_ + 1))..@intCast((@as(i64, @intCast(vt.len)) - 1))];
+    const inner: []const u8 = _zbr_str_slice(vt, (open_ + 1), (@as(i64, @intCast(vt.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:9548
     var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/CodeGenV.zbr:9549
@@ -19554,7 +19554,7 @@ pub fn _zbr_fn_specWidth(digits: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9601
     while ((_zebra_gt(@as(i64, @intCast(out.len)), 1) and std.mem.startsWith(u8, out, "0"))) {
 // zbr:selfhost/CodeGenV.zbr:9602
-        out = out[@intCast(1)..@intCast(@as(i64, @intCast(out.len)))];
+        out = _zbr_str_slice(out, 1, @as(i64, @intCast(out.len)));
     }
 // zbr:selfhost/CodeGenV.zbr:9603
     if (std.mem.eql(u8, out, "0")) {
@@ -20255,7 +20255,7 @@ pub fn _zbr_fn_condStr(s: []const u8) []const u8 {
         }
     }
 // zbr:selfhost/CodeGenV.zbr:9904
-    return s[@intCast(1)..@intCast((@as(i64, @intCast(s.len)) - 1))];
+    return _zbr_str_slice(s, 1, (@as(i64, @intCast(s.len)) - 1));
 }
 
 // zbr:selfhost/CodeGenV.zbr:9907
@@ -20264,12 +20264,12 @@ pub fn _zbr_fn_leadsWithIf(s: []const u8) bool {
 // zbr:selfhost/CodeGenV.zbr:9908
     var i: i64 = 0;
 // zbr:selfhost/CodeGenV.zbr:9909
-    while ((_zebra_lt(i, @as(i64, @intCast(s.len))) and std.mem.eql(u8, s[@intCast(i)..@intCast((i + 1))], "("))) {
+    while ((_zebra_lt(i, @as(i64, @intCast(s.len))) and std.mem.eql(u8, _zbr_str_slice(s, i, (i + 1)), "("))) {
 // zbr:selfhost/CodeGenV.zbr:9910
         i = (i + 1);
     }
 // zbr:selfhost/CodeGenV.zbr:9911
-    return std.mem.startsWith(u8, s[@intCast(i)..@intCast(@as(i64, @intCast(s.len)))], "if ");
+    return std.mem.startsWith(u8, _zbr_str_slice(s, i, @as(i64, @intCast(s.len))), "if ");
 }
 
 // zbr:selfhost/CodeGenV.zbr:9914
@@ -20310,7 +20310,7 @@ pub fn _zbr_fn_identPrefix(s: []const u8) []const u8 {
         }
     }
 // zbr:selfhost/CodeGenV.zbr:9927
-    return s[@intCast(0)..@intCast(n)];
+    return _zbr_str_slice(s, 0, n);
 }
 
 // zbr:selfhost/CodeGenV.zbr:9930
@@ -20321,7 +20321,7 @@ pub fn _zbr_fn_rtBaseType(t: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9932
     while ((std.mem.startsWith(u8, s, "&") or std.mem.startsWith(u8, s, "?"))) {
 // zbr:selfhost/CodeGenV.zbr:9933
-        s = s[@intCast(1)..@intCast(@as(i64, @intCast(s.len)))];
+        s = _zbr_str_slice(s, 1, @as(i64, @intCast(s.len)));
     }
 // zbr:selfhost/CodeGenV.zbr:9934
     return _zbr_fn_identPrefix(s);
@@ -20417,7 +20417,7 @@ pub fn _zbr_fn_pluginIfaceHash(text: []const u8) []const u8 {
 // zbr:selfhost/CodeGenV.zbr:9984
         const nib: i64 = (_zbr_shr(h, (i * 4)) & 15);
 // zbr:selfhost/CodeGenV.zbr:9985
-        out = _str_concat(out, digits[@intCast(nib)..@intCast((nib + 1))], _zbr_rt._allocator);
+        out = _str_concat(out, _zbr_str_slice(digits, nib, (nib + 1)), _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:9986
         i = (i - 1);
     }
@@ -20558,7 +20558,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10053
         if ((_zebra_ge(sa, 0) and _zebra_gt(sb, sa))) {
 // zbr:selfhost/CodeGenV.zbr:10054
-            rt_text = _str_concat(_str_concat(rt_text[@intCast(0)..@intCast(sa)], "// (the sqlite section is left out: the program has no database)\n", _zbr_rt._allocator), rt_text[@intCast((sb + @as(i64, @intCast("// == sqlite end ==".len))))..@intCast(@as(i64, @intCast(rt_text.len)))], _zbr_rt._allocator);
+            rt_text = _str_concat(_str_concat(_zbr_str_slice(rt_text, 0, sa), "// (the sqlite section is left out: the program has no database)\n", _zbr_rt._allocator), _zbr_str_slice(rt_text, (sb + @as(i64, @intCast("// == sqlite end ==".len))), @as(i64, @intCast(rt_text.len))), _zbr_rt._allocator);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:10057
@@ -20575,7 +20575,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10063
         if ((_zebra_ge(ha, 0) and _zebra_gt(hb, ha))) {
 // zbr:selfhost/CodeGenV.zbr:10064
-            rt_text = _str_concat(_str_concat(rt_text[@intCast(0)..@intCast(ha)], "// (the http section is left out: the program makes no request)\n", _zbr_rt._allocator), rt_text[@intCast((hb + @as(i64, @intCast("// == http end ==".len))))..@intCast(@as(i64, @intCast(rt_text.len)))], _zbr_rt._allocator);
+            rt_text = _str_concat(_str_concat(_zbr_str_slice(rt_text, 0, ha), "// (the http section is left out: the program makes no request)\n", _zbr_rt._allocator), _zbr_str_slice(rt_text, (hb + @as(i64, @intCast("// == http end ==".len))), @as(i64, @intCast(rt_text.len))), _zbr_rt._allocator);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:10067
@@ -20592,7 +20592,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10073
         if ((_zebra_ge(na, 0) and _zebra_gt(nb, na))) {
 // zbr:selfhost/CodeGenV.zbr:10074
-            rt_text = _str_concat(_str_concat(rt_text[@intCast(0)..@intCast(na)], "// (the net section is left out: the program resolves no name)\n", _zbr_rt._allocator), rt_text[@intCast((nb + @as(i64, @intCast("// == net end ==".len))))..@intCast(@as(i64, @intCast(rt_text.len)))], _zbr_rt._allocator);
+            rt_text = _str_concat(_str_concat(_zbr_str_slice(rt_text, 0, na), "// (the net section is left out: the program resolves no name)\n", _zbr_rt._allocator), _zbr_str_slice(rt_text, (nb + @as(i64, @intCast("// == net end ==".len))), @as(i64, @intCast(rt_text.len))), _zbr_rt._allocator);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:10079
@@ -20609,7 +20609,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10085
         if ((_zebra_ge(da, 0) and _zebra_gt(db, da))) {
 // zbr:selfhost/CodeGenV.zbr:10086
-            rt_text = _str_concat(_str_concat(rt_text[@intCast(0)..@intCast(da)], "// (the dynlib section is left out: the program opens no library)\n", _zbr_rt._allocator), rt_text[@intCast((db + @as(i64, @intCast("// == dynlib end ==".len))))..@intCast(@as(i64, @intCast(rt_text.len)))], _zbr_rt._allocator);
+            rt_text = _str_concat(_str_concat(_zbr_str_slice(rt_text, 0, da), "// (the dynlib section is left out: the program opens no library)\n", _zbr_rt._allocator), _zbr_str_slice(rt_text, (db + @as(i64, @intCast("// == dynlib end ==".len))), @as(i64, @intCast(rt_text.len))), _zbr_rt._allocator);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:10087
@@ -20628,7 +20628,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10094
         if ((_zebra_ge(ca, 0) and _zebra_gt(cb, ca))) {
 // zbr:selfhost/CodeGenV.zbr:10095
-            rt_text = _str_concat(_str_concat(rt_text[@intCast(0)..@intCast(ca)], "// (the crypto section is left out: the program names no Crypto call)\n", _zbr_rt._allocator), rt_text[@intCast((cb + @as(i64, @intCast("// == crypto end ==".len))))..@intCast(@as(i64, @intCast(rt_text.len)))], _zbr_rt._allocator);
+            rt_text = _str_concat(_str_concat(_zbr_str_slice(rt_text, 0, ca), "// (the crypto section is left out: the program names no Crypto call)\n", _zbr_rt._allocator), _zbr_str_slice(rt_text, (cb + @as(i64, @intCast("// == crypto end ==".len))), @as(i64, @intCast(rt_text.len))), _zbr_rt._allocator);
         }
     }
 // zbr:selfhost/CodeGenV.zbr:10101
@@ -20640,7 +20640,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10103
             if (std.mem.startsWith(u8, iline, "import ")) {
 // zbr:selfhost/CodeGenV.zbr:10104
-                const ipath: []const u8 = std.mem.trim(u8, iline[@intCast(7)..@intCast(@as(i64, @intCast(iline.len)))], " \t\n\r");
+                const ipath: []const u8 = std.mem.trim(u8, _zbr_str_slice(iline, 7, @as(i64, @intCast(iline.len))), " \t\n\r");
 // zbr:selfhost/CodeGenV.zbr:10105
                 var isym: []const u8 = ipath;
 // zbr:selfhost/CodeGenV.zbr:10106
@@ -20648,7 +20648,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
 // zbr:selfhost/CodeGenV.zbr:10107
                 if (_zebra_ge(as_at, 0)) {
 // zbr:selfhost/CodeGenV.zbr:10108
-                    isym = std.mem.trim(u8, ipath[@intCast((as_at + 4))..@intCast(@as(i64, @intCast(ipath.len)))], " \t\n\r");
+                    isym = std.mem.trim(u8, _zbr_str_slice(ipath, (as_at + 4), @as(i64, @intCast(ipath.len))), " \t\n\r");
                 } else {
 // zbr:selfhost/CodeGenV.zbr:10110
                     const iparts: _ZbrList([]const u8) = blk092_21: { var _ll_21: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_21 = std.mem.splitSequence(u8, ipath, "."); while (_split_iter_21.next()) |_se_21| { _ll_21.append(_zbr_rt._allocator, _se_21) catch @panic("OOM"); } break :blk092_21 _ll_21; };

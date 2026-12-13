@@ -1,0 +1,7 @@
+# GH-75 sibling: s.charAt(i) is checked like s[i], with the same message.
+def ch(s: str, i: int): str
+    return "${s.charAt(i)}"
+def main()
+    print("before")
+    print(ch("abc", -1))
+    print("not reached")

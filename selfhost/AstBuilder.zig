@@ -422,7 +422,7 @@ pub fn _zbr_fn_stripStringQuotes(text: []const u8) []const u8 {
         }
     }
 // zbr:selfhost/AstBuilder.zbr:171
-    var body: []const u8 = text[@intCast(1)..@intCast(@as(i64, @intCast(text.len)))];
+    var body: []const u8 = _zbr_str_slice(text, 1, @as(i64, @intCast(text.len)));
 // zbr:selfhost/AstBuilder.zbr:172
     if ((_zebra_gt(@as(i64, @intCast(body.len)), 0) and (_zbr_at(body, (@as(i64, @intCast(body.len)) - 1)) == q))) {
 // zbr:selfhost/AstBuilder.zbr:173
@@ -439,7 +439,7 @@ pub fn _zbr_fn_stripStringQuotes(text: []const u8) []const u8 {
 // zbr:selfhost/AstBuilder.zbr:178
         if ((_zbr_rem(bs, 2) == 0)) {
 // zbr:selfhost/AstBuilder.zbr:179
-            body = body[@intCast(0)..@intCast((@as(i64, @intCast(body.len)) - 1))];
+            body = _zbr_str_slice(body, 0, (@as(i64, @intCast(body.len)) - 1));
         }
     }
 // zbr:selfhost/AstBuilder.zbr:180
@@ -944,7 +944,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:430
             if (_zebra_ge(bar, 0)) {
 // zbr:selfhost/AstBuilder.zbr:431
-                tparams.append(_zbr_rt._allocator, _zbr_ty_TypeParam.init(tp[@intCast(0)..@intCast(bar)], tp[@intCast((bar + 1))..@intCast(@as(i64, @intCast(tp.len)))])) catch @panic("OOM");
+                tparams.append(_zbr_rt._allocator, _zbr_ty_TypeParam.init(_zbr_str_slice(tp, 0, bar), _zbr_str_slice(tp, (bar + 1), @as(i64, @intCast(tp.len))))) catch @panic("OOM");
             } else {
 // zbr:selfhost/AstBuilder.zbr:433
                 tparams.append(_zbr_rt._allocator, _zbr_ty_TypeParam.init(tp, null)) catch @panic("OOM");
@@ -3316,7 +3316,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:1732
             var elems = _zbr_new(_ZbrList(_zbr_ty_TypeRef));
 // zbr:selfhost/AstBuilder.zbr:1733
-            for (self.splitTopLevelArgs(s[@intCast(1)..@intCast((@as(i64, @intCast(s.len)) - 1))]).items) |part| {
+            for (self.splitTopLevelArgs(_zbr_str_slice(s, 1, (@as(i64, @intCast(s.len)) - 1))).items) |part| {
 // zbr:selfhost/AstBuilder.zbr:1734
                 const pt: []const u8 = std.mem.trim(u8, part, " \t\n\r");
 // zbr:selfhost/AstBuilder.zbr:1735

@@ -20665,18 +20665,22 @@ struct Generator
                         w.emit(", _allocator)")
                         return
                     if mname == "charAt" and args.len > 0
+                        # GH-75 sibling: checked like `s[i]` -- "index out of range: N (length M)".
+                        w.emit("_zbr_at(")
                         genExpr(m.object)
-                        w.emit("[@intCast(")
+                        w.emit(", ")
                         genExpr(args.at(0).value)
-                        w.emit(")]")
+                        w.emit(")")
                         return
                     if mname == "substring" and args.len >= 2
+                        # GH-75 sibling: checked like `s[a..b]` (same helper, same message).
+                        w.emit("_zbr_str_slice(")
                         genExpr(m.object)
-                        w.emit("[@intCast(")
+                        w.emit(", ")
                         genExpr(args.at(0).value)
-                        w.emit(")..@intCast(")
+                        w.emit(", ")
                         genExpr(args.at(1).value)
-                        w.emit(")]")
+                        w.emit(")")
                         return
                     if mname == "lastIndexOf" and args.len > 0
                         w.emit("(if (std.mem.lastIndexOf(u8, ")
@@ -22123,18 +22127,22 @@ struct Generator
             w.emit(", _allocator)")
             return
         if mname == "charAt" and args.len > 0
+            # GH-75 sibling: checked like `s[i]` -- "index out of range: N (length M)".
+            w.emit("_zbr_at(")
             genExpr(m.object)
-            w.emit("[@intCast(")
+            w.emit(", ")
             genExpr(args.at(0).value)
-            w.emit(")]")
+            w.emit(")")
             return
         if mname == "substring" and args.len >= 2
+            # GH-75 sibling: checked like `s[a..b]` (same helper, same message).
+            w.emit("_zbr_str_slice(")
             genExpr(m.object)
-            w.emit("[@intCast(")
+            w.emit(", ")
             genExpr(args.at(0).value)
-            w.emit(")..@intCast(")
+            w.emit(", ")
             genExpr(args.at(1).value)
-            w.emit(")]")
+            w.emit(")")
             return
         if mname == "lastIndexOf" and args.len > 0
             w.emit("(if (std.mem.lastIndexOf(u8, ")

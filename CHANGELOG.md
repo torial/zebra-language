@@ -23,6 +23,10 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-75, siblings): `s.substring(a, b)` and `s.charAt(i)` are checked like `s[a..b]` and
+  `s[i]`.** A bad bound printed Zig's text (`index out of bounds: index 9, len 3`, or `integer
+  does not fit in destination type` for a negative one); they now say `slice out of range: [1..9]
+  (length 3)` and `index out of range: -1 (length 3)`.
 - **Fixed (GH-75): `NaN.toInt()` returned a number.** It gave int min in a debug build and 0 or
   int min under `--release`, with exit 0. It now stops the program with `float conversion out of
   range: nan does not fit in int`, as does a float outside the int range (`1e300.toInt()`), in

@@ -1,0 +1,7 @@
+# GH-75 sibling: s.substring(a, b) is checked like s[a..b], with the same message.
+def sub(s: str, a: int, b: int): str
+    return s.substring(a, b)
+def main()
+    print("before")
+    print(sub("abc", 1, 9))
+    print("not reached")

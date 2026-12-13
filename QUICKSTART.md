@@ -1322,7 +1322,8 @@ var found = items.any(def(x) = x > 2)  # true if any element matches predicate
 > "(bounds-checked) — preferred", which was true in debug builds and NOT in `--release`,
 > where an out-of-range read returned a fabricated value. A string slice `s[a..b]` is
 > checked the same way: a negative start, an end past the length or an end before the
-> start stops with `slice out of range: [a..b] (length M)` (GH-75).
+> start stops with `slice out of range: [a..b] (length M)` (GH-75), and so are
+> `s.substring(a, b)` and `s.charAt(i)`.
 >
 > A negative index is an error, not a from-the-end index: `xs.at(-1)` refuses rather than
 > returning the last element.

@@ -171,7 +171,9 @@ def preamble_bodies() -> dict:
     text = (REPO / "selfhost" / "stdlib_preamble.zig").read_text(encoding="utf-8")
     bodies, cur, buf = {}, None, []
     for line in text.splitlines():
-        m = re.match(r"(?:pub )?fn (_[A-Za-z_0-9]+)\(", line)
+        # `inline` too (GH-75): `_zbr_at` is `pub inline fn`, and a helper this scan cannot
+        # see is one whose return type and body the classifier cannot read.
+        m = re.match(r"(?:pub )?(?:inline )?fn (_[A-Za-z_0-9]+)\(", line)
         if m:
             cur, buf = m.group(1), [line]
         elif cur is not None:
@@ -249,6 +251,14 @@ def classify(rhs: str, label: str) -> str:
     # category error BUG-223 makes in the type itself.
     if re.fullmatch(r"[A-Za-z_][A-Za-z_0-9]*\[[^\]]*\]", rhs) and ".." not in rhs:
         return "VALUE"
+    # The same element through the runtime's checked index (GH-75: `charAt` emits
+    # `_zbr_at(s, i)`). Read off the helper's RETURN TYPE, never its name: a helper whose
+    # signature returns `std.meta.Elem(...)` hands back one element, not a slice.
+    whole = re.fullmatch(r"(_[A-Za-z_0-9]+)\s*\(.*\)", rhs)
+    if whole:
+        sig = BODIES.get(whole.group(1), "").split("\n", 1)[0]
+        if re.search(r"\)\s*std\.meta\.Elem\([^{]*\{\s*$", sig):
+            return "VALUE"
 
     if any(m in rhs for m in OWN_MARKERS):
         return "OWN"

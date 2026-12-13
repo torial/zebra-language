@@ -12,7 +12,7 @@
 | operation | result | elements | emitted Zig | note |
 |---|---|---|---|---|
 | `s[1..4]` | **BORROW** | — | `_zbr_str_slice(s, 1, 4)` | slicing syntax, not a method |
-| `s.substring(0, 3)` | **BORROW** | — | `s[@intCast(0)..@intCast(3)]` |  |
+| `s.substring(0, 3)` | **BORROW** | — | `_zbr_str_slice(s, 0, 3)` |  |
 | `s.toString()` | **BORROW** | — | `s` | str receiver (identity-ish) |
 | `s.trim()` | **BORROW** | — | `std.mem.trim(u8, s, " \t\n\r")` |  |
 | `s.trimLeft()` | **BORROW** | — | `std.mem.trimStart(u8, s, &std.ascii.whitespace)` |  |
@@ -38,7 +38,7 @@
 | `s.toHex()` | **OWN** | — | `(blk_hex: { const _hx_s = s; const _hx_buf = _zbr_rt._allocator.all...` |  |
 | `s.tokenize(",")` | **OWN** | **BORROW** | `(blk_tok: { var _tok_it = std.mem.tokenizeAny(u8, s, ","); var _tok...` |  |
 | `s.upper()` | **OWN** | — | `(std.ascii.allocUpperString(_zbr_rt._allocator, s) catch @panic("OO...` |  |
-| `s.charAt(0)` | **VALUE** | — | `s[@intCast(0)]` | BUG-223: typed str, emits u8 |
+| `s.charAt(0)` | **VALUE** | — | `_zbr_at(s, 0)` | BUG-223: typed str, emits u8 |
 
 ## the `for` forms
 
