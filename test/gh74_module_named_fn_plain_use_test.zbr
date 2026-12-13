@@ -1,0 +1,13 @@
+# GH-74: a function named like its module, called through the module after a plain `use`
+# (`use bug732_risky` then `bug732_risky.bug732_risky(21)`), is a call. The cross-module
+# constructor path took it for `Module.Class(..)` and emitted `_zbr_ty_...init(21)`, which
+# zig refused; `-c` passed. BUG-732 covered the `exposing` spelling only. Found by
+# tools/edgegen.py, whose harness imports every target this way.
+use bug732_risky
+
+def main()
+    print("call ${bug732_risky.bug732_risky(21)}")
+    print("other ${bug732_risky.other(1)}")
+    var r: int = bug732_risky.bug732_risky(4)
+    print("typed ${r}")
+    print("gh74: OK")

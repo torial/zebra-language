@@ -1827,6 +1827,31 @@ python tools/lint_stale_bugs.py    # THE STALE-OPEN-BUG SCANNER — REPORT ONLY,
                                 #   VERIFY BY RUNNING THE CASE before closing anything: a
                                 #   fixture existing is not a fix, which is the whole
                                 #   reason `registration_check` exists.
+python tools/edgegen.py FILE.zbr [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR -- REPORT ONLY,
+                                #   not a gate (2026-12-12, Sean's suggestion: Pex / IntelliTest
+                                #   for Zebra). Calls each top-level fn whose params are all
+                                #   int/float/bool/str with boundary values (0, +-1, i64 min/max,
+                                #   "", multi-byte, long...), all from ONE harness build per file
+                                #   (`--emit-exe`; it writes `@edgegen k` to stderr before each
+                                #   call and re-runs from k+1 after a panic). Findings: a trap, a
+                                #   hang, a broken `ensure`/invariant, a callee's `require` broken
+                                #   by the target. The target's OWN `require` refusing an input
+                                #   is counted, never reported. `--tests` writes each finding as
+                                #   a `zebra test` case. Refuses a file naming File/Dir/sockets/
+                                #   processes/sys.exit/zig"..." (--allow-effects), runs in
+                                #   ZBR_TMP, never the repo. CONTROL EVERY RUN:
+                                #   tools/fixtures/edgegen/planted.zbr carries each fn's expected
+                                #   verdict; any difference refuses (exit 2). Watched red with two
+                                #   real mutants (own-require counted as a bug; blame the case
+                                #   before the crash -- which first HUNG the runner, so it has a
+                                #   progress guard now). Contracts are rare outside test/ (none in
+                                #   zebra-ide or the GameEngine), so traps are the main oracle.
+                                #   First sweep, 208 files / 383 fns / 14,639 cases: found GH-74;
+                                #   most findings are `x * k` overflowing at i64 max, which is
+                                #   Zebra trapping as designed, so read findings, do not count
+                                #   them. CANNOT SEE: class/list/optional params, methods, wrong
+                                #   results that do not trap, a value no edge list holds (no
+                                #   solver), a dep found on a search path.
 python tools/lint_bug_numbers.py   # THE BUG-NUMBER COLLISION GATE (static, instant, QUICK).
                                 #   Two agents work in this tree and both allocate a
                                 #   number the same way — read BUGS.md, take the next.
@@ -2891,7 +2916,7 @@ than "what do we know":
 | **a bug number resolves to exactly one bug** | `lint_bug_numbers` (+ allocator line) | 199 slots, 2 ledgers |
 | **the gates can still fail** | `gate_selfcheck.sh` | one leg per falsifiable gate (the script prints its own inventory) |
 | **the TIER SELECTOR can still fail** | `tier_selfcheck.sh` | 6 mutations, incl. a control |
-| **our own tools are not lying** | `hazard_lint` (+ its controls) | 135 scripts | <!-- doc-gen: 135 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
+| **our own tools are not lying** | `hazard_lint` (+ its controls) | 136 scripts | <!-- doc-gen: 136 = ls tools/*.sh tools/*.py fuzz/*.py *.py 2>/dev/null | wc -l | tr -d ' ' -->
 | docs' checkable claims still resolve | `doc_lint` | 50 tracked documents <!-- doc-gen: 50 = git ls-files | grep -cE '^[^/]+\.md$|^docs/[^/]+\.md$|^docs/design/[^/]+\.md$' --> |
 | **a reserved word is used, or justified** | `reserved-words` (table: `selfhost/Token.zbr`) | 65 keywords, 1 baselined |
 | **a diagnostic can say WHERE** | `diag-columns` (derived candidates, baselined) | 49 must-fail fixtures, 18 baselined |
@@ -3961,7 +3986,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1173** <!-- doc-gen: 1173 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1174** <!-- doc-gen: 1174 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

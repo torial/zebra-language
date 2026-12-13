@@ -18663,7 +18663,14 @@ struct Generator
         if cm_obj != nil and cm_mem != nil
             # BUG-587: `Shape.volatile(12)` -- a union variant whose name a dep ALSO
             # declares as a class -- is not `module.Class(..)`: the object must not be a type.
-            var is_xm_ctor = isCrossModuleCtorCall(c.callee) or (.dep_types.hasClass(cm_mem!) and not isUserTypeName(cm_obj!) and not isLocalOrParamName(cm_obj!))
+            # GH-74: `use risky` then `risky.risky(21)` -- a FUNCTION named like its module --
+            # is a call, not `Module.Class(..)`. The same-name test alone took every such call
+            # for a constructor and emitted `_zbr_ty_risky.init(21)`, which zig refused.
+            var xm_same_fn: bool = false
+            if .dep_types.classOf("$fns:" + cm_obj!) as xm_fns
+                if xm_fns.fnParamList(cm_mem!) != nil and not .dep_types.hasClass(cm_mem!)
+                    xm_same_fn = true
+            var is_xm_ctor = (isCrossModuleCtorCall(c.callee) and not xm_same_fn) or (.dep_types.hasClass(cm_mem!) and not isUserTypeName(cm_obj!) and not isLocalOrParamName(cm_obj!))
             if is_xm_ctor and not unwrapped_imports.contains_(cm_obj!) and not namespace_names.contains_(cm_obj!)
                 if emitDepStructLiteral(cm_mem!, c.args, cm_obj!)   # BUG-519
                     return

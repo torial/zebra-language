@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-74):** after a plain `use risky`, `risky.risky(21)` (a function named like its
+  module, called through it) is a call. It was emitted as a constructor of a type `risky` and
+  refused inside zig, while `-c` passed. BUG-732 had fixed the `exposing` spelling only.
+- **New tool, `tools/edgegen.py`:** finds the inputs that make a function fail and writes them
+  as `zebra test` cases, in the manner of Pex / IntelliTest. Each eligible top-level function
+  (int / float / bool / str parameters) is called with edge values from one compiled harness
+  per file; an input that panics, hangs, or breaks the function's own `ensure` is a finding,
+  and one its own `require` refuses is not. Every run first checks a planted fixture
+  (`tools/fixtures/edgegen/planted.zbr`) and refuses if any verdict differs. A sweep of 208
+  test and example files found GH-74. Report-only; not a gate.
+
 - **Fixed (GH-73):** `DynLib.open(path)` has the type `DynLib` and `lib.lookup(IFace, "sym")` the
   type `IFace`, on both routes. An unannotated `var c = lib.lookup(ICalc, "calc")` can now call
   `c.add(...)` and `c.count()`, which were refused as unresolvable List calls. A method `DynLib`
