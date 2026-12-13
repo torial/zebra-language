@@ -10,6 +10,7 @@ const _zbr_val = _zbr_rt._zbr_val;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
 const _zbr_set = _zbr_rt._zbr_set;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zbr_shr = _zbr_rt._zbr_shr;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
@@ -361,7 +362,7 @@ pub fn _zbr_fn_freeAtSweepArg(t: []const u8) []const u8 {
         return "";
     }
 // zbr:selfhost/CodeGenV.zbr:150
-    const id: []const u8 = std.mem.trim(u8, t[@as(usize, @intCast(@as(i64, @intCast(pre.len))))..@as(usize, @intCast((@as(i64, @intCast(t.len)) - 1)))], " \t\n\r");
+    const id: []const u8 = std.mem.trim(u8, _zbr_str_slice(t, @as(i64, @intCast(pre.len)), (@as(i64, @intCast(t.len)) - 1)), " \t\n\r");
 // zbr:selfhost/CodeGenV.zbr:151
     if (std.mem.eql(u8, id, "")) {
 // zbr:selfhost/CodeGenV.zbr:152
@@ -19478,7 +19479,7 @@ pub fn _zbr_fn_tupleElemType(vt: []const u8, n: []const u8) []const u8 {
             cur = "";
         } else {
 // zbr:selfhost/CodeGenV.zbr:9562
-            cur = _str_concat(cur, inner[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))], _zbr_rt._allocator);
+            cur = _str_concat(cur, _zbr_str_slice(inner, i, (i + 1)), _zbr_rt._allocator);
         }
 // zbr:selfhost/CodeGenV.zbr:9563
         i = (i + 1);

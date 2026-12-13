@@ -11,6 +11,7 @@ const _zbr_val = _zbr_rt._zbr_val;
 const _zbr_boxed = _zbr_rt._zbr_boxed;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zbr_rem = _zbr_rt._zbr_rem;
@@ -2581,7 +2582,7 @@ pub const _zbr_ty_ASTBuilder = struct {
                         .expr_format => |_ptr_fspec| {
                             const fspec = _ptr_fspec.*;
 // zbr:selfhost/AstBuilder.zbr:1370
-                            parts.append(_zbr_rt._allocator, _zbr_ty_StringPart{ .format = fspec.text[@as(usize, @intCast(1))..@as(usize, @intCast(@as(i64, @intCast(fspec.text.len))))] }) catch @panic("OOM");
+                            parts.append(_zbr_rt._allocator, _zbr_ty_StringPart{ .format = _zbr_str_slice(fspec.text, 1, @as(i64, @intCast(fspec.text.len))) }) catch @panic("OOM");
                         },
                         else => {
 // zbr:selfhost/AstBuilder.zbr:1372

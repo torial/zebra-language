@@ -14,6 +14,7 @@ const _ZbrSlotChild = _zbr_rt._ZbrSlotChild;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
 const _zbr_set = _zbr_rt._zbr_set;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zbr_rem = _zbr_rt._zbr_rem;
@@ -5901,7 +5902,7 @@ pub fn _zbr_fn_fmtSpecIgnored(spec: []const u8, sign_ok: bool) []const u8 {
 // zbr:selfhost/TypeChecker.zbr:3223
     if ((_zebra_lt(i, n) and ((_zbr_at(spec, i) == '_') or (_zbr_at(spec, i) == ',')))) {
 // zbr:selfhost/TypeChecker.zbr:3224
-        why.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("digit grouping `", spec[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))], _zbr_rt._allocator), "`", _zbr_rt._allocator))) catch @panic("OOM");
+        why.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("digit grouping `", _zbr_str_slice(spec, i, (i + 1)), _zbr_rt._allocator), "`", _zbr_rt._allocator))) catch @panic("OOM");
 // zbr:selfhost/TypeChecker.zbr:3225
         i = (i + 1);
     }
@@ -5918,7 +5919,7 @@ pub fn _zbr_fn_fmtSpecIgnored(spec: []const u8, sign_ok: bool) []const u8 {
 // zbr:selfhost/TypeChecker.zbr:3230
     if (_zebra_lt(i, n)) {
 // zbr:selfhost/TypeChecker.zbr:3231
-        const t: []const u8 = spec[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const t: []const u8 = _zbr_str_slice(spec, i, (i + 1));
 // zbr:selfhost/TypeChecker.zbr:3232
         if (std.mem.eql(u8, t, "%")) {
 // zbr:selfhost/TypeChecker.zbr:3233
@@ -5936,7 +5937,7 @@ pub fn _zbr_fn_fmtSpecIgnored(spec: []const u8, sign_ok: bool) []const u8 {
 // zbr:selfhost/TypeChecker.zbr:3237
     if (_zebra_lt(i, n)) {
 // zbr:selfhost/TypeChecker.zbr:3238
-        why.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("the trailing `", spec[@as(usize, @intCast(i))..@as(usize, @intCast(n))], _zbr_rt._allocator), "`", _zbr_rt._allocator))) catch @panic("OOM");
+        why.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("the trailing `", _zbr_str_slice(spec, i, n), _zbr_rt._allocator), "`", _zbr_rt._allocator))) catch @panic("OOM");
     }
 // zbr:selfhost/TypeChecker.zbr:3239
     if ((@as(i64, @intCast(why.items.len)) == 0)) {
@@ -6035,7 +6036,7 @@ pub fn _zbr_fn_fmtSignHonoured(spec: []const u8, t: _zbr_ty_Type_) bool {
 // zbr:selfhost/TypeChecker.zbr:3286
     if (_zebra_lt(i, n)) {
 // zbr:selfhost/TypeChecker.zbr:3287
-        const tc: []const u8 = spec[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const tc: []const u8 = _zbr_str_slice(spec, i, (i + 1));
 // zbr:selfhost/TypeChecker.zbr:3288
         if ((is_float or (!((std.mem.eql(u8, tc, "d") or std.mem.eql(u8, tc, "i")) or std.mem.eql(u8, tc, "n"))))) {
 // zbr:selfhost/TypeChecker.zbr:3289
@@ -13883,7 +13884,7 @@ pub fn _zbr_fn_paramTypeFromTag(tag: []const u8) ?_zbr_ty_Type_ {
 // zbr:selfhost/TypeChecker.zbr:7731
     if (((std.mem.startsWith(u8, tag, "named(") and std.mem.endsWith(u8, tag, ")")) and _zebra_gt(@as(i64, @intCast(tag.len)), 7))) {
 // zbr:selfhost/TypeChecker.zbr:7732
-        return _zbr_fn_typeFromName(tag[@as(usize, @intCast(6))..@as(usize, @intCast((@as(i64, @intCast(tag.len)) - 1)))]);
+        return _zbr_fn_typeFromName(_zbr_str_slice(tag, 6, (@as(i64, @intCast(tag.len)) - 1)));
     }
 // zbr:selfhost/TypeChecker.zbr:7736
     if (std.mem.endsWith(u8, tag, ")")) {
@@ -13892,9 +13893,9 @@ pub fn _zbr_fn_paramTypeFromTag(tag: []const u8) ?_zbr_ty_Type_ {
 // zbr:selfhost/TypeChecker.zbr:7738
         if (_zebra_gt(open_at, 0)) {
 // zbr:selfhost/TypeChecker.zbr:7739
-            const kind: []const u8 = tag[@as(usize, @intCast(0))..@as(usize, @intCast(open_at))];
+            const kind: []const u8 = _zbr_str_slice(tag, 0, open_at);
 // zbr:selfhost/TypeChecker.zbr:7740
-            const inner: []const u8 = tag[@as(usize, @intCast((open_at + 1)))..@as(usize, @intCast((@as(i64, @intCast(tag.len)) - 1)))];
+            const inner: []const u8 = _zbr_str_slice(tag, (open_at + 1), (@as(i64, @intCast(tag.len)) - 1));
 // zbr:selfhost/TypeChecker.zbr:7741
             if (std.mem.eql(u8, kind, "list")) {
 // zbr:selfhost/TypeChecker.zbr:7742
@@ -13917,7 +13918,7 @@ pub fn _zbr_fn_paramTypeFromTag(tag: []const u8) ?_zbr_ty_Type_ {
 // zbr:selfhost/TypeChecker.zbr:7749
                 if (_zebra_gt(comma_at, 0)) {
 // zbr:selfhost/TypeChecker.zbr:7750
-                    return _zbr_ty_Type_{ .hashmap_ = _zbr_ty_HashMapType_.init(_zbr_fn_paramElemFromTag(inner[@as(usize, @intCast(0))..@as(usize, @intCast(comma_at))]), _zbr_fn_paramElemFromTag(inner[@as(usize, @intCast((comma_at + 1)))..@as(usize, @intCast(@as(i64, @intCast(inner.len))))])) };
+                    return _zbr_ty_Type_{ .hashmap_ = _zbr_ty_HashMapType_.init(_zbr_fn_paramElemFromTag(_zbr_str_slice(inner, 0, comma_at)), _zbr_fn_paramElemFromTag(_zbr_str_slice(inner, (comma_at + 1), @as(i64, @intCast(inner.len))))) };
                 }
             }
         }
@@ -13948,7 +13949,7 @@ pub fn _zbr_fn_topLevelComma(s: []const u8) i64 {
 // zbr:selfhost/TypeChecker.zbr:7762
     while (_zebra_lt(i, @as(i64, @intCast(s.len)))) {
 // zbr:selfhost/TypeChecker.zbr:7763
-        const c: []const u8 = s[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const c: []const u8 = _zbr_str_slice(s, i, (i + 1));
 // zbr:selfhost/TypeChecker.zbr:7764
         if (std.mem.eql(u8, c, "(")) {
 // zbr:selfhost/TypeChecker.zbr:7765
@@ -16322,7 +16323,7 @@ pub fn _zbr_fn_classTypesFor(cn: []const u8, ctx: *_zbr_ty_InferCtx) ?*_zbr_ty_C
 // zbr:selfhost/TypeChecker.zbr:8926
     if (_zebra_ge(dot, 0)) {
 // zbr:selfhost/TypeChecker.zbr:8927
-        bare = bare[@as(usize, @intCast((dot + 1)))..@as(usize, @intCast(@as(i64, @intCast(bare.len))))];
+        bare = _zbr_str_slice(bare, (dot + 1), @as(i64, @intCast(bare.len)));
     }
 // zbr:selfhost/TypeChecker.zbr:8928
     if (ctx.dep_types.classOf(bare)) |dep_ct| {

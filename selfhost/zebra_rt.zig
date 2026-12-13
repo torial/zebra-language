@@ -341,6 +341,38 @@ pub fn _zbr_int_to(comptime T: type, comptime name: []const u8, x: anytype) T {
     return std.math.cast(T, x) orelse std.debug.panic("integer conversion out of range: {d} does not fit in {s}", .{ x, name });
 }
 
+// GH-75: four traps that printed Zig's own panic text, which names no Zebra operation
+// ("integer does not fit in destination type" for two different calls). Each checks
+// explicitly and panics with the operation and the value, so the words are the same in
+// every build mode.
+//
+// `s[a..b]` on a str. Only a `[]const u8` is taken: returning a slice of a by-value
+// array parameter would dangle. The SIGN TESTS COME FIRST, as in _zbr_at: `@intCast` of a
+// negative is the very trap being replaced, and `or` short-circuits before the casts.
+pub inline fn _zbr_str_slice(s: []const u8, a: i64, b: i64) []const u8 {
+    if (a < 0 or b < a or @as(usize, @intCast(b)) > s.len)
+        std.debug.panic("slice out of range: [{d}..{d}] (length {d})", .{ a, b, s.len });
+    return s[@intCast(a)..@intCast(b)];
+}
+// `f.toInt()` on a float. Written so NaN FAILS the test (every comparison with NaN is
+// false); the bounds are -2^63 (exact, and a valid i64) and 2^63 (exclusive).
+pub fn _zbr_float_to_int(f: f64) i64 {
+    if (!(f >= -9.223372036854775808e18 and f < 9.223372036854775808e18)) {
+        // A NaN's sign bit means nothing to a reader (0.0/0.0 prints "-nan" on x86).
+        if (std.math.isNan(f)) std.debug.panic("float conversion out of range: nan does not fit in int", .{});
+        std.debug.panic("float conversion out of range: {e} does not fit in int", .{f});
+    }
+    return @intFromFloat(f);
+}
+// `Math.abs(n)` for an integer: the absolute value of int min has no int.
+pub inline fn _zbr_abs_int(x: anytype) i64 {
+    return std.math.cast(i64, @abs(x)) orelse std.debug.panic("integer overflow: Math.abs({d}) does not fit in int", .{x});
+}
+// `sb.appendChar(c)`: the argument is one byte.
+pub inline fn _zbr_char_byte(c: anytype) u8 {
+    return std.math.cast(u8, c) orelse std.debug.panic("appendChar: {d} is not a byte (0..255)", .{c});
+}
+
 inline fn _zbr_shift_t(comptime T: type) type {
     return if (T == comptime_int) i64 else T;
 }

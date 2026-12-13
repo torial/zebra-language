@@ -1,0 +1,7 @@
+# GH-75: a str slice past the end names the slice and the length.
+def cut(s: str, a: int, b: int): str
+    return s[a..b]
+def main()
+    print("before")
+    print(cut("", 0, 1))
+    print("not reached")

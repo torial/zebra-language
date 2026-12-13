@@ -1,0 +1,7 @@
+# GH-75: a negative slice start names the slice (it used to trap inside @intCast).
+def cut(s: str, a: int, b: int): str
+    return s[a..b]
+def main()
+    print("before")
+    print(cut("abc", -1, 2))
+    print("not reached")

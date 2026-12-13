@@ -1,0 +1,10 @@
+# GH-75: NaN.toInt() names the conversion; every comparison with NaN is false, so the
+# range test must be written to reject it.
+def ratio(a: float, b: float): float
+    return a / b
+def trunc(f: float): int
+    return f.toInt()
+def main()
+    print("before")
+    print("${trunc(ratio(0.0, 0.0))}")
+    print("not reached")

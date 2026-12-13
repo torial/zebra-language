@@ -1320,7 +1320,9 @@ var found = items.any(def(x) = x > 2)  # true if any element matches predicate
 > 2026-08-26).** `.at()`, `list[i]`, `.set()` and string indexing all refuse an out-of-range
 > or negative index with `index out of range: N (length M)`. This previously read
 > "(bounds-checked) — preferred", which was true in debug builds and NOT in `--release`,
-> where an out-of-range read returned a fabricated value.
+> where an out-of-range read returned a fabricated value. A string slice `s[a..b]` is
+> checked the same way: a negative start, an end past the length or an end before the
+> start stops with `slice out of range: [a..b] (length M)` (GH-75).
 >
 > A negative index is an error, not a from-the-end index: `xs.at(-1)` refuses rather than
 > returning the last element.
@@ -3387,7 +3389,7 @@ fields.  `T?`, `List(T)`, sized numerics, and nested `@reflectable` classes are 
 | Class downcast       | `if x is Dog as d`             | requires `x: Dog?`; binds `d: Dog`        |
 | Int-to-float         | `x.toFloat()`                  | explicit conversion (to `float`/f64)     |
 | Narrow to f32        | `x.toFloat32()`                | `float`/int/`str` → `float32` (feeds `f32x8` lanes) |
-| Float-to-int         | `x.toInt()`                    | explicit conversion (drops fraction)     |
+| Float-to-int         | `x.toInt()`                    | explicit conversion (drops fraction); NaN or a value outside the int range traps: `float conversion out of range: nan does not fit in int` (GH-75) |
 | Number-to-string     | `x.toString()`                 | on int/float/bool; or `"${x}"` interp    |
 | String-to-number     | `s.toInt()` / `s.toFloat()`    | 0 on bad input; `tryInt`/`tryFloat` to detect |
 | Divide integers      | `int` division (truncates toward zero) | `%` — remainder, sign of the DIVIDEND |
@@ -4563,7 +4565,7 @@ var present  = args.contains("--dry-run")    # bool
 | `Math.sqrt/exp/log/log2/log10(x)` | float  |
 | `Math.floor/ceil/round/trunc(x)` | float   |
 | `Math.pow(x, y)`                | float    |
-| `Math.abs(x)`                   | numeric  |
+| `Math.abs(x)`                   | numeric (for an int, `Math.abs` of int min traps: it has no int absolute value) |
 | `Math.min(a, b)` / `Math.max(a, b)` | numeric |
 | `Math.gcd(a, b)` / `Math.lcm(a, b)` | int |
 | `Math.PI`, `Math.E`, `Math.TAU` | float constants |

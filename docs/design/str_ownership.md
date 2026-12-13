@@ -11,7 +11,7 @@
 
 | operation | result | elements | emitted Zig | note |
 |---|---|---|---|---|
-| `s[1..4]` | **BORROW** | — | `s[@as(usize, @intCast(1))..@as(usize, @intCast(4))]` | slicing syntax, not a method |
+| `s[1..4]` | **BORROW** | — | `_zbr_str_slice(s, 1, 4)` | slicing syntax, not a method |
 | `s.substring(0, 3)` | **BORROW** | — | `s[@intCast(0)..@intCast(3)]` |  |
 | `s.toString()` | **BORROW** | — | `s` | str receiver (identity-ish) |
 | `s.trim()` | **BORROW** | — | `std.mem.trim(u8, s, " \t\n\r")` |  |

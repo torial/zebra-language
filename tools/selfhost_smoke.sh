@@ -3251,6 +3251,14 @@ smoke_run test/bug732_exposing_own_name_test.zbr "bug732: OK"
 smoke_run test/gh74_module_named_fn_plain_use_test.zbr "call 42"
 smoke_run test/gh74_module_named_fn_plain_use_test.zbr "typed 8"
 smoke_run test/gh74_module_named_fn_plain_use_test.zbr "gh74: OK"
+# GH-75: four runtime traps printed Zig's panic text, and NaN.toInt() did not trap at all
+# (int min in Debug, 0 or int min in --release, exit 0). Each now names the operation.
+smoke_run test/gh75_trap_messages_test.zbr "gh75: OK"
+smoke_run_fail test/gh75_slice_past_end_trap_test.zbr "slice out of range: [0..1] (length 0)"
+smoke_run_fail test/gh75_slice_negative_trap_test.zbr "slice out of range: [-1..2] (length 3)"
+smoke_run_fail test/gh75_toint_nan_trap_test.zbr "float conversion out of range: nan does not fit in int"
+smoke_run_fail test/gh75_abs_min_trap_test.zbr "integer overflow: Math.abs(-9223372036854775808) does not fit in int"
+smoke_run_fail test/gh75_appendchar_trap_test.zbr "appendChar: -1 is not a byte (0..255)"
 # BUG-738: `s.hash()` never worked (a checker entry with no codegen arm); refused by name.
 smoke_run test/bug773_builtin_hash_test.zbr "str [-5808556873153909620] [-6615550055289275125] [-3750763034362895579] [true]"
 smoke_run test/bug773_builtin_hash_test.zbr "int [1000385178204227360] [-8289690350564177859] [-8064062821143829734] [true] [true]"

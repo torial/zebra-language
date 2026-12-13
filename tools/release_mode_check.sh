@@ -253,6 +253,7 @@ def main()
     var big: int = 9223372036854775806 + n
     var low: int = 0 - big - n
     var b: byte = n.toUint8()
+    var zf: float = (n - 1).toFloat()
     var s: str? = nil
     if a.count() > 5
         s = "x"
@@ -274,12 +275,14 @@ def main()
         print("SURVIVED min/-1: ${low / (0 - n)}")
     else if op == "mod"
         print("SURVIVED min%-1: ${low % (0 - n)}")
+    else if op == "nan"
+        print("SURVIVED nan toInt: ${(zf / zf).toInt()}")
     else if op == "nil"
         var t: str = s!
         print("SURVIVED nil unwrap: ${t.len}")
     else
         var u: str? = "ok"
-        print("arith ok: ${big} ${low} ${b - n.toUint8()} ${big * 1} ${low / n} ${low % 7} ${u!}")
+        print("arith ok: ${big} ${low} ${b - n.toUint8()} ${big * 1} ${low / n} ${low % 7} ${u!} ${(zf + 2.5).toInt()}")
 ZBR
 _ov_out="$(cd "$_idx_dir" && timeout 900 "$ZEBRA" --keep-temp --release ov.zbr 2>&1)"
 _ov_dir="$(printf '%s\n' "$_ov_out" | kept_dir)"
@@ -291,9 +294,11 @@ if [[ ! -f "$_ov_exe" ]] || ! grep -q "ov ready" <<<"$_ov_out"; then
     fail=$((fail + 1))
 else
     _ov_fail=0
-    for _op in add sub mul neg pluseq byte div mod nil; do
+    for _op in add sub mul neg pluseq byte div mod nan nil; do
         _want="integer overflow"
         [ "$_op" = nil ] && _want="attempt to use null value"
+        # GH-75: NaN.toInt() returned int min in Debug and 0 in --release, exit 0
+        [ "$_op" = nan ] && _want="float conversion out of range: nan does not fit in int"
         _r="$("$_ov_exe" "$_op" 2>&1)"
         if grep -q SURVIVED <<<"$_r" || ! grep -q "$_want" <<<"$_r"; then
             say FAIL "--release $_op did NOT trap -- it carried on: $(printf '%s' "$_r" | head -2 | tr '\n' ' ' | cut -c1-120)"
@@ -301,10 +306,10 @@ else
         fi
     done
     fail=$((fail + _ov_fail))
-    [ "$_ov_fail" = 0 ] && say ok "overflow (+ - * neg += byte / %) and a nil unwrap trap in --release"
+    [ "$_ov_fail" = 0 ] && say ok "overflow (+ - * neg += byte / %), NaN.toInt() and a nil unwrap trap in --release"
     _r="$("$_ov_exe" ok 2>&1)"
-    if grep -qF "arith ok: 9223372036854775807 -9223372036854775808 0 9223372036854775807 -9223372036854775808 -1 ok" <<<"$_r"; then
-        say ok "in-range arithmetic, a byte, a division and a present optional still right in --release"
+    if grep -qF "arith ok: 9223372036854775807 -9223372036854775808 0 9223372036854775807 -9223372036854775808 -1 ok 2" <<<"$_r"; then
+        say ok "in-range arithmetic, a byte, a division, a float.toInt() and a present optional still right in --release"
     else
         say FAIL "the in-range control is WRONG in --release: $(printf '%s' "$_r" | head -2 | tr '\n' ' ' | cut -c1-140)"
         fail=$((fail + 1))

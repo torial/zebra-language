@@ -10,6 +10,7 @@ const _zbr_val = _zbr_rt._zbr_val;
 const _intern = _zbr_rt._intern;
 const _zbr_at = _zbr_rt._zbr_at;
 const _zbr_set = _zbr_rt._zbr_set;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zbr_rem = _zbr_rt._zbr_rem;
@@ -648,7 +649,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:365
             self.scanWhile(.from(_zbr_fn_isIdentContinue));
 // zbr:selfhost/Lexer.zbr:366
-            self.emit(_zbr_ty_TokenKind{ .at_id = {} }, self.src[@as(usize, @intCast((start - 1)))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .at_id = {} }, _zbr_str_slice(self.src, (start - 1), self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:367
             return;
         }
@@ -664,7 +665,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:374
         self.scanWhile(.from(_zbr_fn_isIdentContinue));
 // zbr:selfhost/Lexer.zbr:375
-        const word: []const u8 = self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))];
+        const word: []const u8 = _zbr_str_slice(self.src, start, self.pos);
 // zbr:selfhost/Lexer.zbr:378
         if (((@as(i64, @intCast(word.len)) == 1) and (_zbr_at(word, 0) == 'c'))) {
 // zbr:selfhost/Lexer.zbr:379
@@ -852,7 +853,7 @@ pub const _zbr_ty_Lexer = struct {
             self.pos = (self.pos + 1);
         }
 // zbr:selfhost/Lexer.zbr:489
-        const lit: []const u8 = self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))];
+        const lit: []const u8 = _zbr_str_slice(self.src, start, self.pos);
 // zbr:selfhost/Lexer.zbr:490
         const ui: i64 = (if (std.mem.indexOf(u8, lit, "\\u{")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/Lexer.zbr:491
@@ -918,7 +919,7 @@ pub const _zbr_ty_Lexer = struct {
             kind = _zbr_ty_TokenKind{ .char_lit_double = {} };
         }
 // zbr:selfhost/Lexer.zbr:517
-        self.emit(kind, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+        self.emit(kind, _zbr_str_slice(self.src, start, self.pos), ln, cl);
     }
 
     // zbr:selfhost/Lexer.zbr:524
@@ -981,7 +982,7 @@ pub const _zbr_ty_Lexer = struct {
             self.pos = (self.pos + 1);
         }
 // zbr:selfhost/Lexer.zbr:554
-        self.emit(kind, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+        self.emit(kind, _zbr_str_slice(self.src, start, self.pos), ln, cl);
     }
 
     // zbr:selfhost/Lexer.zbr:558
@@ -1011,7 +1012,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:573
             if (((c == '$') and (self.peek1() == '{'))) {
 // zbr:selfhost/Lexer.zbr:574
-                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
+                const segText: []const u8 = _zbr_str_slice(self.src, segStart, self.pos);
 // zbr:selfhost/Lexer.zbr:575
                 if ((!hasInterp)) {
 // zbr:selfhost/Lexer.zbr:576
@@ -1022,7 +1023,7 @@ pub const _zbr_ty_Lexer = struct {
                         kind = _zbr_ty_TokenKind{ .string_start_double = {} };
                     }
 // zbr:selfhost/Lexer.zbr:579
-                    self.emit(kind, self.src[@as(usize, @intCast(openPos))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.emit(kind, _zbr_str_slice(self.src, openPos, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:580
                     hasInterp = true;
                 } else {
@@ -1049,7 +1050,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:592
             if ((c == q)) {
 // zbr:selfhost/Lexer.zbr:593
-                const segText: []const u8 = self.src[@as(usize, @intCast(segStart))..@as(usize, @intCast(self.pos))];
+                const segText: []const u8 = _zbr_str_slice(self.src, segStart, self.pos);
 // zbr:selfhost/Lexer.zbr:594
                 self.pos = (self.pos + 1);
 // zbr:selfhost/Lexer.zbr:595
@@ -1062,7 +1063,7 @@ pub const _zbr_ty_Lexer = struct {
                         kind = _zbr_ty_TokenKind{ .string_double = {} };
                     }
 // zbr:selfhost/Lexer.zbr:599
-                    self.emit(kind, self.src[@as(usize, @intCast(openPos))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.emit(kind, _zbr_str_slice(self.src, openPos, self.pos), ln, cl);
                 } else {
 // zbr:selfhost/Lexer.zbr:601
                     var kind = _zbr_ty_TokenKind{ .string_stop_single = {} };
@@ -1096,7 +1097,7 @@ pub const _zbr_ty_Lexer = struct {
                         esc_end = @as(i64, @intCast(self.src.len));
                     }
 // zbr:selfhost/Lexer.zbr:619
-                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:619", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator), ": error: unknown escape `", _zbr_rt._allocator), self.src[@as(usize, @intCast(self.pos))..@as(usize, @intCast(esc_end))], _zbr_rt._allocator), "` in a string -- the escapes are \\n \\r \\t \\\\ \\\" \\' \\$ \\xNN \\u{N}; for a regex, write a raw string: r\"...\"", _zbr_rt._allocator) }; return error.ZebraError; }
+                    { _zbr_rt._error_ctx = .{ .at = "selfhost/Lexer.zbr:619", .message = _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(self.line), ":", _zbr_rt._allocator), _zbr_show(((self.pos - self.lineStart) + 1)), _zbr_rt._allocator), ": error: unknown escape `", _zbr_rt._allocator), _zbr_str_slice(self.src, self.pos, esc_end), _zbr_rt._allocator), "` in a string -- the escapes are \\n \\r \\t \\\\ \\\" \\' \\$ \\xNN \\u{N}; for a regex, write a raw string: r\"...\"", _zbr_rt._allocator) }; return error.ZebraError; }
                 }
 // zbr:selfhost/Lexer.zbr:622
                 if ((esc == 'u')) {
@@ -1211,7 +1212,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:694
                 if ((_zebra_lt(self.pos, @as(i64, @intCast(self.src.len))) and (_zbr_at(self.src, self.pos) == '}'))) {
 // zbr:selfhost/Lexer.zbr:695
-                    self.emit(_zbr_ty_TokenKind{ .string_part_format = {} }, self.src[@as(usize, @intCast(specStart))..@as(usize, @intCast(self.pos))], specLn, specCl);
+                    self.emit(_zbr_ty_TokenKind{ .string_part_format = {} }, _zbr_str_slice(self.src, specStart, self.pos), specLn, specCl);
                     continue;
                 }
 // zbr:selfhost/Lexer.zbr:697
@@ -1243,7 +1244,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:719
                     self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:720
-                    self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:721
                     return;
                 }
@@ -1278,7 +1279,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:737
                 self.pos = (p + 3);
 // zbr:selfhost/Lexer.zbr:738
-                self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+                self.emit(_zbr_ty_TokenKind{ .doc_string_line = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:739
                 return;
             }
@@ -1321,7 +1322,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:760
                     self.scanWhile(.from(_zbr_fn_isDigit));
 // zbr:selfhost/Lexer.zbr:761
-                    self.emit(_zbr_ty_TokenKind{ .hex_lit_unsign = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.emit(_zbr_ty_TokenKind{ .hex_lit_unsign = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:762
                     return;
                 }
@@ -1330,7 +1331,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:764
                 if (_zebra_gt(self.pos, (suffixStart + 1))) {
 // zbr:selfhost/Lexer.zbr:765
-                    self.emit(_zbr_ty_TokenKind{ .hex_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+                    self.emit(_zbr_ty_TokenKind{ .hex_lit_explicit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:766
                     return;
                 }
@@ -1338,7 +1339,7 @@ pub const _zbr_ty_Lexer = struct {
                 self.pos = suffixStart;
             }
 // zbr:selfhost/Lexer.zbr:768
-            self.emit(_zbr_ty_TokenKind{ .hex_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .hex_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:769
             return;
         }
@@ -1386,7 +1387,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:795
             self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:796
-            self.emit(_zbr_ty_TokenKind{ .decimal_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .decimal_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:797
             return;
         }
@@ -1395,7 +1396,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:800
             self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:801
-            self.emit(_zbr_ty_TokenKind{ .number_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .number_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:802
             return;
         }
@@ -1411,7 +1412,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:810
             self.scanWhile(.from(_zbr_fn_isIdentContinue));
 // zbr:selfhost/Lexer.zbr:811
-            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:812
             return;
         }
@@ -1427,17 +1428,17 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:818
             self.scanWhile(.from(_zbr_fn_isIdentContinue));
 // zbr:selfhost/Lexer.zbr:819
-            self.emit(_zbr_ty_TokenKind{ .integer_lit_explicit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .integer_lit_explicit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:820
             return;
         }
 // zbr:selfhost/Lexer.zbr:822
         if (hasDot) {
 // zbr:selfhost/Lexer.zbr:823
-            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .float_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
         } else {
 // zbr:selfhost/Lexer.zbr:825
-            self.emit(_zbr_ty_TokenKind{ .integer_lit = {} }, self.src[@as(usize, @intCast(start))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(_zbr_ty_TokenKind{ .integer_lit = {} }, _zbr_str_slice(self.src, start, self.pos), ln, cl);
         }
     }
 
@@ -1529,7 +1530,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:871
                 self.pos = (self.pos + 3);
 // zbr:selfhost/Lexer.zbr:872
-                self.emit(self.wrapSatKind(c, c1, true), self.src[@as(usize, @intCast((self.pos - 3)))..@as(usize, @intCast(self.pos))], ln, cl);
+                self.emit(self.wrapSatKind(c, c1, true), _zbr_str_slice(self.src, (self.pos - 3), self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:873
                 return;
             }
@@ -1593,7 +1594,7 @@ pub const _zbr_ty_Lexer = struct {
 // zbr:selfhost/Lexer.zbr:905
             self.pos = (self.pos + 2);
 // zbr:selfhost/Lexer.zbr:906
-            self.emit(self.wrapSatKind(c, c1, false), self.src[@as(usize, @intCast((self.pos - 2)))..@as(usize, @intCast(self.pos))], ln, cl);
+            self.emit(self.wrapSatKind(c, c1, false), _zbr_str_slice(self.src, (self.pos - 2), self.pos), ln, cl);
 // zbr:selfhost/Lexer.zbr:907
             return;
         }

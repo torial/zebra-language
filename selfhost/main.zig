@@ -14,6 +14,7 @@ const _intern = _zbr_rt._intern;
 const _zbr_norm_path = _zbr_rt._zbr_norm_path;
 const _zbr_at = _zbr_rt._zbr_at;
 const _zbr_set = _zbr_rt._zbr_set;
+const _zbr_str_slice = _zbr_rt._zbr_str_slice;
 const _zebra_lt = _zbr_rt._zebra_lt;
 const _zebra_le = _zbr_rt._zebra_le;
 const _zbr_rem = _zbr_rt._zbr_rem;
@@ -2561,7 +2562,7 @@ pub fn _zbr_fn_replRun() i64 {
 // zbr:selfhost/main.zbr:1511
             if (std.mem.startsWith(u8, cell, ":save ")) {
 // zbr:selfhost/main.zbr:1512
-                const fname: []const u8 = std.mem.trim(u8, cell[@as(usize, @intCast(6))..@as(usize, @intCast(@as(i64, @intCast(cell.len))))], " \t\n\r");
+                const fname: []const u8 = std.mem.trim(u8, _zbr_str_slice(cell, 6, @as(i64, @intCast(cell.len))), " \t\n\r");
 // zbr:selfhost/main.zbr:1513
                 const body: []const u8 = _zbr_fn_replBuildSource(decls, stmts, "", false);
 // zbr:selfhost/main.zbr:1514
@@ -2638,7 +2639,7 @@ pub fn _zbr_fn_replEval(decls: _ZbrList([]const u8), stmts: _ZbrList([]const u8)
 // zbr:selfhost/main.zbr:1556
         if ((!std.mem.eql(u8, r.stdout, "") and _zebra_gt(@as(i64, @intCast(r.stdout.len)), @as(i64, @intCast(prevOut.len))))) {
 // zbr:selfhost/main.zbr:1557
-            _zbr_print("{s}\n", .{r.stdout[@as(usize, @intCast(@as(i64, @intCast(prevOut.len))))..@as(usize, @intCast(@as(i64, @intCast(r.stdout.len))))]});
+            _zbr_print("{s}\n", .{_zbr_str_slice(r.stdout, @as(i64, @intCast(prevOut.len)), @as(i64, @intCast(r.stdout.len)))});
         }
 // zbr:selfhost/main.zbr:1558
         return prevOut;
@@ -2655,7 +2656,7 @@ pub fn _zbr_fn_replEval(decls: _ZbrList([]const u8), stmts: _ZbrList([]const u8)
 // zbr:selfhost/main.zbr:1566
     if (_zebra_gt(@as(i64, @intCast(out.len)), @as(i64, @intCast(prevOut.len)))) {
 // zbr:selfhost/main.zbr:1567
-        const fresh: []const u8 = out[@as(usize, @intCast(@as(i64, @intCast(prevOut.len))))..@as(usize, @intCast(@as(i64, @intCast(out.len))))];
+        const fresh: []const u8 = _zbr_str_slice(out, @as(i64, @intCast(prevOut.len)), @as(i64, @intCast(out.len)));
 // zbr:selfhost/main.zbr:1568
         if (!std.mem.eql(u8, std.mem.trim(u8, fresh, " \t\n\r"), "")) {
 // zbr:selfhost/main.zbr:1569
@@ -2682,7 +2683,7 @@ pub fn _zbr_fn_replDropScratch(s: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:1580
             if (std.mem.startsWith(u8, ln, marker)) {
 // zbr:selfhost/main.zbr:1581
-                _zbr_fn_removeScratchDir(std.mem.trim(u8, ln[@as(usize, @intCast(@as(i64, @intCast(marker.len))))..@as(usize, @intCast(@as(i64, @intCast(ln.len))))], " \t\n\r"));
+                _zbr_fn_removeScratchDir(std.mem.trim(u8, _zbr_str_slice(ln, @as(i64, @intCast(marker.len)), @as(i64, @intCast(ln.len))), " \t\n\r"));
                 continue;
             }
 // zbr:selfhost/main.zbr:1583
@@ -3029,16 +3030,16 @@ pub fn _zbr_fn_vCapStem(stem: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:1763
     const upper: []const u8 = "ABCDEFGHIJKLMNOPQRSTUVWXYZ";
 // zbr:selfhost/main.zbr:1764
-    var first: []const u8 = stem[@as(usize, @intCast(0))..@as(usize, @intCast(1))];
+    var first: []const u8 = _zbr_str_slice(stem, 0, 1);
 // zbr:selfhost/main.zbr:1765
     const idx: i64 = (if (std.mem.indexOf(u8, lower, first)) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
 // zbr:selfhost/main.zbr:1766
     if (_zebra_ge(idx, 0)) {
 // zbr:selfhost/main.zbr:1767
-        first = upper[@as(usize, @intCast(idx))..@as(usize, @intCast((idx + 1)))];
+        first = _zbr_str_slice(upper, idx, (idx + 1));
     }
 // zbr:selfhost/main.zbr:1768
-    return _str_concat(first, stem[@as(usize, @intCast(1))..@as(usize, @intCast(@as(i64, @intCast(stem.len))))], _zbr_rt._allocator);
+    return _str_concat(first, _zbr_str_slice(stem, 1, @as(i64, @intCast(stem.len))), _zbr_rt._allocator);
 }
 
 // zbr:selfhost/main.zbr:1770
@@ -3099,9 +3100,9 @@ pub fn _zbr_fn_vRenameInText(src: []const u8, map: _ZbrMap([]const u8)) anyerror
 // zbr:selfhost/main.zbr:1798
                 const off: i64 = ((_zbr_at(starts.items, (t.line - 1)) + t.col) - 1);
 // zbr:selfhost/main.zbr:1801
-                if (((_zebra_le((off + @as(i64, @intCast(t.text.len))), @as(i64, @intCast(src.len))) and std.mem.eql(u8, src[@as(usize, @intCast(off))..@as(usize, @intCast((off + @as(i64, @intCast(t.text.len)))))], t.text)) and _zebra_ge(off, at))) {
+                if (((_zebra_le((off + @as(i64, @intCast(t.text.len))), @as(i64, @intCast(src.len))) and std.mem.eql(u8, _zbr_str_slice(src, off, (off + @as(i64, @intCast(t.text.len)))), t.text)) and _zebra_ge(off, at))) {
 // zbr:selfhost/main.zbr:1802
-                    sb.appendSlice(_zbr_rt._allocator, src[@as(usize, @intCast(at))..@as(usize, @intCast(off))]) catch @panic("OOM");
+                    sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(src, at, off)) catch @panic("OOM");
 // zbr:selfhost/main.zbr:1803
                     sb.appendSlice(_zbr_rt._allocator, nn) catch @panic("OOM");
 // zbr:selfhost/main.zbr:1804
@@ -3113,7 +3114,7 @@ pub fn _zbr_fn_vRenameInText(src: []const u8, map: _ZbrMap([]const u8)) anyerror
         afterDot = isDot;
     }
 // zbr:selfhost/main.zbr:1806
-    sb.appendSlice(_zbr_rt._allocator, src[@as(usize, @intCast(at))..@as(usize, @intCast(@as(i64, @intCast(src.len))))]) catch @panic("OOM");
+    sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(src, at, @as(i64, @intCast(src.len)))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:1807
     return (try _zbr_rt._allocator.dupe(u8, sb.items));
 }
@@ -3974,7 +3975,7 @@ pub fn _zbr_fn_collectLspDiags(src: []const u8, path: []const u8) _ZbrList(_zbr_
 // zbr:selfhost/main.zbr:2236
                     if (std.mem.startsWith(u8, ln, "error: ")) {
 // zbr:selfhost/main.zbr:2239
-                        diags.append(_zbr_rt._allocator, _zbr_ty_LspDiag.init(1, 0, "error", _str_concat(ln[@as(usize, @intCast(7))..@as(usize, @intCast(@as(i64, @intCast(ln.len))))], " (the compiler gave no position; shown on line 1)", _zbr_rt._allocator))) catch @panic("OOM");
+                        diags.append(_zbr_rt._allocator, _zbr_ty_LspDiag.init(1, 0, "error", _str_concat(_zbr_str_slice(ln, 7, @as(i64, @intCast(ln.len))), " (the compiler gave no position; shown on line 1)", _zbr_rt._allocator))) catch @panic("OOM");
                     }
                 }
             }
@@ -4571,7 +4572,7 @@ pub fn _zbr_fn_lspOccurrences(text: []const u8, name: []const u8) _ZbrList(_zbr_
                         j = (j + 1);
                     }
 // zbr:selfhost/main.zbr:2524
-                    if (std.mem.eql(u8, l[@as(usize, @intCast(i))..@as(usize, @intCast(j))], name)) {
+                    if (std.mem.eql(u8, _zbr_str_slice(l, i, j), name)) {
 // zbr:selfhost/main.zbr:2526
                         out.append(_zbr_rt._allocator, _zbr_ty_Span.init((line_no + 1), i, (line_no + 1), j)) catch @panic("OOM");
                     }
@@ -4698,14 +4699,14 @@ pub fn _zbr_fn_lspUriToPath(u: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:2591
     var p: []const u8 = u;
 // zbr:selfhost/main.zbr:2592
-    if (((std.mem.startsWith(u8, p, "file:///") and _zebra_gt(@as(i64, @intCast(p.len)), 9)) and std.mem.eql(u8, p[@as(usize, @intCast(9))..@as(usize, @intCast(10))], ":"))) {
+    if (((std.mem.startsWith(u8, p, "file:///") and _zebra_gt(@as(i64, @intCast(p.len)), 9)) and std.mem.eql(u8, _zbr_str_slice(p, 9, 10), ":"))) {
 // zbr:selfhost/main.zbr:2593
-        p = p[@as(usize, @intCast(8))..@as(usize, @intCast(@as(i64, @intCast(p.len))))];
+        p = _zbr_str_slice(p, 8, @as(i64, @intCast(p.len)));
     } else {
 // zbr:selfhost/main.zbr:2594
         if (std.mem.startsWith(u8, p, "file://")) {
 // zbr:selfhost/main.zbr:2595
-            p = p[@as(usize, @intCast(7))..@as(usize, @intCast(@as(i64, @intCast(p.len))))];
+            p = _zbr_str_slice(p, 7, @as(i64, @intCast(p.len)));
         }
     }
 // zbr:selfhost/main.zbr:2596
@@ -4718,7 +4719,7 @@ pub fn _zbr_fn_lspPathToUri(p: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:2599
     const n: []const u8 = (std.mem.replaceOwned(u8, _zbr_rt._allocator, p, "\\", "/") catch @panic("OOM"));
 // zbr:selfhost/main.zbr:2600
-    if ((_zebra_gt(@as(i64, @intCast(n.len)), 1) and std.mem.eql(u8, n[@as(usize, @intCast(1))..@as(usize, @intCast(2))], ":"))) {
+    if ((_zebra_gt(@as(i64, @intCast(n.len)), 1) and std.mem.eql(u8, _zbr_str_slice(n, 1, 2), ":"))) {
 // zbr:selfhost/main.zbr:2601
         return _str_concat("file:///", n, _zbr_rt._allocator);
     }
@@ -4732,7 +4733,7 @@ pub fn _zbr_fn_lspSpellLike(template: []const u8, u: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:2611
     if (((std.mem.startsWith(u8, template, "file://") and (!std.mem.startsWith(u8, template, "file:///"))) and std.mem.startsWith(u8, u, "file:///"))) {
 // zbr:selfhost/main.zbr:2612
-        return _str_concat("file://", u[@as(usize, @intCast(8))..@as(usize, @intCast(@as(i64, @intCast(u.len))))], _zbr_rt._allocator);
+        return _str_concat("file://", _zbr_str_slice(u, 8, @as(i64, @intCast(u.len))), _zbr_rt._allocator);
     }
 // zbr:selfhost/main.zbr:2613
     return u;
@@ -4756,7 +4757,7 @@ pub fn _zbr_fn_lspDirOfPath(p: []const u8) []const u8 {
         return "/";
     }
 // zbr:selfhost/main.zbr:2622
-    return n[@as(usize, @intCast(0))..@as(usize, @intCast(i))];
+    return _zbr_str_slice(n, 0, i);
 }
 
 // zbr:selfhost/main.zbr:2624
@@ -4771,12 +4772,12 @@ pub fn _zbr_fn_lspStemOf(p: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:2628
     if (_zebra_ge(i, 0)) {
 // zbr:selfhost/main.zbr:2629
-        b = n[@as(usize, @intCast((i + 1)))..@as(usize, @intCast(@as(i64, @intCast(n.len))))];
+        b = _zbr_str_slice(n, (i + 1), @as(i64, @intCast(n.len)));
     }
 // zbr:selfhost/main.zbr:2630
     if (std.mem.endsWith(u8, b, ".zbr")) {
 // zbr:selfhost/main.zbr:2631
-        b = b[@as(usize, @intCast(0))..@as(usize, @intCast((@as(i64, @intCast(b.len)) - 4)))];
+        b = _zbr_str_slice(b, 0, (@as(i64, @intCast(b.len)) - 4));
     }
 // zbr:selfhost/main.zbr:2632
     return b;
@@ -4798,7 +4799,7 @@ pub fn _zbr_fn_lspUseNames(text: []const u8) _ZbrList([]const u8) {
                 continue;
             }
 // zbr:selfhost/main.zbr:2642
-            const rest: []const u8 = std.mem.trim(u8, t[@as(usize, @intCast(4))..@as(usize, @intCast(@as(i64, @intCast(t.len))))], " \t\n\r");
+            const rest: []const u8 = std.mem.trim(u8, _zbr_str_slice(t, 4, @as(i64, @intCast(t.len))), " \t\n\r");
 // zbr:selfhost/main.zbr:2643
             var name: []const u8 = rest;
 // zbr:selfhost/main.zbr:2644
@@ -4806,7 +4807,7 @@ pub fn _zbr_fn_lspUseNames(text: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:2645
             if (_zebra_ge(sp, 0)) {
 // zbr:selfhost/main.zbr:2646
-                name = rest[@as(usize, @intCast(0))..@as(usize, @intCast(sp))];
+                name = _zbr_str_slice(rest, 0, sp);
             }
 // zbr:selfhost/main.zbr:2647
             if ((!std.mem.eql(u8, name, "") and (!_zebra_in(name, out)))) {
@@ -5017,7 +5018,7 @@ pub fn _zbr_fn_lspWordAt(text: []const u8, line: i64, col: i64) []const u8 {
         wend = (wend + 1);
     }
 // zbr:selfhost/main.zbr:2741
-    return s[@as(usize, @intCast(start))..@as(usize, @intCast((wend + 1)))];
+    return _zbr_str_slice(s, start, (wend + 1));
 }
 
 pub const _zbr_ty_LspDeclInfo = struct {
@@ -5386,7 +5387,7 @@ pub fn _zbr_fn_lspReadTypeTokenAt(s: []const u8, start: i64) []const u8 {
         return "";
     }
 // zbr:selfhost/main.zbr:2900
-    return s[@as(usize, @intCast(start))..@as(usize, @intCast(e))];
+    return _zbr_str_slice(s, start, e);
 }
 
 // zbr:selfhost/main.zbr:2905
@@ -5421,7 +5422,7 @@ pub fn _zbr_fn_lspMemberReceiver(s: []const u8, col: i64) []const u8 {
             rs = (rs - 1);
         }
 // zbr:selfhost/main.zbr:2920
-        const recv: []const u8 = s[@as(usize, @intCast(rs))..@as(usize, @intCast((j + 1)))];
+        const recv: []const u8 = _zbr_str_slice(s, rs, (j + 1));
 // zbr:selfhost/main.zbr:2922
         const c0: u21 = _zbr_fn_lspCharAt(recv, 0);
 // zbr:selfhost/main.zbr:2923
@@ -5512,7 +5513,7 @@ pub fn _zbr_fn_lspAnnotatedTypeInLine(l: []const u8, name: []const u8) []const u
 // zbr:selfhost/main.zbr:2964
     while (_zebra_le((i + nl), n)) {
 // zbr:selfhost/main.zbr:2965
-        if (std.mem.eql(u8, s[@as(usize, @intCast(i))..@as(usize, @intCast((i + nl)))], name)) {
+        if (std.mem.eql(u8, _zbr_str_slice(s, i, (i + nl)), name)) {
 // zbr:selfhost/main.zbr:2966
             const before_ok: bool = ((i == 0) or (!_zbr_fn_lspIsIdentChar(_zbr_fn_lspCharAt(s, (i - 1)))));
 // zbr:selfhost/main.zbr:2967
@@ -5874,7 +5875,7 @@ pub fn _zbr_fn_lspSignatureContext(line: []const u8, col: i64) ?_zbr_ty_LspSigCt
 // zbr:selfhost/main.zbr:3130
     while (_zebra_lt(i, n)) {
 // zbr:selfhost/main.zbr:3131
-        const ch: []const u8 = line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const ch: []const u8 = _zbr_str_slice(line, i, (i + 1));
 // zbr:selfhost/main.zbr:3132
         if (in_str) {
 // zbr:selfhost/main.zbr:3133
@@ -5945,7 +5946,7 @@ pub fn _zbr_fn_lspSignatureContext(line: []const u8, col: i64) ?_zbr_ty_LspSigCt
 // zbr:selfhost/main.zbr:3164
             if (_zebra_lt(st, i)) {
 // zbr:selfhost/main.zbr:3165
-                callee = line[@as(usize, @intCast(st))..@as(usize, @intCast(i))];
+                callee = _zbr_str_slice(line, st, i);
             }
 // zbr:selfhost/main.zbr:3166
             if (_zebra_lt(sp, @as(i64, @intCast(callees.items.len)))) {
@@ -6015,7 +6016,7 @@ pub fn _zbr_fn_lspSplitParams(params: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:3198
     while (_zebra_lt(i, n)) {
 // zbr:selfhost/main.zbr:3199
-        const ch: []const u8 = params[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const ch: []const u8 = _zbr_str_slice(params, i, (i + 1));
 // zbr:selfhost/main.zbr:3200
         if ((std.mem.eql(u8, ch, "(") or std.mem.eql(u8, ch, "["))) {
 // zbr:selfhost/main.zbr:3201
@@ -6029,7 +6030,7 @@ pub fn _zbr_fn_lspSplitParams(params: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:3204
                 if ((std.mem.eql(u8, ch, ",") and (depth == 0))) {
 // zbr:selfhost/main.zbr:3205
-                    out.append(_zbr_rt._allocator, _intern(std.mem.trimStart(u8, params[@as(usize, @intCast(start))..@as(usize, @intCast(i))], &std.ascii.whitespace))) catch @panic("OOM");
+                    out.append(_zbr_rt._allocator, _intern(std.mem.trimStart(u8, _zbr_str_slice(params, start, i), &std.ascii.whitespace))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3206
                     start = (i + 1);
                 }
@@ -6041,7 +6042,7 @@ pub fn _zbr_fn_lspSplitParams(params: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:3208
     if (_zebra_lt(start, n)) {
 // zbr:selfhost/main.zbr:3209
-        out.append(_zbr_rt._allocator, _intern(std.mem.trimStart(u8, params[@as(usize, @intCast(start))..@as(usize, @intCast(n))], &std.ascii.whitespace))) catch @panic("OOM");
+        out.append(_zbr_rt._allocator, _intern(std.mem.trimStart(u8, _zbr_str_slice(params, start, n), &std.ascii.whitespace))) catch @panic("OOM");
     }
 // zbr:selfhost/main.zbr:3210
     return out;
@@ -6055,7 +6056,7 @@ pub fn _zbr_fn_lspParamsFromDetail(detail: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:3215
     var i: i64 = 0;
 // zbr:selfhost/main.zbr:3216
-    while ((_zebra_lt(i, n) and !std.mem.eql(u8, detail[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))], "("))) {
+    while ((_zebra_lt(i, n) and !std.mem.eql(u8, _zbr_str_slice(detail, i, (i + 1)), "("))) {
 // zbr:selfhost/main.zbr:3217
         i = (i + 1);
     }
@@ -6073,7 +6074,7 @@ pub fn _zbr_fn_lspParamsFromDetail(detail: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:3223
     while (_zebra_lt(j, n)) {
 // zbr:selfhost/main.zbr:3224
-        const ch: []const u8 = detail[@as(usize, @intCast(j))..@as(usize, @intCast((j + 1)))];
+        const ch: []const u8 = _zbr_str_slice(detail, j, (j + 1));
 // zbr:selfhost/main.zbr:3225
         if (std.mem.eql(u8, ch, "(")) {
 // zbr:selfhost/main.zbr:3226
@@ -6098,7 +6099,7 @@ pub fn _zbr_fn_lspParamsFromDetail(detail: []const u8) _ZbrList([]const u8) {
         return _zbr_new(_ZbrList([]const u8));
     }
 // zbr:selfhost/main.zbr:3234
-    return _zbr_fn_lspSplitParams(detail[@as(usize, @intCast(start))..@as(usize, @intCast(j))]);
+    return _zbr_fn_lspSplitParams(_zbr_str_slice(detail, start, j));
 }
 
 // zbr:selfhost/main.zbr:3237
@@ -6693,7 +6694,7 @@ pub fn _zbr_fn_fmtLine(line: []const u8, start_in_triple: bool) _zbr_ty_FmtLine 
 // zbr:selfhost/main.zbr:3560
         if (triple) {
 // zbr:selfhost/main.zbr:3562
-            if ((_zebra_le((i + 3), n) and std.mem.eql(u8, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 3)))], "\"\"\""))) {
+            if ((_zebra_le((i + 3), n) and std.mem.eql(u8, _zbr_str_slice(line, i, (i + 3)), "\"\"\""))) {
 // zbr:selfhost/main.zbr:3563
                 sb.appendSlice(_zbr_rt._allocator, "\"\"\"") catch @panic("OOM");
 // zbr:selfhost/main.zbr:3564
@@ -6706,24 +6707,24 @@ pub fn _zbr_fn_fmtLine(line: []const u8, start_in_triple: bool) _zbr_ty_FmtLine 
                 i = (i + 3);
             } else {
 // zbr:selfhost/main.zbr:3569
-                sb.appendSlice(_zbr_rt._allocator, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))]) catch @panic("OOM");
+                sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(line, i, (i + 1))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3570
                 i = (i + 1);
             }
             continue;
         }
 // zbr:selfhost/main.zbr:3572
-        const ch: []const u8 = line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+        const ch: []const u8 = _zbr_str_slice(line, i, (i + 1));
 // zbr:selfhost/main.zbr:3574
         if (std.mem.eql(u8, ch, "#")) {
 // zbr:selfhost/main.zbr:3575
-            sb.appendSlice(_zbr_rt._allocator, line[@as(usize, @intCast(i))..@as(usize, @intCast(n))]) catch @panic("OOM");
+            sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(line, i, n)) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3576
             i = n;
             continue;
         }
 // zbr:selfhost/main.zbr:3579
-        if (((std.mem.eql(u8, ch, "\"") and _zebra_le((i + 3), n)) and std.mem.eql(u8, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 3)))], "\"\"\""))) {
+        if (((std.mem.eql(u8, ch, "\"") and _zebra_le((i + 3), n)) and std.mem.eql(u8, _zbr_str_slice(line, i, (i + 3)), "\"\"\""))) {
 // zbr:selfhost/main.zbr:3580
             sb.appendSlice(_zbr_rt._allocator, "\"\"\"") catch @panic("OOM");
 // zbr:selfhost/main.zbr:3581
@@ -6749,15 +6750,15 @@ pub fn _zbr_fn_fmtLine(line: []const u8, start_in_triple: bool) _zbr_ty_FmtLine 
 // zbr:selfhost/main.zbr:3592
             while (_zebra_lt(i, n)) {
 // zbr:selfhost/main.zbr:3593
-                if ((std.mem.eql(u8, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))], "\\") and _zebra_lt((i + 1), n))) {
+                if ((std.mem.eql(u8, _zbr_str_slice(line, i, (i + 1)), "\\") and _zebra_lt((i + 1), n))) {
 // zbr:selfhost/main.zbr:3594
-                    sb.appendSlice(_zbr_rt._allocator, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 2)))]) catch @panic("OOM");
+                    sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(line, i, (i + 2))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3595
                     i = (i + 2);
                     continue;
                 }
 // zbr:selfhost/main.zbr:3597
-                const c2: []const u8 = line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+                const c2: []const u8 = _zbr_str_slice(line, i, (i + 1));
 // zbr:selfhost/main.zbr:3598
                 sb.appendSlice(_zbr_rt._allocator, c2) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3599
@@ -6782,15 +6783,15 @@ pub fn _zbr_fn_fmtLine(line: []const u8, start_in_triple: bool) _zbr_ty_FmtLine 
 // zbr:selfhost/main.zbr:3609
             while (_zebra_lt(i, n)) {
 // zbr:selfhost/main.zbr:3610
-                if ((std.mem.eql(u8, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))], "\\") and _zebra_lt((i + 1), n))) {
+                if ((std.mem.eql(u8, _zbr_str_slice(line, i, (i + 1)), "\\") and _zebra_lt((i + 1), n))) {
 // zbr:selfhost/main.zbr:3611
-                    sb.appendSlice(_zbr_rt._allocator, line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 2)))]) catch @panic("OOM");
+                    sb.appendSlice(_zbr_rt._allocator, _zbr_str_slice(line, i, (i + 2))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3612
                     i = (i + 2);
                     continue;
                 }
 // zbr:selfhost/main.zbr:3614
-                const c3: []const u8 = line[@as(usize, @intCast(i))..@as(usize, @intCast((i + 1)))];
+                const c3: []const u8 = _zbr_str_slice(line, i, (i + 1));
 // zbr:selfhost/main.zbr:3615
                 sb.appendSlice(_zbr_rt._allocator, c3) catch @panic("OOM");
 // zbr:selfhost/main.zbr:3616
@@ -7253,7 +7254,7 @@ pub fn _zbr_fn_absPath(p_in: []const u8) []const u8 {
 // zbr:selfhost/main.zbr:3932
     const p: []const u8 = (std.mem.replaceOwned(u8, _zbr_rt._allocator, p_in, "\\", "/") catch @panic("OOM"));
 // zbr:selfhost/main.zbr:3933
-    if ((std.mem.startsWith(u8, p, "/") or (_zebra_gt(@as(i64, @intCast(p.len)), 1) and std.mem.eql(u8, p[@as(usize, @intCast(1))..@as(usize, @intCast(2))], ":")))) {
+    if ((std.mem.startsWith(u8, p, "/") or (_zebra_gt(@as(i64, @intCast(p.len)), 1) and std.mem.eql(u8, _zbr_str_slice(p, 1, 2), ":")))) {
 // zbr:selfhost/main.zbr:3934
         return p;
     }
@@ -7337,7 +7338,7 @@ pub fn _zbr_fn_relativePath(from_dir: []const u8, target: []const u8) []const u8
 // zbr:selfhost/main.zbr:3967
     if (std.mem.endsWith(u8, out, "/")) {
 // zbr:selfhost/main.zbr:3968
-        out = out[@as(usize, @intCast(0))..@as(usize, @intCast((@as(i64, @intCast(out.len)) - 1)))];
+        out = _zbr_str_slice(out, 0, (@as(i64, @intCast(out.len)) - 1));
     }
 // zbr:selfhost/main.zbr:3969
     return out;
@@ -7410,7 +7411,7 @@ pub fn _zbr_fn_copyGuiDeps(zig_path: []const u8, srcDir: []const u8) void {
                 continue;
             }
 // zbr:selfhost/main.zbr:4060
-            const name: []const u8 = part[@as(usize, @intCast(0))..@as(usize, @intCast(q))];
+            const name: []const u8 = _zbr_str_slice(part, 0, q);
 // zbr:selfhost/main.zbr:4061
             if ((((!std.mem.endsWith(u8, name, ".zig")) or (std.mem.indexOf(u8, name, "/") != null)) or (std.mem.indexOf(u8, name, "\\") != null))) {
                 continue;
@@ -7449,7 +7450,7 @@ pub fn _zbr_fn_compileGuiProject(zig_path: []const u8, mode_run: bool, backend: 
 // zbr:selfhost/main.zbr:4076
     if (std.mem.endsWith(u8, stem, ".zig")) {
 // zbr:selfhost/main.zbr:4077
-        stem = stem[@as(usize, @intCast(0))..@as(usize, @intCast((@as(i64, @intCast(stem.len)) - 4)))];
+        stem = _zbr_str_slice(stem, 0, (@as(i64, @intCast(stem.len)) - 4));
     }
 // zbr:selfhost/main.zbr:4078
     const proj: []const u8 = _str_concat(stem, suffix, _zbr_rt._allocator);
@@ -7682,7 +7683,7 @@ pub fn _zbr_fn_keepFailedScratch(dir: []const u8, stem: []const u8) void {
             continue;
         }
 // zbr:selfhost/main.zbr:4224
-        const rest: []const u8 = nm[@as(usize, @intCast(@as(i64, @intCast(prefix.len))))..@as(usize, @intCast(@as(i64, @intCast(nm.len))))];
+        const rest: []const u8 = _zbr_str_slice(nm, @as(i64, @intCast(prefix.len)), @as(i64, @intCast(nm.len)));
 // zbr:selfhost/main.zbr:4225
         if (((blk_in: { if (rest.len == 0) break :blk_in false; for (rest) |_nc| { if (!std.ascii.isDigit(_nc)) break :blk_in false; } break :blk_in true; }) and _zbr_file_exists(_str_concat(_str_concat(_str_concat(parent, "/", _zbr_rt._allocator), nm, _zbr_rt._allocator), "/.kept-failure", _zbr_rt._allocator)))) {
 // zbr:selfhost/main.zbr:4226
@@ -8286,7 +8287,7 @@ pub fn _zbr_fn_dbgTakeFrames(buf: []const u8) _ZbrList([]const u8) {
             break;
         }
 // zbr:selfhost/main.zbr:4556
-        const header: []const u8 = b[@as(usize, @intCast(0))..@as(usize, @intCast(hdr_end))];
+        const header: []const u8 = _zbr_str_slice(b, 0, hdr_end);
 // zbr:selfhost/main.zbr:4557
         var content_len: i64 = (-1);
 // zbr:selfhost/main.zbr:4558
@@ -8296,14 +8297,14 @@ pub fn _zbr_fn_dbgTakeFrames(buf: []const u8) _ZbrList([]const u8) {
 // zbr:selfhost/main.zbr:4559
                 if (std.mem.startsWith(u8, h, "Content-Length:")) {
 // zbr:selfhost/main.zbr:4560
-                    content_len = (std.fmt.parseInt(i64, std.mem.trim(u8, h[@as(usize, @intCast(15))..@as(usize, @intCast(@as(i64, @intCast(h.len))))], " \t\n\r"), 10) catch 0);
+                    content_len = (std.fmt.parseInt(i64, std.mem.trim(u8, _zbr_str_slice(h, 15, @as(i64, @intCast(h.len))), " \t\n\r"), 10) catch 0);
                 }
             }
         }
 // zbr:selfhost/main.zbr:4561
         if (_zebra_lt(content_len, 0)) {
 // zbr:selfhost/main.zbr:4562
-            b = b[@as(usize, @intCast((hdr_end + 4)))..@as(usize, @intCast(@as(i64, @intCast(b.len))))];
+            b = _zbr_str_slice(b, (hdr_end + 4), @as(i64, @intCast(b.len)));
             continue;
         }
 // zbr:selfhost/main.zbr:4564
@@ -8313,9 +8314,9 @@ pub fn _zbr_fn_dbgTakeFrames(buf: []const u8) _ZbrList([]const u8) {
             break;
         }
 // zbr:selfhost/main.zbr:4567
-        out.append(_zbr_rt._allocator, _intern(b[@as(usize, @intCast(body_start))..@as(usize, @intCast((body_start + content_len)))])) catch @panic("OOM");
+        out.append(_zbr_rt._allocator, _intern(_zbr_str_slice(b, body_start, (body_start + content_len)))) catch @panic("OOM");
 // zbr:selfhost/main.zbr:4568
-        b = b[@as(usize, @intCast((body_start + content_len)))..@as(usize, @intCast(@as(i64, @intCast(b.len))))];
+        b = _zbr_str_slice(b, (body_start + content_len), @as(i64, @intCast(b.len)));
     }
 // zbr:selfhost/main.zbr:4569
     out.append(_zbr_rt._allocator, _intern(b)) catch @panic("OOM");
@@ -8404,12 +8405,12 @@ pub fn _zbr_fn_dbgRunSession(path: []const u8, cpu_flag: []const u8) i64 {
 // zbr:selfhost/main.zbr:4621
     if (_zebra_ge(si, 0)) {
 // zbr:selfhost/main.zbr:4622
-        stem = stem[@as(usize, @intCast((si + 1)))..@as(usize, @intCast(@as(i64, @intCast(stem.len))))];
+        stem = _zbr_str_slice(stem, (si + 1), @as(i64, @intCast(stem.len)));
     }
 // zbr:selfhost/main.zbr:4623
     if (std.mem.endsWith(u8, stem, ".zbr")) {
 // zbr:selfhost/main.zbr:4624
-        stem = stem[@as(usize, @intCast(0))..@as(usize, @intCast((@as(i64, @intCast(stem.len)) - 4)))];
+        stem = _zbr_str_slice(stem, 0, (@as(i64, @intCast(stem.len)) - 4));
     }
 // zbr:selfhost/main.zbr:4630
     const dbg_dir: []const u8 = ".zig-cache/zbr-debug";
@@ -8493,7 +8494,7 @@ pub fn _zbr_fn_dbgRunSession(path: []const u8, cpu_flag: []const u8) i64 {
 // zbr:selfhost/main.zbr:4670
     var zig_abs: []const u8 = zig_path;
 // zbr:selfhost/main.zbr:4671
-    if ((!(std.mem.startsWith(u8, zig_abs, "/") or (_zebra_gt(@as(i64, @intCast(zig_abs.len)), 1) and std.mem.eql(u8, zig_abs[@as(usize, @intCast(1))..@as(usize, @intCast(2))], ":"))))) {
+    if ((!(std.mem.startsWith(u8, zig_abs, "/") or (_zebra_gt(@as(i64, @intCast(zig_abs.len)), 1) and std.mem.eql(u8, _zbr_str_slice(zig_abs, 1, 2), ":"))))) {
 // zbr:selfhost/main.zbr:4672
         zig_abs = _str_concat(_str_concat(_zbr_fn_dbgNormSep((std.process.currentPathAlloc(_zbr_rt._io, _zbr_rt._allocator) catch @panic("sys.cwd error"))), "/", _zbr_rt._allocator), _zbr_fn_dbgNormSep(zig_abs), _zbr_rt._allocator);
     }
@@ -9609,7 +9610,7 @@ pub fn main(_zinit: std.process.Init) void {
 // zbr:selfhost/main.zbr:5438
                 if (_zebra_ge(ee_slash, 0)) {
 // zbr:selfhost/main.zbr:5439
-                    ee_base = emit_exe[@as(usize, @intCast((ee_slash + 1)))..@as(usize, @intCast(@as(i64, @intCast(emit_exe.len))))];
+                    ee_base = _zbr_str_slice(emit_exe, (ee_slash + 1), @as(i64, @intCast(emit_exe.len)));
                 }
 // zbr:selfhost/main.zbr:5440
                 if ((_zbr_fn_dbgIsWindows() and (!(std.mem.indexOf(u8, ee_base, ".") != null)))) {
@@ -9825,7 +9826,7 @@ pub fn main(_zinit: std.process.Init) void {
 // zbr:selfhost/main.zbr:5580
                 if (std.mem.endsWith(u8, sh_stem, ".zbr")) {
 // zbr:selfhost/main.zbr:5581
-                    sh_stem = sh_stem[@as(usize, @intCast(0))..@as(usize, @intCast((@as(i64, @intCast(sh_stem.len)) - 4)))];
+                    sh_stem = _zbr_str_slice(sh_stem, 0, (@as(i64, @intCast(sh_stem.len)) - 4));
                 }
 // zbr:selfhost/main.zbr:5582
                 var sh_out: []const u8 = _str_concat(_str_concat(_str_concat(sh_dir, "/lib", _zbr_rt._allocator), sh_stem, _zbr_rt._allocator), ".so", _zbr_rt._allocator);

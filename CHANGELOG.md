@@ -23,6 +23,21 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-75): `NaN.toInt()` returned a number.** It gave int min in a debug build and 0 or
+  int min under `--release`, with exit 0. It now stops the program with `float conversion out of
+  range: nan does not fit in int`, as does a float outside the int range (`1e300.toInt()`), in
+  every build mode. `release-mode` gained the probe; it is red on the previous compiler.
+- **Fixed (GH-75): four runtime traps name the Zebra operation.** They printed Zig's panic text,
+  which names none (two of them the same "integer does not fit in destination type"):
+  - `s[a..b]` on a `str` past the end, before the start, or with a negative start: `slice out of
+    range: [0..1] (length 0)`.
+  - `f.toInt()` outside the int range: `float conversion out of range: 1e300 does not fit in int`.
+  - `Math.abs(n)` of int min: `integer overflow: Math.abs(-9223372036854775808) does not fit in int`.
+  - `sb.appendChar(c)` with `c` outside 0..255: `appendChar: -1 is not a byte (0..255)`.
+
+  Each goes through a runtime helper (`_zbr_str_slice`, `_zbr_float_to_int`, `_zbr_abs_int`,
+  `_zbr_char_byte`) that checks explicitly. Found by `tools/edgegen.py`. A `List` slice is
+  unchanged (filed separately).
 - **Fixed (GH-74):** after a plain `use risky`, `risky.risky(21)` (a function named like its
   module, called through it) is a call. It was emitted as a constructor of a type `risky` and
   refused inside zig, while `-c` passed. BUG-732 had fixed the `exposing` spelling only.

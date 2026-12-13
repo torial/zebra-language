@@ -16439,6 +16439,19 @@ struct Generator
                     genExpr(ix.index)
                     w.emit(")")
             on Expr.slice as sl2
+                # GH-75: a str slice goes through the runtime, which names the slice and
+                # the length when a bound is wrong (Zig's text was "index out of bounds:
+                # index 1, len 0", and a negative start trapped in the @intCast). Only a
+                # receiver the checker typed as str: a List slice is GH-76, unchanged here.
+                if sl2.start != nil and sl2.stop_ != nil and .infer_ctx != nil and .isStringWalker(sl2.object)
+                    w.emit("_zbr_str_slice(")
+                    genExpr(sl2.object)
+                    w.emit(", ")
+                    genExpr(sl2.start!)
+                    w.emit(", ")
+                    genExpr(sl2.stop_!)
+                    w.emit(")")
+                    return
                 genExpr(sl2.object)
                 w.emit("[")
                 if sl2.start != nil
@@ -19936,12 +19949,12 @@ struct Generator
                         return
                     if mname == "appendChar"
                         genExpr(m.object)
-                        w.emit(".append(_allocator, @as(u8, @intCast(")
+                        w.emit(".append(_allocator, _zbr_char_byte(")
                         if args.len > 0
                             genExpr(args.at(0).value)
                         else
                             w.emit("0")
-                        w.emit("))) catch @panic(\"OOM\")")
+                        w.emit(")) catch @panic(\"OOM\")")
                         return
                     if mname == "build" or mname == "toString"   # BUG-458: toString is build()
                         # BUG-351 (Sean, 2026-09-12): build() is NON-consuming -- the builder keeps
@@ -20976,14 +20989,15 @@ struct Generator
             w.emit(".items.len))")
             return
         if mname == "appendChar"
-            # sb.appendChar(c) → sb.append(_allocator, @as(u8, @intCast(c))) catch @panic("OOM")
+            # sb.appendChar(c) → sb.append(_allocator, _zbr_char_byte(c)) catch @panic("OOM")
+            # GH-75: _zbr_char_byte names appendChar when c is not a byte.
             genExpr(m.object)
-            w.emit(".append(_allocator, @as(u8, @intCast(")
+            w.emit(".append(_allocator, _zbr_char_byte(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("0")
-            w.emit("))) catch @panic(\"OOM\")")
+            w.emit(")) catch @panic(\"OOM\")")
             return
         if mname == "build"
             # Only apply for StringBuilder instances (lowercase idents like sb, _buf)
@@ -21664,9 +21678,12 @@ struct Generator
                 genExpr(m.object)
                 w.emit(")")
             else
-                w.emit("@as(i64, @intFromFloat(")
+                # GH-75: through the runtime, which rejects NaN and a float outside the
+                # int range by name ("integer part of floating point value out of bounds"
+                # was Zig's text, and @intFromFloat out of range is undefined in ReleaseFast).
+                w.emit("_zbr_float_to_int(")
                 genExpr(m.object)
-                w.emit("))")
+                w.emit(")")
             return
         # SIMD data bridge (Tier 1): narrow to f32. A float source uses @floatCast,
         # an int uses @floatFromInt, a string parses. Lets computed f64 values feed
@@ -22640,9 +22657,11 @@ struct Generator
             # BUG-226 shape (valid Zig, wrong type). Found by test/trip_test.zbr 2026-09-14.
             # Cast back for integer operands; floats keep @abs (it stays f64).
             if args.len > 0 and isIntExpr(args.at(0).value)
-                w.emit("@as(i64, @intCast(@abs(")
+                # GH-75: through the runtime, so `Math.abs(int min)` names the call
+                # rather than printing Zig's "integer does not fit in destination type".
+                w.emit("_zbr_abs_int(")
                 genArgList(args)
-                w.emit(")))")
+                w.emit(")")
                 return
             w.emit("@abs(")
             genArgList(args)

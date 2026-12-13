@@ -1,0 +1,9 @@
+# GH-75: appendChar of a value that is not a byte names appendChar.
+def put(c: int): str
+    var sb = StringBuilder()
+    sb.appendChar(c)
+    return sb.toString()
+def main()
+    print("before")
+    print(put(-1))
+    print("not reached")

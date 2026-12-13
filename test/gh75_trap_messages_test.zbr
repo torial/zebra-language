@@ -1,0 +1,44 @@
+# redcheck: passes-on-base a CONTROL: the in-range side of the four GH-75 operations, which worked before; this pins that the new runtime checks leave valid slices, conversions, Math.abs and appendChar alone
+# GH-75: the in-range side of the four checked operations, which now go through the
+# runtime (_zbr_str_slice, _zbr_float_to_int, _zbr_abs_int, _zbr_char_byte). The trap side
+# is five sibling fixtures, one trap each. Values arrive as PARAMETERS so zig cannot fold
+# them at compile time -- the folded case is a different path.
+var calls = 0
+
+def word(): str
+    calls += 1
+    return "abcdef"
+
+def cut(s: str, a: int, b: int): str
+    return s[a..b]
+
+def trunc(f: float): int
+    return f.toInt()
+
+def mag(n: int): int
+    return Math.abs(n)
+
+def bytes(c: int, s: str): str
+    var sb = StringBuilder()
+    sb.appendChar(c)
+    sb.appendChar(s[0])
+    sb.appendChar(65)
+    return sb.toString()
+
+def main()
+    assert cut("abcdef", 1, 3) == "bc"
+    assert cut("abc", 0, 0) == ""
+    assert cut("abc", 3, 3) == ""
+    assert cut("abc", 0, 3) == "abc"
+    # a receiver with a side effect is evaluated once
+    var w = word()[2..4]
+    assert w == "cd"
+    assert calls == 1
+    assert trunc(2.9) == 2
+    assert trunc(-2.9) == -2
+    assert trunc(-9223372036854775808.0) == -9223372036854775807 - 1
+    assert mag(-5) == 5
+    assert mag(-9223372036854775807) == 9223372036854775807
+    assert bytes(255, "z").len() == 3
+    assert bytes(97, "b") == "abA"
+    print("gh75: OK")

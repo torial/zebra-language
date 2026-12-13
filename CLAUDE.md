@@ -1038,6 +1038,10 @@ bash tools/release_mode_check.sh   # THE ONLY GATE THAT BUILDS WITH `--release` 
                                 #   SURVIVED line, and an `ok` run must print the right values.
                                 #   On the pre-fix compiler every probe, run as its own
                                 #   program, carried on (`sub` printed a value no i64 holds).
+                                #   A `nan` probe since 2026-12-13 (GH-75): NaN.toInt() must
+                                #   print "float conversion out of range: nan ..." -- it returned
+                                #   int min (or 0) with exit 0 on the previous compiler, the
+                                #   probe's red-check. The `ok` run converts 2.5 to 2.
                                 #   Runs a full LLVM build → FULL tier, not QUICK.
 bash tools/contract_mode_check.sh  # THE CONTRACT-STRIPPING CONTRACT (FULL tier, ~55s):
                                 #   the ONLY gate that passes `--turbo`, and the only one
@@ -3986,7 +3990,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1174** <!-- doc-gen: 1174 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1180** <!-- doc-gen: 1180 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

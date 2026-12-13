@@ -1,0 +1,7 @@
+# GH-75: Math.abs of int min names the call.
+def mag(n: int): int
+    return Math.abs(n)
+def main()
+    print("before")
+    print("${mag(-9223372036854775807 - 1)}")
+    print("not reached")
