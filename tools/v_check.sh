@@ -1,4 +1,6 @@
 #!/bin/bash
+# pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
+# pins: GH-80 on the V route a negated suffixed literal at its type's minimum (`-128_i8`) is that minimum, written as one cast; it was the run-time negation of `i8(128)` and stopped with "integer overflow" (the gh80 row: test/gh80_neg_min_literal_test.zbr)
 # pins: GH-78 a module-level var named like a C library function (`var trunc = 5`) builds on the V route: V writes a __global into its C under its bare name, and the emitter moves such a name aside (the gh78 row: test/gh78_module_var_c_name_test.zbr, with the name written back bare as its control)
 # pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt and `s[i]` out of range (charAt refused there until now, `s[i]` V's own text), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
 # pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
@@ -540,17 +542,21 @@ g75_want() {
     index)          printf 'index out of range: 3 (length 3)' ;;
     toint_nan)      printf 'float conversion out of range: nan does not fit in int' ;;
     abs_min)        printf 'integer overflow: Math.abs(-9223372036854775808) does not fit in int' ;;
+    abs_int8_min)   printf 'integer overflow: Math.abs(-128) does not fit in int8' ;;
     appendchar)     printf 'appendChar: -1 is not a byte (0..255)' ;;
   esac
 }
 g75_bad=""; g75_n=0
-for t in slice_past_end slice_negative substring charat index toint_nan abs_min appendchar; do
+for t in slice_past_end slice_negative substring charat index toint_nan abs_min abs_int8_min appendchar; do
   g75_n=$((g75_n + 1))
+  # GH-79's trap rides this loop under its own file name (the int128 one is the Zig route's
+  # alone: this route refuses int128 by name)
+  if [ "$t" = abs_int8_min ]; then cp "$WT/test/gh79_abs_int8_min_trap_test.zbr" "$OUT/g75_$t.zbr"; fi
   # `s[i]` one past the end: written here (the Zig route's words for it are older than
   # GH-75; on the V route it said `string index out of range(idx,s.len):3, 3` until it went
   # through zstr_at beside charAt)
   if [ "$t" = index ]; then printf 'def pick(s: str, i: int): str\n    return "${s[i]}"\ndef main()\n    print("before")\n    print(pick("abc", 3))\n    print("not reached")\n' > "$OUT/g75_$t.zbr"
-  else cp "$WT/test/gh75_${t}_trap_test.zbr" "$OUT/g75_$t.zbr"; fi
+  elif [ "$t" != abs_int8_min ]; then cp "$WT/test/gh75_${t}_trap_test.zbr" "$OUT/g75_$t.zbr"; fi
   (cd "$OUT" && "$ZEBRA" g75_$t.zbr > "$OUT/g75_${t}_zig_out.txt" 2> "$OUT/g75_${t}_zig_err.txt"); zrc=$?
   rm -f "$OUT/g75_$t.v"
   (cd "$OUT" && "$ZEBRA" --target v g75_$t.zbr > "$OUT/g75_${t}_emit.txt" 2>&1)
@@ -563,7 +569,26 @@ for t in slice_past_end slice_negative substring charat index toint_nan abs_min 
 done
 if [ -n "$g75_bad" ]; then echo "gh75: FAILED -- a trap did not stop alike on both backends:$g75_bad"; fail=1
 elif ! grep -q 'zstr_slice(' "$OUT/g75_substring.v" || ! grep -q 'zstr_at(' "$OUT/g75_charat.v" || ! grep -q 'zstr_at(s, i)' "$OUT/g75_index.v" || ! grep -q 'zabs_int(' "$OUT/g75_abs_min.v"; then echo "gh75: FAILED -- the emitted V does not reach zstr_slice, zstr_at (for charAt and for s[i]) or zabs_int: the comparison ran something else"; fail=1
-else echo "gh75: ok -- $g75_n programs stop on both backends before their last line with the same words (a str slice past the end and from a negative start, substring, charAt, s[i], a NaN's toInt, Math.abs of int min, appendChar of -1); the in-range side is identical"; fi
+else echo "gh75: ok -- $g75_n programs stop on both backends before their last line with the same words (a str slice past the end and from a negative start, substring, charAt, s[i], a NaN's toInt, Math.abs of int min and of int8 min, appendChar of -1); the in-range side is identical"; fi
+echo "── GH-79 and GH-80: Math.abs by width, and a negated literal at its type's minimum (2026-12-13) ──"
+# GH-79: Math.abs(x) has x's type on both routes. On this one V's own math.abs at i8 wrapped
+# -128 back to -128 and carried on; it goes through zabs_narrow (computed in an i64, held to
+# the type's range, the trap naming the Zebra type). The run fixture is compared whole; its
+# trap is in the gh75 loop above (abs_int8_min). GH-80 was found by that trap fixture: its
+# `-128_i8` stopped with "integer overflow" before Math.abs was reached.
+compare gh79_abs_narrow_test "$WT" test/gh79_abs_narrow_test.zbr "$OUT/control_gh79_abs_narrow_test.txt" "$WT/test/gh79_abs_narrow_test_prog.v"
+compare gh80_neg_min_literal_test "$WT" test/gh80_neg_min_literal_test.zbr "$OUT/control_gh80_neg_min_literal_test.txt" "$WT/test/gh80_neg_min_literal_test_prog.v"
+rows=$((rows + 2))
+g79_v="$WT/test/gh79_abs_narrow_test_prog.v"; g80_v="$WT/test/gh80_neg_min_literal_test_prog.v"
+if ! grep -qxF 'gh79: OK' <(tr -d '\r' < "$OUT/control_gh79_abs_narrow_test.txt"); then echo "gh79: FAILED -- NO CONTROL: the Zig run did not print the fixture's last line"; fail=1
+elif [ ! -f "$g79_v" ] || [ "$(grep -c "zabs_narrow(i64(.*'int\(8\|16\|32\)')" "$g79_v")" != 3 ]; then echo "gh79: FAILED -- the emitted V does not send the int8, int16 and int32 values through zabs_narrow ($(grep -c "zabs_narrow(i64(.*'int\(8\|16\|32\)')" "$g79_v" 2>/dev/null) of 3): the comparison ran something else"; fail=1
+elif [ ! -f "$OUT/g75_abs_int8_min.v" ] || ! grep -q "zabs_narrow(i64(x), -128, 127, 'int8')" "$OUT/g75_abs_int8_min.v"; then echo "gh79: FAILED -- the trap program's emitted V does not reach zabs_narrow at int8"; fail=1
+else echo "gh79: ok -- Math.abs of an int8, int16 and int32 just above its minimum keeps its type and prints the same on both routes (through zabs_narrow), int and byte and float with it; the int8 minimum's trap is in the gh75 row"; fi
+if ! grep -qxF 'gh80: OK' <(tr -d '\r' < "$OUT/control_gh80_neg_min_literal_test.txt"); then echo "gh80: FAILED -- NO CONTROL: the Zig run did not print the fixture's last line"; fail=1
+elif [ ! -f "$g80_v" ] || ! grep -q 'i8(-128)' "$g80_v" || ! grep -q 'i16(-32768)' "$g80_v" || ! grep -q 'i32(-2147483648)' "$g80_v"; then echo "gh80: FAILED -- the three minimum literals are not each one cast in the emitted V"; fail=1
+elif grep -q 'i8(128)\|i16(32768)\|i32(2147483648)' "$g80_v"; then echo "gh80: FAILED -- the emitted V still casts a positive value its type cannot hold (the form V wraps)"; fail=1
+elif ! grep -q 'zneg(zadd(k, 3))' "$g80_v" || ! grep -q 'zfit(zneg(i64(g)), -128, 127)' "$g80_v"; then echo "gh80: FAILED -- a negated expression no longer goes through the checked negation: the rule reached more than a literal"; fail=1
+else echo "gh80: ok -- -128_i8, -32768_i16 and -2147483648_i32 are each one cast and print the same on both routes; a negated expression and a negated narrow variable still go through the checked negation"; fi
 echo "── GH-78: a module-level var named like a C library function, on both routes (2026-12-13) ──"
 # The var-side sibling of the clib names row below. A module var is a V __global, and V
 # writes a global into its C under its bare name: `var trunc = 5` was the C compiler's

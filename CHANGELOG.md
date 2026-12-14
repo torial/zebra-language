@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-79, the V route): `Math.abs(x)` on an int8, int16 or int32 has the type of `x` and
+  stops at that type's minimum** with the Zig route's words, `integer overflow: Math.abs(-128)
+  does not fit in int8`. V's own `math.abs` wrapped -128 back to -128 and the program carried on.
+  On an unsigned value it is the value.
+- **Fixed (GH-80, the V route): a negated suffixed literal at its type's minimum is that
+  minimum.** `-128_i8` (and `-32768_i16`, `-2147483648_i32`) stopped the program with `integer
+  overflow`: the literal was negated at run time from a cast V had already wrapped. It is one cast
+  now.
 - **Fixed (GH-79): `Math.abs(x)` on a narrow signed int has the type of `x`.** Bound to a local,
   `var d = Math.abs(n8)` passed `zebra -c` and was refused by zig (`expected type 'i8', found
   'i64'`): the checker typed the result as `int8` and the runtime returned an `int`. An `int128`

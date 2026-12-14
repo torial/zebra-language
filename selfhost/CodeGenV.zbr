@@ -6759,6 +6759,9 @@ class VGen
                     if .vTypeOf(u.operand) == "i64" and not isIntLit(u.operand)
                         return "zneg(" + .exprStr(u.operand) + ")"   # BUG-667: -min traps
                     var nt: str = .vTypeOf(u.operand)
+                    var neg_lit: str = negSuffixedLit(u.operand)
+                    if neg_lit != ""
+                        return neg_lit   # `-128_i8`: the literal's own negative, see negSuffixedLit
                     if vIntKind(nt) == 1 and nt != "i64" and not isIntLit(u.operand)
                         return nt + "(zfit(zneg(i64(" + .exprStr(u.operand) + ")), " + vIntBounds(nt) + "))"   # BUG-761: -min of a narrow type traps too
                     return "(-" + .exprStr(u.operand) + ")"
@@ -9626,6 +9629,23 @@ def isIntLit(e: Expr): bool
             return intLitSuffix(il.text) == ""
         else
             return false
+
+# `-N_i8` as one V cast, `i8(-N)`: "" unless e is a decimal literal with a signed suffix
+# V has a type for. Negating the cast `i8(128)` instead is wrong at exactly one value a
+# program can need, the type's minimum: V wraps `i8(128)` to -128 (with a warning), zneg
+# makes it 128 in an i64, and zfit refuses a value that was in range all along
+# ("integer overflow" for `-128_i8`, GH-79's own trap fixture).
+def negSuffixedLit(e: Expr): str
+    branch e
+        on Expr.int_lit as il
+            if intLitSuffix(il.text) == "" or il.base != IntBase.decimal
+                return ""
+            var nl_t: str = intLitVType(il.text)
+            if vIntKind(nl_t) != 1
+                return ""
+            return nl_t + "(-" + intLitDigits(il.text) + ")"
+        else
+            return ""
 
 # The V type of an integer literal's text: i64 for a bare one, the suffix's type for a
 # suffixed one, "" for a suffix V has no integer for (`_i128`).

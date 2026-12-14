@@ -1,0 +1,20 @@
+# redcheck: passes-on-base the Zig route always read `-128_i8` as int8's minimum; the red half is tools/v_check.sh row `gh80` (the V route, red before this fixture's commit)
+# GH-80: a negated suffixed literal at its type's minimum is that minimum on the V route.
+# The emitter wrote `-128_i8` as the run-time negation of the cast `i8(128)`: V wraps that
+# cast to -128, the negation makes 128, and the range check refused a value that was in
+# range all along ("integer overflow"). It is one cast now, `i8(-128)`. Every other
+# negative literal survived, since its positive form fits the type.
+def main()
+    var a: int8 = -128_i8
+    var b: int16 = -32768_i16
+    var c: int32 = -2147483648_i32
+    var d: int8 = -5_i8
+    var e = -7_i16 + 1_i16
+    var k = sys.args().count() - sys.args().count()
+    var f = -(k + 3)          # a negated expression still goes through the checked negation
+    var g: int8 = (k + 100).toInt8()
+    var h = -g                # and so does a negated narrow variable
+    print("${a} ${b} ${c} ${d} ${e} ${f} ${h}")
+    assert a == -128_i8 and b == -32768_i16 and c == -2147483648_i32
+    assert d == -5_i8 and e == -6_i16 and f == -3 and h == -100_i8
+    print("gh80: OK")

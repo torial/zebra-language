@@ -3279,6 +3279,10 @@ smoke_run test/v_clib_names_test.zbr "v_clib_names: OK"
 # tools/v_check.sh's gh78 row
 smoke_run test/gh78_module_var_c_name_test.zbr "6 9 7 11 13 17"
 smoke_run test/gh78_module_var_c_name_test.zbr "gh78: OK"
+# GH-80: a negated suffixed literal at its type's minimum; this route's half of
+# tools/v_check.sh's gh80 row
+smoke_run test/gh80_neg_min_literal_test.zbr "-128 -32768 -2147483648 -5 -6 -3 -100"
+smoke_run test/gh80_neg_min_literal_test.zbr "gh80: OK"
 # BUG-738: `s.hash()` never worked (a checker entry with no codegen arm); refused by name.
 smoke_run test/bug773_builtin_hash_test.zbr "str [-5808556873153909620] [-6615550055289275125] [-3750763034362895579] [true]"
 smoke_run test/bug773_builtin_hash_test.zbr "int [1000385178204227360] [-8289690350564177859] [-8064062821143829734] [true] [true]"
