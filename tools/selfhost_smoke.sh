@@ -3261,6 +3261,16 @@ smoke_run_fail test/gh75_abs_min_trap_test.zbr "integer overflow: Math.abs(-9223
 smoke_run_fail test/gh75_appendchar_trap_test.zbr "appendChar: -1 is not a byte (0..255)"
 smoke_run_fail test/gh75_substring_trap_test.zbr "slice out of range: [1..9] (length 3)"
 smoke_run_fail test/gh75_charat_trap_test.zbr "index out of range: -1 (length 3)"
+smoke_run_fail test/gh75_index_trap_test.zbr "index out of range: 3 (length 3)"
+# GH-79: Math.abs(x) has x's type at every width (it returned int; an int8 bound to a local did
+# not build), and at the type's minimum it traps naming the type. int128 in files of their own:
+# the V route refuses int128, and v_check compares the narrow ones whole.
+smoke_run test/gh79_abs_narrow_test.zbr "127 126 32767 32766 2147483647 2147483646 9223372036854775807 200 5 2.5"
+smoke_run test/gh79_abs_narrow_test.zbr "gh79: OK"
+smoke_run_fail test/gh79_abs_int8_min_trap_test.zbr "integer overflow: Math.abs(-128) does not fit in int8"
+smoke_run test/gh79_abs_int128_test.zbr "170141183460469231731687303715884105727 12"
+smoke_run test/gh79_abs_int128_test.zbr "gh79 int128: OK"
+smoke_run_fail test/gh79_abs_int128_min_trap_test.zbr "integer overflow: Math.abs(-170141183460469231731687303715884105728) does not fit in int128"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

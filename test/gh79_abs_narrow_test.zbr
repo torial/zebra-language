@@ -1,0 +1,24 @@
+# GH-79: Math.abs(x) has the type of x. Bound to a local, the absolute value of an int8 is
+# an int8 (it was emitted as an int, and zig refused "expected type 'i8', found 'i64'").
+# The values arrive at run time so zig cannot fold them. int128 is in its own fixture (the
+# V route refuses int128 by name; this file is compared whole there).
+def main()
+    var n = sys.args().count()
+    var k = n - n
+    var a8 = Math.abs((k - 127).toInt8())
+    var b8: int8 = a8 - 1
+    var a16 = Math.abs((k - 32767).toInt16())
+    var b16: int16 = a16 - 1
+    var a32 = Math.abs((k - 2147483647).toInt32())
+    var b32: int32 = a32 - 1
+    var a64 = Math.abs(k - 9223372036854775807)
+    var u = Math.abs((k + 200).toByte())
+    var lit = Math.abs(-5)
+    var f = Math.abs(-2.5)
+    print("${a8} ${b8} ${a16} ${b16} ${a32} ${b32} ${a64} ${u} ${lit} ${f}")
+    assert a8 == 127 and b8 == 126
+    assert a16 == 32767 and b16 == 32766
+    assert a32 == 2147483647 and b32 == 2147483646
+    assert a64 == 9223372036854775807
+    assert u == 200 and lit == 5
+    print("gh79: OK")

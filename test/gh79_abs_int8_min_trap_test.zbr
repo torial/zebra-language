@@ -1,0 +1,7 @@
+# GH-79: Math.abs of int8's minimum has no int8, and the message names the type.
+def m8(x: int8): int8
+    return Math.abs(x)
+def main()
+    print("before")
+    print("${m8(-128_i8)}")
+    print("not reached")

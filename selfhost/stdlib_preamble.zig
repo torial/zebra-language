@@ -364,9 +364,22 @@ pub fn _zbr_float_to_int(f: f64) i64 {
     }
     return @intFromFloat(f);
 }
-// `Math.abs(n)` for an integer: the absolute value of int min has no int.
-pub inline fn _zbr_abs_int(x: anytype) i64 {
-    return std.math.cast(i64, @abs(x)) orelse std.debug.panic("integer overflow: Math.abs({d}) does not fit in int", .{x});
+// `Math.abs(n)` for an integer has n's own type (GH-79: the checker types it so, and no
+// wider type exists for int128); at that type's minimum it has no value, and says which
+// type. Unsigned (byte, uintN) is the identity. A bare literal is an `int`.
+fn _ZbrAbsT(comptime T: type) type {
+    return if (T == comptime_int) i64 else T;
+}
+fn _zbr_int_type_name(comptime T: type) []const u8 {
+    const info = @typeInfo(T).int;
+    if (info.signedness == .unsigned) return if (info.bits == 8) "byte" else std.fmt.comptimePrint("uint{d}", .{info.bits});
+    return if (info.bits == 64) "int" else std.fmt.comptimePrint("int{d}", .{info.bits});
+}
+pub inline fn _zbr_abs_int(x: anytype) _ZbrAbsT(@TypeOf(x)) {
+    const T = _ZbrAbsT(@TypeOf(x));
+    const v: T = x;
+    if (@typeInfo(T).int.signedness == .unsigned) return v;
+    return std.math.cast(T, @abs(v)) orelse std.debug.panic("integer overflow: Math.abs({d}) does not fit in {s}", .{ v, comptime _zbr_int_type_name(T) });
 }
 // `sb.appendChar(c)`: the argument is one byte.
 pub inline fn _zbr_char_byte(c: anytype) u8 {

@@ -1,0 +1,10 @@
+# GH-79: Math.abs of an int128 is an int128 (it went through int and trapped "does not fit
+# in int" for any value past int's range). Zig route only: the V route refuses int128.
+def m(x: int128): int128
+    return Math.abs(x)
+def main()
+    var a = m(-170141183460469231731687303715884105727_i128)
+    var b = m(-12_i128)
+    print("${a} ${b}")
+    assert b == 12
+    print("gh79 int128: OK")

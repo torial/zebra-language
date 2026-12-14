@@ -1,0 +1,8 @@
+# redcheck: passes-on-base the Zig route traps s[i] with these words since before GH-75; the red half is tools/v_check.sh row `gh75` (the V route said V's own "string index out of range")
+# GH-75: `s[i]` out of range on a str names the index and the length, as charAt does.
+def at(s: str, i: int): byte
+    return s[i]
+def main()
+    print("before")
+    print("${at("abc", 3)}")
+    print("not reached")

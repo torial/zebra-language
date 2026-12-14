@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-79): `Math.abs(x)` on a narrow signed int has the type of `x`.** Bound to a local,
+  `var d = Math.abs(n8)` passed `zebra -c` and was refused by zig (`expected type 'i8', found
+  'i64'`): the checker typed the result as `int8` and the runtime returned an `int`. An `int128`
+  went through `int` too, so any value past int's range stopped with "integer does not fit".
+  Now the result keeps the operand's type for every width, and at that type's minimum the
+  program stops naming it: `integer overflow: Math.abs(-128) does not fit in int8` (`int` keeps
+  its message). Unsigned types and `byte` are the identity.
 - **Fixed (GH-78, the V route): a module-level var named like a C library function builds.**
   `var trunc = 5` was emitted under "nothing refused" and then failed in the C compiler
   (`incompatible types for redefinition of 'trunc'`): V writes a global into its C under its bare
