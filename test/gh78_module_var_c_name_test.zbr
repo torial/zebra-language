@@ -1,0 +1,29 @@
+# redcheck: passes-on-base the Zig route never wrote a module var under its bare C name; the red half is tools/v_check.sh row `gh78` (the V route, red before this fixture's commit)
+# GH-78: a module-level var named like a C library function builds and runs on the V route.
+# The V route writes a module var as a V __global, and V writes a global into its C under
+# its bare name: `var trunc = 5` was the C compiler's "incompatible types for redefinition
+# of 'trunc'" (math.h declares it). CodeGenV's gspell moves such a name aside, as freeFnName
+# does a def's. A local of such a name is no global and stays as written.
+var trunc = 5
+var sin = 2
+var exp = 7
+var bind = 11
+var index = 13
+var link = 17
+
+def bump()
+    trunc += 1
+    sin += exp
+
+def scaled(n: int): int
+    var floor = n * 2   # a local named like a C function: not a global, untouched
+    return floor + link
+
+def main()
+    bump()
+    print("${trunc} ${sin} ${exp} ${bind} ${index} ${link}")
+    print("${scaled(index)}")
+    assert trunc == 6
+    assert sin == 9
+    assert scaled(index) == 43
+    print("gh78: OK")

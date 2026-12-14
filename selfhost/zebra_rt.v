@@ -1575,6 +1575,17 @@ pub fn zabs_int(zr_x i64) i64 {
 	return if zr_x < 0 { -zr_x } else { zr_x }
 }
 
+// Math.abs(x) on a narrower signed int (GH-79): computed in an i64, where it always fits,
+// and held to the type's own range -- its minimum has no absolute value there, and the
+// program stops naming the Zebra type. The emitter casts the result back to the type.
+pub fn zabs_narrow(zr_x i64, zr_lo i64, zr_hi i64, zr_name string) i64 {
+	zr_a := if zr_x < 0 { -zr_x } else { zr_x }
+	if zr_a > zr_hi {
+		zbr_panic('integer overflow: Math.abs(${zr_x}) does not fit in ${zr_name}')
+	}
+	return zr_a
+}
+
 // `x % y` on floats (BUG-768): C's fmod, the dividend's sign. The cases with no remainder
 // (y zero, x infinite, either a NaN) are computed as the Zig route's compiler-rt computes
 // them, (x*y)/(x*y), so the NaN is the hardware's own and prints with the same sign.
@@ -3712,8 +3723,9 @@ pub fn zstr_slice(zr_s string, zr_a i64, zr_b i64) string {
 	return zr_s[int(zr_a)..int(zr_b)]   // int bounds: vlang/v#30352, as above
 }
 
-// `s.charAt(i)` on a str (GH-75): the byte at i, as `s[i]` is, and out of range the Zig
+// `s[i]` and `s.charAt(i)` on a str (GH-75): the byte at i, and out of range the Zig
 // route's words for both (_zbr_at).
+@[inline]
 pub fn zstr_at(zr_s string, zr_i i64) u8 {
 	if zr_i < 0 || zr_i >= i64(zr_s.len) {
 		zbr_panic('index out of range: ${zr_i} (length ${zr_s.len})')

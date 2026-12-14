@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-78, the V route): a module-level var named like a C library function builds.**
+  `var trunc = 5` was emitted under "nothing refused" and then failed in the C compiler
+  (`incompatible types for redefinition of 'trunc'`): V writes a global into its C under its bare
+  name. The emitter moves such a name aside, as it does a def's.
+- **Fixed (GH-75, the V route): `s[i]` on a `str` out of range says the Zig route's words** --
+  `index out of range: 3 (length 3)`, where it said V's own `string index out of
+  range(idx,s.len):3, 3`. It goes through the same runtime check as `s.charAt(i)`.
 - **Fixed (GH-75, the V route): the same six operations stop with the same words under
   `--target v`.** There, `Math.abs(n)` of int min answered int min and the program carried on;
   `sb.appendChar(-1)` appended byte 255 and carried on; `NaN.toInt()` answered int min; a `str`

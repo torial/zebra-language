@@ -2851,7 +2851,13 @@ class VGen
     def gspell(name: str): str
         if .global_dedup.get(name) as d
             return d
-        return vSafe(name)
+        var gs: str = vSafe(name)
+        if isCLibFn(gs)
+            # GH-78: V writes a __global into its C under its bare name, as it does a
+            # main-module function: `var trunc = 5` was the C compiler's "incompatible
+            # types for redefinition of 'trunc'". Moved aside as a def of that name is.
+            return gs + "_"
+        return gs
 
     def isEmittedGlobal(name: str): bool
         for g in .emitted_globals
@@ -4508,6 +4514,10 @@ class VGen
                                 return "f64"
                             if (cm.member == "sqrt" or cm.member == "abs" or cm.member == "floor" or cm.member == "ceil" or cm.member == "round" or cm.member == "sin" or cm.member == "cos" or cm.member == "tan" or cm.member == "exp" or cm.member == "min" or cm.member == "max" or cm.member == "clamp") and .mathArgsAllFloat(c.args)
                                 return "f64"
+                            if cm.member == "abs" and c.args.count() == 1
+                                var abs_at: str = .vTypeOf(c.args.at(0).value)
+                                if vIntKind(abs_at) != 0
+                                    return abs_at   # GH-79: Math.abs(x) of an integer has x's type
                         if ot == "ZTimer"
                             if cm.member == "elapsed"
                                 return "f64"
@@ -6736,6 +6746,11 @@ class VGen
                     return .pair_l + ".at(" + ix_i + ")"   # the runtime's list
                 if ixt.startsWith("&ZMap[")
                     return .pair_l + ".fetch(" + ix_i + ")"
+                if ixt == "string"
+                    # GH-75: the byte at i through the runtime, as charAt is -- out of range
+                    # the Zig route's words for both (V's own: `string index out of
+                    # range(idx,s.len):6, 3`)
+                    return .rtFree("zstr_at(" + .pair_l + ", " + ix_i + ")", ix.span)
                 return .pair_l + "[" + ix_i + "]"
             on Expr.binary as b
                 return .binaryStr(b)
@@ -8071,8 +8086,17 @@ class VGen
                     # the same computation on both routes.
                     .refuse("Math." + name + " on a float32 argument (the Zig route computes it in float32, this route's math is f64: pass `x.toFloat()`, and narrow the result with `toFloat32()` where a float32 is wanted)", span)
                     break
-            if name == "abs" and args.count() == 1 and .vTypeOf(args.at(0).value) == "i64"
-                return .rtFree("zabs_int(" + .argsStr(args) + ")", span)   # GH-75: Math.abs(int min) stops, as on the Zig route (V's math.abs answered int min)
+            if name == "abs" and args.count() == 1
+                var abs_t: str = .vTypeOf(args.at(0).value)
+                if abs_t == "i64"
+                    return .rtFree("zabs_int(" + .argsStr(args) + ")", span)   # GH-75: Math.abs(int min) stops, as on the Zig route (V's math.abs answered int min)
+                if vIntKind(abs_t) == 1
+                    # GH-79: Math.abs(x) has x's type, and at that type's minimum it stops
+                    # naming the type ("... does not fit in int8"). V's math.abs at i8
+                    # wrapped -128 back to -128 and carried on.
+                    return abs_t + "(" + .rtFree("zabs_narrow(i64(" + .argsStr(args) + "), " + vIntBounds(abs_t) + ", '" + zebraIntName(abs_t) + "')", span) + ")"
+                if vIntKind(abs_t) == 2
+                    return "(" + .argsStr(args) + ")"   # GH-79: an unsigned value (a byte among them) is its own absolute value
             if name == "sqrt" or name == "abs" or name == "floor" or name == "ceil" or name == "sin" or name == "cos" or name == "tan" or name == "pow" or name == "min" or name == "max" or name == "atan2"
                 return "math." + name + "(" + .argsStr(args) + ")"
             if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)

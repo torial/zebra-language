@@ -1,5 +1,6 @@
 #!/bin/bash
-# pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt out of range (refused there until now), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
+# pins: GH-78 a module-level var named like a C library function (`var trunc = 5`) builds on the V route: V writes a __global into its C under its bare name, and the emitter moves such a name aside (the gh78 row: test/gh78_module_var_c_name_test.zbr, with the name written back bare as its control)
+# pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt and `s[i]` out of range (charAt refused there until now, `s[i]` V's own text), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
 # pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
 # pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
@@ -536,15 +537,20 @@ g75_want() {
     slice_negative) printf 'slice out of range: [-1..2] (length 3)' ;;
     substring)      printf 'slice out of range: [1..9] (length 3)' ;;
     charat)         printf 'index out of range: -1 (length 3)' ;;
+    index)          printf 'index out of range: 3 (length 3)' ;;
     toint_nan)      printf 'float conversion out of range: nan does not fit in int' ;;
     abs_min)        printf 'integer overflow: Math.abs(-9223372036854775808) does not fit in int' ;;
     appendchar)     printf 'appendChar: -1 is not a byte (0..255)' ;;
   esac
 }
 g75_bad=""; g75_n=0
-for t in slice_past_end slice_negative substring charat toint_nan abs_min appendchar; do
+for t in slice_past_end slice_negative substring charat index toint_nan abs_min appendchar; do
   g75_n=$((g75_n + 1))
-  cp "$WT/test/gh75_${t}_trap_test.zbr" "$OUT/g75_$t.zbr"
+  # `s[i]` one past the end: written here (the Zig route's words for it are older than
+  # GH-75; on the V route it said `string index out of range(idx,s.len):3, 3` until it went
+  # through zstr_at beside charAt)
+  if [ "$t" = index ]; then printf 'def pick(s: str, i: int): str\n    return "${s[i]}"\ndef main()\n    print("before")\n    print(pick("abc", 3))\n    print("not reached")\n' > "$OUT/g75_$t.zbr"
+  else cp "$WT/test/gh75_${t}_trap_test.zbr" "$OUT/g75_$t.zbr"; fi
   (cd "$OUT" && "$ZEBRA" g75_$t.zbr > "$OUT/g75_${t}_zig_out.txt" 2> "$OUT/g75_${t}_zig_err.txt"); zrc=$?
   rm -f "$OUT/g75_$t.v"
   (cd "$OUT" && "$ZEBRA" --target v g75_$t.zbr > "$OUT/g75_${t}_emit.txt" 2>&1)
@@ -556,8 +562,27 @@ for t in slice_past_end slice_negative substring charat toint_nan abs_min append
   elif [ "$vrc" = 0 ] || grep -q 'not reached' "$OUT/g75_${t}_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/g75_${t}_v_out.txt") || [ "$vmsg" != "$zmsg" ]; then g75_bad="$g75_bad $t(v exit $vrc said '$vmsg', wanted '$zmsg'; printed: $(head -c 60 "$OUT/g75_${t}_v_out.txt" | tr '\r\n' '  '))"; fi
 done
 if [ -n "$g75_bad" ]; then echo "gh75: FAILED -- a trap did not stop alike on both backends:$g75_bad"; fail=1
-elif ! grep -q 'zstr_slice(' "$OUT/g75_substring.v" || ! grep -q 'zstr_at(' "$OUT/g75_charat.v" || ! grep -q 'zabs_int(' "$OUT/g75_abs_min.v"; then echo "gh75: FAILED -- the emitted V does not reach zstr_slice, zstr_at or zabs_int: the comparison ran something else"; fail=1
-else echo "gh75: ok -- $g75_n programs stop on both backends before their last line with the same words (a str slice past the end and from a negative start, substring, charAt, a NaN's toInt, Math.abs of int min, appendChar of -1); the in-range side is identical"; fi
+elif ! grep -q 'zstr_slice(' "$OUT/g75_substring.v" || ! grep -q 'zstr_at(' "$OUT/g75_charat.v" || ! grep -q 'zstr_at(s, i)' "$OUT/g75_index.v" || ! grep -q 'zabs_int(' "$OUT/g75_abs_min.v"; then echo "gh75: FAILED -- the emitted V does not reach zstr_slice, zstr_at (for charAt and for s[i]) or zabs_int: the comparison ran something else"; fail=1
+else echo "gh75: ok -- $g75_n programs stop on both backends before their last line with the same words (a str slice past the end and from a negative start, substring, charAt, s[i], a NaN's toInt, Math.abs of int min, appendChar of -1); the in-range side is identical"; fi
+echo "── GH-78: a module-level var named like a C library function, on both routes (2026-12-13) ──"
+# The var-side sibling of the clib names row below. A module var is a V __global, and V
+# writes a global into its C under its bare name: `var trunc = 5` was the C compiler's
+# "incompatible types for redefinition of 'trunc'" under "nothing refused". gspell moves
+# such a name aside. The control is in the emitted text: with `trunc_` written back as
+# `trunc` the same V must refuse the file. A local of such a name stays as written (the
+# fixture has a `floor`), which the row reads in the emitted V.
+compare gh78_module_var_c_name_test "$WT" test/gh78_module_var_c_name_test.zbr "$OUT/control_gh78_module_var_c_name_test.txt" "$WT/test/gh78_module_var_c_name_test_prog.v"
+rows=$((rows + 1))
+g78_v="$WT/test/gh78_module_var_c_name_test_prog.v"
+if [ -f "$g78_v" ]; then
+  sed 's/\btrunc_\b/trunc/g' "$g78_v" > "$OUT/gh78_red.v"
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/gh78_red.v" > "$OUT/gh78_red_out.txt" 2>&1); g78rc=$?
+else g78rc=-1; fi
+if ! grep -qxF 'gh78: OK' <(tr -d '\r' < "$OUT/control_gh78_module_var_c_name_test.txt"); then echo "gh78: FAILED -- NO CONTROL: the Zig run did not print the fixture's last line"; fail=1
+elif [ ! -f "$g78_v" ] || [ "$(grep -cE '^\s+(trunc|sin|exp|bind|index|link)_ i64$' "$g78_v")" != 6 ]; then echo "gh78: FAILED -- the six module vars are not each a __global moved aside in the emitted V ($(grep -cE '^\s+(trunc|sin|exp|bind|index|link)_ i64$' "$g78_v" 2>/dev/null) of 6)"; fail=1
+elif ! grep -q 'mut floor := ' "$g78_v"; then echo "gh78: FAILED -- the local named floor is not written as itself: the rule reached a local"; fail=1
+elif [ "$g78rc" = 0 ] || ! grep -q "trunc" "$OUT/gh78_red_out.txt"; then echo "gh78: FAILED -- the control did not fail: with trunc_ written back as trunc this V built the file (exit $g78rc), so the row no longer shows a collision"; fail=1
+else echo "gh78: ok -- six module vars named like C library functions are moved aside and the program prints the same on both routes; a local of such a name is untouched; with one global written back bare this V refuses the file ($(grep -o "redefinition of '[a-z]*'" "$OUT/gh78_red_out.txt" | head -1))"; fi
 echo "── a def named like a C library function, on both routes (2026-12-13) ──"
 # V writes a main-module function into its C under its BARE name unless vlib declares
 # `C.<name>` (then `main__<name>`): `def trunc(f: float): int` -- GH-75's own fixtures have
