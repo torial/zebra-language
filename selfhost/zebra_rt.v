@@ -1125,15 +1125,32 @@ pub fn zchan_try_recv[T](zr_ch chan T) ?T {
 	return none
 }
 
+// GH-81: the timeout judged as the Zig route judges it (its Chan.recvTimeout). A NaN is no
+// length of time and is refused; it was `i64(nan * 1000.0)`, which is whatever the C
+// compiler makes of it. One too long for any clock (inf included; the Zig route's bound,
+// 9.0e18 ns) is a wait with no deadline: a plain receive, never a duration V's select
+// would have to read as "for ever". A negative one is a zero wait: what is queued is
+// returned, an empty channel answers none at once.
 pub fn zchan_recv_timeout[T](zr_ch chan T, zr_secs f64) ?T {
+	if math.is_nan(zr_secs) {
+		zbr_panic('Chan.recvTimeout: the timeout is nan')
+	}
 	if zr_ch.closed && zr_ch.len == 0 {
 		return none
+	}
+	zr_ns := if zr_secs > 0.0 { zr_secs * 1000000000.0 } else { 0.0 }
+	if !(zr_ns < 9.0e18) {
+		zr_y := <-zr_ch or { return none }
+		return zr_y
+	}
+	if zr_ns < 1.0 {
+		return zchan_try_recv[T](zr_ch)
 	}
 	select {
 		zr_x := <-zr_ch {
 			return zr_x
 		}
-		i64(zr_secs * 1000.0) * time.millisecond {
+		i64(zr_ns) * time.nanosecond {
 			return none
 		}
 	}
@@ -3076,6 +3093,10 @@ pub mut:
 pub struct ZSqliteRow {
 pub mut:
 	cols map[string]string
+	// GH-81: the columns SQLite holds as a REAL, each by its own value. `cols` is every
+	// column as text, and a REAL read as an int through its text was wrong without a word
+	// ('1.0e+300'.i64() is 1).
+	reals map[string]f64
 }
 
 // A refusal recorded and printed the one way the Zig runtime prints every refusal (its
@@ -3189,22 +3210,79 @@ pub fn (mut zr_d ZSqliteDb) exec(zr_sql_text string, zr_params &ZList[string]) {
 pub fn (mut zr_d ZSqliteDb) query(zr_sql_text string, zr_params &ZList[string]) &ZList[&ZSqliteRow] {
 	zr_d.zr_clear_err()
 	mut zr_out := new_zlist[&ZSqliteRow]()
-	zr_rows := zr_d.db.exec_param_many(zr_sql_text, zsqlite_params(zr_params)) or {
+	zr_rows := zsqlite_rows(zr_d.db, zr_sql_text, zsqlite_params(zr_params)) or {
 		zr_d.zr_fail('query', err, zr_sql_text)
 		return zr_out
 	}
 	for zr_r in zr_rows {
-		mut zr_cols := map[string]string{}
-		for zr_i, zr_name in zr_r.names {
-			if zr_i < zr_r.vals.len {
-				zr_cols[zr_name] = zr_r.vals[zr_i]
-			}
-		}
-		zr_out.add(&ZSqliteRow{
-			cols: zr_cols
-		})
+		zr_out.add(zr_r)
 	}
 	return zr_out
+}
+
+// GH-81: a query's rows, walked here. V's exec_param_many hands every column back as text
+// and keeps no column type, so a row could not tell a REAL from an INTEGER or a TEXT; this
+// is that function's walk (the same prepare, text binds, step and error) with the type
+// asked of each column and a REAL kept by its value. The connection is db.sqlite's own,
+// which it keeps in a private field: read at the offset the C compiler gives for the field
+// by NAME, so a V that renames or moves it fails to build here and never reads another field.
+fn zsqlite_conn(zr_db &sqlite.DB) &C.sqlite3 {
+	return unsafe { *(&&C.sqlite3(voidptr(&u8(voidptr(zr_db)) + __offsetof(sqlite.DB, conn)))) }
+}
+
+fn zsqlite_rows(zr_db &sqlite.DB, zr_sql_text string, zr_params []string) ![]&ZSqliteRow {
+	mut zr_stmt := &C.sqlite3_stmt(unsafe { nil })
+	mut zr_code := C.sqlite3_prepare_v2(zsqlite_conn(zr_db), &char(zr_sql_text.str), -1, &zr_stmt, 0)
+	if zr_code != sqlite.sqlite_ok {
+		return zr_db.error_message(zr_code, zr_sql_text)
+	}
+	defer {
+		C.sqlite3_finalize(zr_stmt)
+	}
+	zr_ncols := C.sqlite3_column_count(zr_stmt)
+	mut zr_names := []string{cap: int(zr_ncols)}
+	for zr_i in 0 .. zr_ncols {
+		zr_nm := unsafe { &u8(C.sqlite3_column_name(zr_stmt, zr_i)) }
+		zr_names << if zr_nm != unsafe { nil } { unsafe { tos_clone(zr_nm) } } else { '' }
+	}
+	for zr_i, zr_p in zr_params {
+		zr_code = C.sqlite3_bind_text(zr_stmt, zr_i + 1, voidptr(zr_p.str), zr_p.len, 0)
+		if zr_code != sqlite.sqlite_ok {
+			return zr_db.error_message(zr_code, zr_sql_text)
+		}
+	}
+	mut zr_rows := []&ZSqliteRow{}
+	for {
+		zr_code = C.sqlite3_step(zr_stmt)
+		if sqlite.is_error(zr_code) {
+			return zr_db.error_message(zr_code, zr_sql_text)
+		}
+		if zr_code == sqlite.sqlite_done {
+			break
+		}
+		mut zr_cols := map[string]string{}
+		mut zr_reals := map[string]f64{}
+		for zr_i in 0 .. zr_ncols {
+			// two columns of one name (`SELECT a AS v, b AS v`): the FIRST is the row's, as on
+			// the Zig route, whose row answers the first name that matches. The text map took
+			// the last; with the REALs beside it, a later column of another type would have
+			// left the first one's REAL standing under the second one's text.
+			if zr_names[zr_i] in zr_cols {
+				continue
+			}
+			// the type is asked BEFORE the text: sqlite3_column_text converts the column
+			if C.sqlite3_column_type(zr_stmt, zr_i) == 2 {
+				zr_reals[zr_names[zr_i]] = C.sqlite3_column_double(zr_stmt, zr_i)
+			}
+			zr_txt := unsafe { &u8(C.sqlite3_column_text(zr_stmt, zr_i)) }
+			zr_cols[zr_names[zr_i]] = if zr_txt != unsafe { nil } { unsafe { tos_clone(zr_txt) } } else { '' }
+		}
+		zr_rows << &ZSqliteRow{
+			cols:  zr_cols
+			reals: zr_reals
+		}
+	}
+	return zr_rows
 }
 
 // begin / commit / rollback: a transaction's statements, as the Zig runtime's
@@ -3227,7 +3305,12 @@ pub fn (mut zr_d ZSqliteDb) close() {
 	zr_d.db.close() or {}
 }
 
+// GH-81: a REAL truncates toward zero, and one past `int` stops with f.toInt()'s words, as
+// the Zig route's row does (its int_ sends a .float through _zbr_float_to_int).
 pub fn (zr_r &ZSqliteRow) as_int(zr_col string) i64 {
+	if zr_f := zr_r.reals[zr_col] {
+		return zfloat_int(zr_f)
+	}
 	return (zr_r.cols[zr_col] or { '0' }).i64()
 }
 

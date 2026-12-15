@@ -1,0 +1,25 @@
+# GH-81: row.asInt by the column's own type, the same on both routes. A REAL truncates
+# toward zero and is read by its value, exactly (2^62 and int's minimum are REALs an int
+# holds); an INTEGER is itself; a NULL is 0. On the V route every column came back as text,
+# and a REAL was read through it: 1.0e+300 as 1, with no word. The trap for a REAL past int
+# is test/gh81_sqlite_real_trap_test.zbr. Two columns of one name: the first is the row's.
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh81 reads: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (id INTEGER, x REAL, n INTEGER)")
+    d.exec("INSERT INTO t VALUES (1, 3.7, 41)")
+    d.exec("INSERT INTO t VALUES (2, -3.7, -41)")
+    d.exec("INSERT INTO t VALUES (3, 4611686018427387904.0, 4611686018427387904)")
+    d.exec("INSERT INTO t VALUES (4, -9223372036854775808.0, -9223372036854775807)")
+    d.exec("INSERT INTO t VALUES (5, NULL, NULL)")
+    d.exec("INSERT INTO t VALUES (6, 0.999, 0)")
+    d.exec("INSERT INTO t VALUES (7, 123456789012.75, 7)")
+    for row in d.query("SELECT id, x, n, x / 2 AS halfx, n * 0.5 AS halfn FROM t ORDER BY id")
+        print("${row.asInt("id")}: x ${row.asInt("x")} n ${row.asInt("n")} x/2 ${row.asInt("halfx")} n/2 ${row.asInt("halfn")}")
+    # two columns of one name: the first is the row's, whatever its type
+    for row in d.query("SELECT x AS v, n AS v, n AS w, x AS w FROM t WHERE id = 7")
+        print("first of two: v ${row.asInt("v")} w ${row.asInt("w")}")
+    print("gh81 reads: OK")

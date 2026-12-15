@@ -23,6 +23,20 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-81, the V route): a channel's timeout, a `REAL` read as an int, and SIMD types
+  by name.** `ch.recvTimeout(secs)` judges `secs` as the Zig route does: a NaN stops with
+  `Chan.recvTimeout: the timeout is nan`, one too long for any clock (`inf` included) waits
+  with no deadline, a negative one is a zero wait, and the wait is counted in nanoseconds
+  where it was cut to whole milliseconds. `row.asInt(col)` reads a `REAL` by its value: it
+  truncates toward zero and stops past `int` with `float conversion out of range: 1e300 does
+  not fit in int`. Every column used to come back as text, and a `REAL` of 1e300 was read as
+  1 with no word; the runtime walks the statement itself now and keeps each `REAL`. A SIMD
+  vector type (`u8x16`, `f32x4`) is refused at emit by name (`the type u8x16 (a SIMD vector:
+  the V route has no vector types)`); it was written out as it stood and V refused the file.
+  And a channel whose type is inferred (`var ch = Chan(int)(1)`) is a channel to the emitter:
+  its receives were written as methods V does not have. Fixtures
+  `test/gh81_chan_timeouts_test.zbr` and `test/gh81_sqlite_real_reads_test.zbr` (both
+  routes); the gh81 rows of `tools/v_check.sh`.
 - Fixed (GH-81): conversions into an integer that did not check the value fits. A value
   into an integer SIMD lane (`splat`, `cast`) traps naming the value and the lane type
   (`integer conversion out of range: 300 does not fit in byte`, `float conversion out of

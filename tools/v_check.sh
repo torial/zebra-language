@@ -1,5 +1,6 @@
 #!/bin/bash
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
+# pins: GH-81 on the V route Chan.recvTimeout judges its timeout as the Zig route does (a NaN stops with "Chan.recvTimeout: the timeout is nan", inf / 1e30 s is a wait with no deadline, a negative one a zero wait), a channel whose type is inferred is a channel (`var ch = Chan(int)(2)`), row.asInt reads a REAL by its value and stops past int with f.toInt()'s words (it was the REAL's text: 1.0e+300 read as 1), and a SIMD vector type is refused by name at emit (it was V's `undefined variable: u8x16`) -- the gh81 rows
 # pins: GH-80 on the V route a negated suffixed literal at its type's minimum (`-128_i8`) is that minimum, written as one cast; it was the run-time negation of `i8(128)` and stopped with "integer overflow" (the gh80 row: test/gh80_neg_min_literal_test.zbr)
 # pins: GH-78 a module-level var named like a C library function (`var trunc = 5`) builds on the V route: V writes a __global into its C under its bare name, and the emitter moves such a name aside (the gh78 row: test/gh78_module_var_c_name_test.zbr, with the name written back bare as its control)
 # pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt and `s[i]` out of range (charAt refused there until now, `s[i]` V's own text), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
@@ -589,6 +590,60 @@ elif [ ! -f "$g80_v" ] || ! grep -q 'i8(-128)' "$g80_v" || ! grep -q 'i16(-32768
 elif grep -q 'i8(128)\|i16(32768)\|i32(2147483648)' "$g80_v"; then echo "gh80: FAILED -- the emitted V still casts a positive value its type cannot hold (the form V wraps)"; fail=1
 elif ! grep -q 'zneg(zadd(k, 3))' "$g80_v" || ! grep -q 'zfit(zneg(i64(g)), -128, 127)' "$g80_v"; then echo "gh80: FAILED -- a negated expression no longer goes through the checked negation: the rule reached more than a literal"; fail=1
 else echo "gh80: ok -- -128_i8, -32768_i16 and -2147483648_i32 are each one cast and print the same on both routes; a negated expression and a negated narrow variable still go through the checked negation"; fi
+echo "── GH-81: a channel's timeout, a REAL read as an int, SIMD lanes by name (2026-12-15) ──"
+# The Zig half made these trap or wait rightly (5b5b69e); this is the V route's half.
+# recvTimeout was `i64(secs * 1000.0) * time.millisecond`: a NaN's cast is the C compiler's
+# guess. row.asInt read every column through its text, so a REAL of 1e300 was 1 and no
+# word. A SIMD type was written out as it stood and V refused the file. And a channel
+# whose type was inferred was no channel to the emitter: `ch.recv_timeout` in the V.
+compare gh81_chan_timeouts_test "$WT" test/gh81_chan_timeouts_test.zbr "$OUT/control_gh81_chan_timeouts_test.txt" "$WT/test/gh81_chan_timeouts_test_prog.v"
+compare gh81_sqlite_real_reads_test "$WT" test/gh81_sqlite_real_reads_test.zbr "$OUT/control_gh81_sqlite_real_reads_test.txt" "$WT/test/gh81_sqlite_real_reads_test_prog.v"
+rows=$((rows + 3))
+g81_chan_v="$WT/test/gh81_chan_timeouts_test_prog.v"
+if ! grep -qxF 'gh81 chan: OK' <(tr -d '\r' < "$OUT/control_gh81_chan_timeouts_test.txt") || ! grep -qxF 'gh81 reads: OK' <(tr -d '\r' < "$OUT/control_gh81_sqlite_real_reads_test.txt"); then echo "gh81: FAILED -- NO CONTROL: a Zig run did not print its fixture's last line"; fail=1
+elif ! grep -qxF '3: x 4611686018427387904 n 4611686018427387904 x/2 2305843009213693952 n/2 2305843009213693952' <(tr -d '\r' < "$OUT/control_gh81_sqlite_real_reads_test.txt"); then echo "gh81: FAILED -- NO CONTROL: the Zig run's row of 2^62 is not the exact one the row is there to compare"; fail=1
+elif [ ! -f "$g81_chan_v" ] || [ "$(grep -c 'zchan_recv_timeout\[i64\](ch, ' "$g81_chan_v")" != 10 ]; then echo "gh81: FAILED -- the inferred channel's ten receives do not each go through zchan_recv_timeout in the emitted V ($(grep -c 'zchan_recv_timeout\[i64\](ch, ' "$g81_chan_v" 2>/dev/null))"; fail=1
+else echo "gh81: ok -- a channel of inferred type waits as the Zig route's does for a queued value, a negative, zero, short, infinite and 1e30 s timeout, open and closed; a REAL, an INTEGER, a NULL and a REAL expression read with asInt are the same on both routes, 2^62 and int's minimum exactly"; fi
+# the two traps: stopped on both routes with the same words, the line after never printed
+g81_bad=""
+for t in chan_nan sqlite_real; do
+  case $t in
+    chan_nan)    g81_want='Chan.recvTimeout: the timeout is nan' ;;
+    sqlite_real) g81_want='float conversion out of range: 1e300 does not fit in int' ;;
+  esac
+  cp "$WT/test/gh81_${t}_trap_test.zbr" "$OUT/g81_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" g81_$t.zbr > "$OUT/g81_${t}_zig_out.txt" 2> "$OUT/g81_${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/g81_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v g81_$t.zbr > "$OUT/g81_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/g81_$t.v" ]; then g81_bad="$g81_bad $t(nothing emitted: $(refusal_lines "$OUT/g81_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/g81_$t.v" > "$OUT/g81_${t}_v_out.txt" 2> "$OUT/g81_${t}_v_err.txt"); vrc=$?
+  zmsg=$(grep -o 'panic: .*' "$OUT/g81_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  vmsg=$(grep -o 'V panic: .*' "$OUT/g81_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$g81_want" ] || grep -q 'SURVIVED' "$OUT/g81_${t}_zig_out.txt"; then g81_bad="$g81_bad $t(zig exit $zrc said '$zmsg': NO CONTROL)"
+  elif [ "$vrc" = 0 ] || grep -q 'SURVIVED' "$OUT/g81_${t}_v_out.txt" || [ "$vmsg" != "$zmsg" ]; then g81_bad="$g81_bad $t(v exit $vrc said '$vmsg', wanted '$zmsg'; printed: $(head -c 60 "$OUT/g81_${t}_v_out.txt" | tr '\r\n' '  '))"
+  elif ! diff -q <(tr -d '\r' < "$OUT/g81_${t}_v_out.txt") <(tr -d '\r' < "$OUT/g81_${t}_zig_out.txt") > /dev/null; then g81_bad="$g81_bad $t(the lines before the stop differ: v '$(head -c 60 "$OUT/g81_${t}_v_out.txt" | tr '\r\n' '  ')', zig '$(head -c 60 "$OUT/g81_${t}_zig_out.txt" | tr '\r\n' '  ')')"; fi
+done
+if [ -n "$g81_bad" ]; then echo "gh81 traps: FAILED -- a trap did not stop alike on both backends:$g81_bad"; fail=1
+elif ! grep -qxF 'gh81 sqlite: 3' <(tr -d '\r' < "$OUT/g81_sqlite_real_v_out.txt"); then echo "gh81 traps: FAILED -- the REAL of 3.7 was not read as 3 before the stop"; fail=1
+elif ! grep -q 'return zfloat_int(zr_f)' "$OUT/g81_sqlite_real.v" || ! grep -q 'zchan_recv_timeout\[i64\](ch, ' "$OUT/g81_chan_nan.v"; then echo "gh81 traps: FAILED -- the emitted V does not reach zfloat_int from the row, or zchan_recv_timeout from the channel: the comparison ran something else"; fail=1
+else echo "gh81 traps: ok -- a NaN timeout and a REAL of 1e300 read with asInt stop on both backends with the same words, the same lines printed before, the last line never"; fi
+# SIMD: refused at emit by the type's name, nothing written, nothing else refused. The
+# control is a program whose names only LOOK like vector types: it must emit whole.
+g81_simd_bad=""; g81_simd_n=0
+for f in lane_narrow_trap lane_float_trap vec_sum_trap lanes_in_range; do
+  cp "$WT/test/gh81_${f}_test.zbr" "$OUT/g81s_$f.zbr"; rm -f "$OUT/g81s_$f.v"
+  (cd "$OUT" && "$ZEBRA" --target v g81s_$f.zbr > "$OUT/g81s_${f}_emit.txt" 2>&1); erc=$?
+  n_simd=$(refusal_lines "$OUT/g81s_${f}_emit.txt" | grep -cE '^    the type (f16|f32|f64|i8|i16|i32|i64|u8|u16|u32|u64|bool)x[0-9]+ \(a SIMD vector: the V route has no vector types\)')
+  n_all=$(refusal_lines "$OUT/g81s_${f}_emit.txt" | wc -l)
+  g81_simd_n=$((g81_simd_n + n_simd))
+  if [ "$erc" = 0 ] || [ -f "$OUT/g81s_$f.v" ]; then g81_simd_bad="$g81_simd_bad $f(emitted: exit $erc)"
+  elif [ "$n_simd" = 0 ] || [ "$n_simd" != "$n_all" ]; then g81_simd_bad="$g81_simd_bad $f($n_simd of $n_all refusals name a SIMD type: $(refusal_lines "$OUT/g81s_${f}_emit.txt" | grep -v 'a SIMD vector' | head -1 | cut -c1-90))"; fi
+done
+printf 'class Box2\n    var n: int = 0\n    cue init(n: int)\n        .n = n\n    def twice(): int\n        return .n * 2\ndef main()\n    var i8x: int = 3\n    var f32x: List(int) = [1, 2]\n    var box2x4: Box2 = Box2(4)\n    print("${i8x} ${f32x.count()} ${box2x4.twice()}")\n' > "$OUT/g81s_names.zbr"; rm -f "$OUT/g81s_names.v"
+(cd "$OUT" && "$ZEBRA" --target v g81s_names.zbr > "$OUT/g81s_names_emit.txt" 2>&1); g81_names_rc=$?
+if [ "$g81_names_rc" != 0 ] || [ ! -f "$OUT/g81s_names.v" ] || [ "$(refusal_lines "$OUT/g81s_names_emit.txt" | wc -l)" != 0 ]; then echo "gh81 simd: FAILED -- NO CONTROL: a program whose names only look like vector types (i8x, f32x, box2x4) was not emitted whole (exit $g81_names_rc): $(refusal_lines "$OUT/g81s_names_emit.txt" | head -1 | cut -c1-120)"; fail=1
+elif [ -n "$g81_simd_bad" ]; then echo "gh81 simd: FAILED -- a program with SIMD lanes was not refused by the type's name alone:$g81_simd_bad"; fail=1
+else echo "gh81 simd: ok -- four programs with SIMD lanes are refused at emit, nothing written, $g81_simd_n refusals each naming the vector type and no other; names that only look like one (i8x, f32x, box2x4) emit whole"; fi
 echo "── GH-78: a module-level var named like a C library function, on both routes (2026-12-13) ──"
 # The var-side sibling of the clib names row below. A module var is a V __global, and V
 # writes a global into its C under its bare name: `var trunc = 5` was the C compiler's

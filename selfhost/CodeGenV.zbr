@@ -1179,6 +1179,9 @@ class VGen
         var segs: List(str) = qualified.split(".")
         var name: str = segs.at(segs.count() - 1)
         if name == "int": return "i64"
+        if vIsSimdTypeName(name) and not (.isClassName(name) or .isStructName(name) or .isEnumName(name) or .isUnionName(name) or .isIfaceName(name))
+            .refuseOnce(vSimdRefusal(name))
+            return "voidptr"
         # BUG-761: the sized integers and `byte` by V's names (they were passed through as
         # written: `int8` and V's removed `byte` are unknown types there). V has no 128-bit
         # integer, so those are refused by name rather than narrowed.
@@ -4877,6 +4880,11 @@ class VGen
                                     return "&ZMap[" + .typeArgStr(inner.args.at(0).value) + ", " + .typeArgStr(inner.args.at(1).value) + "]"
                                 if cid.name == "Set" and inner.args.count() == 1
                                     return "&ZSet[" + .typeArgStr(inner.args.at(0).value) + "]"
+                                # GH-81: `var ch = Chan(int)(1)` is a channel as `var ch: Chan(int) = ...`
+                                # is. Unknown, its receives were written as methods V does not have
+                                # (`ch.recv_timeout`) and V refused the file.
+                                if cid.name == "Chan" and inner.args.count() == 1 and c.args.count() == 1
+                                    return "chan " + .typeArgStr(inner.args.at(0).value)
                                 return ""
                             else
                                 return ""
@@ -8384,6 +8392,10 @@ class VGen
         var ns: str = .staticOwner(m.object)
         if ns == ""
             return ""
+        # GH-81: `u8x16.splat(n)`, `i32x4.cast(v)`: refused by the type's name
+        if vIsSimdTypeName(ns) and not (.isClassName(ns) or .isStructName(ns) or .isModuleName(ns) or .isEnumName(ns) or .isUnionName(ns) or .isIfaceName(ns))
+            .refuseOnce(vSimdRefusal(ns))
+            return "0"
         if not isBuiltinNs(ns)
             # a Zebra stdlib namespace the V emitter does not map (Regex, Csv,
             # ThreadPool's kin): refused by name, not written as a module call
@@ -9264,6 +9276,26 @@ def isWrapSatV(op: BinaryOp): bool
 # (TypeChecker.numericJoin, numTypeName, intConvTarget) restated over those names, since
 # vTypeOf answers in V's names and the checker's Type_ is not kept per expression here.
 # tools/v_check.sh's `sized` row compares their result with the Zig route's, line by line.
+
+# GH-81: a SIMD vector type's name (`u8x16`, `f32x4`, `boolx16`): a lane type, an `x`, a
+# lane count. The V route has no vector type; until this they were written out as they
+# stood and V refused the file (`undefined variable: u8x16`).
+def vIsSimdTypeName(name: str): bool
+    var parts: List(str) = name.split("x")
+    if parts.count() != 2
+        return false
+    var lane: str = parts.at(0)
+    var n: str = parts.at(1)
+    if not isDigits(n)
+        return false
+    if lane == "f16" or lane == "f32" or lane == "f64" or lane == "bool"
+        return true
+    if lane == "i8" or lane == "i16" or lane == "i32" or lane == "i64"
+        return true
+    return lane == "u8" or lane == "u16" or lane == "u32" or lane == "u64"
+
+def vSimdRefusal(name: str): str
+    return "the type " + name + " (a SIMD vector: the V route has no vector types)"
 
 # A Zebra integer type name as V's: "" when it is not one, "?" for a width V has no type for.
 def vSizedIntName(name: str): str

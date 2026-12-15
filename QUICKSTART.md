@@ -5413,6 +5413,10 @@ integer lanes trap when the total does not fit the lane type (`integer overflow:
 which does not fit in byte`), as a scalar `+` does. Until GH-81 these were unchecked: wrong
 lanes in a `--release` build, and a sum that wrapped in every build.
 
+The V route (`--target v`) has no vector types: a program that names one is refused at emit
+by the type's name (`the type u8x16 (a SIMD vector: the V route has no vector types)`) and
+nothing is written.
+
 Integer-lane `/` truncates (`@divTrunc`), as for scalars. A vector receiver is a
 **closed table**: an unknown method (`v.summ()`) is refused in the front end, and the mask
 methods (`select/any/all/count`) belong to `boolxN` while the reductions and `min`/`max`

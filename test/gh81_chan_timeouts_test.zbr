@@ -1,0 +1,26 @@
+# GH-81: Chan.recvTimeout's timeout, judged the same on both routes. A value already queued
+# is returned whatever the timeout; a negative or zero timeout on an empty channel answers
+# nil at once; one too long for any clock (inf, 1e30 seconds) is a wait with no deadline,
+# which a closed and empty channel still ends with nil. The channel's type is inferred
+# (`var ch = Chan(int)(2)`): until GH-81 the V route did not know such a local was a channel
+# and wrote its receives as methods V does not have.
+def main()
+    var ch = Chan(int)(2)
+    var inf: float = "inf".toFloat()
+    ch.send(7)
+    print("inf, queued: ${ch.recvTimeout(inf)}")
+    print("negative, empty: ${ch.recvTimeout(-1.0)}")
+    print("minus inf, empty: ${ch.recvTimeout(0.0 - inf)}")
+    ch.send(8)
+    print("negative, queued: ${ch.recvTimeout(-1.0)}")
+    ch.send(9)
+    print("zero, queued: ${ch.recvTimeout(0.0)}")
+    print("zero, empty: ${ch.recvTimeout(0.0)}")
+    print("short, empty: ${ch.recvTimeout(0.05)}")
+    ch.send(10)
+    print("1e30 seconds, queued: ${ch.recvTimeout(1.0e30)}")
+    ch.send(11)
+    ch.close()
+    print("inf, closed with one queued: ${ch.recvTimeout(inf)}")
+    print("inf, closed and empty: ${ch.recvTimeout(inf)}")
+    print("gh81 chan: OK")
