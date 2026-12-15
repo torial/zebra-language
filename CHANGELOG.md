@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed (GH-85, the V route): a float inside a string prints as Zebra prints it whatever
+  expression it comes from.** `"${row.asFloat("x")}"` and `"${s.toFloat()}"` printed in V's
+  float format (`1e+20`, `1e-07`) where the Zig route prints `100000000000000000000.0` and
+  `0.0000001`: the emitter had no type for a `SqliteRow`'s accessors or for a `str`'s
+  `toFloat`, so the hole was written into the V string as it stood. Both are typed now.
+  Values both formatters print alike (`3.0`, `0.1`) hid it. Fixture
+  `test/gh85_float_in_interpolation_test.zbr` (both routes); the gh85 row of
+  `tools/v_check.sh`.
 - **Fixed (GH-81, the V route): a channel's timeout, a `REAL` read as an int, and SIMD types
   by name.** `ch.recvTimeout(secs)` judges `secs` as the Zig route does: a NaN stops with
   `Chan.recvTimeout: the timeout is nan`, one too long for any clock (`inf` included) waits

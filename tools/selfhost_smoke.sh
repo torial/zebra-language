@@ -3285,6 +3285,8 @@ smoke_run test/gh81_lanes_in_range_test.zbr "gh81: OK"
 # the V half's two both-route fixtures (tools/v_check.sh compares them whole with the V route)
 smoke_run test/gh81_chan_timeouts_test.zbr "gh81 chan: OK"
 smoke_run test/gh81_sqlite_real_reads_test.zbr "gh81 reads: OK"
+# GH-85: a both-route fixture (tools/v_check.sh compares it whole with the V route)
+smoke_run test/gh85_float_in_interpolation_test.zbr "gh85: OK"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

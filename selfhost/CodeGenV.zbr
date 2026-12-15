@@ -4538,6 +4538,18 @@ class VGen
                             return "?string"
                         if ot == "&ZSqliteDb" and cm.member == "lastErrorCode"
                             return "i64"
+                        # GH-85: a row's accessors by their result types. Untyped, an
+                        # interpolated `row.asFloat(c)` was written into the V string as it
+                        # stood and printed in V's float format (1e-07 for 0.0000001).
+                        if ot == "&ZSqliteRow" and c.args.count() == 1
+                            if cm.member == "asInt"
+                                return "i64"
+                            if cm.member == "asFloat"
+                                return "f64"
+                            if cm.member == "asStr"
+                                return "string"
+                            if cm.member == "asBool"
+                                return "bool"
                         if jowner == "Dir" and (cm.member == "list" or cm.member == "walk")
                             return "&ZList[string]"
                         if jowner == "File" and (cm.member == "listDir" or cm.member == "readLines")
@@ -4637,7 +4649,9 @@ class VGen
                                 return "u8"
                             if cm.member == "toFloat32"
                                 return "f32"   # BUG-768
-                            if cm.member == "toFloat" and (vIsFloat(ot) or vIntKind(ot) != 0)
+                            # GH-85: a str's toFloat with them (`"${s.toFloat()}"` printed in
+                            # V's format for the same reason)
+                            if cm.member == "toFloat" and (vIsFloat(ot) or vIntKind(ot) != 0 or ot == "string")
                                 return "f64"
                             if cm.member == "count" and (ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet["))
                                 return "i64"   # a container's count is an int (an untyped `var n = xs.count()` had no type here: BUG-761's fixture)

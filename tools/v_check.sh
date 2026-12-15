@@ -1,5 +1,6 @@
 #!/bin/bash
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
+# pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
 # pins: GH-81 on the V route Chan.recvTimeout judges its timeout as the Zig route does (a NaN stops with "Chan.recvTimeout: the timeout is nan", inf / 1e30 s is a wait with no deadline, a negative one a zero wait), a channel whose type is inferred is a channel (`var ch = Chan(int)(2)`), row.asInt reads a REAL by its value and stops past int with f.toInt()'s words (it was the REAL's text: 1.0e+300 read as 1), and a SIMD vector type is refused by name at emit (it was V's `undefined variable: u8x16`) -- the gh81 rows
 # pins: GH-80 on the V route a negated suffixed literal at its type's minimum (`-128_i8`) is that minimum, written as one cast; it was the run-time negation of `i8(128)` and stopped with "integer overflow" (the gh80 row: test/gh80_neg_min_literal_test.zbr)
 # pins: GH-78 a module-level var named like a C library function (`var trunc = 5`) builds on the V route: V writes a __global into its C under its bare name, and the emitter moves such a name aside (the gh78 row: test/gh78_module_var_c_name_test.zbr, with the name written back bare as its control)
@@ -644,6 +645,17 @@ printf 'class Box2\n    var n: int = 0\n    cue init(n: int)\n        .n = n\n  
 if [ "$g81_names_rc" != 0 ] || [ ! -f "$OUT/g81s_names.v" ] || [ "$(refusal_lines "$OUT/g81s_names_emit.txt" | wc -l)" != 0 ]; then echo "gh81 simd: FAILED -- NO CONTROL: a program whose names only look like vector types (i8x, f32x, box2x4) was not emitted whole (exit $g81_names_rc): $(refusal_lines "$OUT/g81s_names_emit.txt" | head -1 | cut -c1-120)"; fail=1
 elif [ -n "$g81_simd_bad" ]; then echo "gh81 simd: FAILED -- a program with SIMD lanes was not refused by the type's name alone:$g81_simd_bad"; fail=1
 else echo "gh81 simd: ok -- four programs with SIMD lanes are refused at emit, nothing written, $g81_simd_n refusals each naming the vector type and no other; names that only look like one (i8x, f32x, box2x4) emit whole"; fi
+echo "── GH-85: a float inside a string, whatever expression it comes from (2026-12-15) ──"
+# An expression the emitter has no type for is written into the V string as it stands, and V
+# formats a float its own way (1e+20, 1e-07). Two such were found: a SqliteRow's accessors
+# and a str's toFloat. The fixture prints a large and a small float from every kind of
+# expression the sweep tried; values both formatters print alike would hide a third.
+compare gh85_float_in_interpolation_test "$WT" test/gh85_float_in_interpolation_test.zbr "$OUT/control_gh85_float_in_interpolation_test.txt" "$WT/test/gh85_float_in_interpolation_test_prog.v"
+rows=$((rows + 1))
+g85_v="$WT/test/gh85_float_in_interpolation_test_prog.v"; g85_c="$OUT/control_gh85_float_in_interpolation_test.txt"
+if ! grep -qxF 'gh85: OK' <(tr -d '\r' < "$g85_c") || ! grep -qxF 'row 100000000000000000000.0 41 a twice 200000000000000000000.0' <(tr -d '\r' < "$g85_c") || ! grep -qxF 'parse 100000000000000000000.0 0.0000001 sum 200000000000000000000.0' <(tr -d '\r' < "$g85_c"); then echo "gh85: FAILED -- NO CONTROL: the Zig run did not print the large and small floats in Zebra's form"; fail=1
+elif [ ! -f "$g85_v" ] || ! grep -qF "'row \${zshow_f(" "$g85_v" || ! grep -qF "'parse \${zshow_f('1e20'.f64())} \${zshow_f('1e-7'.f64())}" "$g85_v"; then echo "gh85: FAILED -- a row's asFloat (hoisted or not) or a str's toFloat does not reach the runtime's float formatter in the emitted V: the hole is left to V's format"; fail=1
+else echo "gh85: ok -- a large and a small float print alike on both routes from a row's accessors, a str's toFloat, a call, a method, a field, a list, a map, Math, arithmetic, a conversion, JSON, a tuple and an optional; no accessor or toFloat hole is left to V's formatter"; fi
 echo "── GH-78: a module-level var named like a C library function, on both routes (2026-12-13) ──"
 # The var-side sibling of the clib names row below. A module var is a V __global, and V
 # writes a global into its C under its bare name: `var trunc = 5` was the C compiler's

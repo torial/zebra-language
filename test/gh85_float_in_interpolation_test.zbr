@@ -1,0 +1,52 @@
+# GH-85: a float printed inside a string is the same text on both routes whatever
+# expression it comes from. On the V route two kinds of expression had no type in the
+# emitter (a SqliteRow's accessors and a str's toFloat), so the hole was written into the V
+# string as it stood and V formatted it: 1e+20 and 1e-07 where Zebra prints
+# 100000000000000000000.0 and 0.0000001. Values both formatters print alike (3.0, 0.1) hid
+# it, so every line here carries a large and a small magnitude.
+def big(): float
+    return 1.0e20
+
+def small(): float
+    return 1.0e-7
+
+class Holder
+    var f: float = 1.0e20
+    cue init()
+        pass
+    def get(): float
+        return .f
+
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh85: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (x REAL, n INTEGER, s TEXT)")
+    d.exec("INSERT INTO t VALUES (1.0e20, 41, 'a')")
+    d.exec("INSERT INTO t VALUES (0.0000001, -7, 'b')")
+    for row in d.query("SELECT x, n, s FROM t ORDER BY n DESC")
+        print("row ${row.asFloat("x")} ${row.asInt("n")} ${row.asStr("s")} twice ${row.asFloat("x") * 2.0}")
+    print("parse ${"1e20".toFloat()} ${"1e-7".toFloat()} sum ${"1e20".toFloat() + 1.0e20}")
+    var h = Holder()
+    var xs: List(float) = [1.0e20, 1.0e-7]
+    var m: HashMap(str, float) = HashMap(str, float)()
+    m.set("a", 1.0e20)
+    print("call ${big()} ${small()}")
+    print("method ${h.get()} field ${h.f}")
+    print("list ${xs.at(0)} ${xs[1]}")
+    print("map ${m.get("a") orelse 0.0}")
+    print("math ${Math.pow(10.0, 20.0)} ${Math.sqrt(1.0e40)} ${Math.abs(-1.0e20)} ${Math.round(1.0e20)} ${Math.clamp(1.0e20, 0.0, 1.0e21)} ${Math.max(1.0e20, 1.0)} ${Math.floor(1.0e20)}")
+    print("arith ${big() * 2.0} ${big() % 3.0e19} ${small() / 10.0}")
+    print("conv ${(100000000000000000).toFloat() * 1000.0}")
+    var j: JsonValue? = Json.parse("{\"a\": 1e20, \"b\": 1e-7}")
+    if j as jv
+        print("json ${jv.tryFloat("a") orelse 0.0} ${jv.tryFloat("b") orelse 0.0}")
+    var t: (float, int) = (1.0e20, 1)
+    print("tuple ${t.0}")
+    var o: float? = 1.0e20
+    print("optional ${o} unwrapped ${o!}")
+    if o as v
+        print("bound ${v}")
+    print("gh85: OK")
