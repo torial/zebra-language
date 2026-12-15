@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- Fixed (GH-81): conversions into an integer that did not check the value fits. A value
+  into an integer SIMD lane (`splat`, `cast`) traps naming the value and the lane type
+  (`integer conversion out of range: 300 does not fit in byte`, `float conversion out of
+  range: 3e9 does not fit in int32`); a `--release` build used to give lanes of 44 and of
+  int32's minimum. `sum()` / `dot()` on integer lanes trap when the total does not fit
+  (`integer overflow: sum() is 320, which does not fit in byte`); they wrapped in every
+  build mode. `Chan.recvTimeout` waits with no deadline for a timeout too long for any
+  clock (`inf` included; Debug trapped inside Zig) and refuses a NaN timeout, which was a
+  zero wait. `row.asInt(col)` on a `REAL` past `int` traps as `f.toInt()` does (int's
+  minimum in `--release`). Fixtures `test/gh81_*`; the release-mode gate's overflow leg
+  carries the `--release` half. Behaviour change: a program that relied on lanes or sums
+  wrapping now stops.
 - **Fixed (GH-79, the V route): `Math.abs(x)` on an int8, int16 or int32 has the type of `x` and
   stops at that type's minimum** with the Zig route's words, `integer overflow: Math.abs(-128)
   does not fit in int8`. V's own `math.abs` wrapped -128 back to -128 and the program carried on.

@@ -22584,13 +22584,15 @@ struct Generator
             return
 
     def genSimdInstanceCall(obj: Expr, mname: str, args: List(Arg))
+        # sum / dot go through the runtime, which traps a total the lane type cannot hold
+        # (`@reduce(.Add)` wraps silently in every build mode)
         if mname == "sum"
-            w.emit("@reduce(.Add, ")
+            w.emit("_zbr_vec_sum(\"sum()\", ")
             genExpr(obj)
             w.emit(")")
             return
         if mname == "dot"
-            w.emit("@reduce(.Add, ")
+            w.emit("_zbr_vec_sum(\"dot()\", ")
             genExpr(obj)
             w.emit(" * ")
             if args.len > 0

@@ -1,0 +1,25 @@
+# GH-81: what does fit still converts, at each edge, and a timeout too long for any clock
+# (inf) is a wait with no deadline: with a value queued it returns the value. That last
+# line trapped in Debug ("integer part of floating point value out of bounds").
+def n(x: int): int
+    return x
+
+def f(x: float): float
+    return x
+
+def main()
+    var a: u8x16 = u8x16.splat(n(255))
+    var b: i32x4 = i32x4.cast(f32x4.splat(f(-1.5)))
+    var c: u8x16 = u8x16.cast(i16x16.splat(n(200)))
+    var d: u8x16 = u8x16.splat(n(15))
+    var e: i8x16 = i8x16.splat(n(-8))
+    var g: i64x4 = i64x4.splat(n(-2305843009213693952))
+    var h: i32x4 = i32x4.splat(n(20000))
+    print("${a.max_element()} ${b.max_element()} ${c.max_element()} ${d.sum()} ${e.sum()} ${g.sum()} ${h.dot(h)}")
+    var ch = Chan(int)(1)
+    ch.send(7)
+    var r = ch.recvTimeout("inf".toFloat())
+    print("gh81 chan: ${r}")
+    var empty = Chan(int)(1)
+    print("gh81 chan: ${empty.recvTimeout(-1.0)}")
+    print("gh81: OK")

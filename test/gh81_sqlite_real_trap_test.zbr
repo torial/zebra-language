@@ -1,0 +1,14 @@
+# GH-81: row.asInt on a REAL column holding a value past `int` traps as f.toInt() does.
+# It was @intFromFloat: int's minimum in --release, exit 0. In range it truncates (3.7 -> 3).
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh81 sqlite: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (x REAL)")
+    d.exec("INSERT INTO t VALUES (?)", [3.7])
+    d.exec("INSERT INTO t VALUES (?)", [1e300])
+    for row in d.query("SELECT x FROM t")
+        print("gh81 sqlite: ${row.asInt("x")}")
+    print("SURVIVED")

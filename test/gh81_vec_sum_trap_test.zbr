@@ -1,0 +1,9 @@
+# GH-81: `v.sum()` on integer lanes traps when the total does not fit the lane type, as a
+# scalar `+` does. `@reduce(.Add)` wrapped in EVERY build mode: sixteen byte lanes of 20
+# summed to 64.
+def twenty(): int
+    return 20
+
+def main()
+    var v: u8x16 = u8x16.splat(twenty())
+    print("SURVIVED: ${v.sum()}")

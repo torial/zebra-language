@@ -277,12 +277,23 @@ def main()
         print("SURVIVED min%-1: ${low % (0 - n)}")
     else if op == "nan"
         print("SURVIVED nan toInt: ${(zf / zf).toInt()}")
+    else if op == "lane"
+        var w: u8x16 = u8x16.splat(299 + n)
+        print("SURVIVED lane: ${w.max_element()}")
+    else if op == "lanef"
+        var g: i32x4 = i32x4.cast(f32x4.splat(3000000000.0 + zf))
+        print("SURVIVED lane float: ${g.max_element()}")
+    else if op == "vsum"
+        var h: u8x16 = u8x16.splat(19 + n)
+        print("SURVIVED vector sum: ${h.sum()}")
     else if op == "nil"
         var t: str = s!
         print("SURVIVED nil unwrap: ${t.len}")
     else
         var u: str? = "ok"
-        print("arith ok: ${big} ${low} ${b - n.toUint8()} ${big * 1} ${low / n} ${low % 7} ${u!} ${(zf + 2.5).toInt()}")
+        var vs: u8x16 = u8x16.splat(14 + n)
+        var vc: i32x4 = i32x4.cast(f32x4.splat(zf - 1.5))
+        print("arith ok: ${big} ${low} ${b - n.toUint8()} ${big * 1} ${low / n} ${low % 7} ${u!} ${(zf + 2.5).toInt()} ${vs.sum()} ${vc.max_element()}")
 ZBR
 _ov_out="$(cd "$_idx_dir" && timeout 900 "$ZEBRA" --keep-temp --release ov.zbr 2>&1)"
 _ov_dir="$(printf '%s\n' "$_ov_out" | kept_dir)"
@@ -294,11 +305,16 @@ if [[ ! -f "$_ov_exe" ]] || ! grep -q "ov ready" <<<"$_ov_out"; then
     fail=$((fail + 1))
 else
     _ov_fail=0
-    for _op in add sub mul neg pluseq byte div mod nan nil; do
+    for _op in add sub mul neg pluseq byte div mod nan lane lanef vsum nil; do
         _want="integer overflow"
         [ "$_op" = nil ] && _want="attempt to use null value"
         # GH-75: NaN.toInt() returned int min in Debug and 0 in --release, exit 0
         [ "$_op" = nan ] && _want="float conversion out of range: nan does not fit in int"
+        # GH-81: a value into an integer SIMD lane, and a vector sum, were unchecked:
+        # lanes of 44 for 300, int32's minimum for 3e9, and a byte-lane sum that wrapped
+        [ "$_op" = lane ] && _want="integer conversion out of range: 300 does not fit in byte"
+        [ "$_op" = lanef ] && _want="float conversion out of range: 3e9 does not fit in int32"
+        [ "$_op" = vsum ] && _want="integer overflow: sum() is 320, which does not fit in byte"
         _r="$("$_ov_exe" "$_op" 2>&1)"
         if grep -q SURVIVED <<<"$_r" || ! grep -q "$_want" <<<"$_r"; then
             say FAIL "--release $_op did NOT trap -- it carried on: $(printf '%s' "$_r" | head -2 | tr '\n' ' ' | cut -c1-120)"
@@ -306,10 +322,10 @@ else
         fi
     done
     fail=$((fail + _ov_fail))
-    [ "$_ov_fail" = 0 ] && say ok "overflow (+ - * neg += byte / %), NaN.toInt() and a nil unwrap trap in --release"
+    [ "$_ov_fail" = 0 ] && say ok "overflow (+ - * neg += byte / %), NaN.toInt(), SIMD lane conversions, a vector sum and a nil unwrap trap in --release"
     _r="$("$_ov_exe" ok 2>&1)"
-    if grep -qF "arith ok: 9223372036854775807 -9223372036854775808 0 9223372036854775807 -9223372036854775808 -1 ok 2" <<<"$_r"; then
-        say ok "in-range arithmetic, a byte, a division, a float.toInt() and a present optional still right in --release"
+    if grep -qF "arith ok: 9223372036854775807 -9223372036854775808 0 9223372036854775807 -9223372036854775808 -1 ok 2 240 -1" <<<"$_r"; then
+        say ok "in-range arithmetic, a byte, a division, a float.toInt(), SIMD lanes and a present optional still right in --release"
     else
         say FAIL "the in-range control is WRONG in --release: $(printf '%s' "$_r" | head -2 | tr '\n' ' ' | cut -c1-140)"
         fail=$((fail + 1))

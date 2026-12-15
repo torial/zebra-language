@@ -1,0 +1,8 @@
+# GH-81: a value into an integer SIMD lane that cannot hold it traps, naming the value and
+# the lane type. It was @intCast: Zig's panic text in Debug, lanes of 44 in --release.
+def wide(): int
+    return 300
+
+def main()
+    var w: u8x16 = u8x16.splat(wide())
+    print("SURVIVED: ${w.max_element()}")

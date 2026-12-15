@@ -5405,6 +5405,14 @@ var seven: int = 7
 var s8: u8x16 = u8x16.splat(seven)
 ```
 
+A value that does not fit an integer lane **traps**, in every build mode, as `n.toInt8()` and
+`f.toInt()` do: `u8x16.splat(300)` stops with `integer conversion out of range: 300 does not fit
+in byte`, a lane of 3e9 cast to `i32x4` with `float conversion out of range: 3e9 does not fit in
+int32`. A float lane truncates toward zero when it fits (`-1.5` → `-1`). `sum()` and `dot()` on
+integer lanes trap when the total does not fit the lane type (`integer overflow: sum() is 320,
+which does not fit in byte`), as a scalar `+` does. Until GH-81 these were unchecked: wrong
+lanes in a `--release` build, and a sum that wrapped in every build.
+
 Integer-lane `/` truncates (`@divTrunc`), as for scalars. A vector receiver is a
 **closed table**: an unknown method (`v.summ()`) is refused in the front end, and the mask
 methods (`select/any/all/count`) belong to `boolxN` while the reductions and `min`/`max`
@@ -5668,7 +5676,7 @@ var ch: Chan(int) = Chan(int)(4)   # capacity 4
 | `ch.send(val)` | `void` | Send a value; blocks when full |
 | `ch.recv()` | `int?` | Receive a value; blocks when empty; `nil` when closed + empty |
 | `ch.tryRecv()` | `int?` | Non-blocking receive: a value if one is ready now, else `nil` |
-| `ch.recvTimeout(secs)` | `int?` | Receive within `secs` (a float); `nil` on timeout (or closed + empty) |
+| `ch.recvTimeout(secs)` | `int?` | Receive within `secs` (a float); `nil` on timeout (or closed + empty). A negative `secs` is a zero wait, one too long for any clock (`inf` included) waits with no deadline, and a NaN `secs` traps (`Chan.recvTimeout: the timeout is nan`) |
 | `ch.close()` | `void` | Signal no more values; recv drains remaining then returns nil |
 
 `tryRecv` and `recvTimeout` let a receiver stay responsive instead of blocking
@@ -6209,7 +6217,7 @@ Row accessor methods:
 
 | Method | Return type | Notes |
 |---|---|---|
-| `row.asInt(col)` | `int` | Reads `INTEGER`/`REAL` as int |
+| `row.asInt(col)` | `int` | Reads `INTEGER`/`REAL` as int; a `REAL` truncates toward zero, and one past `int` traps as `f.toInt()` does |
 | `row.asStr(col)` | `str` | Reads `TEXT`/`BLOB` as string |
 | `row.asFloat(col)` | `float` | Reads `REAL`/`INTEGER` as float |
 | `row.asBool(col)` | `bool` | Non-zero int → `true` |

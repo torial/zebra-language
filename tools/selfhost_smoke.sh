@@ -3271,6 +3271,17 @@ smoke_run_fail test/gh79_abs_int8_min_trap_test.zbr "integer overflow: Math.abs(
 smoke_run test/gh79_abs_int128_test.zbr "170141183460469231731687303715884105727 12"
 smoke_run test/gh79_abs_int128_test.zbr "gh79 int128: OK"
 smoke_run_fail test/gh79_abs_int128_min_trap_test.zbr "integer overflow: Math.abs(-170141183460469231731687303715884105728) does not fit in int128"
+# GH-81: a value into an integer SIMD lane, a vector sum, a recvTimeout timeout and a REAL
+# read as int were unchecked (wrong values in --release, Zig's text in Debug; the sum
+# wrapped in every mode). release_mode_check.sh carries the --release half.
+smoke_run_fail test/gh81_lane_narrow_trap_test.zbr "integer conversion out of range: 300 does not fit in byte"
+smoke_run_fail test/gh81_lane_float_trap_test.zbr "float conversion out of range: 3e9 does not fit in int32"
+smoke_run_fail test/gh81_vec_sum_trap_test.zbr "integer overflow: sum() is 320, which does not fit in byte"
+smoke_run_fail test/gh81_chan_nan_trap_test.zbr "Chan.recvTimeout: the timeout is nan"
+smoke_run_fail test/gh81_sqlite_real_trap_test.zbr "float conversion out of range: 1e300 does not fit in int"
+smoke_run test/gh81_lanes_in_range_test.zbr "255 -1 200 240 -128 -9223372036854775808 1600000000"
+smoke_run test/gh81_lanes_in_range_test.zbr "gh81 chan: 7"
+smoke_run test/gh81_lanes_in_range_test.zbr "gh81: OK"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

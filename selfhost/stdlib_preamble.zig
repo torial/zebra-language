@@ -420,16 +420,37 @@ pub inline fn _zbr_vec_count(m: anytype) i64 {
     const zeros: @Vector(n, u16) = @splat(0);
     return @as(i64, @reduce(.Add, @select(u16, m, ones, zeros)));
 }
+// A value into an integer lane that cannot hold it TRAPS, in every build mode, naming the
+// value and the lane type: @intCast / @intFromFloat are a panic in Debug but undefined
+// behaviour in ReleaseFast, where `u8x16.splat(300)` gave lanes of 44 and a float past
+// int32 gave int32's minimum. Same words as `n.toInt8()` / `f.toInt()`.
+fn _zbr_lane_float_fits(comptime T: type, f: anytype) bool {
+    const info = @typeInfo(T).int;
+    const t: f64 = @trunc(@as(f64, @floatCast(f)));
+    const hi: f64 = comptime std.math.ldexp(@as(f64, 1.0), if (info.signedness == .signed) info.bits - 1 else info.bits);
+    const lo: f64 = if (info.signedness == .signed) -hi else 0.0;
+    return t >= lo and t < hi; // NaN fails both
+}
+pub inline fn _zbr_lane_int(comptime T: type, v: anytype) T {
+    return std.math.cast(T, v) orelse std.debug.panic("integer conversion out of range: {d} does not fit in {s}", .{ v, comptime _zbr_int_type_name(T) });
+}
+pub inline fn _zbr_lane_from_float(comptime T: type, f: anytype) T {
+    if (!_zbr_lane_float_fits(T, f)) {
+        if (std.math.isNan(f)) std.debug.panic("float conversion out of range: nan does not fit in {s}", .{comptime _zbr_int_type_name(T)});
+        std.debug.panic("float conversion out of range: {e} does not fit in {s}", .{ f, comptime _zbr_int_type_name(T) });
+    }
+    return @intFromFloat(f);
+}
 pub inline fn _zbr_vec_scalar(comptime T: type, v: anytype) T {
-    // a scalar into a lane type: int->int narrows/widens with @intCast, float<->float
-    // with @floatCast, int->float with @floatFromInt, float->int with @intFromFloat;
-    // comptime literals coerce.
+    // a scalar into a lane type: int->int narrows/widens (checked), float<->float with
+    // @floatCast, int->float with @floatFromInt, float->int (checked); comptime
+    // literals coerce.
     const S = @TypeOf(v);
     if (S == comptime_int or S == comptime_float) return @as(T, v);
     return switch (@typeInfo(T)) {
         .int => switch (@typeInfo(S)) {
-            .int => @as(T, @intCast(v)),
-            .float => @as(T, @intFromFloat(v)),
+            .int => _zbr_lane_int(T, v),
+            .float => _zbr_lane_from_float(T, v),
             else => @as(T, v),
         },
         .float => switch (@typeInfo(S)) {
@@ -440,6 +461,27 @@ pub inline fn _zbr_vec_scalar(comptime T: type, v: anytype) T {
         else => @as(T, v),
     };
 }
+// `v.sum()` / `a.dot(b)` on integer lanes: the total is taken wider and TRAPS when the
+// lane type cannot hold it. `@reduce(.Add)` wraps silently in every build mode (sixteen
+// byte lanes of 20 summed to 64), where a scalar or lane-wise `+` traps. Lanes of up to
+// 32 bits reduce as a 64-bit vector (no total of <= 2^31 lanes can overflow it); 64-bit
+// lanes add in a 128-bit SCALAR loop, because a reduce over a 128-bit vector came back
+// as total * 2^64 in ReleaseFast (measured 2026-12-14).
+pub inline fn _zbr_vec_sum(comptime what: []const u8, v: anytype) @typeInfo(@TypeOf(v)).vector.child {
+    const T = @typeInfo(@TypeOf(v)).vector.child;
+    const n = @typeInfo(@TypeOf(v)).vector.len;
+    if (@typeInfo(T) != .int or @typeInfo(T).int.bits > 64) return @reduce(.Add, v);
+    const signed = @typeInfo(T).int.signedness == .signed;
+    const total = if (@typeInfo(T).int.bits <= 32)
+        @reduce(.Add, @as(@Vector(n, if (signed) i64 else u64), v))
+    else blk: {
+        const lanes: [n]T = v;
+        var acc: if (signed) i128 else u128 = 0;
+        for (lanes) |x| acc += x;
+        break :blk acc;
+    };
+    return std.math.cast(T, total) orelse std.debug.panic("integer overflow: {s} is {d}, which does not fit in {s}", .{ what, total, comptime _zbr_int_type_name(T) });
+}
 pub inline fn _zbr_vec_splat(comptime V: type, v: anytype) V {
     return @splat(_zbr_vec_scalar(@typeInfo(V).vector.child, v));
 }
@@ -448,6 +490,11 @@ pub inline fn _zbr_vec_cast(comptime V: type, src: anytype) V {
     const T = @typeInfo(V).vector.child;
     const S = @typeInfo(@TypeOf(src)).vector.child;
     if (S == T) return src;
+    // a lane that does not fit traps, naming the first such lane (see _zbr_lane_int)
+    if (@typeInfo(T) == .int) {
+        const lanes: [@typeInfo(V).vector.len]S = src;
+        for (lanes) |x| _ = _zbr_vec_scalar(T, x);
+    }
     return switch (@typeInfo(T)) {
         .int => switch (@typeInfo(S)) {
             .int => @as(V, @intCast(src)),
@@ -2084,7 +2131,12 @@ pub fn _Chan(comptime T: type) type {
         // the polling entirely; the observable semantics would be unchanged.
         pub fn recvTimeout(self: *Self, seconds: f64) ?T {
             const start: i128 = @intCast(std.Io.Timestamp.now(_io, .awake).nanoseconds);
-            const budget: i128 = @intFromFloat(@max(seconds, 0.0) * @as(f64, @floatFromInt(std.time.ns_per_s)));
+            // A NaN timeout is no length of time: refused. One too long for any clock to
+            // reach (inf included) is a wait with no deadline; @intFromFloat of it trapped
+            // in Debug and was undefined behaviour in ReleaseFast.
+            if (std.math.isNan(seconds)) std.debug.panic("Chan.recvTimeout: the timeout is nan", .{});
+            const budget_ns = @max(seconds, 0.0) * @as(f64, @floatFromInt(std.time.ns_per_s));
+            const budget: i128 = if (budget_ns < 9.0e18) @intFromFloat(budget_ns) else std.math.maxInt(i128);
             while (true) {
                 self.mutex.lockUncancelable(_dio);
                 if (self.buf.items.len > 0) {
@@ -6018,7 +6070,7 @@ pub const _SqliteRow = struct {
             if (!std.mem.eql(u8, n, name)) continue;
             return switch (v) {
                 .int   => |i| i,
-                .float => |f| @as(i64, @intFromFloat(f)),
+                .float => |f| _zbr_float_to_int(f), // a REAL past int traps, as f.toInt() does
                 .text  => |t| std.fmt.parseInt(i64, t, 10) catch 0,
                 .null_ => 0,
             };

@@ -1,0 +1,9 @@
+# GH-81: a float into an integer lane, lane-wise through `cast`, traps when the lane type
+# cannot hold it. It was @intFromFloat: int32's minimum in --release, exit 0.
+def big(): float
+    return 3000000000.0
+
+def main()
+    var f: f32x4 = f32x4.splat(big())
+    var c: i32x4 = i32x4.cast(f)
+    print("SURVIVED: ${c.max_element()}")

@@ -1,0 +1,7 @@
+# GH-81: a NaN timeout is no length of time, so recvTimeout refuses it. It became a
+# zero wait through @max(nan, 0.0) and returned nil at once.
+def main()
+    var zero: float = "0".toFloat()
+    var ch = Chan(int)(1)
+    var r = ch.recvTimeout(zero / zero)
+    print("SURVIVED: ${r}")
