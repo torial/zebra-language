@@ -19837,7 +19837,21 @@ struct Generator
                             w.emit(")")
                             return
                 on Type_.sqlite_row
-                    if mname == "asInt" or mname == "asBool"
+                    if mname == "asBool" or mname == "has" or mname == "isNull"
+                        # GH-86: the row's bool_ (asBool was emitted through int_); GH-83:
+                        # has_ / isNull_ ask whether the column is there, whether it is NULL
+                        genExpr(m.object)
+                        if mname == "asBool"
+                            w.emit(".bool_(")
+                        else
+                            w.emit("." + mname + "_(")
+                        if args.len > 0
+                            genExpr(args.at(0).value)
+                        else
+                            w.emit("\"\"")
+                        w.emit(")")
+                        return
+                    if mname == "asInt"
                         genExpr(m.object)
                         w.emit(".int_(")
                         if args.len > 0

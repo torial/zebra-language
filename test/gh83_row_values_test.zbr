@@ -1,0 +1,42 @@
+# GH-83: what a SqliteRow accessor answers for each stored type. Where SQLite defines the
+# value, it is SQLite's: TEXT and BLOB read as numbers the way sqlite3_column_int64 /
+# sqlite3_column_double read them ('3.7' as an int is 3, 'abc' is 0, ' 12x' is 12), NULL is
+# 0 / 0.0 / "" / false, and asBool is SQLite's truth test (the numeric value is not zero, so
+# the text 'true' is false). A REAL as a str is the text print shows for it. Before GH-83 a
+# TEXT '3.7' read as 0, a BLOB as 0 and '', and a REAL as a str was Zig's {d} text.
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh83: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (k TEXT, v)")
+    d.exec("INSERT INTO t VALUES ('int 42', 42)")
+    d.exec("INSERT INTO t VALUES ('int 0', 0)")
+    d.exec("INSERT INTO t VALUES ('real 2.5', 2.5)")
+    d.exec("INSERT INTO t VALUES ('real 0.5', 0.5)")
+    d.exec("INSERT INTO t VALUES ('real 2^62', 4611686018427387904.0)")
+    d.exec("INSERT INTO t VALUES ('real 1e-7', 0.0000001)")
+    d.exec("INSERT INTO t VALUES ('real 3.0', 3.0)")
+    d.exec("INSERT INTO t VALUES ('text 3.7', '3.7')")
+    d.exec("INSERT INTO t VALUES ('text abc', 'abc')")
+    d.exec("INSERT INTO t VALUES ('text true', 'true')")
+    d.exec("INSERT INTO t VALUES ('text 0.5', '0.5')")
+    d.exec("INSERT INTO t VALUES ('text  12x', ' 12x')")
+    d.exec("INSERT INTO t VALUES ('text 2^64', '18446744073709551616')")
+    d.exec("INSERT INTO t VALUES ('text -2^64', '-18446744073709551616')")
+    d.exec("INSERT INTO t VALUES ('blob 12', x'3132')")
+    d.exec("INSERT INTO t VALUES ('blob empty', x'')")
+    d.exec("INSERT INTO t VALUES ('null', NULL)")
+    for row in d.query("SELECT k, v FROM t")
+        print("${row.asStr("k")} | int ${row.asInt("v")} | float ${row.asFloat("v")} | str '${row.asStr("v")}' | bool ${row.asBool("v")}")
+    # a text exponent is not read as one by SQLite's integer reading: the prefix '1' is
+    for row in d.query("SELECT '1e300' AS v")
+        print("text 1e300 | int ${row.asInt("v")} | str '${row.asStr("v")}'")
+    # a stored NULL reads as 0; isNull tells it from a stored 0, has asks for the column
+    for row in d.query("SELECT NULL AS a, 0 AS b")
+        print("isNull a ${row.isNull("a")} b ${row.isNull("b")} has a ${row.has("a")} has zz ${row.has("zz")}")
+    # a zero byte inside a TEXT or BLOB is kept: the length is SQLite's, not the C string's
+    for row in d.query("SELECT CAST(x'610062' AS TEXT) AS t, x'610062' AS b")
+        print("zero byte: text ${row.asStr("t").len()} blob ${row.asStr("b").len()}")
+    print("gh83 values: OK")

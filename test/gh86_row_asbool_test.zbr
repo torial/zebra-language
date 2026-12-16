@@ -1,0 +1,20 @@
+# GH-86: row.asBool(col) is a bool, as QUICKSTART documents. It was typed and emitted as an
+# int on the Zig route: `if row.asBool(c)` passed -c and failed inside zig, a bool local was
+# refused as a type mismatch, and "${row.asBool(c)}" printed 2 for a REAL of 2.5.
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh86: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (x REAL, i INTEGER, s TEXT)")
+    d.exec("INSERT INTO t VALUES (2.5, 1, 'true')")
+    d.exec("INSERT INTO t VALUES (0.0, 0, '7')")
+    for row in d.query("SELECT x, i, s FROM t")
+        var b: bool = row.asBool("i")
+        if row.asBool("x")
+            print("x true")
+        else
+            print("x false")
+        print("x ${row.asBool("x")} i ${b} s ${row.asBool("s")} not-i ${not row.asBool("i")}")
+    print("gh86: OK")

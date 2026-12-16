@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed (GH-83): a SqliteRow accessor gives SQLite's answer for each stored type.** A
+  `TEXT` or `BLOB` read as a number reads as SQLite reads it (`sqlite3_column_int64` /
+  `sqlite3_column_double`, taken at fetch): `'3.7'` as an int is 3 where it was 0, `' 12x'` is
+  12, and a blob is read as its bytes (`x'3132'` is 12 and `'12'`, where it was 0 and `''`). A
+  `REAL` read as a `str` is the text `print` shows (`3.0`, `4611686018427388000.0`) where it was
+  Zig's `{d}` (`3`). `NULL` stays 0 / 0.0 / `""` / `false`, now documented; the new
+  `row.isNull(col)` tells it from a stored zero, and `row.has(col)` asks whether the row has the
+  column. Two columns of one name read the first. A column name the row does not have still
+  reads as a zero and `isNull` answers `false` for it -- a stopgap: what an accessor does with
+  a missing column is GH-83's second step, still to land. Fixture
+  `test/gh83_row_values_test.zbr`.
+- **Fixed (GH-86): `row.asBool(col)` is a `bool`.** It was typed and emitted as `asInt`'s int:
+  `if row.asBool(c)` passed `-c` and failed inside zig, `var b: bool = row.asBool(c)` was
+  refused, and `"${row.asBool(c)}"` printed `2` for a `REAL` of 2.5. Its value is SQLite's truth
+  test, the numeric value not zero (so the text `'true'` is `false`, `'0.5'` is `true`).
+  This changes answers on the V route, which read the texts `'1'` and `'true'` as true and
+  everything else as false: a column of `'true'` / `'false'` texts now reads `false` for both
+  there, and an `INTEGER` 2 reads `true`. Fixture `test/gh86_row_asbool_test.zbr`.
 - **Fixed (GH-85, the V route): a float inside a string prints as Zebra prints it whatever
   expression it comes from.** `"${row.asFloat("x")}"` and `"${s.toFloat()}"` printed in V's
   float format (`1e+20`, `1e-07`) where the Zig route prints `100000000000000000000.0` and

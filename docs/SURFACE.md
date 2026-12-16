@@ -138,9 +138,9 @@ named in the tool's header; what it cannot see is listed there too.
 
 `begin` `close` `commit` `exec` `journalMode` `lastError` `lastErrorCode` `query` `querySegments` `rollback`
 
-### SqliteRow (4)
+### SqliteRow (6)
 
-`asBool` `asFloat` `asInt` `asStr`
+`asBool` `asFloat` `asInt` `asStr` `has` `isNull`
 
 ### SqliteRowList (3)
 

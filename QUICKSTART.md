@@ -6221,12 +6221,26 @@ Row accessor methods:
 
 | Method | Return type | Notes |
 |---|---|---|
-| `row.asInt(col)` | `int` | Reads `INTEGER`/`REAL` as int; a `REAL` truncates toward zero, and one past `int` traps as `f.toInt()` does |
-| `row.asStr(col)` | `str` | Reads `TEXT`/`BLOB` as string |
-| `row.asFloat(col)` | `float` | Reads `REAL`/`INTEGER` as float |
-| `row.asBool(col)` | `bool` | Non-zero int → `true` |
+| `row.asInt(col)` | `int` | An `INTEGER` as stored; a `REAL` truncates toward zero, and one past `int` traps as `f.toInt()` does; `TEXT`/`BLOB` as SQLite reads it (`'3.7'` is 3, `'abc'` 0); `NULL` is 0 |
+| `row.asStr(col)` | `str` | `TEXT`/`BLOB` as stored; an `INTEGER` in decimal; a `REAL` as `print` shows it (`3.0`); `NULL` is `""` |
+| `row.asFloat(col)` | `float` | `REAL`/`INTEGER` as a float; `TEXT`/`BLOB` as SQLite reads it; `NULL` is 0.0 |
+| `row.asBool(col)` | `bool` | SQLite's truth test: the numeric value is not zero (so the text `'true'` is `false`); `NULL` is `false` |
+| `row.has(col)` | `bool` | Does the row have a column of that name |
+| `row.isNull(col)` | `bool` | Is the stored value `NULL` (which the accessors read as the zero value) |
 
-`col` is the column name string.
+`col` is the column name string; when two result columns share a name, the first is read.
+
+Where SQLite defines how a stored value reads as another type, the accessors give SQLite's answer
+(GH-83): text and blobs read as numbers the way `sqlite3_column_int64` / `sqlite3_column_double`
+read them, which takes the longest numeric prefix (`' 12x'` is 12, `'1e300'` as an int is 1) and
+saturates an integer past `int`. `NULL` reads as the zero value; `row.isNull(col)` tells it from
+a stored zero. Two cells follow Zebra instead of SQLite: a stored `REAL` read as an int traps past
+`int` (SQLite saturates), and a `REAL` read as a `str` is Zebra's float text (SQLite's drops
+digits). In one line: **a stored number converts by Zebra's rule, a stored text by SQLite's.**
+
+`asBool` on text is a numeric test, not a word test: a column holding the texts `'true'` and
+`'false'` reads `false` for both. Compare the text instead (`row.asStr("flag") == "true"`), or
+store `1` / `0`.
 
 ### Transactions
 

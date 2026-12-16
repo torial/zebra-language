@@ -6032,6 +6032,7 @@ pub const _SQLITE_DONE    = 101;
 pub const _SQLITE_INTEGER = 1;
 pub const _SQLITE_FLOAT   = 2;
 pub const _SQLITE_TEXT    = 3;
+pub const _SQLITE_BLOB    = 4;
 pub const _SQLITE_NULL    = 5;
 // SQLITE_TRANSIENT (-1 cast to ptr) — tells SQLite to copy strings before use
 pub const _SQLITE_TRANSIENT: ?*anyopaque = @ptrFromInt(@as(usize, @bitCast(@as(isize, -1))));
@@ -6049,6 +6050,8 @@ extern fn sqlite3_column_type(stmt: *_sqlite3_stmt, iCol: c_int) c_int;
 extern fn sqlite3_column_int64(stmt: *_sqlite3_stmt, iCol: c_int) i64;
 extern fn sqlite3_column_double(stmt: *_sqlite3_stmt, iCol: c_int) f64;
 extern fn sqlite3_column_text(stmt: *_sqlite3_stmt, iCol: c_int) ?[*:0]const u8;
+extern fn sqlite3_column_blob(stmt: *_sqlite3_stmt, iCol: c_int) ?*const anyopaque;
+extern fn sqlite3_column_bytes(stmt: *_sqlite3_stmt, iCol: c_int) c_int;
 extern fn sqlite3_bind_int64(stmt: *_sqlite3_stmt, idx: c_int, val: i64) c_int;
 extern fn sqlite3_bind_double(stmt: *_sqlite3_stmt, idx: c_int, val: f64) c_int;
 extern fn sqlite3_bind_text(stmt: *_sqlite3_stmt, idx: c_int, txt: [*:0]const u8, n: c_int, destructor: ?*anyopaque) c_int;
@@ -6060,48 +6063,74 @@ pub const _SqliteParam = union(enum) {
     text:  []const u8,
     null_: void,
 };
-pub const _SqliteVal = _SqliteParam;
+// GH-83: a row's value, kept as SQLite stored it. A TEXT or BLOB also keeps SQLite's own
+// numeric reading of it (sqlite3_column_int64 / sqlite3_column_double, taken at fetch while
+// the statement is alive), so asInt / asFloat / asBool on text give SQLite's answer and
+// nothing here re-implements its parser: '3.7' as an int is 3, 'abc' is 0.
+pub const _SqliteBytes = struct { s: []const u8, i: i64, f: f64 };
+pub const _SqliteVal = union(enum) {
+    int:   i64,
+    float: f64,
+    text:  _SqliteBytes,
+    blob:  _SqliteBytes,
+    null_: void,
+};
 
+// The per-type rule (GH-83, shared with the V route): where SQLite defines the value, it is
+// SQLite's. NULL reads as 0 / 0.0 / "" / false. A REAL read as an int truncates and traps
+// past int (GH-81); a REAL read as a str is the text `print` shows (it round-trips through
+// toFloat). asBool is SQLite's truth test: the numeric value is not zero.
 pub const _SqliteRow = struct {
     names: []const []const u8,
     vals:  []const _SqliteVal,
-    pub fn int_(self: _SqliteRow, name: []const u8) i64 {
+    fn _find(self: _SqliteRow, name: []const u8) ?_SqliteVal {
         for (self.names, self.vals) |n, v| {
-            if (!std.mem.eql(u8, n, name)) continue;
-            return switch (v) {
-                .int   => |i| i,
-                .float => |f| _zbr_float_to_int(f), // a REAL past int traps, as f.toInt() does
-                .text  => |t| std.fmt.parseInt(i64, t, 10) catch 0,
-                .null_ => 0,
-            };
+            if (std.mem.eql(u8, n, name)) return v;   // two columns of one name: the first
         }
-        return 0;
+        return null;
+    }
+    pub fn int_(self: _SqliteRow, name: []const u8) i64 {
+        const v = self._find(name) orelse return 0;
+        return switch (v) {
+            .int   => |i| i,
+            .float => |f| _zbr_float_to_int(f), // a REAL past int traps, as f.toInt() does
+            .text, .blob => |b| b.i,
+            .null_ => 0,
+        };
     }
     pub fn str_(self: _SqliteRow, name: []const u8) []const u8 {
-        for (self.names, self.vals) |n, v| {
-            if (!std.mem.eql(u8, n, name)) continue;
-            return switch (v) {
-                .text  => |t| t,
-                .int   => |i| std.fmt.allocPrint(_allocator, "{d}", .{i})   catch "",
-                .float => |f| std.fmt.allocPrint(_allocator, "{d}", .{f})   catch "",
-                .null_ => "",
-            };
-        }
-        return "";
+        const v = self._find(name) orelse return "";
+        return switch (v) {
+            .text, .blob => |b| b.s,
+            .int   => |i| std.fmt.allocPrint(_allocator, "{d}", .{i}) catch @panic("OOM"),
+            .float => |f| _zbr_show(f),
+            .null_ => "",
+        };
     }
     pub fn float_(self: _SqliteRow, name: []const u8) f64 {
-        for (self.names, self.vals) |n, v| {
-            if (!std.mem.eql(u8, n, name)) continue;
-            return switch (v) {
-                .float => |f| f,
-                .int   => |i| @as(f64, @floatFromInt(i)),
-                .text  => |t| std.fmt.parseFloat(f64, t) catch 0.0,
-                .null_ => 0.0,
-            };
-        }
-        return 0.0;
+        const v = self._find(name) orelse return 0.0;
+        return switch (v) {
+            .float => |f| f,
+            .int   => |i| @as(f64, @floatFromInt(i)),
+            .text, .blob => |b| b.f,
+            .null_ => 0.0,
+        };
     }
-    pub fn bool_(self: _SqliteRow, name: []const u8) bool { return self.int_(name) != 0; }
+    // GH-83: a stored NULL reads as the zero value, so these say what was stored
+    pub fn has_(self: _SqliteRow, name: []const u8) bool { return self._find(name) != null; }
+    pub fn isNull_(self: _SqliteRow, name: []const u8) bool {
+        const v = self._find(name) orelse return false;
+        return v == .null_;
+    }
+    pub fn bool_(self: _SqliteRow, name: []const u8) bool {
+        const v = self._find(name) orelse return false;
+        return switch (v) {
+            .int   => |i| i != 0,
+            .float => |f| f != 0.0,
+            .text, .blob => |b| b.f != 0.0,
+            .null_ => false,
+        };
+    }
 };
 
 // ── querySegments: stored-procedure result sets (2026-11-08, from zebra-sprocket) ──
@@ -6209,17 +6238,7 @@ pub const _SqliteDbInner = struct {
             while (ci < ncols) : (ci += 1) {
                 const col_name = std.mem.sliceTo(sqlite3_column_name(stmt, ci), 0);
                 names.append(_allocator, _allocator.dupe(u8, col_name) catch col_name) catch {};
-                const val: _SqliteVal = switch (sqlite3_column_type(stmt, ci)) {
-                    _SQLITE_INTEGER => .{ .int   = sqlite3_column_int64(stmt, ci) },
-                    _SQLITE_FLOAT   => .{ .float = sqlite3_column_double(stmt, ci) },
-                    _SQLITE_TEXT    => blk: {
-                        const raw = sqlite3_column_text(stmt, ci) orelse break :blk .null_;
-                        const s = std.mem.sliceTo(raw, 0);
-                        break :blk .{ .text = _allocator.dupe(u8, s) catch s };
-                    },
-                    else => .null_,
-                };
-                vals.append(_allocator, val) catch {};
+                vals.append(_allocator, _colVal(stmt, ci)) catch {};
             }
             rows.append(_allocator, .{ .names = names.items, .vals = vals.items }) catch {};
         }
@@ -6249,9 +6268,20 @@ pub const _SqliteDbInner = struct {
             _SQLITE_INTEGER => .{ .int   = sqlite3_column_int64(stmt, ci) },
             _SQLITE_FLOAT   => .{ .float = sqlite3_column_double(stmt, ci) },
             _SQLITE_TEXT    => blk: {
+                // the text first (and copied): SQLite documents the numeric getters as safe on
+                // TEXT, and the copy keeps this independent of what they do to the value
                 const raw = sqlite3_column_text(stmt, ci) orelse break :blk .null_;
-                const t = std.mem.sliceTo(raw, 0);
-                break :blk .{ .text = _allocator.dupe(u8, t) catch t };
+                const n: usize = @intCast(sqlite3_column_bytes(stmt, ci));
+                const t = _allocator.dupe(u8, raw[0..n]) catch @panic("OOM");
+                break :blk .{ .text = .{ .s = t, .i = sqlite3_column_int64(stmt, ci), .f = sqlite3_column_double(stmt, ci) } };
+            },
+            _SQLITE_BLOB    => blk: {
+                // the type first (above), then the pointer, then its length: SQLite's order
+                const p = sqlite3_column_blob(stmt, ci);
+                const n: usize = @intCast(sqlite3_column_bytes(stmt, ci));
+                const t: []const u8 = if (p == null or n == 0) "" else
+                    _allocator.dupe(u8, @as([*]const u8, @ptrCast(p.?))[0..n]) catch @panic("OOM");
+                break :blk .{ .blob = .{ .s = t, .i = sqlite3_column_int64(stmt, ci), .f = sqlite3_column_double(stmt, ci) } };
             },
             else => .null_,
         };

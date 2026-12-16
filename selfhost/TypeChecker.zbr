@@ -2654,7 +2654,7 @@ def sqliteDbMethodKnown(name: str): bool
     return name == "exec" or name == "query" or name == "querySegments" or name == "begin" or name == "commit" or name == "rollback" or name == "close" or name == "journalMode" or name == "lastError" or name == "lastErrorCode"
 
 def sqliteRowMethodKnown(name: str): bool
-    return name == "asInt" or name == "asStr" or name == "asFloat" or name == "asBool"
+    return name == "asInt" or name == "asStr" or name == "asFloat" or name == "asBool" or name == "has" or name == "isNull"
 
 def sqliteRowListMethodKnown(name: str): bool
     return name == "at" or name == "count" or name == "len"
@@ -5684,11 +5684,17 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                         on Type_.sqlite_row
                             if not sqliteRowMethodKnown(mem.member)
                                 ctx.addErr(ctx.file, mem.span.line, mem.span.col,
-                                           "'SqliteRow' has no method '" + mem.member + "' (asInt/asStr/asFloat/asBool)")
+                                           "'SqliteRow' has no method '" + mem.member + "' (asInt/asStr/asFloat/asBool/has/isNull)")
                                 return Type_.unknown_
                             var sqrmname: str = mem.member
-                            if sqrmname == "asInt" or sqrmname == "asBool"
+                            if sqrmname == "asInt"
                                 return Type_.int_
+                            # GH-86: asBool is a bool (it was typed as asInt's int)
+                            if sqrmname == "asBool"
+                                return Type_.bool_
+                            # GH-83: does the row have the column; is its stored value NULL
+                            if sqrmname == "has" or sqrmname == "isNull"
+                                return Type_.bool_
                             if sqrmname == "asStr"
                                 return Type_.string_
                             if sqrmname == "asFloat"

@@ -3287,6 +3287,19 @@ smoke_run test/gh81_chan_timeouts_test.zbr "gh81 chan: OK"
 smoke_run test/gh81_sqlite_real_reads_test.zbr "gh81 reads: OK"
 # GH-85: a both-route fixture (tools/v_check.sh compares it whole with the V route)
 smoke_run test/gh85_float_in_interpolation_test.zbr "gh85: OK"
+# GH-83: each accessor's answer per stored type (SQLite's where SQLite defines it); GH-86: asBool is a bool
+smoke_run test/gh83_row_values_test.zbr "text 3.7 | int 3 | float 3.7 | str '3.7' | bool true"
+smoke_run test/gh83_row_values_test.zbr "text true | int 0 | float 0.0 | str 'true' | bool false"
+smoke_run test/gh83_row_values_test.zbr "real 3.0 | int 3 | float 3.0 | str '3.0' | bool true"
+smoke_run test/gh83_row_values_test.zbr "blob 12 | int 12 | float 12.0 | str '12' | bool true"
+smoke_run test/gh83_row_values_test.zbr "null | int 0 | float 0.0 | str '' | bool false"
+smoke_run test/gh83_row_values_test.zbr "text 1e300 | int 1 | str '1e300'"
+smoke_run test/gh83_row_values_test.zbr "isNull a true b false has a true has zz false"
+smoke_run test/gh83_row_values_test.zbr "zero byte: text 3 blob 3"
+smoke_run test/gh83_row_values_test.zbr "gh83 values: OK"
+smoke_run test/gh86_row_asbool_test.zbr "x true i true s false not-i false"
+smoke_run test/gh86_row_asbool_test.zbr "x false i false s true not-i true"
+smoke_run test/gh86_row_asbool_test.zbr "gh86: OK"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"
