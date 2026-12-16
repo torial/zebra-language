@@ -8900,7 +8900,7 @@ pub const _zbr_ty_VGen = struct {
                                 return "string";
                             }
 // zbr:selfhost/CodeGenV.zbr:4551
-                            if (std.mem.eql(u8, cm.member, "asBool")) {
+                            if (((std.mem.eql(u8, cm.member, "asBool") or std.mem.eql(u8, cm.member, "has")) or std.mem.eql(u8, cm.member, "isNull"))) {
 // zbr:selfhost/CodeGenV.zbr:4552
                                 return "bool";
                             }

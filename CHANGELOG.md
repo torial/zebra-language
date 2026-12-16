@@ -44,6 +44,16 @@ confirmed via `tools/bootstrap_check.sh`.
   This changes answers on the V route, which read the texts `'1'` and `'true'` as true and
   everything else as false: a column of `'true'` / `'false'` texts now reads `false` for both
   there, and an `INTEGER` 2 reads `true`. Fixture `test/gh86_row_asbool_test.zbr`.
+- **Changed (GH-83, GH-86, the V route): a SqliteRow keeps each value as SQLite stored it, and
+  a missing column stops.** The V route's row was a map of every column's text: `'3.7'` read
+  as an int through V's `'3.7'.i64()`, a `BLOB` or `TEXT` was cut at its first zero byte,
+  `asBool` was "the text is `'1'` or `'true'`", a `REAL` read as a `str` was SQLite's text of
+  it, and a misspelt column read as 0. The row is now names and values as on the Zig route:
+  an `INTEGER` and a `REAL` by their own values, a `TEXT` or `BLOB` with SQLite's own numeric
+  reading taken at fetch, `NULL` as the zero value; `row.has(col)` and `row.isNull(col)`
+  exist; `asInt` / `asStr` / `asFloat` / `asBool` / `isNull` on a column the row does not
+  have stop with the Zig route's words. The gh83 and gh83 traps rows of `tools/v_check.sh`
+  run the Zig half's four fixtures on both routes.
 - **Fixed (GH-85, the V route): a float inside a string prints as Zebra prints it whatever
   expression it comes from.** `"${row.asFloat("x")}"` and `"${s.toFloat()}"` printed in V's
   float format (`1e+20`, `1e-07`) where the Zig route prints `100000000000000000000.0` and

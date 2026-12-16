@@ -3089,14 +3089,29 @@ pub mut:
 	last_code i64
 }
 
+// GH-83: a row's value, kept as SQLite stored it. `kind` is SQLite's own type code
+// (1 INTEGER, 2 FLOAT, 3 TEXT, 4 BLOB, 5 NULL). A TEXT or BLOB also keeps SQLite's own
+// numeric reading of it (sqlite3_column_int64 / sqlite3_column_double, taken at fetch while
+// the statement is alive), so asInt / asFloat / asBool on text give SQLite's answer and
+// nothing here re-implements its parser: '3.7' as an int is 3, 'abc' is 0. As the Zig
+// runtime's _SqliteVal.
+pub struct ZSqliteVal {
+pub:
+	kind i32
+	i    i64
+	f    f64
+	s    string
+}
+
+// The per-type rule (GH-83, shared with the Zig route): where SQLite defines the value, it
+// is SQLite's. NULL reads as 0 / 0.0 / "" / false. A REAL read as an int truncates and stops
+// past int (GH-81); a REAL read as a str is the text `print` shows. asBool is SQLite's truth
+// test: the numeric value is not zero. Two columns of one name: the first is the row's.
 @[heap]
 pub struct ZSqliteRow {
 pub mut:
-	cols map[string]string
-	// GH-81: the columns SQLite holds as a REAL, each by its own value. `cols` is every
-	// column as text, and a REAL read as an int through its text was wrong without a word
-	// ('1.0e+300'.i64() is 1).
-	reals map[string]f64
+	names []string
+	vals  []ZSqliteVal
 }
 
 // A refusal recorded and printed the one way the Zig runtime prints every refusal (its
@@ -3260,26 +3275,13 @@ fn zsqlite_rows(zr_db &sqlite.DB, zr_sql_text string, zr_params []string) ![]&ZS
 		if zr_code == sqlite.sqlite_done {
 			break
 		}
-		mut zr_cols := map[string]string{}
-		mut zr_reals := map[string]f64{}
+		mut zr_vals := []ZSqliteVal{cap: int(zr_ncols)}
 		for zr_i in 0 .. zr_ncols {
-			// two columns of one name (`SELECT a AS v, b AS v`): the FIRST is the row's, as on
-			// the Zig route, whose row answers the first name that matches. The text map took
-			// the last; with the REALs beside it, a later column of another type would have
-			// left the first one's REAL standing under the second one's text.
-			if zr_names[zr_i] in zr_cols {
-				continue
-			}
-			// the type is asked BEFORE the text: sqlite3_column_text converts the column
-			if C.sqlite3_column_type(zr_stmt, zr_i) == 2 {
-				zr_reals[zr_names[zr_i]] = C.sqlite3_column_double(zr_stmt, zr_i)
-			}
-			zr_txt := unsafe { &u8(C.sqlite3_column_text(zr_stmt, zr_i)) }
-			zr_cols[zr_names[zr_i]] = if zr_txt != unsafe { nil } { unsafe { tos_clone(zr_txt) } } else { '' }
+			zr_vals << zsqlite_col_val(zr_stmt, i32(zr_i))
 		}
 		zr_rows << &ZSqliteRow{
-			cols:  zr_cols
-			reals: zr_reals
+			names: zr_names
+			vals:  zr_vals
 		}
 	}
 	return zr_rows
@@ -3305,26 +3307,154 @@ pub fn (mut zr_d ZSqliteDb) close() {
 	zr_d.db.close() or {}
 }
 
+// One column of the current row, as the Zig runtime's _colVal: the type is asked first
+// (sqlite3_column_text converts the column), a TEXT's and a BLOB's bytes are copied by
+// SQLite's own length (a zero byte inside is kept) BEFORE its numeric readings are taken.
+fn C.sqlite3_column_blob(&C.sqlite3_stmt, i32) voidptr
+
+fn zsqlite_col_val(zr_stmt &C.sqlite3_stmt, zr_i i32) ZSqliteVal {
+	zr_t := C.sqlite3_column_type(zr_stmt, zr_i)
+	if zr_t == 1 {
+		return ZSqliteVal{
+			kind: 1
+			i:    C.sqlite3_column_int64(zr_stmt, zr_i)
+		}
+	}
+	if zr_t == 2 {
+		return ZSqliteVal{
+			kind: 2
+			f:    C.sqlite3_column_double(zr_stmt, zr_i)
+		}
+	}
+	if zr_t == 3 {
+		zr_p := unsafe { &u8(C.sqlite3_column_text(zr_stmt, zr_i)) }
+		if zr_p == unsafe { nil } {
+			return ZSqliteVal{
+				kind: 5
+			}
+		}
+		zr_n := C.sqlite3_column_bytes(zr_stmt, zr_i)
+		zr_s := unsafe { zr_p.vstring_with_len(int(zr_n)).clone() }
+		zr_iv := C.sqlite3_column_int64(zr_stmt, zr_i)
+		zr_fv := C.sqlite3_column_double(zr_stmt, zr_i)
+		return ZSqliteVal{
+			kind: 3
+			i:    zr_iv
+			f:    zr_fv
+			s:    zr_s
+		}
+	}
+	if zr_t == 4 {
+		zr_p := unsafe { &u8(C.sqlite3_column_blob(zr_stmt, zr_i)) }
+		zr_n := C.sqlite3_column_bytes(zr_stmt, zr_i)
+		mut zr_s := ''
+		if zr_p != unsafe { nil } && zr_n > 0 {
+			zr_s = unsafe { zr_p.vstring_with_len(int(zr_n)).clone() }
+		}
+		zr_iv := C.sqlite3_column_int64(zr_stmt, zr_i)
+		zr_fv := C.sqlite3_column_double(zr_stmt, zr_i)
+		return ZSqliteVal{
+			kind: 4
+			i:    zr_iv
+			f:    zr_fv
+			s:    zr_s
+		}
+	}
+	return ZSqliteVal{
+		kind: 5
+	}
+}
+
+fn (zr_r &ZSqliteRow) zr_find(zr_col string) int {
+	for zr_k, zr_name in zr_r.names {
+		if zr_name == zr_col {
+			return zr_k
+		}
+	}
+	return -1
+}
+
+// GH-83 B: an accessor naming a column the row does not have STOPS, naming the column and
+// the columns the row has, in the Zig runtime's words (its list is cut with "..." where the
+// next name would pass 509 bytes, and is "none" for a row of no columns). has() is the
+// question that does not stop.
+fn (zr_r &ZSqliteRow) zr_need(zr_col string) ZSqliteVal {
+	zr_k := zr_r.zr_find(zr_col)
+	if zr_k < 0 {
+		mut zr_list := ''
+		for zr_j, zr_name in zr_r.names {
+			zr_sep := if zr_j == 0 { '' } else { ', ' }
+			if zr_list.len + zr_sep.len + zr_name.len > 509 {
+				zr_list += '...'
+				break
+			}
+			zr_list += zr_sep + zr_name
+		}
+		if zr_r.names.len == 0 {
+			zr_list = 'none'
+		}
+		zbr_panic("no column '${zr_col}' in this row (columns: ${zr_list})")
+		return ZSqliteVal{
+			kind: 5
+		}
+	}
+	return zr_r.vals[zr_k]
+}
+
 // GH-81: a REAL truncates toward zero, and one past `int` stops with f.toInt()'s words, as
 // the Zig route's row does (its int_ sends a .float through _zbr_float_to_int).
 pub fn (zr_r &ZSqliteRow) as_int(zr_col string) i64 {
-	if zr_f := zr_r.reals[zr_col] {
-		return zfloat_int(zr_f)
+	zr_v := zr_r.zr_need(zr_col)
+	if zr_v.kind == 2 {
+		return zfloat_int(zr_v.f)
 	}
-	return (zr_r.cols[zr_col] or { '0' }).i64()
+	if zr_v.kind == 5 {
+		return 0
+	}
+	return zr_v.i
 }
 
 pub fn (zr_r &ZSqliteRow) as_str(zr_col string) string {
-	return zr_r.cols[zr_col] or { '' }
+	zr_v := zr_r.zr_need(zr_col)
+	if zr_v.kind == 1 {
+		return zr_v.i.str()
+	}
+	if zr_v.kind == 2 {
+		return zshow_float(zr_v.f)
+	}
+	return zr_v.s
 }
 
 pub fn (zr_r &ZSqliteRow) as_float(zr_col string) f64 {
-	return (zr_r.cols[zr_col] or { '0' }).f64()
+	zr_v := zr_r.zr_need(zr_col)
+	if zr_v.kind == 1 {
+		return f64(zr_v.i)
+	}
+	if zr_v.kind == 5 {
+		return 0.0
+	}
+	return zr_v.f
 }
 
+// GH-86: SQLite's truth test, the numeric value is not zero (the text 'true' is false)
 pub fn (zr_r &ZSqliteRow) as_bool(zr_col string) bool {
-	zr_v := zr_r.cols[zr_col] or { '0' }
-	return zr_v == '1' || zr_v == 'true'
+	zr_v := zr_r.zr_need(zr_col)
+	if zr_v.kind == 1 {
+		return zr_v.i != 0
+	}
+	if zr_v.kind == 5 {
+		return false
+	}
+	return zr_v.f != 0.0
+}
+
+// GH-83: a stored NULL reads as the zero value, so these say what was stored
+pub fn (zr_r &ZSqliteRow) has(zr_col string) bool {
+	return zr_r.zr_find(zr_col) >= 0
+}
+
+pub fn (zr_r &ZSqliteRow) is_null(zr_col string) bool {
+	return zr_r.zr_need(zr_col).kind == 5
 }
 // == sqlite end ==
 

@@ -4548,7 +4548,7 @@ class VGen
                                 return "f64"
                             if cm.member == "asStr"
                                 return "string"
-                            if cm.member == "asBool"
+                            if cm.member == "asBool" or cm.member == "has" or cm.member == "isNull"
                                 return "bool"
                         if jowner == "Dir" and (cm.member == "list" or cm.member == "walk")
                             return "&ZList[string]"

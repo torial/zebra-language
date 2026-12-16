@@ -1,4 +1,5 @@
 #!/bin/bash
+# pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
 # pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
 # pins: GH-81 on the V route Chan.recvTimeout judges its timeout as the Zig route does (a NaN stops with "Chan.recvTimeout: the timeout is nan", inf / 1e30 s is a wait with no deadline, a negative one a zero wait), a channel whose type is inferred is a channel (`var ch = Chan(int)(2)`), row.asInt reads a REAL by its value and stops past int with f.toInt()'s words (it was the REAL's text: 1.0e+300 read as 1), and a SIMD vector type is refused by name at emit (it was V's `undefined variable: u8x16`) -- the gh81 rows
@@ -626,7 +627,7 @@ for t in chan_nan sqlite_real; do
 done
 if [ -n "$g81_bad" ]; then echo "gh81 traps: FAILED -- a trap did not stop alike on both backends:$g81_bad"; fail=1
 elif ! grep -qxF 'gh81 sqlite: 3' <(tr -d '\r' < "$OUT/g81_sqlite_real_v_out.txt"); then echo "gh81 traps: FAILED -- the REAL of 3.7 was not read as 3 before the stop"; fail=1
-elif ! grep -q 'return zfloat_int(zr_f)' "$OUT/g81_sqlite_real.v" || ! grep -q 'zchan_recv_timeout\[i64\](ch, ' "$OUT/g81_chan_nan.v"; then echo "gh81 traps: FAILED -- the emitted V does not reach zfloat_int from the row, or zchan_recv_timeout from the channel: the comparison ran something else"; fail=1
+elif ! grep -q 'return zfloat_int(zr_v.f)' "$OUT/g81_sqlite_real.v" || ! grep -q 'zchan_recv_timeout\[i64\](ch, ' "$OUT/g81_chan_nan.v"; then echo "gh81 traps: FAILED -- the emitted V does not reach zfloat_int from the row, or zchan_recv_timeout from the channel: the comparison ran something else"; fail=1
 else echo "gh81 traps: ok -- a NaN timeout and a REAL of 1e300 read with asInt stop on both backends with the same words, the same lines printed before, the last line never"; fi
 # SIMD: refused at emit by the type's name, nothing written, nothing else refused. The
 # control is a program whose names only LOOK like vector types: it must emit whole.
@@ -645,6 +646,42 @@ printf 'class Box2\n    var n: int = 0\n    cue init(n: int)\n        .n = n\n  
 if [ "$g81_names_rc" != 0 ] || [ ! -f "$OUT/g81s_names.v" ] || [ "$(refusal_lines "$OUT/g81s_names_emit.txt" | wc -l)" != 0 ]; then echo "gh81 simd: FAILED -- NO CONTROL: a program whose names only look like vector types (i8x, f32x, box2x4) was not emitted whole (exit $g81_names_rc): $(refusal_lines "$OUT/g81s_names_emit.txt" | head -1 | cut -c1-120)"; fail=1
 elif [ -n "$g81_simd_bad" ]; then echo "gh81 simd: FAILED -- a program with SIMD lanes was not refused by the type's name alone:$g81_simd_bad"; fail=1
 else echo "gh81 simd: ok -- four programs with SIMD lanes are refused at emit, nothing written, $g81_simd_n refusals each naming the vector type and no other; names that only look like one (i8x, f32x, box2x4) emit whole"; fi
+echo "── GH-83 / GH-86: a SqliteRow's value per stored type, has / isNull, a missing column (2026-12-16) ──"
+# The Zig half (f2cf2bc, fec56c8) keeps each value as SQLite stored it and stops on a column
+# the row does not have; this is the V route's half. Its row was a map of every column's
+# TEXT (and the REALs beside it): '3.7' read as an int was V's '3.7'.i64(), a blob was cut
+# at its first zero byte, asBool was "the text is '1' or 'true'", and a misspelt column
+# read as 0. The row is now names and values, each value SQLite's own per stored type.
+compare gh83_row_values_test "$WT" test/gh83_row_values_test.zbr "$OUT/control_gh83_row_values_test.txt" "$WT/test/gh83_row_values_test_prog.v"
+compare gh86_row_asbool_test "$WT" test/gh86_row_asbool_test.zbr "$OUT/control_gh86_row_asbool_test.txt" "$WT/test/gh86_row_asbool_test_prog.v"
+rows=$((rows + 1))
+g83_c="$OUT/control_gh83_row_values_test.txt"; g83_v="$WT/test/gh83_row_values_test_prog.v"
+if ! grep -qxF 'gh83 values: OK' <(tr -d '\r' < "$g83_c") || ! grep -qxF "text 3.7 | int 3 | float 3.7 | str '3.7' | bool true" <(tr -d '\r' < "$g83_c") || ! grep -qxF 'zero byte: text 3 blob 3' <(tr -d '\r' < "$g83_c") || ! grep -qxF 'x true i true s false not-i false' <(tr -d '\r' < "$OUT/control_gh86_row_asbool_test.txt"); then echo "gh83: FAILED -- NO CONTROL: a Zig run did not print the lines the row is there to compare (a TEXT of 3.7 read as 3, a zero byte kept, the text 'true' read as false)"; fail=1
+elif [ ! -f "$g83_v" ] || ! grep -q 'row\.is_null(' "$g83_v" || ! grep -q 'row\.has(' "$g83_v" || ! grep -q 'fn zsqlite_col_val(' "$g83_v"; then echo "gh83: FAILED -- the emitted V does not call the row's is_null / has, or carries no zsqlite_col_val: the comparison ran something else"; fail=1
+else echo "gh83: ok -- an INTEGER, a REAL, a TEXT, a BLOB and a NULL read with asInt / asFloat / asStr / asBool are the same on both routes (a TEXT and a BLOB by SQLite's own reading, a zero byte kept), isNull and has answer alike, asBool is a bool and the numeric test"; fi
+# the two traps: stopped on both routes with the same words, the line after never printed
+g83_bad=""
+for t in missing_column missing_column_isnull; do
+  case $t in
+    missing_column)        g83_want="no column 'nmae' in this row (columns: id, x, n)" ;;
+    missing_column_isnull) g83_want="no column 'c' in this row (columns: a, b)" ;;
+  esac
+  cp "$WT/test/gh83_${t}_trap_test.zbr" "$OUT/g83_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" g83_$t.zbr > "$OUT/g83_${t}_zig_out.txt" 2> "$OUT/g83_${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/g83_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v g83_$t.zbr > "$OUT/g83_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/g83_$t.v" ]; then g83_bad="$g83_bad $t(nothing emitted: $(refusal_lines "$OUT/g83_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/g83_$t.v" > "$OUT/g83_${t}_v_out.txt" 2> "$OUT/g83_${t}_v_err.txt"); vrc=$?
+  zmsg=$(grep -o 'panic: .*' "$OUT/g83_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  vmsg=$(grep -o 'V panic: .*' "$OUT/g83_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$g83_want" ] || grep -q 'SURVIVED' "$OUT/g83_${t}_zig_out.txt"; then g83_bad="$g83_bad $t(zig exit $zrc said '$zmsg': NO CONTROL)"
+  elif [ "$vrc" = 0 ] || grep -q 'SURVIVED' "$OUT/g83_${t}_v_out.txt" || [ "$vmsg" != "$zmsg" ]; then g83_bad="$g83_bad $t(v exit $vrc said '$vmsg', wanted '$zmsg'; printed: $(head -c 60 "$OUT/g83_${t}_v_out.txt" | tr '\r\n' '  '))"
+  elif ! diff -q <(tr -d '\r' < "$OUT/g83_${t}_v_out.txt") <(tr -d '\r' < "$OUT/g83_${t}_zig_out.txt") > /dev/null; then g83_bad="$g83_bad $t(the lines before the stop differ: v '$(head -c 60 "$OUT/g83_${t}_v_out.txt" | tr '\r\n' '  ')', zig '$(head -c 60 "$OUT/g83_${t}_zig_out.txt" | tr '\r\n' '  ')')"; fi
+done
+rows=$((rows + 1))
+if [ -n "$g83_bad" ]; then echo "gh83 traps: FAILED -- a missing column did not stop alike on both backends:$g83_bad"; fail=1
+elif ! grep -qxF 'has name false has n true' <(tr -d '\r' < "$OUT/g83_missing_column_v_out.txt") || ! grep -qxF 'isNull a true' <(tr -d '\r' < "$OUT/g83_missing_column_isnull_v_out.txt"); then echo "gh83 traps: FAILED -- the lines before the stop (has on a missing and a present column, isNull on a stored NULL) were not printed on the V route"; fail=1
+else echo "gh83 traps: ok -- asInt and isNull naming a column the row does not have stop on both backends with the same words (the column and the row's columns), has answered false before, the last line never"; fi
 echo "── GH-85: a float inside a string, whatever expression it comes from (2026-12-15) ──"
 # An expression the emitter has no type for is written into the V string as it stands, and V
 # formats a float its own way (1e+20, 1e-07). Two such were found: a SqliteRow's accessors
