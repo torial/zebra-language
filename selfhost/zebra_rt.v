@@ -3310,6 +3310,9 @@ pub fn (mut zr_d ZSqliteDb) close() {
 // One column of the current row, as the Zig runtime's _colVal: the type is asked first
 // (sqlite3_column_text converts the column), a TEXT's and a BLOB's bytes are copied by
 // SQLite's own length (a zero byte inside is kept) BEFORE its numeric readings are taken.
+// sqlite3_column_blob is declared here because V's db.sqlite (0.5.3, c4dee97) declares the
+// other column functions and not this one: when a V's db.sqlite declares it, this line goes
+// (a second declaration with another signature would refuse the file).
 fn C.sqlite3_column_blob(&C.sqlite3_stmt, i32) voidptr
 
 fn zsqlite_col_val(zr_stmt &C.sqlite3_stmt, zr_i i32) ZSqliteVal {
