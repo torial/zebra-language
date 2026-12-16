@@ -6089,8 +6089,32 @@ pub const _SqliteRow = struct {
         }
         return null;
     }
+    // GH-83 B: an accessor naming a column the row does not have TRAPS, naming the column
+    // and the columns the row has -- a misspelt name used to read as a silent zero. has()
+    // is the question that does not trap.
+    fn _need(self: _SqliteRow, name: []const u8) _SqliteVal {
+        return self._find(name) orelse self._missing(name);
+    }
+    fn _missing(self: _SqliteRow, name: []const u8) noreturn {
+        var buf: [512]u8 = undefined;
+        var n: usize = 0;
+        for (self.names, 0..) |c, k| {
+            const sep: []const u8 = if (k == 0) "" else ", ";
+            if (n + sep.len + c.len > buf.len - 3) {
+                @memcpy(buf[n .. n + 3], "...");
+                n += 3;
+                break;
+            }
+            @memcpy(buf[n .. n + sep.len], sep);
+            n += sep.len;
+            @memcpy(buf[n .. n + c.len], c);
+            n += c.len;
+        }
+        const cols: []const u8 = if (self.names.len == 0) "none" else buf[0..n];
+        std.debug.panic("no column '{s}' in this row (columns: {s})", .{ name, cols });
+    }
     pub fn int_(self: _SqliteRow, name: []const u8) i64 {
-        const v = self._find(name) orelse return 0;
+        const v = self._need(name);
         return switch (v) {
             .int   => |i| i,
             .float => |f| _zbr_float_to_int(f), // a REAL past int traps, as f.toInt() does
@@ -6099,7 +6123,7 @@ pub const _SqliteRow = struct {
         };
     }
     pub fn str_(self: _SqliteRow, name: []const u8) []const u8 {
-        const v = self._find(name) orelse return "";
+        const v = self._need(name);
         return switch (v) {
             .text, .blob => |b| b.s,
             .int   => |i| std.fmt.allocPrint(_allocator, "{d}", .{i}) catch @panic("OOM"),
@@ -6108,7 +6132,7 @@ pub const _SqliteRow = struct {
         };
     }
     pub fn float_(self: _SqliteRow, name: []const u8) f64 {
-        const v = self._find(name) orelse return 0.0;
+        const v = self._need(name);
         return switch (v) {
             .float => |f| f,
             .int   => |i| @as(f64, @floatFromInt(i)),
@@ -6119,11 +6143,11 @@ pub const _SqliteRow = struct {
     // GH-83: a stored NULL reads as the zero value, so these say what was stored
     pub fn has_(self: _SqliteRow, name: []const u8) bool { return self._find(name) != null; }
     pub fn isNull_(self: _SqliteRow, name: []const u8) bool {
-        const v = self._find(name) orelse return false;
+        const v = self._need(name);
         return v == .null_;
     }
     pub fn bool_(self: _SqliteRow, name: []const u8) bool {
-        const v = self._find(name) orelse return false;
+        const v = self._need(name);
         return switch (v) {
             .int   => |i| i != 0,
             .float => |f| f != 0.0,

@@ -1,0 +1,14 @@
+# GH-83 step B: row.isNull(col) on a column the row does not have traps too. Before step B it
+# answered false, which reads as "the column holds a value" -- a second silent wrong answer.
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh83 isNull missing: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (a INTEGER, b TEXT)")
+    d.exec("INSERT INTO t VALUES (NULL, 'x')")
+    for row in d.query("SELECT a, b FROM t")
+        print("isNull a ${row.isNull("a")}")
+        print("isNull c ${row.isNull("c")}")
+    print("SURVIVED")

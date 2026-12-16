@@ -1,0 +1,16 @@
+# GH-83 step B: an accessor naming a column the row does not have traps, naming the column
+# and the columns the row has. A misspelt name used to read as a silent 0. row.has(col) is
+# the question that does not trap, so it runs first here as the control.
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh83 missing: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (id INTEGER, x REAL, n TEXT)")
+    d.exec("INSERT INTO t VALUES (1, 2.5, 'a')")
+    for row in d.query("SELECT id, x, n FROM t")
+        print("has name ${row.has("name")} has n ${row.has("n")}")
+        print("id ${row.asInt("id")}")
+        print("name ${row.asInt("nmae")}")
+    print("SURVIVED")

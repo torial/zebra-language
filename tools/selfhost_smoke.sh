@@ -3300,6 +3300,9 @@ smoke_run test/gh83_row_values_test.zbr "gh83 values: OK"
 smoke_run test/gh86_row_asbool_test.zbr "x true i true s false not-i false"
 smoke_run test/gh86_row_asbool_test.zbr "x false i false s true not-i true"
 smoke_run test/gh86_row_asbool_test.zbr "gh86: OK"
+# GH-83 step B: an accessor naming a column the row does not have traps, naming it and the row's columns
+smoke_run_fail test/gh83_missing_column_trap_test.zbr "no column 'nmae' in this row (columns: id, x, n)"
+smoke_run_fail test/gh83_missing_column_isnull_trap_test.zbr "no column 'c' in this row (columns: a, b)"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

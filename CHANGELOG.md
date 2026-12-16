@@ -30,10 +30,13 @@ confirmed via `tools/bootstrap_check.sh`.
   `REAL` read as a `str` is the text `print` shows (`3.0`, `4611686018427388000.0`) where it was
   Zig's `{d}` (`3`). `NULL` stays 0 / 0.0 / `""` / `false`, now documented; the new
   `row.isNull(col)` tells it from a stored zero, and `row.has(col)` asks whether the row has the
-  column. Two columns of one name read the first. A column name the row does not have still
-  reads as a zero and `isNull` answers `false` for it -- a stopgap: what an accessor does with
-  a missing column is GH-83's second step, still to land. Fixture
-  `test/gh83_row_values_test.zbr`.
+  column. Two columns of one name read the first. Fixture `test/gh83_row_values_test.zbr`.
+- **Changed (GH-83, step B): an accessor naming a column the row does not have traps.** It
+  read as a silent zero (`row.asInt("nmae")` was 0, `row.isNull("nmae")` was `false`); now
+  `asInt` / `asStr` / `asFloat` / `asBool` / `isNull` stop with
+  `no column 'nmae' in this row (columns: id, x, n)`. `row.has(col)` is the question that does
+  not trap. No program in the corpus read a missing column. Fixtures
+  `test/gh83_missing_column_trap_test.zbr`, `test/gh83_missing_column_isnull_trap_test.zbr`.
 - **Fixed (GH-86): `row.asBool(col)` is a `bool`.** It was typed and emitted as `asInt`'s int:
   `if row.asBool(c)` passed `-c` and failed inside zig, `var b: bool = row.asBool(c)` was
   refused, and `"${row.asBool(c)}"` printed `2` for a `REAL` of 2.5. Its value is SQLite's truth

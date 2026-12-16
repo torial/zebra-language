@@ -6228,7 +6228,11 @@ Row accessor methods:
 | `row.has(col)` | `bool` | Does the row have a column of that name |
 | `row.isNull(col)` | `bool` | Is the stored value `NULL` (which the accessors read as the zero value) |
 
-`col` is the column name string; when two result columns share a name, the first is read.
+`col` is the column name string; when two result columns share a name, the first is read. A
+name the row does not have **traps**, naming it and the columns the row has
+(`no column 'nmae' in this row (columns: id, x, n)`): every accessor above except `row.has(col)`,
+which is how to ask without trapping. A misspelt column name is a bug in the program, not a
+value, so it stops there rather than reading as a zero.
 
 Where SQLite defines how a stored value reads as another type, the accessors give SQLite's answer
 (GH-83): text and blobs read as numbers the way `sqlite3_column_int64` / `sqlite3_column_double`
