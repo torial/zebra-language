@@ -1831,9 +1831,14 @@ python tools/lint_stale_bugs.py    # THE STALE-OPEN-BUG SCANNER — REPORT ONLY,
                                 #   VERIFY BY RUNNING THE CASE before closing anything: a
                                 #   fixture existing is not a fix, which is the whole
                                 #   reason `registration_check` exists.
-python tools/edgegen.py FILE.zbr [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR -- REPORT ONLY,
+bash tools/edgegen.sh FILE.zbr [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR -- REPORT ONLY,
                                 #   not a gate (2026-12-12, Sean's suggestion: Pex / IntelliTest
-                                #   for Zebra). Calls each top-level fn whose params are all
+                                #   for Zebra). WRITTEN IN ZEBRA since 2026-12-16 (Sean asked):
+                                #   tools/edgegen.zbr, built once into $ZBR_TMP/edgegen-tool by
+                                #   the wrapper, which also pins zig; the Python first version is
+                                #   in git history. Same control, same case lists; only the seeded
+                                #   sample past --cap differs. The port found GH-88.
+                                #   Calls each top-level fn whose params are all
                                 #   int/float/bool/str with boundary values (0, +-1, i64 min/max,
                                 #   "", multi-byte, long...), all from ONE harness build per file
                                 #   (`--emit-exe`; it writes `@edgegen k` to stderr before each
@@ -1848,7 +1853,10 @@ python tools/edgegen.py FILE.zbr [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR --
                                 #   verdict; any difference refuses (exit 2). Watched red with two
                                 #   real mutants (own-require counted as a bug; blame the case
                                 #   before the crash -- which first HUNG the runner, so it has a
-                                #   progress guard now). Contracts are rare outside test/ (none in
+                                #   progress guard now); the Zebra port re-ran both plus an
+                                #   ensure-read-as-trap mutant, each refused with exit 2. A panic
+                                #   in the tool itself exits 1 like "findings": read the summary
+                                #   line, which a panic never prints. Contracts are rare outside test/ (none in
                                 #   zebra-ide or the GameEngine), so traps are the main oracle.
                                 #   First sweep, 208 files / 383 fns / 14,639 cases: found GH-74;
                                 #   most findings are `x * k` overflowing at i64 max, which is

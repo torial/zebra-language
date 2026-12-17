@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Changed: `tools/edgegen` is written in Zebra.** `tools/edgegen.zbr` replaces
+  `tools/edgegen.py`. Run it as `bash tools/edgegen.sh FILE.zbr`; the wrapper pins zig and
+  builds the tool once into `$ZBR_TMP/edgegen-tool`. The flags, case lists, control fixture,
+  report and exit codes are unchanged. The only difference is the seeded sample taken past
+  `--cap`, which comes from the tool's own generator, so a function with more combinations
+  than the cap is sampled differently than before. Writing the port turned up a front-end
+  defect, filed as issue #88 (open).
 - **Changed (GH-83): a SqliteRow accessor gives SQLite's answer for each stored type.** A
   `TEXT` or `BLOB` read as a number reads as SQLite reads it (`sqlite3_column_int64` /
   `sqlite3_column_double`, taken at fetch): `'3.7'` as an int is 3 where it was 0, `' 12x'` is

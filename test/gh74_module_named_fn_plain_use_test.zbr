@@ -2,7 +2,7 @@
 # (`use bug732_risky` then `bug732_risky.bug732_risky(21)`), is a call. The cross-module
 # constructor path took it for `Module.Class(..)` and emitted `_zbr_ty_...init(21)`, which
 # zig refused; `-c` passed. BUG-732 covered the `exposing` spelling only. Found by
-# tools/edgegen.py, whose harness imports every target this way.
+# tools/edgegen.zbr (first tools/edgegen.py), whose harness imports every target this way.
 use bug732_risky
 
 def main()

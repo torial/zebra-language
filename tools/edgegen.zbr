@@ -1,0 +1,887 @@
+# edgegen -- find the inputs that make a Zebra function fail, and write them down as tests.
+#
+# Run it through tools/edgegen.sh, which pins zig (hazard_lint H14) and builds this file once:
+#   bash tools/edgegen.sh FILE.zbr [--only FN] [--cap N] [--timeout S] [--tests OUT.zbr]
+#   bash tools/edgegen.sh --selftest
+# (`zebra tools/edgegen.zbr -- ARGS` works too, with whatever zig is first on PATH.)
+#
+# In the spirit of Pex / IntelliTest (Microsoft Research): call each eligible function in a
+# .zbr file with edge-case arguments and report every input that panics, hangs, or breaks
+# the function's own `ensure`. A failing `require` of the function UNDER TEST is the input
+# being refused, not a bug, and is counted, never reported. A `require` failing in a
+# function it CALLS is a bug in the caller (it passed what its callee refuses) and is.
+#
+# HOW
+#   One harness per target file, compiled once (`zebra --emit-exe`). It holds every case as
+#   an `if start <= k` block and writes `@edgegen k` to stderr before each call, so after a
+#   panic the last marker names the input. The same binary is re-run from k+1: a file with
+#   hundreds of cases costs one build. A run that outlives --timeout is a HANG; the rest of
+#   that function's cases are skipped, since each further hang would cost the same timeout.
+#
+# ORACLES (no contracts needed; they sharpen it where present)
+#   runtime traps -- overflow, index, nil unwrap, assert, conversion traps, `unreachable`
+#   `ensure` / `invariant` failures; a callee's `require` broken by the target
+#   a timeout (hang); a non-zero exit with no panic text
+#
+# ELIGIBLE: top-level `def name(p: T, ...): R` on one line, every T in int/float/bool/str,
+#   not `throws`, not generic. Everything else is listed as SKIPPED with its reason.
+#   A file that names File/Dir/sockets/processes/sys.exit/zig"..." anywhere is REFUSED
+#   (generated strings could reach the disk); --allow-effects overrides, and the harness
+#   always runs in a scratch directory, never in the repo.
+#
+# CONTROL: every run first checks tools/fixtures/edgegen/planted.zbr, whose functions carry
+#   their expected verdicts, and REFUSES (exit 2) if any differs: a generator that finds
+#   nothing on a clean file has proven nothing unless it is seen finding the planted bugs.
+#
+# --tests writes each finding as a `zebra test` case that fails until the bug is fixed.
+#
+# CANNOT SEE: functions taking classes, lists, optionals or interfaces (not generated yet);
+#   methods; wrong-but-not-panicking results (no oracle for those without an ensure);
+#   behaviour that needs a specific value no edge list contains (no solver: this is boundary
+#   values plus a deterministic sample, not path exploration).
+#   A `use` the target resolves on a search path rather than beside it (examples/lsystem's
+#   `use math`): only modules beside the file are copied, and the harness build says so.
+#
+# Exit: 0 no findings, 1 findings, 2 the tool could not check (control failed, build failed,
+#   a refused file, a bad argument).
+#
+# Ported from tools/edgegen.py (2026-12-16). One deliberate difference: when a function's
+# full cross product exceeds --cap, the sampled rest comes from this file's own seeded
+# generator (an LCG seeded by FNV-1a of the function name), not Python's random.Random, so
+# the sampled cases differ from the Python tool's. The boundary cases (each parameter varied
+# alone) are the same.
+
+# ── the edge values, as Zebra source literals ────────────────────────────────────────────
+
+def valuesFor(t: str): List(str)
+    var v: List(str) = List(str)()
+    if t == "int"
+        for x in ["0", "1", "-1", "2", "-2", "7", "100", "-100", "255", "256", "65535", "2147483647", "2147483648", "-2147483648", "9223372036854775806", "9223372036854775807", "-9223372036854775807", "(-9223372036854775807 - 1)"]
+            v.add(x)
+    else if t == "float"
+        for x in ["0.0", "-0.0", "1.0", "-1.0", "0.5", "3.141592653589793", "1.0e-300", "1.0e300", "-1.0e300"]
+            v.add(x)
+    else if t == "bool"
+        v.add("false")
+        v.add("true")
+    else if t == "str"
+        for x in ["\"\"", "\"a\"", "\" \"", "\"0\"", "\"-1\"", "\"abc\"", "\"ü\"", "\"日本語\"", "\"😀\"", "\"a\\nb\"", "\"\\\"\"", "\"\\\\\""]
+            v.add(x)
+        v.add("\"" + "x".repeat(300) + "\"")
+    return v
+
+def isValueType(t: str): bool
+    return t == "int" or t == "float" or t == "bool" or t == "str"
+
+# ── small string helpers ──────────────────────────────────────────────────────────────────
+
+def isIdentByte(c: byte): bool
+    return (c >= 97 and c <= 122) or (c >= 65 and c <= 90) or (c >= 48 and c <= 57) or c == 95
+
+def isDigitByte(c: byte): bool
+    return c >= 48 and c <= 57
+
+def isIdent(s: str): bool
+    if s.len == 0 or isDigitByte(s.charAt(0))
+        return false
+    for i in 0..s.len
+        if not isIdentByte(s.charAt(i))
+            return false
+    return true
+
+# The identifier starting at `from` (empty if none).
+def identAt(s: str, from: int): str
+    var j = from
+    while j < s.len and isIdentByte(s.charAt(j))
+        j = j + 1
+    return s.substring(from, j)
+
+# Every run of digits becomes N, so two findings that differ only in a number are one.
+def norm(msg: str): str
+    var out = ""
+    var i = 0
+    while i < msg.len
+        if isDigitByte(msg.charAt(i))
+            out = out + "N"
+            while i < msg.len and isDigitByte(msg.charAt(i))
+                i = i + 1
+        else
+            out = out + msg.substring(i, i + 1)
+            i = i + 1
+    return out
+
+def dirOf(p: str): str
+    var k = p.lastIndexOf("/")
+    if k < 0
+        return ""
+    return p.substring(0, k)
+
+def baseOf(p: str): str
+    var k = p.lastIndexOf("/")
+    if k < 0
+        return p
+    return p.substring(k + 1, p.len)
+
+def stemOf(p: str): str
+    var b = baseOf(p)
+    if b.endsWith(".zbr")
+        return b.substring(0, b.len - 4)
+    return b
+
+def joinPath(a: str, b: str): str
+    if a == ""
+        return b
+    return a + "/" + b
+
+def slashes(p: str): str
+    return p.replace("\\", "/")
+
+# ── scanning the target ───────────────────────────────────────────────────────────────────
+
+class Param
+    var name: str = ""
+    var ty: str = ""
+    cue init(name: str, ty: str)
+        .name = name
+        .ty = ty
+
+class Fn
+    var name: str = ""
+    var params: List(Param) = List(Param)()
+    var ret: str = ""
+    cue init(name: str, ret: str)
+        .name = name
+        .ret = ret
+
+class Expect
+    var kind: str = ""
+    var sub: str = ""
+    cue init(kind: str, sub: str)
+        .kind = kind
+        .sub = sub
+
+class Scan
+    var eligible: List(Fn) = List(Fn)()
+    var skipNames: List(str) = List(str)()
+    var skipWhy: List(str) = List(str)()
+    var expects: HashMap(str, Expect) = HashMap(str, Expect)()
+
+    def skip(name: str, why: str)
+        .skipNames.add(name)
+        .skipWhy.add(why)
+
+# `# edgegen: expect KIND ["sub"]` -> the Expect, or nil when the line is not one.
+def parseExpect(line: str): Expect?
+    var s = line.trim()
+    if not s.startsWith("#")
+        return nil
+    s = s.substring(1, s.len).trim()
+    if not s.startsWith("edgegen:")
+        return nil
+    s = s.substring(8, s.len).trim()
+    if not s.startsWith("expect ")
+        return nil
+    s = s.substring(7, s.len).trim()
+    var kind = identAt(s.replace("-", "_"), 0).replace("_", "-")
+    var known = ["clean", "trap", "ensure", "hang", "require-by-caller", "invariant", "exit"]
+    if not (kind in known)
+        return nil
+    var rest = s.substring(kind.len, s.len).trim()
+    if rest == ""
+        return Expect(kind, "")
+    if rest.len >= 2 and rest.startsWith("\"") and rest.endsWith("\"") and rest.count("\"") == 2
+        return Expect(kind, rest.substring(1, rest.len - 1))
+    return nil
+
+def startsWithDefMain(line: str): bool
+    if not line.startsWith("def")
+        return false
+    var s = line.substring(3, line.len)
+    if s.len == 0 or not (s.charAt(0) == 32 or s.charAt(0) == 9)
+        return false
+    s = s.trim()
+    return s.startsWith("main") and (s.len == 4 or not isIdentByte(s.charAt(4)))
+
+def hasWord(s: str, w: str): bool
+    var from = 0
+    while true
+        if s.indexOfFrom(w, from) as k
+            var before = k == 0 or not isIdentByte(s.charAt(k - 1))
+            var after = k + w.len >= s.len or not isIdentByte(s.charAt(k + w.len))
+            if before and after
+                return true
+            from = k + 1
+        else
+            return false
+    return false
+
+def scan(src: str): Scan
+    var sc = Scan()
+    var pending: Expect? = nil
+    for line in src.lines()
+        if parseExpect(line) as ex
+            pending = ex
+            continue
+        if startsWithDefMain(line)
+            pending = nil
+            continue
+        if not line.startsWith("def ")
+            var t = line.trim()
+            if t != "" and not t.startsWith("#")
+                pending = nil
+            continue
+        var lineNoComment = line
+        var hashAt = line.indexOf("#")
+        if hashAt >= 0
+            lineNoComment = line.substring(0, hashAt)
+        # def NAME ( PARAMS ) [: RET] [# comment]   -- PARAMS holds no parenthesis
+        var open = line.indexOf("(")
+        var guessName = line.substring(4, if(open >= 0, open, line.len)).trim()
+        var close: int? = nil
+        if open >= 0
+            close = line.indexOfFrom(")", open)
+        var parsed = false
+        var name = ""
+        var params = ""
+        var ret = ""
+        if close as c
+            name = line.substring(4, open).trim()
+            params = line.substring(open + 1, c)
+            var rest = line.substring(c + 1, line.len)
+            var h = rest.indexOf("#")
+            if h >= 0
+                rest = rest.substring(0, h)
+            rest = rest.trim()
+            if isIdent(name) and not params.contains("(") and not params.contains(")")
+                if rest == ""
+                    parsed = true
+                else if rest.startsWith(":") and rest.substring(1, rest.len).trim() != ""
+                    ret = rest.substring(1, rest.len).trim()
+                    parsed = true
+        if not parsed
+            sc.skip(guessName, "signature not on one line / unparsed")
+            pending = nil
+            continue
+        params = params.trim()
+        if pending as p
+            sc.expects.set(name, p)
+            pending = nil
+        if name == "main" or name.startsWith("test_")
+            continue
+        if hasWord(lineNoComment, "throws")
+            sc.skip(name, "throws (not generated yet)")
+            continue
+        if params == ""
+            sc.skip(name, "no parameters")
+            continue
+        var f = Fn(name, ret)
+        var why = ""
+        for prm in params.split(",")
+            var colon = prm.indexOf(":")
+            if colon < 0
+                why = "untyped parameter '${prm.trim()}'"
+                break
+            var pn = prm.substring(0, colon).trim()
+            var pt = prm.substring(colon + 1, prm.len).trim()
+            if pt.contains("=")
+                why = "defaulted parameter '${pn}'"
+                break
+            if not isValueType(pt)
+                why = "parameter type ${pt}"
+                break
+            f.params.add(Param(pn, pt))
+        if why != ""
+            sc.skip(name, why)
+            continue
+        sc.eligible.add(f)
+    return sc
+
+# ── refusing a file with effects ──────────────────────────────────────────────────────────
+
+# The first effect the text names, or "" -- the same set the Python tool refused.
+def firstEffect(text: str): str
+    var types = ["File", "Dir", "Tcp", "Udp", "Ws", "Http", "HttpRequest", "Sqlite", "DynLib", "SysProcess", "Process"]
+    for t in types
+        var from = 0
+        while true
+            if text.indexOfFrom(t + ".", from) as k
+                if k == 0 or not isIdentByte(text.charAt(k - 1))
+                    return t + "."
+                from = k + 1
+            else
+                break
+    var exact = ["exec", "exit", "shell", "setEnv", "chdir", "writeStdout"]
+    var from2 = 0
+    while true
+        if text.indexOfFrom("sys.", from2) as k
+            from2 = k + 1
+            if k > 0 and isIdentByte(text.charAt(k - 1))
+                continue
+            var id = identAt(text, k + 4)
+            if id in exact or id.startsWith("spawn") or id.startsWith("run")
+                return "sys." + id
+        else
+            break
+    var from3 = 0
+    while true
+        if text.indexOfFrom("zig\"", from3) as k
+            if k == 0 or not isIdentByte(text.charAt(k - 1))
+                return "zig\""
+            from3 = k + 1
+        else
+            break
+    return ""
+
+# ── deps: the .zbr files the target uses, resolved beside it ──────────────────────────────
+
+# `rel` is relative to the target's directory, `root` that directory; adds to `acc`.
+def depsOf(root: str, rel: str, acc: List(str))
+    for line in File.read(joinPath(root, rel)).lines()
+        if not line.startsWith("use ")
+            continue
+        var m = line.substring(4, line.len).trim()
+        var j = 0
+        while j < m.len and (isIdentByte(m.charAt(j)) or m.charAt(j) == 46)
+            j = j + 1
+        m = m.substring(0, j)
+        if m == "" or isDigitByte(m.charAt(0))
+            continue
+        var dep = joinPath(dirOf(rel), m.replace(".", "/") + ".zbr")
+        if File.exists(joinPath(root, dep)) and not (dep in acc)
+            acc.add(dep)
+            depsOf(root, dep, acc)
+
+# ── cases ─────────────────────────────────────────────────────────────────────────────────
+
+class Rng
+    var state: int = 0
+    cue init(seed: int)
+        .state = seed
+    def next(n: int): int
+        .state = .state *% 6364136223846793005 +% 1442695040888963407
+        return ((.state >> 33) & 2147483647) % n
+
+def caseKey(c: List(str)): str
+    return c.join("\u{1}")
+
+# Every combination when it fits under cap; otherwise each parameter varied alone around a
+# base, then a deterministic sample of the rest.
+def casesFor(f: Fn, cap: int): List(List(str))
+    var pools: List(List(str)) = List(List(str))()
+    var total = 1
+    for p in f.params
+        var vs = valuesFor(p.ty)
+        pools.add(vs)
+        total = total *| vs.len
+    var out: List(List(str)) = List(List(str))()
+    if total <= cap
+        out.add(List(str)())
+        for pool in pools
+            var next: List(List(str)) = List(List(str))()
+            for prefix in out
+                for v in pool
+                    var c = prefix.copy()
+                    c.add(v)
+                    next.add(c)
+            out = next
+        return out
+    var seen = Set(str)()
+    for i in 0..pools.len
+        for v in pools.at(i)
+            var c: List(str) = List(str)()
+            for j in 0..pools.len
+                c.add(if(j == i, v, pools.at(j).at(0)))
+            var key = caseKey(c)
+            if not (key in seen)
+                seen.add(key)
+                out.add(c)
+    var rng = Rng(f.name.hash())
+    var tries = 0
+    while out.len < cap and tries < cap * 20
+        tries = tries + 1
+        var c: List(str) = List(str)()
+        for pool in pools
+            c.add(pool.at(rng.next(pool.len)))
+        var key = caseKey(c)
+        if not (key in seen)
+            seen.add(key)
+            out.add(c)
+    if out.len <= cap
+        return out
+    var cut: List(List(str)) = List(List(str))()
+    for k in 0..cap
+        cut.add(out.at(k))
+    return cut
+
+class Case
+    var fn: str = ""
+    var args: List(str) = List(str)()
+    cue init(fn: str, args: List(str))
+        .fn = fn
+        .args = args
+
+def buildHarness(work: str, stem: str, fns: List(Fn), cap: int): List(Case)
+    var lines: List(str) = List(str)()
+    lines.add("use ${stem}")
+    lines.add("")
+    lines.add("def main")
+    lines.add("    var start = sys.args()[1].toInt()")
+    var table: List(Case) = List(Case)()
+    for f in fns
+        for args in casesFor(f, cap)
+            var k = table.len
+            table.add(Case(f.name, args))
+            var call = "${stem}.${f.name}(${args.join(", ")})"
+            lines.add("    if start <= ${k}")
+            lines.add("        sys.errln(\"@edgegen ${k}\")")
+            if isValueType(f.ret)
+                lines.add("        var r${k} = ${call}")
+                lines.add("        print(\"@ret ${k} \${r${k}}\")")
+            else
+                lines.add("        ${call}")
+    lines.add("    sys.errln(\"@edgegen done\")")
+    File.write(joinPath(work, "zz_edgegen_harness.zbr"), lines.join("\n") + "\n")
+    return table
+
+# ── running a child with a timeout ────────────────────────────────────────────────────────
+
+class Ran
+    var out: str = ""
+    var err: str = ""
+    var rc: int = -1
+    var timedOut: bool = false
+
+# Both pipes are drained while the child runs (a full stdout pipe would stall it).
+def runFor(argv: List(str), cwd: str, seconds: float): Ran
+    var r = Ran()
+    var p = sys.spawnPipedIn(argv, cwd)
+    var t = Timer.start()
+    while p.isRunning()
+        var o = p.readAvailable()
+        var e = p.readErrAvailable()
+        r.out = r.out + o
+        r.err = r.err + e
+        if t.elapsed() > seconds * 1000.0
+            p.kill()
+            r.timedOut = true
+            break
+        if o == "" and e == ""
+            sys.sleep(2)
+    # what the OS still holds after the exit
+    var quiet = 0
+    while quiet < 3
+        var o = p.readAvailable()
+        var e = p.readErrAvailable()
+        r.out = r.out + o
+        r.err = r.err + e
+        if o == "" and e == ""
+            quiet = quiet + 1
+            sys.sleep(2)
+        else
+            quiet = 0
+    r.rc = p.exitCode()
+    return r
+
+# ── classifying one failure ───────────────────────────────────────────────────────────────
+
+class Verdict
+    var kind: str = ""
+    var msg: str = ""
+    cue init(kind: str, msg: str)
+        .kind = kind
+        .msg = msg
+
+# The function named in `in 'NAME'` after position `from` of `msg`, or "".
+def quotedFnAfter(msg: str, from: int): str
+    if msg.indexOfFrom("in '", from) as k
+        var name = identAt(msg, k + 4)
+        if k + 4 + name.len < msg.len and msg.charAt(k + 4 + name.len) == 39
+            return name
+    return ""
+
+def classify(fn: str, tail: str, rc: int, timedOut: bool): Verdict
+    if timedOut
+        return Verdict("hang", "no result within the timeout")
+    var pk = tail.indexOf("panic: ")
+    if pk >= 0
+        var msg = tail.substring(pk + 7, tail.len)
+        var nl = msg.indexOf("\n")
+        if nl >= 0
+            msg = msg.substring(0, nl)
+        msg = msg.trim()
+        var rq = msg.indexOf("require failed at ")
+        if rq >= 0
+            var who = quotedFnAfter(msg, rq)
+            if who != ""
+                if who == fn
+                    return Verdict("reject", msg)
+                return Verdict("require-by-caller", msg)
+        if msg.startsWith("ensure failed")
+            var e = quotedFnAfter(msg, 0)
+            if e == "" or e == fn
+                return Verdict("ensure", msg)
+            return Verdict("ensure-in-callee", msg)
+        if msg.startsWith("invariant")
+            return Verdict("invariant", msg)
+        return Verdict("trap", msg)
+    return Verdict("exit", "exit code ${rc} with no panic text")
+
+class Outcome
+    var k: int = 0
+    var kind: str = ""
+    var msg: str = ""
+    cue init(k: int, kind: str, msg: str)
+        .k = k
+        .kind = kind
+        .msg = msg
+
+# Every case that did not return normally.
+def runCases(exe: str, work: str, table: List(Case), timeout: float): List(Outcome)
+    var outs: List(Outcome) = List(Outcome)()
+    var start = 0
+    var n = table.len
+    while start < n
+        var argv: List(str) = List(str)()
+        argv.add(exe)
+        argv.add(start.toString())
+        var r = runFor(argv, work, timeout)
+        var last = -1
+        var done = false
+        for line in r.err.lines()
+            var s = line.trim()
+            if s == "@edgegen done"
+                done = true
+            else if s.startsWith("@edgegen ")
+                if s.substring(9, s.len).tryInt() as m
+                    last = m
+        if not r.timedOut and r.rc == 0 and done
+            return outs
+        if last < 0
+            var tailStart = if(r.err.len > 400, r.err.len - 400, 0)
+            outs.add(Outcome(start, "harness", "no case marker before failure (rc=${r.rc}); init crash?\n${r.err.substring(tailStart, r.err.len)}"))
+            return outs
+        if last < start
+            # the failing case is one this loop already moved past: re-running from k+1 would
+            # repeat it forever. Refuse rather than spin.
+            outs.add(Outcome(start, "harness", "case marker ${last} is behind the resume point ${start}; the runner cannot make progress"))
+            return outs
+        if last >= n
+            outs.add(Outcome(start, "harness", "case marker ${last} names no case (the harness has ${n})"))
+            return outs
+        var fn = table.at(last).fn
+        # The tool's own exit code 1 means "findings", so nothing here may panic: a marker
+        # found by the line scan but not by this search reads the whole stderr instead.
+        var markAt = r.err.lastIndexOf("@edgegen ${last}")
+        var tail = r.err.substring(if(markAt >= 0, markAt, 0), r.err.len)
+        var v = classify(fn, tail, r.rc, r.timedOut)
+        outs.add(Outcome(last, v.kind, v.msg))
+        start = last + 1
+        if v.kind == "hang"
+            while start < n and table.at(start).fn == fn
+                start = start + 1
+    return outs
+
+# ── one target ────────────────────────────────────────────────────────────────────────────
+
+class Finding
+    var fn: str = ""
+    var kind: str = ""
+    var msg: str = ""
+    var args: List(str) = List(str)()
+    var count: int = 0
+    cue init(fn: str, kind: str, msg: str, args: List(str))
+        .fn = fn
+        .kind = kind
+        .msg = msg
+        .args = args
+
+class Report
+    var target: str = ""
+    var work: str = ""
+    var sc: Scan = Scan()
+    var cases: int = 0
+    var rejects: HashMap(str, int) = HashMap(str, int)()
+    var findings: HashMap(str, Finding) = HashMap(str, Finding)()
+
+    def rejectTotal(): int
+        var t = 0
+        for v in .rejects.values()
+            t = t + v
+        return t
+
+    # findings sorted by (function, kind, normalised message), as the Python tool printed them
+    def sortedFindings(): List(Finding)
+        var keys: List(str) = .findings.keys()
+        keys.sort()
+        var out: List(Finding) = List(Finding)()
+        for k in keys
+            if .findings.get(k) as f
+                out.add(f)
+        return out
+
+def fail2(msg: str)
+    print("edgegen: ${msg}")
+    sys.exit(2)
+
+class Tool
+    var zebra: str = ""
+    var tmpRoot: str = ""
+    var runId: str = ""
+
+    def explore(targetPath: str, only: List(str), cap: int, timeout: float, allowEffects: bool): Report
+        var target = slashes(targetPath)
+        if not File.exists(target)
+            fail2("no such file: ${targetPath}")
+        var root = dirOf(target)
+        if root == ""
+            root = "."
+        var stem = stemOf(target)
+        var files: List(str) = List(str)()
+        files.add(baseOf(target))
+        var deps: List(str) = List(str)()
+        depsOf(root, baseOf(target), deps)
+        deps.sort()
+        for d in deps
+            files.add(d)
+        if not allowEffects
+            for f in files
+                var eff = firstEffect(File.read(joinPath(root, f)))
+                if eff != ""
+                    fail2("REFUSED ${baseOf(f)}: it names `${eff}`, and generated strings could reach the disk or a process. Re-run with --allow-effects to accept that.")
+        var rep = Report()
+        rep.target = target
+        rep.sc = scan(File.read(target))
+        if only.len > 0
+            var keep: List(Fn) = List(Fn)()
+            for e in rep.sc.eligible
+                if e.name in only
+                    keep.add(e)
+            rep.sc.eligible = keep
+        var work = joinPath(.tmpRoot, "edgegen/${stem}-${.runId}")
+        if Dir.exists(work)
+            Dir.deleteAll(work)
+        Dir.createAll(work)
+        rep.work = work
+        for f in files
+            var dst = joinPath(work, f)
+            if dirOf(dst) != ""
+                Dir.createAll(dirOf(dst))
+            File.copy(joinPath(root, f), dst)
+        if rep.sc.eligible.len == 0
+            return rep
+        var table = buildHarness(work, stem, rep.sc.eligible, cap)
+        rep.cases = table.len
+        var exe = joinPath(work, if(sys.targetOs() == "windows", "h.exe", "h"))
+        var argv: List(str) = List(str)()
+        argv.add(.zebra)
+        argv.add("--emit-exe=${exe}")
+        argv.add("zz_edgegen_harness.zbr")
+        var b = runFor(argv, work, 900.0)
+        if b.timedOut or b.rc != 0 or not File.exists(exe)
+            var log = joinPath(work, "build.log")
+            File.write(log, b.out + b.err)
+            var all = (b.out + b.err).trim().lines()
+            var from = if(all.len > 12, all.len - 12, 0)
+            var lastLines: List(str) = List(str)()
+            for i in from..all.len
+                lastLines.add(all.at(i))
+            var why = if(b.timedOut, "timed out after 900 s", "rc=${b.rc}")
+            fail2("the harness for ${baseOf(target)} did not build (${why}); log kept at ${log}\n${lastLines.join("\n")}")
+        for o in runCases(exe, work, table, timeout)
+            var c = table.at(o.k)
+            if o.kind == "reject"
+                var have = 0
+                if rep.rejects.get(c.fn) as h
+                    have = h
+                rep.rejects.set(c.fn, have + 1)
+                continue
+            if o.kind == "harness"
+                fail2(o.msg)
+            var key = c.fn + "\u{1}" + o.kind + "\u{1}" + norm(o.msg)
+            if not rep.findings.contains(key)
+                rep.findings.set(key, Finding(c.fn, o.kind, o.msg, c.args))
+            if rep.findings.get(key) as f
+                f.count = f.count + 1
+        return rep
+
+def printReport(rep: Report)
+    var nf = rep.findings.len
+    print("edgegen: ${baseOf(rep.target)}: ${rep.sc.eligible.len} function(s), ${rep.cases} case(s), ${rep.rejectTotal()} refused by their own require, ${nf} finding(s)")
+    for f in rep.sortedFindings()
+        var more = if(f.count > 1, "   [${f.count} inputs]", "")
+        print("  ${f.kind.upper().padRight(18, " ")} ${f.fn}(${f.args.join(", ")})  -> ${f.msg}${more}")
+    if rep.sc.skipNames.len > 0
+        var byWhy: HashMap(str, int) = HashMap(str, int)()
+        for why in rep.sc.skipWhy
+            var have = 0
+            if byWhy.get(why) as h
+                have = h
+            byWhy.set(why, have + 1)
+        var whys: List(str) = byWhy.keys()
+        whys.sort()
+        var parts: List(str) = List(str)()
+        for w in whys
+            if byWhy.get(w) as n
+                parts.add("${w} (${n})")
+        print("  skipped ${rep.sc.skipNames.len}: ${parts.join("; ")}")
+
+def writeTests(rep: Report, out: str)
+    var stem = stemOf(rep.target)
+    var lines: List(str) = List(str)()
+    lines.add("# Written by tools/edgegen.zbr from ${baseOf(rep.target)}. Each test is one input")
+    lines.add("# that made the function fail; it fails until the bug is fixed.")
+    lines.add("use ${stem}")
+    lines.add("")
+    var i = 0
+    for f in rep.sortedFindings()
+        if f.kind == "hang"
+            lines.add("# ${f.kind}: ${f.fn}(${f.args.join(", ")}) -- not written as a test (it would hang the run)")
+            lines.add("")
+        else
+            lines.add("# ${f.kind}: ${f.msg}")
+            lines.add("def test_edgegen_${f.fn}_${i}()")
+            lines.add("    ${stem}.${f.fn}(${f.args.join(", ")})")
+            lines.add("")
+        i = i + 1
+    File.write(out, lines.join("\n"))
+    print("edgegen: wrote ${out}")
+
+# The planted fixture must classify exactly as its annotations say.
+def selftest(tool: Tool, fixture: str, timeout: float): Report
+    var rep = tool.explore(fixture, List(str)(), 120, timeout, false)
+    var expects = rep.sc.expects
+    var names = Set(str)()
+    for e in rep.sc.eligible
+        names.add(e.name)
+    var bad: List(str) = List(str)()
+    var sameSet = names.len == expects.len
+    for n in names
+        if not expects.contains(n)
+            sameSet = false
+    if expects.len < 8 or not sameSet
+        var en: List(str) = names.items()
+        en.sort()
+        bad.add("fixture parse: ${expects.len} expectations, eligible ${en.join(", ")}")
+    var expectNames: List(str) = expects.keys()
+    expectNames.sort()
+    for fn in expectNames
+        if expects.get(fn) as ex
+            var got: List(str) = List(str)()
+            var hit = false
+            for f in rep.sortedFindings()
+                if f.fn == fn
+                    got.add("${f.kind}: ${f.msg}")
+                    if f.kind == ex.kind and (ex.sub == "" or f.msg.contains(ex.sub))
+                        hit = true
+            if ex.kind == "clean"
+                if got.len > 0
+                    bad.add("${fn}: expected clean, got ${got.join(" | ")}")
+            else if not hit
+                var g = if(got.len > 0, got.join(" | "), "nothing")
+                bad.add("${fn}: expected ${ex.kind} ${ex.sub}, got ${g}")
+    var nextUpRejects = 0
+    if rep.rejects.get("nextUp") as r
+        nextUpRejects = r
+    if nextUpRejects == 0
+        bad.add("nextUp: no input was refused by its own require; the reject path is unseen")
+    if bad.len > 0
+        print("edgegen: CONTROL FAILED -- the tool cannot be trusted on this tree:")
+        for b in bad
+            print("  " + b)
+        sys.exit(2)
+    return rep
+
+def usage(): str
+    return "usage: edgegen FILE.zbr [--only FN]... [--cap N] [--timeout S] [--tests OUT.zbr] [--allow-effects] [--keep]\n       edgegen --selftest"
+
+def main()
+    var args = sys.args()
+    var file = ""
+    var only: List(str) = List(str)()
+    var cap = 120
+    var timeout = 20.0
+    var testsOut = ""
+    var allowEffects = false
+    var selftestOnly = false
+    var keep = false
+    var i = 1
+    while i < args.len
+        var a = args.at(i)
+        var needsValue = a == "--only" or a == "--cap" or a == "--timeout" or a == "--tests"
+        if needsValue and i + 1 >= args.len
+            fail2("${a} needs a value\n${usage()}")
+        if a == "--only"
+            only.add(args.at(i + 1))
+            i = i + 1
+        else if a == "--cap"
+            if args.at(i + 1).tryInt() as n
+                cap = n
+            else
+                fail2("--cap takes an integer, not '${args.at(i + 1)}'")
+            if cap < 1
+                fail2("--cap must be at least 1")
+            i = i + 1
+        else if a == "--timeout"
+            if args.at(i + 1).tryFloat() as s
+                timeout = s
+            else
+                fail2("--timeout takes seconds, not '${args.at(i + 1)}'")
+            if not (timeout > 0.0)
+                fail2("--timeout must be positive")
+            i = i + 1
+        else if a == "--tests"
+            testsOut = args.at(i + 1)
+            i = i + 1
+        else if a == "--allow-effects"
+            allowEffects = true
+        else if a == "--selftest"
+            selftestOnly = true
+        else if a == "--keep"
+            keep = true
+        else if a == "-h" or a == "--help"
+            print(usage())
+            sys.exit(0)
+        else if a.startsWith("-")
+            fail2("unknown option '${a}'\n${usage()}")
+        else if file != ""
+            fail2("one FILE.zbr at a time (got '${file}' and '${a}')")
+        else
+            file = a
+        i = i + 1
+
+    if file != "" and not File.exists(file)
+        fail2("no such file: ${file}")
+    var tool = Tool()
+    if sys.getenv("ZEBRA_COMPILER") as z
+        tool.zebra = slashes(z)
+    else
+        fail2("ZEBRA_COMPILER is not set. Run me through tools/edgegen.sh (or `zebra tools/edgegen.zbr -- ARGS`, which sets it).")
+    if not File.exists(tool.zebra)
+        fail2("no compiler at ${tool.zebra}; build it first (bash tools/rebuild.sh --no-regen)")
+    # The repo is the compiler's checkout: <repo>/zig-out/bin/zebra(.exe).
+    var repo = dirOf(dirOf(dirOf(tool.zebra)))
+    var fixture = joinPath(repo, "tools/fixtures/edgegen/planted.zbr")
+    if not File.exists(fixture)
+        fail2("the control fixture is not at ${fixture}: ZEBRA_COMPILER (${tool.zebra}) must be a checkout's zig-out/bin compiler")
+    if sys.getenv("ZBR_TMP") as t
+        tool.tmpRoot = slashes(t)
+    else
+        tool.tmpRoot = joinPath(dirOf(repo), ".zebra-tmp/" + baseOf(repo))
+    tool.runId = DateTime.now().toEpoch().toString()
+
+    var ctlTimeout = if(timeout < 8.0, timeout, 8.0)
+    var srep = selftest(tool, fixture, ctlTimeout)
+    print("edgegen: control passed (${srep.sc.expects.len} planted verdicts, ${srep.cases} cases, ${srep.findings.len} findings as expected)")
+    if not keep
+        Dir.tryDeleteAll(srep.work)
+    if selftestOnly
+        sys.exit(0)
+    if file == ""
+        fail2("a FILE.zbr is required (or --selftest)\n${usage()}")
+    var rep = tool.explore(file, only, cap, timeout, allowEffects)
+    printReport(rep)
+    if testsOut != "" and rep.findings.len > 0
+        writeTests(rep, testsOut)
+    if not keep
+        Dir.tryDeleteAll(rep.work)
+    sys.exit(if(rep.findings.len > 0, 1, 0))
