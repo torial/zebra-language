@@ -3790,7 +3790,7 @@ zebra --print-signatures file.zbr     # check, then print the functions' signatu
 `--print-signatures` is for tools that would otherwise scrape `def` lines. It checks
 exactly what `-c` checks, codegen's refusals included. A file `-c` refuses prints its
 diagnostics and no JSON (exit 1); one it accepts prints a single object:
-`{"zebra_signatures": 1, "file", "functions", "aliases", "not_listed"}`.
+`{"zebra_signatures": 1, "file", "functions", "types", "aliases", "not_listed"}`.
 
 - **`functions`:** each top-level `def` (`kind` `"fn"`), each class or struct method
   (`"method"`, `"static"`), each `cue init` (`"init"`), and the methods of a mixin or an
@@ -3800,11 +3800,16 @@ diagnostics and no JSON (exit 1); one it accepts prints a single object:
   `default`), `returns`, `throws`, the `requires` / `ensures` / `invariants` counts,
   `private`, `static` and `test`. An operator cue is listed under the name the source wrote
   (`plus`), not the one it is built under.
-- **Types** are spelled as source spells them: `int?`, `List(str)`, `def(int): str`.
+- **`types`:** each class, struct, enum, union and interface, with what a tool needs to
+  build a value of it: `kind`, `line`, `type_params`, `inits` (the type's own `cue init`s,
+  whose parameters are under `functions`), `mixins`, `fields` (the instance fields in
+  order, each with `name`, `type` and whether it has a `default`), and `members` (an enum's
+  members, a union's variants).
+- **Type spellings** follow the source: `int?`, `List(str)`, `def(int): str`.
 - **`null` means unknown:** a missing annotation is `null`, and so is a line the compiler
   did not record (a `cue init` or a type alias, today). It is never a guessed type or a 0.
 - **`not_listed`** names the declaration kinds PRESENT in this file that this version
-  leaves out (an interface, a `sig` type), so silence about them is not read as absence.
+  leaves out (a `sig` type), so silence about them is not read as absence.
 - **Scope:** only the root file is listed, not the modules it `use`s.
 - **Alone:** combined with a flag or subcommand that picks another output (`--target`,
   `--emit-zig`, `--emit-exe`, `test`, `diagnostics`, ...) it is refused by name, rather than

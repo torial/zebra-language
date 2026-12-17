@@ -23,6 +23,48 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`tools/edgegen` builds class, list, optional, enum and struct arguments, and calls
+  methods.** It reads a new `types` section of `zebra --print-signatures` (each class,
+  struct, enum, union and interface, with its own inits, fields in order with their
+  defaults, and members).
+  - **Values it builds:**
+    - `T?`: nil, then T's values.
+    - `List(T)`: empty, one element, two in both orders, a repeat, and 1000 of one.
+    - An enum: every member.
+    - A struct: from its fields.
+    - A class: through each init another module may call, or `C()` when every field has a
+      default.
+    - Nesting goes up to 3 deep.
+  - **Methods and statics are targets now.** A method is called on receivers built the
+    same way.
+  - **Building is separated from calling.** Each case builds its arguments before a
+    `@edgegen-call` marker, so an init's `require` refusing a value is counted as "refused
+    while building arguments" and never reported. Any other failure there is reported,
+    prefixed "while building the arguments", because the bug is in the init.
+  - **A defaulted parameter is now generated** rather than skipped.
+  - **Several files in one run share one control.** A file it cannot check is named and
+    skipped, and the run exits 2.
+  - **The control:** the planted fixture gained twelve expectations, covering lists,
+    optionals, an enum, a struct, a method, a static, an init that refuses and an init that
+    traps. Four mutants were each refused with exit 2: build refusals read as findings, the
+    call marker ignored, no empty list, no nil.
+  - **A crash is a finding.** The runtime's crash handler prints "Stack overflow" or
+    "Segmentation fault" with no `panic:` line; edgegen now reads that text and reports a
+    trap. It used to read the exit code, which on Windows is the low byte of the NTSTATUS
+    (issue #94). A thirteenth planted expectation pins this; a mutant that ignores the text
+    was refused.
+  - **The harness is split into functions of 40 cases.** One `main` holding every case hit
+    Zig's comptime branch quota on a file with many `List` parameters (issue #93).
+  - A file that cannot be checked keeps its scratch directory, so the build log its refusal
+    names is still there. A compiler check that runs past 300 s is retried once and said so.
+  - **A timeout is re-run once before it is called a hang.** The timeout bounds a run, which
+    goes on from one case until a case fails, so a slow batch of clean cases on a loaded host
+    timed out on whichever case it had reached. The sweep that found this reported a clean
+    planted function as a hang. A real hang times out on the same case again. The summary
+    line counts the re-runs. The control's budget is now fixed at 12 s, and a planted
+    function that sleeps 3 x 5 s pins the property; with the re-run removed, the control
+    refused.
+  - Writing the examples for zebralang.org at the same time found issues #90, #91 and #92.
 - **New: `zebra --print-signatures FILE`.** The compiler checks the file, then prints its
   functions' signatures as JSON. That covers top-level `def`s, class and struct methods,
   statics and inits, mixin, `extend` and namespace functions, and type aliases. Each entry

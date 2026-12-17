@@ -60,5 +60,103 @@ def greet(name: str, times: int): str
         out = out + name
     return out
 
+# -- arguments that are not values (2026-12-17): lists, optionals, enums, structs, classes,
+# methods and statics. Written before the generator for them was run.
+
+# edgegen: expect trap "index out of range"
+def firstOf(xs: List(int)): int
+    return xs[0]
+
+# Recursion one frame per unit: i64 max (and 2^31-1) frames overflow the stack. The crash
+# handler prints "Stack overflow" with no `panic:`, which the tool must still call a trap.
+# edgegen: expect trap "Stack overflow"
+def depth(n: int): int
+    if n <= 0
+        return 0
+    return 1 + depth(n - 1)
+
+# Three cases, one per Light member, 5 s each: as a batch they run past the control's fixed
+# 12 s budget, one alone does not. A runner that calls a slow batch's current case a hang
+# fails here; a real hang (spin, above) must still be one.
+# edgegen: expect clean
+def slowEach(l: Light): int
+    sys.sleep(5000)
+    return 1
+
+# edgegen: expect clean
+def countPos(xs: List(int)): int
+    var n = 0
+    for x in xs
+        if x > 0
+            n = n + 1
+    return n
+
+# edgegen: expect trap "null value"
+def lenOf(s: str?): int
+    return s!.len
+
+# edgegen: expect clean
+def lenOr(s: str?): int
+    if s as t
+        return t.len
+    return -1
+
+enum Light
+    red
+    amber
+    green
+
+# edgegen: expect clean
+def stops(c: Light): bool
+    return c == Light.red
+
+struct Pt
+    var x: int
+    var y: int
+
+# edgegen: expect trap "integer overflow"
+def doubleX(p: Pt): int
+    return p.x * 2
+
+# edgegen: expect clean
+def isOrigin(p: Pt): bool
+    return p.x == 0 and p.y == 0
+
+# Counter's own `require` refuses a negative start: those receivers are refused while the
+# arguments are built, counted, never reported.
+class Counter
+    var n: int = 0
+    cue init(start: int)
+        require
+            start >= 0
+        .n = start
+
+    # edgegen: expect trap "integer overflow"
+    def bump(by: int): int
+        return .n + by
+
+    # edgegen: expect clean
+    def isZero(): bool
+        return .n == 0
+
+# edgegen: expect clean
+def countAll(cs: List(Counter)): int
+    return cs.len
+
+# An init that traps is a finding while the ARGUMENTS are built, not in the function.
+class Tripled
+    var k: int = 0
+    cue init(k: int)
+        .k = k * 3
+
+# edgegen: expect trap "while building the arguments"
+def tripledK(t: Tripled): int
+    return t.k
+
+class Maths
+    # edgegen: expect trap "integer overflow"
+    static def sq(n: int): int
+        return n * n
+
 def main
     print(quadruple(1))

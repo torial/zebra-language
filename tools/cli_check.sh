@@ -751,7 +751,7 @@ chk "BUG-252: no false 'TC gap' on is / captures / reduce / Base64 (diagnostics 
 sh_dirty=""
 for sh_f in $(cd "$REPO" && git ls-files 'selfhost/*.zbr'); do
     run diagnostics "$REPO/$sh_f"
-    [ "$RC" = 0 ] && [ "$OUT" = "[]" ] || sh_dirty="$sh_dirty $sh_f"
+    [ "$RC" = 0 ] && [ "$OUT" = "[]" ] || sh_dirty="$sh_dirty $sh_f(exit=$RC)"
 done
 chk "the compiler's own selfhost/*.zbr are clean under \`zebra diagnostics\`" \
     "$([ -z "$sh_dirty" ] && echo 0 || echo 1)" "dirty:$sh_dirty"
@@ -1043,6 +1043,11 @@ chk "...an operator cue under the name the source wrote (plus, not its mangled z
     "$(case "$SG2" in *zbrop_*) echo 1;; *'{"name":"plus","owner":"Vec","kind":"method","cue":true,'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG2:0:400}]"
 chk "...a generic class's methods carry its type parameters, and a namespace's functions are listed" \
     "$(case "$SG2" in *'"name":"push","owner":"Stack"'*'"owner_type_params":["T"]'*'"name":"twice","owner":"Util","kind":"namespace"'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG2:0:600}]"
+printf 'struct Pt\n    var x: int\n    var y: int = 2\n\nenum Light\n    red\n    green\n\ninterface Shape\n    def area(): int\n\ndef main()\n    print(Pt(1, 2).x)\n' > "$W/sg3.zbr"
+run --print-signatures sg3.zbr
+SG3="$OUT"
+chk "...a struct's fields in order with their defaults, an enum's members, an interface -- what a tool needs to BUILD a value -- under types" \
+    "$(case "$SG3" in *'"types":[{"name":"Pt","kind":"struct","line":1,"type_params":[],"inits":0,"mixins":0,"fields":[{"name":"x","type":"int","default":false},{"name":"y","type":"int","default":true}],"members":[]},{"name":"Light","kind":"enum","line":5,"type_params":[],"inits":0,"mixins":0,"fields":[],"members":["red","green"]},{"name":"Shape","kind":"interface",'*'"not_listed":[]'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG3:0:700}]"
 # A refusal only CODEGEN makes (the BUG-671 shape below): the first version printed after the
 # checker and before codegen, and printed JSON with exit 0 for this file -- red-checked.
 printf 'def main()\n    var o = zig"_zbr_rt"\n    print(o.f + 1)\n' > "$W/sgcg.zbr"

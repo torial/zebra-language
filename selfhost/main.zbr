@@ -41,7 +41,7 @@
 use Parser exposing PNode, PUse, PModule, PClass, cueSourceName, fileExistsExact, caseOnlyMatch, useFilePath, useBindName
 use Resolver
 use AstBuilder exposing ASTBuilder
-use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt, Param, ParamMode, TypeRef, Span, DeclInterface, DeclEnum, DeclUnion, DeclSig, DeclNamespace, DeclInit
+use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt, Param, ParamMode, TypeRef, Span, DeclInterface, DeclEnum, DeclUnion, DeclSig, DeclNamespace, DeclInit, TypeParam
 use CodeGen exposing noteDepCodegenFacts, generateModule, generateFull, generateFullWith, generateFullWithDeps, generateFullWithDepsTest, generateEntryPoint, generateTestEntryPoint, generateDep, generateDepWith, generateNodeAddon, generateNodeDts, implicitTrySites, cannotFailSites, optChainThrowLines, threadSpawnSites, inferenceGuessSites, inferenceGuessMessages, setSingleFile, singleFile, generateSingleFileCombined, generateSingleFileDepStruct, setBuildMode, setListTargetsMode, setGuiBackend, setGuiSection, setRuntimeModule, runtimeModule, rtRuntimeText, rtPublicNames, addNativeCUse, addNativeLibUse, addNativeZigUse, cHeaderZigFile, emittedExtern, emittedNeedsLibc, rtReservedNames, setTestOnly, listTestEntries, setCoverage, setCensus, setCensusHost, censusOn, setSourceRoot
 use CodeGenV exposing generateV, VResult
 use CgHelpers exposing typeRefStr
@@ -2592,8 +2592,29 @@ def sigMembersJson(members: List(Decl), owner: str, kind: str, invariants: int, 
         else if d is Decl.init as i
             out.add(sigInitJson(i, owner, invariants, owner_tps))
 
+# One `types` entry: what a tool needs to BUILD a value of a declared type -- the own inits
+# (an init from a mixin is not counted; `mixins` says one may exist), the instance fields in
+# order with whether each has a default, an enum's members, a union's variants.
+def sigTypeEntry(kind: str, name: str, line: int, tps: List(TypeParam), members: List(Decl), mixins: int): str
+    var tp: List(str) = List(str)()
+    for t in tps
+        tp.add(sigJsonStr(t.name))
+    var inits = 0
+    var fields: List(str) = List(str)()
+    for d in members
+        if d is Decl.init as i
+            inits = inits + 1
+        else if d is Decl.var_ as v
+            if not v.mods.is_static and not v.is_const
+                var ft = "null"
+                if v.type_ as vt
+                    ft = sigJsonStr(sigTypeStr(vt))
+                fields.add("{\"name\":" + sigJsonStr(v.name) + ",\"type\":" + ft + ",\"default\":" + sigJsonBool(v.init_expr != nil) + "}")
+    return "{\"name\":" + sigJsonStr(name) + ",\"kind\":" + sigJsonStr(kind) + ",\"line\":" + sigJsonLine(line) + ",\"type_params\":[" + tp.join(",") + "],\"inits\":" + inits.toString() + ",\"mixins\":" + mixins.toString() + ",\"fields\":[" + fields.join(",") + "],\"members\":[]}"
+
 def signaturesJson(module: Module, path: str): str
     var fns: List(str) = List(str)()
+    var types: List(str) = List(str)()
     var aliases: List(str) = List(str)()
     var skipped: List(str) = List(str)()
     for d in module.decls
@@ -2604,23 +2625,34 @@ def signaturesJson(module: Module, path: str): str
             for ctp in c.type_params
                 ctps.add(sigJsonStr(ctp.name))
             sigMembersJson(c.members, c.name, "method", c.invariants.len, fns, "[" + ctps.join(",") + "]")
+            types.add(sigTypeEntry("class", c.name, c.span.line, c.type_params, c.members, c.mixins.len))
         else if d is Decl.struct_ as st
             sigMembersJson(st.members, st.name, "method", st.invariants.len, fns)
+            types.add(sigTypeEntry("struct", st.name, st.span.line, List(TypeParam)(), st.members, 0))
+        else if d is Decl.enum_ as en
+            var ems: List(str) = List(str)()
+            for em in en.members
+                ems.add(sigJsonStr(em.name))
+            types.add("{\"name\":" + sigJsonStr(en.name) + ",\"kind\":\"enum\",\"line\":" + sigJsonLine(en.span.line) + ",\"type_params\":[],\"inits\":0,\"mixins\":0,\"fields\":[],\"members\":[" + ems.join(",") + "]}")
+        else if d is Decl.union_ as un
+            var uvs: List(str) = List(str)()
+            for uv in un.variants
+                uvs.add(sigJsonStr(uv.name))
+            types.add("{\"name\":" + sigJsonStr(un.name) + ",\"kind\":\"union\",\"line\":" + sigJsonLine(un.span.line) + ",\"type_params\":[],\"inits\":0,\"mixins\":0,\"fields\":[],\"members\":[" + uvs.join(",") + "]}")
         else if d is Decl.mixin_ as mx
             sigMembersJson(mx.members, mx.name, "mixin", 0, fns)
         else if d is Decl.extend_ as ex
             sigMembersJson(ex.members, sigTypeStr(ex.target), "extend", 0, fns)
         else if d is Decl.type_alias_ as ta
             aliases.add("{\"name\":" + sigJsonStr(ta.name) + ",\"line\":" + sigJsonLine(ta.span.line) + ",\"params\":" + sigParamsJson(ta.params) + ",\"base\":" + sigJsonStr(sigTypeStr(ta.base)) + ",\"constrained\":" + sigJsonBool(ta.constraint != nil) + "}")
-        else if d is Decl.interface_
-            if not ("\"interface\"" in skipped)
-                skipped.add("\"interface\"")
+        else if d is Decl.interface_ as itf
+            types.add(sigTypeEntry("interface", itf.name, itf.span.line, itf.type_params, List(Decl)(), 0))
         else if d is Decl.namespace_ as ns
             sigMembersJson(ns.decls, ns.name, "namespace", 0, fns)
         else if d is Decl.sig_
             if not ("\"sig\"" in skipped)
                 skipped.add("\"sig\"")
-    return "{\"zebra_signatures\":1,\"file\":" + sigJsonStr(path) + ",\"functions\":[" + fns.join(",") + "],\"aliases\":[" + aliases.join(",") + "],\"not_listed\":[" + skipped.join(",") + "]}"
+    return "{\"zebra_signatures\":1,\"file\":" + sigJsonStr(path) + ",\"functions\":[" + fns.join(",") + "],\"types\":[" + types.join(",") + "],\"aliases\":[" + aliases.join(",") + "],\"not_listed\":[" + skipped.join(",") + "]}"
 
 # A TextEdit[] that replaces the whole document with its formatted form.
 def lspFormatEdits(text: str): str

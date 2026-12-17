@@ -1,7 +1,7 @@
 # edgegen -- find the inputs that make a Zebra function fail, and write them down as tests.
 #
 # Run it through tools/edgegen.sh, which pins zig (hazard_lint H14) and builds this file once:
-#   bash tools/edgegen.sh FILE.zbr [--only FN] [--cap N] [--timeout S] [--tests OUT.zbr]
+#   bash tools/edgegen.sh FILE.zbr... [--only FN] [--cap N] [--timeout S] [--tests OUT.zbr]
 #   bash tools/edgegen.sh --selftest
 # (`zebra tools/edgegen.zbr -- ARGS` works too, with whatever zig is first on PATH.)
 #
@@ -15,22 +15,39 @@
 #   One harness per target file, compiled once (`zebra --emit-exe`). It holds every case as
 #   an `if start <= k` block and writes `@edgegen k` to stderr before each call, so after a
 #   panic the last marker names the input. The same binary is re-run from k+1: a file with
-#   hundreds of cases costs one build. A run that outlives --timeout is a HANG; the rest of
-#   that function's cases are skipped, since each further hang would cost the same timeout.
+#   hundreds of cases costs one build. --timeout bounds a RUN, not a case: a run that outlives
+#   it is re-run once from the case it reached, and only a second timeout on that same case
+#   is a HANG (a slow batch of clean cases otherwise blamed whichever case it had reached).
+#   After a hang the rest of that function's cases are skipped, since each would cost the
+#   same timeout. The control's own budget is a fixed 12 s (see planted.zbr's slowEach).
 #
 # ORACLES (no contracts needed; they sharpen it where present)
 #   runtime traps -- overflow, index, nil unwrap, assert, conversion traps, `unreachable`
 #   `ensure` / `invariant` failures; a callee's `require` broken by the target
 #   a timeout (hang); a non-zero exit with no panic text
 #
-# ELIGIBLE: a top-level function whose every parameter is int/float/bool/str (or a plain
-#   alias of one, `type Age = int`), not `throws`, not generic, no defaults. The tool reads
-#   the signatures from `zebra --print-signatures` -- the compiler's checked reading of
-#   the file, so a file that does not compile is refused with its diagnostics. Methods,
-#   inits and everything else are listed as SKIPPED with their reason.
+# ELIGIBLE: a top-level function, a method, or a static method, not `throws`, not generic,
+#   not private, whose parameters (and, for a method, its class) the tool can build:
+#   int/float/bool/str and plain aliases of them (`type Age = int`); `T?` (nil, then T's
+#   values); `List(T)` (empty, one element, two in both orders, a repeat, 1000 of one);
+#   enums (every member); structs (built from their fields when they have no init) and
+#   classes (through each init another module may call, or `C()` when every field has a
+#   default), nested up to 3 deep. A defaulted parameter is passed like any other. The tool
+#   reads all of this from `zebra --print-signatures` -- the compiler's checked reading of
+#   the file, its `types` included -- so a file that does not compile is refused with its
+#   diagnostics. Everything else is listed as SKIPPED with its reason.
 #   A file that names File/Dir/sockets/processes/sys.exit/zig"..." anywhere is REFUSED
 #   (generated strings could reach the disk); --allow-effects overrides, and the harness
 #   always runs in a scratch directory, never in the repo.
+#
+# BUILDING vs CALLING: each case builds its arguments first, between `@edgegen k` and
+#   `@edgegen-call k`. A `require` that fails there (an init refusing a value) is the input
+#   being refused: counted as "refused while building arguments", never reported. Any other
+#   failure there is reported, prefixed "while building the arguments", since the bug is in
+#   the init rather than the function.
+#
+# SEVERAL FILES share one control run; a file that cannot be checked is named and skipped,
+#   and the run then exits 2, so a sweep cannot read "unchecked" as "clean".
 #
 # CONTROL: every run first checks tools/fixtures/edgegen/planted.zbr, whose functions carry
 #   their expected verdicts, and REFUSES (exit 2) if any differs: a generator that finds
@@ -38,12 +55,15 @@
 #
 # --tests writes each finding as a `zebra test` case that fails until the bug is fixed.
 #
-# CANNOT SEE: functions taking classes, lists, optionals or interfaces (not generated yet);
-#   methods; wrong-but-not-panicking results (no oracle for those without an ensure);
-#   behaviour that needs a specific value no edge list contains (no solver: this is boundary
-#   values plus a deterministic sample, not path exploration).
-#   A `use` the target resolves on a search path rather than beside it (examples/lsystem's
-#   `use math`): only modules beside the file are copied, and the harness build says so.
+# CANNOT SEE: interfaces (which implementation?), unions, maps and sets, generic types,
+#   tuples, function-typed parameters, `throws` functions, mixin/extend/namespace functions;
+#   wrong-but-not-panicking results (no oracle for those without an ensure); behaviour that
+#   needs a specific value no edge list contains (no solver: boundary values plus a
+#   deterministic sample, not path exploration). A panic names a method by its bare name
+#   ('grow'), so a `require` of ANOTHER class's same-named method, broken by the target,
+#   is counted as the target's own refusal. A `use` the target resolves on a search path
+#   rather than beside it (examples/lsystem's `use math`): only modules beside the file are
+#   copied, and the harness build says so.
 #
 # Exit: 0 no findings, 1 findings, 2 the tool could not check (control failed, build failed,
 #   a refused file, a bad argument).
@@ -140,13 +160,20 @@ class Param
         .name = name
         .ty = ty
 
+# A function under test. `name` is what a panic message names ('grow', not 'Box.grow');
+# `label` is how the report and the expectations name it.
 class Fn
     var name: str = ""
+    var owner: str = ""
+    var kind: str = "fn"
     var params: List(Param) = List(Param)()
     var ret: str = ""
     cue init(name: str, ret: str)
         .name = name
         .ret = ret
+
+    def label(): str
+        return if(.owner == "", .name, .owner + "." + .name)
 
 class Expect
     var kind: str = ""
@@ -188,33 +215,47 @@ def parseExpect(line: str): Expect?
         return Expect(kind, rest.substring(1, rest.len - 1))
     return nil
 
-# The `# edgegen: expect` annotations, each attached to the next top-level `def NAME` (the
-# planted fixture's verdicts). Comments are not in the compiler's signatures, so this one
-# part still reads the source; a non-blank, non-comment line in between drops the pending one.
+# The `# edgegen: expect` annotations, each attached to the next `def NAME` -- a top-level
+# one, or a method / static of the class or struct it sits in (`Counter.bump`). Comments
+# are not in the compiler's signatures, so this one part still reads the source; a
+# non-blank, non-comment line in between drops the pending one.
 def scanExpects(src: str, sc: Scan)
     var pending: Expect? = nil
+    var owner = ""
     for line in src.lines()
         if parseExpect(line) as ex
             pending = ex
             continue
+        var t = line.trim()
+        var top = line.len > 0 and not line.startsWith(" ")
+        if top and (line.startsWith("class ") or line.startsWith("struct "))
+            owner = identAt(line, if(line.startsWith("class "), 6, 7))
+            pending = nil
+            continue
+        if top and t != "" and not t.startsWith("#")
+            owner = ""
+        var name = ""
         if line.startsWith("def ")
-            var name = identAt(line, 4)
+            name = identAt(line, 4)
+        else if owner != "" and (t.startsWith("def ") or t.startsWith("static def "))
+            var m = identAt(t, if(t.startsWith("def "), 4, 11))
+            if m != ""
+                name = owner + "." + m
+        if name != ""
             if pending as pe
-                if name != "" and name != "main"
+                if name != "main"
                     sc.expects.set(name, pe)
             pending = nil
             continue
-        var t = line.trim()
         if t != "" and not t.startsWith("#")
             pending = nil
 
 # Eligibility from `zebra --print-signatures`: the front end's own reading of every
 # declaration, so a signature split over lines, a generic, a method and an alias of a
 # value type are all seen as what they are, rather than guessed from the text.
-def scanSignatures(json: JsonValue, sc: Scan)
+def scanSignatures(json: JsonValue, sc: Scan, g: Gen)
     # a plain alias of a value type (`type Age = int`) is generated as its base type; a
     # parametric or constrained one is not (its values are not the base type's edge list)
-    var plain = HashMap(str, str)()
     if json.tryList("aliases") as al
         for a in al
             var an = a.tryStr("name") orelse ""
@@ -224,58 +265,320 @@ def scanSignatures(json: JsonValue, sc: Scan)
                 nparams = ap.len
             var constrained = a.tryBool("constrained") orelse true
             if an != "" and nparams == 0 and not constrained and isValueType(base)
-                plain.set(an, base)
+                g.plain.set(an, base)
+    if json.tryList("types") as tl
+        for tj in tl
+            var ti = TypeInfo()
+            ti.name = tj.tryStr("name") orelse ""
+            ti.kind = tj.tryStr("kind") orelse ""
+            if tj.tryList("type_params") as ttp
+                ti.nTypeParams = ttp.len
+            ti.nInits = tj.tryInt("inits") orelse 0
+            ti.mixins = tj.tryInt("mixins") orelse 0
+            if tj.tryList("fields") as fs
+                for fj in fs
+                    var ft = ""
+                    if fj.get("type") as ftv
+                        ft = ftv.tryStr() orelse ""
+                    ti.fields.add(Param(fj.tryStr("name") orelse "?", ft))
+                    ti.fieldDefault.add(fj.tryBool("default") orelse false)
+            if tj.tryList("members") as ms
+                for mj in ms
+                    ti.members.add(mj.tryStr() orelse "?")
+            if ti.name != ""
+                g.types.set(ti.name, ti)
     if json.tryList("functions") as fl
+        # the inits first: they are how a class argument is built, not targets of their own
+        for f in fl
+            if (f.tryStr("kind") orelse "") == "init"
+                if g.types.get(f.tryStr("owner") orelse "") as ti
+                    if not (f.tryBool("throws") orelse false) and not (f.tryBool("private") orelse false)
+                        var ips: List(Param) = List(Param)()
+                        var usable = true
+                        if f.tryList("params") as ipl
+                            for ip in ipl
+                                if ip.tryBool("variadic") orelse false
+                                    usable = false
+                                var ipt = ""
+                                if ip.get("type") as iptv
+                                    ipt = iptv.tryStr() orelse ""
+                                ips.add(Param(ip.tryStr("name") orelse "?", ipt))
+                        if usable
+                            ti.inits.add(ips)
         for f in fl
             var name = f.tryStr("name") orelse "?"
             var kind = f.tryStr("kind") orelse "?"
-            if kind != "fn"
-                var owner = f.tryStr("owner") orelse "?"
-                sc.skip("${owner}.${name}", "${kind} (not generated yet)")
+            var owner = f.tryStr("owner") orelse ""
+            var label = if(owner == "", name, owner + "." + name)
+            if kind == "init"
+                continue
+            if kind != "fn" and kind != "method" and kind != "static"
+                sc.skip(label, "${kind} (not generated yet)")
                 continue
             if name == "main" or name.startsWith("test_") or (f.tryBool("test") orelse false)
                 continue
+            if f.tryBool("private") orelse false
+                sc.skip(label, "private (not callable from another module)")
+                continue
             if f.tryBool("throws") orelse false
-                sc.skip(name, "throws (not generated yet)")
+                sc.skip(label, "throws (not generated yet)")
                 continue
             if f.tryList("type_params") as tps
                 if tps.len > 0
-                    sc.skip(name, "generic (not generated yet)")
+                    sc.skip(label, "generic (not generated yet)")
+                    continue
+            if f.tryList("owner_type_params") as otps
+                if otps.len > 0
+                    sc.skip(label, "method of a generic type (not generated yet)")
                     continue
             var ret = ""
             if f.get("returns") as rv
                 ret = rv.tryStr() orelse ""
-            if plain.get(ret) as rb
-                ret = rb
-            var fn = Fn(name, ret)
+            var fn = Fn(name, g.resolve(ret))
+            fn.owner = owner
+            fn.kind = kind
             var why = ""
+            if kind == "method"
+                if g.gen(owner, 0).len == 0
+                    why = "receiver ${owner}: ${g.why}"
             if f.tryList("params") as ps
-                if ps.len == 0
+                if ps.len == 0 and kind != "method"
                     why = "no parameters"
                 for p in ps
                     if why != ""
                         break
                     var pn = p.tryStr("name") orelse "?"
-                    if p.tryBool("default") orelse false
-                        why = "defaulted parameter '${pn}'"
-                    else if p.tryBool("variadic") orelse false
+                    if p.tryBool("variadic") orelse false
                         why = "variadic parameter '${pn}'"
                     else if p.tryStr("type") as pt
-                        var vt = pt
-                        if plain.get(pt) as pb
-                            vt = pb
-                        if isValueType(vt)
-                            fn.params.add(Param(pn, vt))
+                        if g.gen(pt, 0).len > 0
+                            fn.params.add(Param(pn, pt))
                         else
-                            why = "parameter type ${pt}"
+                            why = g.why
                     else
                         why = "untyped parameter '${pn}'"
             else
                 why = "no parameter list in the signatures"
             if why != ""
-                sc.skip(name, why)
+                sc.skip(label, why)
                 continue
             sc.eligible.add(fn)
+
+# ── arguments that are not plain values ───────────────────────────────────────────────────
+
+# One generated argument: the Zebra source that builds it, and how a report shows it.
+class GenVal
+    var src: str = ""
+    var show: str = ""
+    cue init(src: str, show: str)
+        .src = src
+        .show = show
+
+# A declared type, as `--print-signatures` lists it under `types` (plus its usable inits).
+class TypeInfo
+    var name: str = ""
+    var kind: str = ""
+    var nTypeParams: int = 0
+    var nInits: int = 0
+    var mixins: int = 0
+    var fields: List(Param) = List(Param)()
+    var fieldDefault: List(bool) = List(bool)()
+    var members: List(str) = List(str)()
+    var inits: List(List(Param)) = List(List(Param))()
+
+# A parameter's own values are the full edge lists; inside a list, a field or an init's
+# argument a value type gets these few instead, so nesting does not multiply the cases.
+def smallValuesFor(t: str): List(str)
+    var v: List(str) = List(str)()
+    if t == "int"
+        for x in ["0", "1", "-1", "9223372036854775807", "(-9223372036854775807 - 1)"]
+            v.add(x)
+    else if t == "float"
+        for x in ["0.0", "-1.0", "1.0e300"]
+            v.add(x)
+    else if t == "bool"
+        v.add("false")
+        v.add("true")
+    else if t == "str"
+        for x in ["\"\"", "\"a\"", "\"日本語\""]
+            v.add(x)
+        v.add("\"" + "x".repeat(300) + "\"")
+    return v
+
+# A literal as a report shows it: the 300-character string is not printed whole.
+def showLit(s: str): str
+    if s.len > 40 and s.startsWith("\"x")
+        return "\"x\" * ${s.len - 2}"
+    return s
+
+# The values to try for a parameter type. A type it cannot build gives an empty list and
+# `.why`, which becomes the function's skip reason. Lists, optionals, enums, structs and
+# classes (through each init the harness may call, or `C()` when every field has a default)
+# nest up to 3 deep; a deeper optional is nil only.
+class Gen
+    var types: HashMap(str, TypeInfo) = HashMap(str, TypeInfo)()
+    var plain: HashMap(str, str) = HashMap(str, str)()
+    var used: Set(str) = Set(str)()
+    var helpers: List(str) = List(str)()
+    var nHelpers: int = 0
+    var why: str = ""
+    var memo: HashMap(str, List(GenVal)) = HashMap(str, List(GenVal))()
+    var whyMemo: HashMap(str, str) = HashMap(str, str)()
+
+    def resolve(t: str): str
+        if .plain.get(t) as b
+            return b
+        return t
+
+    def gen(t: str, depth: int): List(GenVal)
+        var key = t + "@" + depth.toString()
+        if .memo.get(key) as m
+            .why = .whyMemo.get(key) orelse ""
+            return m
+        var out = .build(t.trim(), depth)
+        .memo.set(key, out)
+        .whyMemo.set(key, .why)
+        return out
+
+    def build(t: str, depth: int): List(GenVal)
+        var out: List(GenVal) = List(GenVal)()
+        if t == ""
+            .why = "an untyped part"
+            return out
+        if t.endsWith("?")
+            out.add(GenVal("nil", "nil"))
+            if depth <= 3
+                for v in .gen(t.substring(0, t.len - 1), depth)
+                    out.add(v)
+            .why = ""
+            return out
+        if depth > 3
+            .why = "${t} nested more than 3 deep"
+            return out
+        var vt = .resolve(t)
+        if isValueType(vt)
+            if vt != t
+                .used.add(t)
+            var lits = if(depth == 0, valuesFor(vt), smallValuesFor(vt))
+            for lit in lits
+                out.add(GenVal(lit, showLit(lit)))
+            .why = ""
+            return out
+        if t.startsWith("List(") and t.endsWith(")")
+            return .lists(t, t.substring(5, t.len - 1), depth)
+        if .types.get(t) as ti
+            return .ofType(ti, depth)
+        .why = "parameter type ${t}"
+        return out
+
+    # Empty; the element's first and last values alone, together in both orders, and
+    # repeated; and 1000 of the first. Each list is built by a helper in the harness, so its
+    # type is spelled once and no literal needs inferring.
+    def lists(t: str, et: str, depth: int): List(GenVal)
+        var out: List(GenVal) = List(GenVal)()
+        var es = .gen(et, depth + 1)
+        if es.len == 0
+            .why = "${t}: ${.why}"
+            return out
+        var e0 = es.at(0)
+        var eL = es.at(es.len - 1)
+        out.add(GenVal(.listHelper(t, List(GenVal)(), 0), "[]"))
+        var one: List(GenVal) = List(GenVal)()
+        one.add(e0)
+        out.add(GenVal(.listHelper(t, one, 0), "[${e0.show}]"))
+        if es.len > 1
+            var oneL: List(GenVal) = List(GenVal)()
+            oneL.add(eL)
+            out.add(GenVal(.listHelper(t, oneL, 0), "[${eL.show}]"))
+            var two: List(GenVal) = List(GenVal)()
+            two.add(e0)
+            two.add(eL)
+            out.add(GenVal(.listHelper(t, two, 0), "[${e0.show}, ${eL.show}]"))
+            var owt: List(GenVal) = List(GenVal)()
+            owt.add(eL)
+            owt.add(e0)
+            out.add(GenVal(.listHelper(t, owt, 0), "[${eL.show}, ${e0.show}]"))
+        var dup: List(GenVal) = List(GenVal)()
+        dup.add(e0)
+        dup.add(e0)
+        out.add(GenVal(.listHelper(t, dup, 0), "[${e0.show}, ${e0.show}]"))
+        out.add(GenVal(.listHelper(t, one, 1000), "[${e0.show}] * 1000"))
+        .why = ""
+        return out
+
+    def listHelper(t: str, items: List(GenVal), repeat: int): str
+        var name = "zzL${.nHelpers}"
+        .nHelpers = .nHelpers + 1
+        .helpers.add("def ${name}(): ${t}")
+        .helpers.add("    var xs = ${t}()")
+        if repeat > 0
+            .helpers.add("    for i in 0..${repeat}")
+            .helpers.add("        xs.add(${items.at(0).src})")
+        else
+            for it in items
+                .helpers.add("    xs.add(${it.src})")
+        .helpers.add("    return xs")
+        .helpers.add("")
+        return name + "()"
+
+    def ofType(ti: TypeInfo, depth: int): List(GenVal)
+        var out: List(GenVal) = List(GenVal)()
+        var t = ti.name
+        .used.add(t)
+        if ti.kind == "enum"
+            for m in ti.members
+                out.add(GenVal("${t}.${m}", "${t}.${m}"))
+            .why = if(out.len > 0, "", "enum ${t} has no members")
+            return out
+        if ti.kind == "interface"
+            .why = "interface ${t} (no implementation to choose)"
+            return out
+        if ti.kind == "union"
+            .why = "union ${t} (not generated yet)"
+            return out
+        if ti.nTypeParams > 0
+            .why = "generic ${ti.kind} ${t} (not generated yet)"
+            return out
+        var ctors: List(List(Param)) = ti.inits
+        if ti.nInits == 0
+            if ti.mixins > 0
+                .why = "${t} may take its init from a mixin (not generated yet)"
+                return out
+            if ti.kind == "class"
+                for k in 0..ti.fields.len
+                    if not ti.fieldDefault.at(k)
+                        .why = "class ${t} has no init and its field '${ti.fields.at(k).name}' no default"
+                        return out
+                out.add(GenVal("${t}()", "${t}()"))
+                .why = ""
+                return out
+            ctors = List(List(Param))()
+            ctors.add(ti.fields)
+        else if ctors.len == 0
+            .why = "${t} has no init another module can call"
+            return out
+        var lastWhy = ""
+        var per = if(depth == 0, 12, 4)
+        for ps in ctors
+            var pools: List(List(GenVal)) = List(List(GenVal))()
+            var ok = true
+            for p in ps
+                var pv = .gen(p.ty, depth + 1)
+                if pv.len == 0
+                    lastWhy = "${t}(${p.name}: ${p.ty}): ${.why}"
+                    ok = false
+                    break
+                pools.add(pv)
+            if ok
+                for c in casesFor(t, pools, per)
+                    var srcs: List(str) = List(str)()
+                    var shows: List(str) = List(str)()
+                    for v in c
+                        srcs.add(v.src)
+                        shows.add(v.show)
+                    out.add(GenVal("${t}(${srcs.join(", ")})", "${t}(${shows.join(", ")})"))
+        .why = if(out.len > 0, "", if(lastWhy != "", lastWhy, "${t} cannot be built"))
+        return out
 
 # ── refusing a file with effects ──────────────────────────────────────────────────────────
 
@@ -342,23 +645,23 @@ class Rng
         .state = .state *% 6364136223846793005 +% 1442695040888963407
         return ((.state >> 33) & 2147483647) % n
 
-def caseKey(c: List(str)): str
-    return c.join("\u{1}")
+def caseKey(c: List(GenVal)): str
+    var parts: List(str) = List(str)()
+    for v in c
+        parts.add(v.src)
+    return parts.join("\u{1}")
 
 # Every combination when it fits under cap; otherwise each parameter varied alone around a
-# base, then a deterministic sample of the rest.
-def casesFor(f: Fn, cap: int): List(List(str))
-    var pools: List(List(str)) = List(List(str))()
+# base, then a deterministic sample of the rest (seeded by the function's name).
+def casesFor(seed: str, pools: List(List(GenVal)), cap: int): List(List(GenVal))
     var total = 1
-    for p in f.params
-        var vs = valuesFor(p.ty)
-        pools.add(vs)
-        total = total *| vs.len
-    var out: List(List(str)) = List(List(str))()
+    for pool in pools
+        total = total *| pool.len
+    var out: List(List(GenVal)) = List(List(GenVal))()
     if total <= cap
-        out.add(List(str)())
+        out.add(List(GenVal)())
         for pool in pools
-            var next: List(List(str)) = List(List(str))()
+            var next: List(List(GenVal)) = List(List(GenVal))()
             for prefix in out
                 for v in pool
                     var c = prefix.copy()
@@ -369,18 +672,18 @@ def casesFor(f: Fn, cap: int): List(List(str))
     var seen = Set(str)()
     for i in 0..pools.len
         for v in pools.at(i)
-            var c: List(str) = List(str)()
+            var c: List(GenVal) = List(GenVal)()
             for j in 0..pools.len
                 c.add(if(j == i, v, pools.at(j).at(0)))
             var key = caseKey(c)
             if not (key in seen)
                 seen.add(key)
                 out.add(c)
-    var rng = Rng(f.name.hash())
+    var rng = Rng(seed.hash())
     var tries = 0
     while out.len < cap and tries < cap * 20
         tries = tries + 1
-        var c: List(str) = List(str)()
+        var c: List(GenVal) = List(GenVal)()
         for pool in pools
             c.add(pool.at(rng.next(pool.len)))
         var key = caseKey(c)
@@ -389,37 +692,107 @@ def casesFor(f: Fn, cap: int): List(List(str))
             out.add(c)
     if out.len <= cap
         return out
-    var cut: List(List(str)) = List(List(str))()
+    var cut: List(List(GenVal)) = List(List(GenVal))()
     for k in 0..cap
         cut.add(out.at(k))
     return cut
 
+# One call: the lines that build its arguments (and receiver), the call, and how it is shown.
 class Case
     var fn: str = ""
-    var args: List(str) = List(str)()
-    cue init(fn: str, args: List(str))
+    var bare: str = ""
+    var shown: str = ""
+    var setup: List(str) = List(str)()
+    var call: str = ""
+    cue init(fn: str, bare: str)
         .fn = fn
-        .args = args
+        .bare = bare
 
-def buildHarness(work: str, stem: str, fns: List(Fn), cap: int): List(Case)
+# Up to n of xs, spread over it (the first and the last always among them).
+def spread(xs: List(GenVal), n: int): List(GenVal)
+    if xs.len <= n
+        return xs
+    var out: List(GenVal) = List(GenVal)()
+    for i in 0..n
+        out.add(xs.at(i * (xs.len - 1) / (n - 1)))
+    return out
+
+def useLine(stem: str, g: Gen): str
+    if g.used.len == 0
+        return "use ${stem}"
+    var names: List(str) = g.used.items()
+    names.sort()
+    return "use ${stem} exposing ${names.join(", ")}"
+
+# Each case binds its arguments to typed locals after `@edgegen k` and before
+# `@edgegen-call k`, so a failure between the two markers happened while BUILDING them (an
+# init's require, or a trap in an init) rather than in the function under test.
+def buildHarness(work: str, stem: str, fns: List(Fn), cap: int, g: Gen): List(Case)
+    var body: List(str) = List(str)()
+    var table: List(Case) = List(Case)()
+    for f in fns
+        var pools: List(List(GenVal)) = List(List(GenVal))()
+        for p in f.params
+            pools.add(g.gen(p.ty, 0))
+        var recvs: List(GenVal) = List(GenVal)()
+        if f.kind == "method"
+            recvs = spread(g.gen(f.owner, 0), 6)
+        else
+            recvs.add(GenVal("", ""))
+        var argCap = cap / recvs.len
+        if argCap < 1
+            argCap = 1
+        var combos = casesFor(f.label(), pools, argCap)
+        for recv in recvs
+            for args in combos
+                var k = table.len
+                var c = Case(f.label(), f.name)
+                var names: List(str) = List(str)()
+                var shows: List(str) = List(str)()
+                for i in 0..args.len
+                    var an = "a${k}_${i}"
+                    c.setup.add("var ${an}: ${f.params.at(i).ty} = ${args.at(i).src}")
+                    names.add(an)
+                    shows.add(args.at(i).show)
+                if f.kind == "method"
+                    c.setup.add("var zzr${k}: ${f.owner} = ${recv.src}")
+                    c.call = "zzr${k}.${f.name}(${names.join(", ")})"
+                    c.shown = "${recv.show}.${f.name}(${shows.join(", ")})"
+                else if f.kind == "static"
+                    g.used.add(f.owner)
+                    c.call = "${f.owner}.${f.name}(${names.join(", ")})"
+                    c.shown = "${f.owner}.${f.name}(${shows.join(", ")})"
+                else
+                    c.call = "${stem}.${f.name}(${names.join(", ")})"
+                    c.shown = "${f.name}(${shows.join(", ")})"
+                table.add(c)
+                if k % 40 == 0
+                    body.add("")
+                    body.add("def zzRun${k / 40}(start: int)")
+                body.add("    if start <= ${k}")
+                body.add("        sys.errln(\"@edgegen ${k}\")")
+                for sl in c.setup
+                    body.add("        " + sl)
+                body.add("        sys.errln(\"@edgegen-call ${k}\")")
+                if isValueType(f.ret)
+                    body.add("        var r${k} = ${c.call}")
+                    body.add("        print(\"@ret ${k} \${r${k}}\")")
+                else
+                    body.add("        ${c.call}")
     var lines: List(str) = List(str)()
-    lines.add("use ${stem}")
+    lines.add(useLine(stem, g))
+    lines.add("")
+    for h in g.helpers
+        lines.add(h)
+    # The cases go in functions of 40: one function holding them all reached Zig's comptime
+    # branch quota (issue #93) on a file with many List parameters.
+    for b in body
+        lines.add(b)
     lines.add("")
     lines.add("def main")
     lines.add("    var start = sys.args()[1].toInt()")
-    var table: List(Case) = List(Case)()
-    for f in fns
-        for args in casesFor(f, cap)
-            var k = table.len
-            table.add(Case(f.name, args))
-            var call = "${stem}.${f.name}(${args.join(", ")})"
-            lines.add("    if start <= ${k}")
-            lines.add("        sys.errln(\"@edgegen ${k}\")")
-            if isValueType(f.ret)
-                lines.add("        var r${k} = ${call}")
-                lines.add("        print(\"@ret ${k} \${r${k}}\")")
-            else
-                lines.add("        ${call}")
+    for ch in 0..((table.len + 39) / 40)
+        lines.add("    zzRun${ch}(start)")
     lines.add("    sys.errln(\"@edgegen done\")")
     File.write(joinPath(work, "zz_edgegen_harness.zbr"), lines.join("\n") + "\n")
     return table
@@ -480,7 +853,7 @@ def quotedFnAfter(msg: str, from: int): str
             return name
     return ""
 
-def classify(fn: str, tail: str, rc: int, timedOut: bool): Verdict
+def classifyRaw(fn: str, tail: str, rc: int, timedOut: bool): Verdict
     if timedOut
         return Verdict("hang", "no result within the timeout")
     var pk = tail.indexOf("panic: ")
@@ -505,7 +878,29 @@ def classify(fn: str, tail: str, rc: int, timedOut: bool): Verdict
         if msg.startsWith("invariant")
             return Verdict("invariant", msg)
         return Verdict("trap", msg)
+    # The runtime's crash handler prints "Stack overflow" / "Segmentation fault" with no
+    # `panic:` prefix. On Windows the exit code alone cannot say so: sys's exitCode() keeps
+    # only the low byte of the NTSTATUS, so 0xC0000005 reads as 5 (issue #94).
+    for crash in ["Stack overflow", "Segmentation fault", "Illegal instruction", "Bus error"]
+        var ci = tail.indexOf(crash)
+        if ci >= 0
+            var cm = tail.substring(ci, tail.len)
+            var cn = cm.indexOf("\n")
+            if cn >= 0
+                cm = cm.substring(0, cn)
+            return Verdict("trap", cm.trim())
     return Verdict("exit", "exit code ${rc} with no panic text")
+
+# A failure before the case's `@edgegen-call` marker happened while its arguments were being
+# built: a `require` refusing there is the INPUT being refused (counted, never reported),
+# anything else is reported with that said.
+def classify(fn: str, tail: str, rc: int, timedOut: bool, inCall: bool): Verdict
+    var v = classifyRaw(fn, tail, rc, timedOut)
+    if inCall or v.kind == "hang"
+        return v
+    if v.kind == "reject" or v.kind == "require-by-caller"
+        return Verdict("build-reject", v.msg)
+    return Verdict(v.kind, "while building the arguments: " + v.msg)
 
 class Outcome
     var k: int = 0
@@ -517,10 +912,16 @@ class Outcome
         .msg = msg
 
 # Every case that did not return normally.
-def runCases(exe: str, work: str, table: List(Case), timeout: float): List(Outcome)
+# The timeout bounds one RUN, which goes on from `start` until a case fails -- not one case.
+# So a run of clean cases that is merely slow (a loaded host, a first launch being scanned)
+# times out on whichever case it had reached, and that case reads as a hang. A hang verdict
+# is therefore re-run once from that case with a fresh budget: a real hang times out on the
+# same case again, a slow batch moves on. `retries` counts the re-runs and the summary says it.
+def runCases(exe: str, work: str, table: List(Case), timeout: float, rep: Report): List(Outcome)
     var outs: List(Outcome) = List(Outcome)()
     var start = 0
     var n = table.len
+    var retried = -1
     while start < n
         var argv: List(str) = List(str)()
         argv.add(exe)
@@ -537,6 +938,9 @@ def runCases(exe: str, work: str, table: List(Case), timeout: float): List(Outco
                     last = m
         if not r.timedOut and r.rc == 0 and done
             return outs
+        if last < 0 and r.timedOut
+            outs.add(Outcome(start, "harness", "the harness printed nothing within the timeout (${timeout} s), so it did not reach its first case. A first launch can be slow while an antivirus scans a new executable; raise --timeout."))
+            return outs
         if last < 0
             var tailStart = if(r.err.len > 400, r.err.len - 400, 0)
             outs.add(Outcome(start, "harness", "no case marker before failure (rc=${r.rc}); init crash?\n${r.err.substring(tailStart, r.err.len)}"))
@@ -550,11 +954,21 @@ def runCases(exe: str, work: str, table: List(Case), timeout: float): List(Outco
             outs.add(Outcome(start, "harness", "case marker ${last} names no case (the harness has ${n})"))
             return outs
         var fn = table.at(last).fn
+        var bare = table.at(last).bare
         # The tool's own exit code 1 means "findings", so nothing here may panic: a marker
         # found by the line scan but not by this search reads the whole stderr instead.
         var markAt = r.err.lastIndexOf("@edgegen ${last}")
         var tail = r.err.substring(if(markAt >= 0, markAt, 0), r.err.len)
-        var v = classify(fn, tail, r.rc, r.timedOut)
+        var inCall = false
+        for tl in tail.lines()
+            if tl.trim() == "@edgegen-call ${last}"
+                inCall = true
+        var v = classify(bare, tail, r.rc, r.timedOut, inCall)
+        if v.kind == "hang" and retried != last
+            retried = last
+            rep.hangRetries = rep.hangRetries + 1
+            start = last
+            continue
         outs.add(Outcome(last, v.kind, v.msg))
         start = last + 1
         if v.kind == "hang"
@@ -568,25 +982,40 @@ class Finding
     var fn: str = ""
     var kind: str = ""
     var msg: str = ""
-    var args: List(str) = List(str)()
+    var shown: str = ""
+    var setup: List(str) = List(str)()
+    var call: str = ""
     var count: int = 0
-    cue init(fn: str, kind: str, msg: str, args: List(str))
+    cue init(fn: str, kind: str, msg: str, c: Case)
         .fn = fn
         .kind = kind
         .msg = msg
-        .args = args
+        .shown = c.shown
+        .setup = c.setup
+        .call = c.call
 
 class Report
     var target: str = ""
     var work: str = ""
     var sc: Scan = Scan()
     var cases: int = 0
+    var useLine: str = ""
+    var refused: str = ""             # why this file could not be checked ("" = it was)
+    var hangRetries: int = 0          # timeouts re-run once before being called a hang
+    var helpers: List(str) = List(str)()
     var rejects: HashMap(str, int) = HashMap(str, int)()
+    var buildRejects: HashMap(str, int) = HashMap(str, int)()
     var findings: HashMap(str, Finding) = HashMap(str, Finding)()
 
     def rejectTotal(): int
         var t = 0
         for v in .rejects.values()
+            t = t + v
+        return t
+
+    def buildRejectTotal(): int
+        var t = 0
+        for v in .buildRejects.values()
             t = t + v
         return t
 
@@ -611,8 +1040,12 @@ class Tool
 
     def explore(targetPath: str, only: List(str), cap: int, timeout: float, allowEffects: bool): Report
         var target = slashes(targetPath)
+        var rep = Report()
+        rep.target = target
+        var gen = Gen()
         if not File.exists(target)
-            fail2("no such file: ${targetPath}")
+            rep.refused = "no such file: ${targetPath}"
+            return rep
         var root = dirOf(target)
         if root == ""
             root = "."
@@ -628,29 +1061,38 @@ class Tool
             for f in files
                 var eff = firstEffect(File.read(joinPath(root, f)))
                 if eff != ""
-                    fail2("REFUSED ${baseOf(f)}: it names `${eff}`, and generated strings could reach the disk or a process. Re-run with --allow-effects to accept that.")
-        var rep = Report()
-        rep.target = target
+                    rep.refused = "REFUSED ${baseOf(f)}: it names `${eff}`, and generated strings could reach the disk or a process. Re-run with --allow-effects to accept that."
+                    return rep
         # the signatures, as the compiler checked them; a file that does not check stops here
         var sargv: List(str) = List(str)()
         sargv.add(.zebra)
         sargv.add("--print-signatures")
         sargv.add(baseOf(target))
+        # A check that takes a second has twice run past 300 s in a sweep, unreproduced
+        # (2026-12-17); one retry, said aloud, before calling the file unchecked.
         var sr = runFor(sargv, root, 300.0)
-        if sr.timedOut or sr.rc != 0
-            var why = if(sr.timedOut, "timed out", "rc=${sr.rc}")
-            fail2("${baseOf(target)} did not pass the compiler's check (${why}), so it has no signatures to read:\n${sr.err.trim()}")
+        if sr.timedOut
+            print("edgegen: ${baseOf(target)}: the compiler's check ran past 300 s; trying once more")
+            sr = runFor(sargv, root, 300.0)
+        if sr.timedOut
+            rep.refused = "the compiler's check of ${baseOf(target)} ran past 300 s twice; nothing was learned about the file. Its output so far:\n${sr.err.trim()}"
+            return rep
+        if sr.rc != 0
+            rep.refused = "${baseOf(target)} did not pass the compiler's check (rc=${sr.rc}), so it has no signatures to read:\n${sr.err.trim()}"
+            return rep
         if Json.parse(sr.out) as sj
             if (sj.tryInt("zebra_signatures") orelse 0) != 1
-                fail2("zebra --print-signatures answered a format this tool does not read (zebra_signatures is not 1): ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}")
-            scanSignatures(sj, rep.sc)
+                rep.refused = "zebra --print-signatures answered a format this tool does not read (zebra_signatures is not 1): ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}"
+                return rep
+            scanSignatures(sj, rep.sc, gen)
         else
-            fail2("zebra --print-signatures printed no JSON for ${baseOf(target)}: ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}")
+            rep.refused = "zebra --print-signatures printed no JSON for ${baseOf(target)}: ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}"
+            return rep
         scanExpects(File.read(target), rep.sc)
         if only.len > 0
             var keep: List(Fn) = List(Fn)()
             for e in rep.sc.eligible
-                if e.name in only
+                if e.label() in only or e.name in only
                     keep.add(e)
             rep.sc.eligible = keep
         var work = joinPath(.tmpRoot, "edgegen/${stem}-${.runId}")
@@ -665,8 +1107,10 @@ class Tool
             File.copy(joinPath(root, f), dst)
         if rep.sc.eligible.len == 0
             return rep
-        var table = buildHarness(work, stem, rep.sc.eligible, cap)
+        var table = buildHarness(work, stem, rep.sc.eligible, cap, gen)
         rep.cases = table.len
+        rep.useLine = useLine(stem, gen)
+        rep.helpers = gen.helpers
         var exe = joinPath(work, if(sys.targetOs() == "windows", "h.exe", "h"))
         var argv: List(str) = List(str)()
         argv.add(.zebra)
@@ -682,8 +1126,9 @@ class Tool
             for i in from..all.len
                 lastLines.add(all.at(i))
             var why = if(b.timedOut, "timed out after 900 s", "rc=${b.rc}")
-            fail2("the harness for ${baseOf(target)} did not build (${why}); log kept at ${log}\n${lastLines.join("\n")}")
-        for o in runCases(exe, work, table, timeout)
+            rep.refused = "the harness for ${baseOf(target)} did not build (${why}); log kept at ${log}\n${lastLines.join("\n")}"
+            return rep
+        for o in runCases(exe, work, table, timeout, rep)
             var c = table.at(o.k)
             if o.kind == "reject"
                 var have = 0
@@ -691,21 +1136,28 @@ class Tool
                     have = h
                 rep.rejects.set(c.fn, have + 1)
                 continue
+            if o.kind == "build-reject"
+                var hb = 0
+                if rep.buildRejects.get(c.fn) as hbv
+                    hb = hbv
+                rep.buildRejects.set(c.fn, hb + 1)
+                continue
             if o.kind == "harness"
-                fail2(o.msg)
+                rep.refused = o.msg
+                return rep
             var key = c.fn + "\u{1}" + o.kind + "\u{1}" + norm(o.msg)
             if not rep.findings.contains(key)
-                rep.findings.set(key, Finding(c.fn, o.kind, o.msg, c.args))
+                rep.findings.set(key, Finding(c.fn, o.kind, o.msg, c))
             if rep.findings.get(key) as f
                 f.count = f.count + 1
         return rep
 
 def printReport(rep: Report)
     var nf = rep.findings.len
-    print("edgegen: ${baseOf(rep.target)}: ${rep.sc.eligible.len} function(s), ${rep.cases} case(s), ${rep.rejectTotal()} refused by their own require, ${nf} finding(s)")
+    print("edgegen: ${baseOf(rep.target)}: ${rep.sc.eligible.len} function(s), ${rep.cases} case(s), ${rep.rejectTotal()} refused by their own require, ${rep.buildRejectTotal()} refused while building arguments, ${nf} finding(s), ${rep.hangRetries} timeout(s) re-run")
     for f in rep.sortedFindings()
         var more = if(f.count > 1, "   [${f.count} inputs]", "")
-        print("  ${f.kind.upper().padRight(18, " ")} ${f.fn}(${f.args.join(", ")})  -> ${f.msg}${more}")
+        print("  ${f.kind.upper().padRight(18, " ")} ${f.shown}  -> ${f.msg}${more}")
     if rep.sc.skipNames.len > 0
         var byWhy: HashMap(str, int) = HashMap(str, int)()
         for why in rep.sc.skipWhy
@@ -722,21 +1174,24 @@ def printReport(rep: Report)
         print("  skipped ${rep.sc.skipNames.len}: ${parts.join("; ")}")
 
 def writeTests(rep: Report, out: str)
-    var stem = stemOf(rep.target)
     var lines: List(str) = List(str)()
     lines.add("# Written by tools/edgegen.zbr from ${baseOf(rep.target)}. Each test is one input")
     lines.add("# that made the function fail; it fails until the bug is fixed.")
-    lines.add("use ${stem}")
+    lines.add(rep.useLine)
     lines.add("")
+    for h in rep.helpers
+        lines.add(h)
     var i = 0
     for f in rep.sortedFindings()
         if f.kind == "hang"
-            lines.add("# ${f.kind}: ${f.fn}(${f.args.join(", ")}) -- not written as a test (it would hang the run)")
+            lines.add("# ${f.kind}: ${f.shown} -- not written as a test (it would hang the run)")
             lines.add("")
         else
             lines.add("# ${f.kind}: ${f.msg}")
-            lines.add("def test_edgegen_${f.fn}_${i}()")
-            lines.add("    ${stem}.${f.fn}(${f.args.join(", ")})")
+            lines.add("def test_edgegen_${f.fn.replace(".", "_")}_${i}()")
+            for sl in f.setup
+                lines.add("    " + sl)
+            lines.add("    ${f.call}")
             lines.add("")
         i = i + 1
     File.write(out, lines.join("\n"))
@@ -745,10 +1200,14 @@ def writeTests(rep: Report, out: str)
 # The planted fixture must classify exactly as its annotations say.
 def selftest(tool: Tool, fixture: str, timeout: float): Report
     var rep = tool.explore(fixture, List(str)(), 120, timeout, false)
+    if rep.refused != ""
+        print("edgegen: CONTROL FAILED -- the planted fixture could not be checked:")
+        print("  " + rep.refused)
+        sys.exit(2)
     var expects = rep.sc.expects
     var names = Set(str)()
     for e in rep.sc.eligible
-        names.add(e.name)
+        names.add(e.label())
     var bad: List(str) = List(str)()
     var sameSet = names.len == expects.len
     for n in names
@@ -780,6 +1239,8 @@ def selftest(tool: Tool, fixture: str, timeout: float): Report
         nextUpRejects = r
     if nextUpRejects == 0
         bad.add("nextUp: no input was refused by its own require; the reject path is unseen")
+    if rep.buildRejectTotal() == 0
+        bad.add("Counter: no receiver was refused by its init's require; the build-reject path is unseen")
     if bad.len > 0
         print("edgegen: CONTROL FAILED -- the tool cannot be trusted on this tree:")
         for b in bad
@@ -788,11 +1249,11 @@ def selftest(tool: Tool, fixture: str, timeout: float): Report
     return rep
 
 def usage(): str
-    return "usage: edgegen FILE.zbr [--only FN]... [--cap N] [--timeout S] [--tests OUT.zbr] [--allow-effects] [--keep]\n       edgegen --selftest"
+    return "usage: edgegen FILE.zbr... [--only FN]... [--cap N] [--timeout S] [--tests OUT.zbr] [--allow-effects] [--keep]\n       edgegen --selftest"
 
 def main()
     var args = sys.args()
-    var file = ""
+    var files: List(str) = List(str)()
     var only: List(str) = List(str)()
     var cap = 120
     var timeout = 20.0
@@ -839,14 +1300,15 @@ def main()
             sys.exit(0)
         else if a.startsWith("-")
             fail2("unknown option '${a}'\n${usage()}")
-        else if file != ""
-            fail2("one FILE.zbr at a time (got '${file}' and '${a}')")
         else
-            file = a
+            files.add(a)
         i = i + 1
 
-    if file != "" and not File.exists(file)
-        fail2("no such file: ${file}")
+    for f in files
+        if not File.exists(f)
+            fail2("no such file: ${f}")
+    if testsOut != "" and files.len > 1
+        fail2("--tests writes one file of tests, so it takes one FILE.zbr (got ${files.len})")
     var tool = Tool()
     if sys.getenv("ZEBRA_COMPILER") as z
         tool.zebra = slashes(z)
@@ -865,19 +1327,39 @@ def main()
         tool.tmpRoot = joinPath(dirOf(repo), ".zebra-tmp/" + baseOf(repo))
     tool.runId = DateTime.now().toEpoch().toString()
 
-    var ctlTimeout = if(timeout < 8.0, timeout, 8.0)
+    # the control's own timeout: never below 8 s, whatever --timeout says, so a short
+    # --timeout cannot make the control fail for a slow first launch
+    # FIXED, not the user's --timeout: planted.zbr's slowEach sleeps 3 x 5 s, which must run
+    # past this budget as a batch and fit inside it as one case, or its leg proves nothing.
+    var ctlTimeout = 12.0
     var srep = selftest(tool, fixture, ctlTimeout)
     print("edgegen: control passed (${srep.sc.expects.len} planted verdicts, ${srep.cases} cases, ${srep.findings.len} findings as expected)")
     if not keep
         Dir.tryDeleteAll(srep.work)
     if selftestOnly
         sys.exit(0)
-    if file == ""
+    if files.len == 0
         fail2("a FILE.zbr is required (or --selftest)\n${usage()}")
-    var rep = tool.explore(file, only, cap, timeout, allowEffects)
-    printReport(rep)
-    if testsOut != "" and rep.findings.len > 0
-        writeTests(rep, testsOut)
-    if not keep
-        Dir.tryDeleteAll(rep.work)
-    sys.exit(if(rep.findings.len > 0, 1, 0))
+    # Several files share the one control run. A file that cannot be checked is named and
+    # skipped, and the run exits 2 -- never 0 -- so a sweep cannot read "unchecked" as "clean".
+    var withFindings = 0
+    var unchecked: List(str) = List(str)()
+    for file in files
+        var rep = tool.explore(file, only, cap, timeout, allowEffects)
+        if rep.refused != ""
+            print("edgegen: ${baseOf(file)}: NOT CHECKED -- ${rep.refused}")
+            unchecked.add(baseOf(file))
+        else
+            printReport(rep)
+            if rep.findings.len > 0
+                withFindings = withFindings + 1
+            if testsOut != "" and rep.findings.len > 0
+                writeTests(rep, testsOut)
+        # a file that could not be checked keeps its scratch: the refusal may name a log in it
+        if not keep and rep.work != "" and rep.refused == ""
+            Dir.tryDeleteAll(rep.work)
+    if files.len > 1
+        print("edgegen: ${files.len} files: ${files.len - unchecked.len} checked, ${withFindings} with findings, ${unchecked.len} not checked${if(unchecked.len > 0, " (" + unchecked.join(", ") + ")", "")}")
+    if unchecked.len > 0
+        sys.exit(2)
+    sys.exit(if(withFindings > 0, 1, 0))
