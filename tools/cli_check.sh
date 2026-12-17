@@ -981,6 +981,89 @@ done
 chk "...and runs it from a path through that directory (BUG-824)" \
     "$([ "$RC" = 0 ] && [ "$(tr -d '\r' < "$O")" = "hi" ] && echo 0 || echo 1)" "exit=$RC out=[$(tr -d '\r' < "$O")]"
 
+# ---- `--print-signatures` (2026-12-16) ---------------------------------------------------
+# The root's CHECKED signatures as JSON, for tools that would otherwise scrape `def` lines
+# (tools/edgegen.zbr reads it). Printed only after the front end accepted the file; a file
+# that does not check prints its diagnostics and no JSON. A position the compiler did not
+# record is null, never 0; a missing annotation is null, never a guessed type.
+cat > "$W/sg.zbr" <<'ZEOF'
+type Age = int
+
+def add(a: int, b: Age): int
+    return a * b
+
+def split2(a: str,
+           b: int?): bool
+    return true
+
+class Box
+    cue init(w: int)
+        pass
+    static def make(f: def(int): str): Box
+        return Box(1)
+
+def main()
+    print(add(1, 2))
+ZEOF
+run --print-signatures sg.zbr
+SG_OUT="$OUT"
+chk "\`--print-signatures\` prints the checked signatures as one JSON object, exit 0" \
+    "$([ "$RC" = 0 ] && case "$SG_OUT" in '{"zebra_signatures":1,'*'}') echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stdout=[${SG_OUT:0:160}]"
+chk "...a top-level fn with its line, params and return, an alias parameter as written" \
+    "$(case "$SG_OUT" in *'{"name":"add","owner":"","kind":"fn","cue":false,"line":3,"type_params":[],"owner_type_params":[],"params":[{"name":"a","type":"int","variadic":false,"default":false},{"name":"b","type":"Age",'*'"returns":"int","throws":false'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:300}]"
+chk "...a signature split over two lines, with an optional spelled as Zebra spells it (int?)" \
+    "$(case "$SG_OUT" in *'"name":"split2"'*'{"name":"b","type":"int?",'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:300}]"
+chk "...an init with line null (no recorded position: never 0), a static method with a function-typed param" \
+    "$(case "$SG_OUT" in *'{"name":"init","owner":"Box","kind":"init","cue":true,"line":null,'*'"name":"make","owner":"Box","kind":"static",'*'"type":"def(int): str"'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:400}]"
+chk "...and the alias, with its base type" \
+    "$(case "$SG_OUT" in *'"aliases":[{"name":"Age","line":null,"params":[],"base":"int","constrained":false}]'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:400}]"
+cat > "$W/sg2.zbr" <<'ZEOF'
+class Vec
+    var x: int = 0
+    cue init(x: int)
+        .x = x
+    cue plus(o: Vec): Vec
+        return Vec(.x + o.x)
+
+class Stack(T)
+    var items: List(T) = List(T)()
+    def push(item: T)
+        .items.add(item)
+
+namespace Util
+    def twice(n: int): int
+        return n * 2
+
+def main()
+    print((Vec(1) + Vec(2)).x)
+ZEOF
+run --print-signatures sg2.zbr
+SG2="$OUT"
+chk "...an operator cue under the name the source wrote (plus, not its mangled zbrop_ name), marked cue" \
+    "$(case "$SG2" in *zbrop_*) echo 1;; *'{"name":"plus","owner":"Vec","kind":"method","cue":true,'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG2:0:400}]"
+chk "...a generic class's methods carry its type parameters, and a namespace's functions are listed" \
+    "$(case "$SG2" in *'"name":"push","owner":"Stack"'*'"owner_type_params":["T"]'*'"name":"twice","owner":"Util","kind":"namespace"'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG2:0:600}]"
+# A refusal only CODEGEN makes (the BUG-671 shape below): the first version printed after the
+# checker and before codegen, and printed JSON with exit 0 for this file -- red-checked.
+printf 'def main()\n    var o = zig"_zbr_rt"\n    print(o.f + 1)\n' > "$W/sgcg.zbr"
+run --print-signatures sgcg.zbr
+chk "...a file only codegen refuses prints no JSON either: the JSON means exactly '-c accepts this file'" \
+    "$([ "$RC" = 1 ] && [ "$OUT_N" = 0 ] && echo 0 || echo 1)" "exit=$RC stdout=$OUT_N bytes"
+rm -f "$W/sg.v"
+run --target v --print-signatures sg.zbr
+chk "...combined with a flag that picks another output (--target v) it is refused by name, and nothing is written" \
+    "$([ "$RC" = 2 ] && [ ! -f "$W/sg.v" ] && case "$ERR" in *'--print-signatures cannot be combined with --target'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC v=$([ -f "$W/sg.v" ] && echo written || echo none) stderr=[${ERR:0:160}]"
+run --target=v --print-signatures sg.zbr
+chk "...in the = spelling too (--target=v)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *'cannot be combined with --target'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:160}]"
+run diagnostics --print-signatures sg.zbr
+chk "...and with a subcommand (zebra diagnostics) likewise" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *'cannot be combined with '?'zebra diagnostics'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:160}]"
+printf 'def f(x: int): int\n    return x + "a"\n' > "$W/sgbad.zbr"
+run --print-signatures sgbad.zbr
+chk "...a file that does not check prints its diagnostics and NO JSON, exit 1" \
+    "$([ "$RC" = 1 ] && [ "$OUT_N" = 0 ] && case "$ERR" in *'sgbad.zbr:2:'*'error:'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stdout=$OUT_N bytes stderr=[${ERR:0:200}]"
+
 echo
 printf '  %s passed, %s pinned (known-broken), %s FAILED\n' "$pass" "$xfail" "$fail"
 if [ "$fail" -eq 0 ]; then

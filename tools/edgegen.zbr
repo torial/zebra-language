@@ -23,8 +23,11 @@
 #   `ensure` / `invariant` failures; a callee's `require` broken by the target
 #   a timeout (hang); a non-zero exit with no panic text
 #
-# ELIGIBLE: top-level `def name(p: T, ...): R` on one line, every T in int/float/bool/str,
-#   not `throws`, not generic. Everything else is listed as SKIPPED with its reason.
+# ELIGIBLE: a top-level function whose every parameter is int/float/bool/str (or a plain
+#   alias of one, `type Age = int`), not `throws`, not generic, no defaults. The tool reads
+#   the signatures from `zebra --print-signatures` -- the compiler's checked reading of
+#   the file, so a file that does not compile is refused with its diagnostics. Methods,
+#   inits and everything else are listed as SKIPPED with their reason.
 #   A file that names File/Dir/sockets/processes/sys.exit/zig"..." anywhere is REFUSED
 #   (generated strings could reach the disk); --allow-effects overrides, and the harness
 #   always runs in a scratch directory, never in the repo.
@@ -80,14 +83,6 @@ def isIdentByte(c: byte): bool
 
 def isDigitByte(c: byte): bool
     return c >= 48 and c <= 57
-
-def isIdent(s: str): bool
-    if s.len == 0 or isDigitByte(s.charAt(0))
-        return false
-    for i in 0..s.len
-        if not isIdentByte(s.charAt(i))
-            return false
-    return true
 
 # The identifier starting at `from` (empty if none).
 def identAt(s: str, from: int): str
@@ -193,108 +188,94 @@ def parseExpect(line: str): Expect?
         return Expect(kind, rest.substring(1, rest.len - 1))
     return nil
 
-def startsWithDefMain(line: str): bool
-    if not line.startsWith("def")
-        return false
-    var s = line.substring(3, line.len)
-    if s.len == 0 or not (s.charAt(0) == 32 or s.charAt(0) == 9)
-        return false
-    s = s.trim()
-    return s.startsWith("main") and (s.len == 4 or not isIdentByte(s.charAt(4)))
-
-def hasWord(s: str, w: str): bool
-    var from = 0
-    while true
-        if s.indexOfFrom(w, from) as k
-            var before = k == 0 or not isIdentByte(s.charAt(k - 1))
-            var after = k + w.len >= s.len or not isIdentByte(s.charAt(k + w.len))
-            if before and after
-                return true
-            from = k + 1
-        else
-            return false
-    return false
-
-def scan(src: str): Scan
-    var sc = Scan()
+# The `# edgegen: expect` annotations, each attached to the next top-level `def NAME` (the
+# planted fixture's verdicts). Comments are not in the compiler's signatures, so this one
+# part still reads the source; a non-blank, non-comment line in between drops the pending one.
+def scanExpects(src: str, sc: Scan)
     var pending: Expect? = nil
     for line in src.lines()
         if parseExpect(line) as ex
             pending = ex
             continue
-        if startsWithDefMain(line)
+        if line.startsWith("def ")
+            var name = identAt(line, 4)
+            if pending as pe
+                if name != "" and name != "main"
+                    sc.expects.set(name, pe)
             pending = nil
             continue
-        if not line.startsWith("def ")
-            var t = line.trim()
-            if t != "" and not t.startsWith("#")
-                pending = nil
-            continue
-        var lineNoComment = line
-        var hashAt = line.indexOf("#")
-        if hashAt >= 0
-            lineNoComment = line.substring(0, hashAt)
-        # def NAME ( PARAMS ) [: RET] [# comment]   -- PARAMS holds no parenthesis
-        var open = line.indexOf("(")
-        var guessName = line.substring(4, if(open >= 0, open, line.len)).trim()
-        var close: int? = nil
-        if open >= 0
-            close = line.indexOfFrom(")", open)
-        var parsed = false
-        var name = ""
-        var params = ""
-        var ret = ""
-        if close as c
-            name = line.substring(4, open).trim()
-            params = line.substring(open + 1, c)
-            var rest = line.substring(c + 1, line.len)
-            var h = rest.indexOf("#")
-            if h >= 0
-                rest = rest.substring(0, h)
-            rest = rest.trim()
-            if isIdent(name) and not params.contains("(") and not params.contains(")")
-                if rest == ""
-                    parsed = true
-                else if rest.startsWith(":") and rest.substring(1, rest.len).trim() != ""
-                    ret = rest.substring(1, rest.len).trim()
-                    parsed = true
-        if not parsed
-            sc.skip(guessName, "signature not on one line / unparsed")
+        var t = line.trim()
+        if t != "" and not t.startsWith("#")
             pending = nil
-            continue
-        params = params.trim()
-        if pending as p
-            sc.expects.set(name, p)
-            pending = nil
-        if name == "main" or name.startsWith("test_")
-            continue
-        if hasWord(lineNoComment, "throws")
-            sc.skip(name, "throws (not generated yet)")
-            continue
-        if params == ""
-            sc.skip(name, "no parameters")
-            continue
-        var f = Fn(name, ret)
-        var why = ""
-        for prm in params.split(",")
-            var colon = prm.indexOf(":")
-            if colon < 0
-                why = "untyped parameter '${prm.trim()}'"
-                break
-            var pn = prm.substring(0, colon).trim()
-            var pt = prm.substring(colon + 1, prm.len).trim()
-            if pt.contains("=")
-                why = "defaulted parameter '${pn}'"
-                break
-            if not isValueType(pt)
-                why = "parameter type ${pt}"
-                break
-            f.params.add(Param(pn, pt))
-        if why != ""
-            sc.skip(name, why)
-            continue
-        sc.eligible.add(f)
-    return sc
+
+# Eligibility from `zebra --print-signatures`: the front end's own reading of every
+# declaration, so a signature split over lines, a generic, a method and an alias of a
+# value type are all seen as what they are, rather than guessed from the text.
+def scanSignatures(json: JsonValue, sc: Scan)
+    # a plain alias of a value type (`type Age = int`) is generated as its base type; a
+    # parametric or constrained one is not (its values are not the base type's edge list)
+    var plain = HashMap(str, str)()
+    if json.tryList("aliases") as al
+        for a in al
+            var an = a.tryStr("name") orelse ""
+            var base = a.tryStr("base") orelse ""
+            var nparams = 0
+            if a.tryList("params") as ap
+                nparams = ap.len
+            var constrained = a.tryBool("constrained") orelse true
+            if an != "" and nparams == 0 and not constrained and isValueType(base)
+                plain.set(an, base)
+    if json.tryList("functions") as fl
+        for f in fl
+            var name = f.tryStr("name") orelse "?"
+            var kind = f.tryStr("kind") orelse "?"
+            if kind != "fn"
+                var owner = f.tryStr("owner") orelse "?"
+                sc.skip("${owner}.${name}", "${kind} (not generated yet)")
+                continue
+            if name == "main" or name.startsWith("test_") or (f.tryBool("test") orelse false)
+                continue
+            if f.tryBool("throws") orelse false
+                sc.skip(name, "throws (not generated yet)")
+                continue
+            if f.tryList("type_params") as tps
+                if tps.len > 0
+                    sc.skip(name, "generic (not generated yet)")
+                    continue
+            var ret = ""
+            if f.get("returns") as rv
+                ret = rv.tryStr() orelse ""
+            if plain.get(ret) as rb
+                ret = rb
+            var fn = Fn(name, ret)
+            var why = ""
+            if f.tryList("params") as ps
+                if ps.len == 0
+                    why = "no parameters"
+                for p in ps
+                    if why != ""
+                        break
+                    var pn = p.tryStr("name") orelse "?"
+                    if p.tryBool("default") orelse false
+                        why = "defaulted parameter '${pn}'"
+                    else if p.tryBool("variadic") orelse false
+                        why = "variadic parameter '${pn}'"
+                    else if p.tryStr("type") as pt
+                        var vt = pt
+                        if plain.get(pt) as pb
+                            vt = pb
+                        if isValueType(vt)
+                            fn.params.add(Param(pn, vt))
+                        else
+                            why = "parameter type ${pt}"
+                    else
+                        why = "untyped parameter '${pn}'"
+            else
+                why = "no parameter list in the signatures"
+            if why != ""
+                sc.skip(name, why)
+                continue
+            sc.eligible.add(fn)
 
 # ── refusing a file with effects ──────────────────────────────────────────────────────────
 
@@ -650,7 +631,22 @@ class Tool
                     fail2("REFUSED ${baseOf(f)}: it names `${eff}`, and generated strings could reach the disk or a process. Re-run with --allow-effects to accept that.")
         var rep = Report()
         rep.target = target
-        rep.sc = scan(File.read(target))
+        # the signatures, as the compiler checked them; a file that does not check stops here
+        var sargv: List(str) = List(str)()
+        sargv.add(.zebra)
+        sargv.add("--print-signatures")
+        sargv.add(baseOf(target))
+        var sr = runFor(sargv, root, 300.0)
+        if sr.timedOut or sr.rc != 0
+            var why = if(sr.timedOut, "timed out", "rc=${sr.rc}")
+            fail2("${baseOf(target)} did not pass the compiler's check (${why}), so it has no signatures to read:\n${sr.err.trim()}")
+        if Json.parse(sr.out) as sj
+            if (sj.tryInt("zebra_signatures") orelse 0) != 1
+                fail2("zebra --print-signatures answered a format this tool does not read (zebra_signatures is not 1): ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}")
+            scanSignatures(sj, rep.sc)
+        else
+            fail2("zebra --print-signatures printed no JSON for ${baseOf(target)}: ${sr.out.substring(0, if(sr.out.len > 200, 200, sr.out.len))}")
+        scanExpects(File.read(target), rep.sc)
         if only.len > 0
             var keep: List(Fn) = List(Fn)()
             for e in rep.sc.eligible

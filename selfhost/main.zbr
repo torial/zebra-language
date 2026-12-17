@@ -38,10 +38,10 @@
 
 # File, Arg, sys, Shell are built-in stdlib globals — no `use` needed.
 
-use Parser exposing PNode, PUse, PModule, PClass, fileExistsExact, caseOnlyMatch, useFilePath, useBindName
+use Parser exposing PNode, PUse, PModule, PClass, cueSourceName, fileExistsExact, caseOnlyMatch, useFilePath, useBindName
 use Resolver
 use AstBuilder exposing ASTBuilder
-use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt, Param, TypeRef, Span, DeclInterface, DeclEnum, DeclUnion, DeclSig, DeclNamespace, DeclInit
+use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt, Param, ParamMode, TypeRef, Span, DeclInterface, DeclEnum, DeclUnion, DeclSig, DeclNamespace, DeclInit
 use CodeGen exposing noteDepCodegenFacts, generateModule, generateFull, generateFullWith, generateFullWithDeps, generateFullWithDepsTest, generateEntryPoint, generateTestEntryPoint, generateDep, generateDepWith, generateNodeAddon, generateNodeDts, implicitTrySites, cannotFailSites, optChainThrowLines, threadSpawnSites, inferenceGuessSites, inferenceGuessMessages, setSingleFile, singleFile, generateSingleFileCombined, generateSingleFileDepStruct, setBuildMode, setListTargetsMode, setGuiBackend, setGuiSection, setRuntimeModule, runtimeModule, rtRuntimeText, rtPublicNames, addNativeCUse, addNativeLibUse, addNativeZigUse, cHeaderZigFile, emittedExtern, emittedNeedsLibc, rtReservedNames, setTestOnly, listTestEntries, setCoverage, setCensus, setCensusHost, censusOn, setSourceRoot
 use CodeGenV exposing generateV, VResult
 use CgHelpers exposing typeRefStr
@@ -106,6 +106,8 @@ class MultiCompiler
     var warn_non_exhaustive: bool  # --warn-non-exhaustive: warn branch...else missing variants
     var warnings_as_errors: bool   # --warnings-as-errors: a warning fails the compile (2026-09-24)
     var strict_check: bool         # --strict: the editor's strict view on every module checked (2026-10-28)
+    var print_signatures: bool     # --print-signatures: print the root's checked signatures as JSON (2026-12-16)
+    var signatures_json: str       # ...built when the root passed the checker; printed only where `-c` succeeds
     var allow_inference_guess: bool  # --allow-inference-guess: the checker leaves an untyped name to the emit (BUG-778)
     var uses_sqlite: bool      # true when root generated code calls Sqlite.open/query
     var module_path: str       # --module-path DIR: extra search dir for `use` deps
@@ -153,6 +155,8 @@ class MultiCompiler
         .warn_non_exhaustive = false
         .warnings_as_errors = false
         .strict_check = false
+        .print_signatures = false
+        .signatures_json = ""
         .allow_inference_guess = false
         .uses_sqlite = false
         .module_path = ""
@@ -551,6 +555,13 @@ class MultiCompiler
                         sys.errln(zbr_path + ": internal error: the program no longer type-checks after its operator cues were lowered -- please report this with the program:")
                         sys.errln(lc_ctx.errorMessages())
                         .exitWith(1, false)
+
+                # --print-signatures (2026-12-16): record the root's signatures now, while the
+                # module is in hand, and print them where `-c` exits clean -- after codegen,
+                # whose own refusals must stop it too. So the JSON means exactly "`-c` accepts
+                # this file".
+                if is_root and .print_signatures
+                    .signatures_json = signaturesJson(module, zbr_path)
 
                 # Step 5: Generate Zig
                 var zig_src: str = ""
@@ -1322,6 +1333,7 @@ def emitUsage(to_stdout: bool)
     usageLine("  zebra --warn-non-exhaustive <source.zbr> warn branch...else that silently catches union variants", to_stdout)
     usageLine("  zebra --warnings-as-errors <source.zbr> fail the compile on any warning (a deprecation, a function used as a value)", to_stdout)
     usageLine("  zebra -c --strict <source.zbr>           also report what the editor reports: an annotated local whose initialiser has no inferable type", to_stdout)
+    usageLine("  zebra --print-signatures <source.zbr>    check the file, then print its functions' signatures as JSON (no build)", to_stdout)
     usageLine("  zebra --allow-inference-guess <f.zbr>    one-release migration aid: guess a type that cannot be inferred (warns) instead of refusing", to_stdout)
     usageLine("  zebra --gui-backend=BACKEND <source.zbr> compile GUI app: libui_ng (tui is unavailable on Zig 0.17)", to_stdout)
     usageLine("  zebra --keep-temp <source.zbr>           keep the scratch build and print its directory (kept and printed anyway on failure)", to_stdout)
@@ -2474,6 +2486,141 @@ def runTestList(path: str, tag_filter: str?)
 catch |e|
     sys.errln("zebra test --list: " + path + ": " + e.message)
     sys.exit(1)
+
+# ── zebra --print-signatures FILE (2026-12-16) ───────────────────────────────
+# The root module's function signatures, as the front end has CHECKED them, for tools
+# that would otherwise scrape `def` lines (tools/edgegen.zbr was the first). Printed only
+# after every check passed, so a file that does not compile prints its diagnostics and no
+# JSON. One object:
+#   {"zebra_signatures": 1, "file": PATH,
+#    "functions": [ {name, owner, kind, cue, line, type_params, owner_type_params, params, returns, throws,
+#                    requires, ensures, invariants, private, static, test}, ... ],
+#    "aliases":   [ {name, line, params, base, constrained}, ... ],
+#    "not_listed": [ the kinds PRESENT in this file that this version does not print ]}
+# kind: "fn" (top level), "method", "static", "init", "mixin" (a mixin's method), "extend"
+# (owner is the extended type), "namespace" (a namespace's function). `cue` marks a cue (an
+# operator cue under the name the source wrote, not its mangled one); `owner_type_params`
+# are a generic class's, which its methods' types may name. A parameter or return with no annotation is null, never a
+# guessed type, and so is a line the compiler did not record. Types are spelled as Zebra source spells them (`int?`, `^Node`,
+# `List(str)`, `def(int): str`); an applied alias's arguments are not printed (`Range(?, ?)`).
+def sigTypeStr(tr: TypeRef): str
+    branch tr
+        on TypeRef.named as n
+            return n.name
+        on TypeRef.nilable as inner
+            return sigTypeStr(inner) + "?"
+        on TypeRef.stream as inner
+            return sigTypeStr(inner) + "*"
+        on TypeRef.error_union as inner
+            return "!" + sigTypeStr(inner)
+        on TypeRef.ref_to as inner
+            return "^" + sigTypeStr(inner)
+        on TypeRef.generic as g
+            var gs: List(str) = List(str)()
+            for a in g.args
+                gs.add(sigTypeStr(a))
+            return g.name + "(" + gs.join(", ") + ")"
+        on TypeRef.void_
+            return "void"
+        on TypeRef.tuple as t
+            var ts: List(str) = List(str)()
+            for e in t.elems
+                ts.add(sigTypeStr(e))
+            return "(" + ts.join(", ") + ")"
+        on TypeRef.alias_applied as aa
+            var qs: List(str) = List(str)()
+            for a2 in aa.args
+                qs.add("?")
+            return aa.name + "(" + qs.join(", ") + ")"
+        on TypeRef.fn_type as f
+            var fs: List(str) = List(str)()
+            for fp in f.params
+                fs.add(sigTypeStr(fp))
+            return "def(" + fs.join(", ") + "): " + sigTypeStr(f.ret)
+
+def sigJsonStr(s: str): str
+    return "\"" + diagJsonEscape(s) + "\""
+
+# A declaration's line, or null where the compiler recorded none (a `cue init` and a type
+# alias carry no position yet): 0 is a coordinate, and a wrong one.
+def sigJsonLine(line: int): str
+    if line <= 0
+        return "null"
+    return line.toString()
+
+def sigJsonBool(b: bool): str
+    if b
+        return "true"
+    return "false"
+
+def sigParamsJson(params: List(Param)): str
+    var ps: List(str) = List(str)()
+    for p in params
+        var ty: str = "null"
+        if p.type_ as t
+            ty = sigJsonStr(sigTypeStr(t))
+        ps.add("{\"name\":" + sigJsonStr(p.name) + ",\"type\":" + ty + ",\"variadic\":" + sigJsonBool(p.mode == ParamMode.variadic) + ",\"default\":" + sigJsonBool(p.default_ != nil) + "}")
+    return "[" + ps.join(",") + "]"
+
+# An operator or index cue is BUILT under a mangled name (`zbrop_plus_vec`, so overloads by
+# parameter type can coexist); a tool wants the name the source wrote.
+def sigSourceName(m: DeclMethod): str
+    if m.mods.is_cue and m.name.startsWith("zbrop_")
+        return cueSourceName(m.name)
+    return m.name
+
+def sigFnJson(m: DeclMethod, owner: str, kind: str, invariants: int, owner_tps: str = "[]"): str
+    var ret: str = "null"
+    if m.return_type as r
+        ret = sigJsonStr(sigTypeStr(r))
+    var tps: List(str) = List(str)()
+    for tp in m.type_params
+        tps.add(sigJsonStr(tp))
+    var k: str = kind
+    if kind == "method" and m.mods.is_static
+        k = "static"
+    return "{\"name\":" + sigJsonStr(sigSourceName(m)) + ",\"owner\":" + sigJsonStr(owner) + ",\"kind\":" + sigJsonStr(k) + ",\"cue\":" + sigJsonBool(m.mods.is_cue) + ",\"line\":" + sigJsonLine(m.span.line) + ",\"type_params\":[" + tps.join(",") + "],\"owner_type_params\":" + owner_tps + ",\"params\":" + sigParamsJson(m.params) + ",\"returns\":" + ret + ",\"throws\":" + sigJsonBool(m.throws_) + ",\"requires\":" + m.require_.len.toString() + ",\"ensures\":" + m.ensure_.len.toString() + ",\"invariants\":" + invariants.toString() + ",\"private\":" + sigJsonBool(m.mods.is_private) + ",\"static\":" + sigJsonBool(m.mods.is_static) + ",\"test\":" + sigJsonBool(m.is_test) + "}"
+
+def sigInitJson(i: DeclInit, owner: str, invariants: int, owner_tps: str = "[]"): str
+    return "{\"name\":\"init\",\"owner\":" + sigJsonStr(owner) + ",\"kind\":\"init\",\"cue\":true,\"line\":" + sigJsonLine(i.span.line) + ",\"type_params\":[],\"owner_type_params\":" + owner_tps + ",\"params\":" + sigParamsJson(i.params) + ",\"returns\":null,\"throws\":false,\"requires\":" + i.require_.len.toString() + ",\"ensures\":" + i.ensure_.len.toString() + ",\"invariants\":" + invariants.toString() + ",\"private\":" + sigJsonBool(i.mods.is_private) + ",\"static\":false,\"test\":false}"
+
+# The methods and inits among one owner's members.
+def sigMembersJson(members: List(Decl), owner: str, kind: str, invariants: int, out: List(str), owner_tps: str = "[]")
+    for d in members
+        if d is Decl.method as m
+            out.add(sigFnJson(m, owner, kind, invariants, owner_tps))
+        else if d is Decl.init as i
+            out.add(sigInitJson(i, owner, invariants, owner_tps))
+
+def signaturesJson(module: Module, path: str): str
+    var fns: List(str) = List(str)()
+    var aliases: List(str) = List(str)()
+    var skipped: List(str) = List(str)()
+    for d in module.decls
+        if d is Decl.method as m
+            fns.add(sigFnJson(m, "", "fn", 0))
+        else if d is Decl.class_ as c
+            var ctps: List(str) = List(str)()
+            for ctp in c.type_params
+                ctps.add(sigJsonStr(ctp.name))
+            sigMembersJson(c.members, c.name, "method", c.invariants.len, fns, "[" + ctps.join(",") + "]")
+        else if d is Decl.struct_ as st
+            sigMembersJson(st.members, st.name, "method", st.invariants.len, fns)
+        else if d is Decl.mixin_ as mx
+            sigMembersJson(mx.members, mx.name, "mixin", 0, fns)
+        else if d is Decl.extend_ as ex
+            sigMembersJson(ex.members, sigTypeStr(ex.target), "extend", 0, fns)
+        else if d is Decl.type_alias_ as ta
+            aliases.add("{\"name\":" + sigJsonStr(ta.name) + ",\"line\":" + sigJsonLine(ta.span.line) + ",\"params\":" + sigParamsJson(ta.params) + ",\"base\":" + sigJsonStr(sigTypeStr(ta.base)) + ",\"constrained\":" + sigJsonBool(ta.constraint != nil) + "}")
+        else if d is Decl.interface_
+            if not ("\"interface\"" in skipped)
+                skipped.add("\"interface\"")
+        else if d is Decl.namespace_ as ns
+            sigMembersJson(ns.decls, ns.name, "namespace", 0, fns)
+        else if d is Decl.sig_
+            if not ("\"sig\"" in skipped)
+                skipped.add("\"sig\"")
+    return "{\"zebra_signatures\":1,\"file\":" + sigJsonStr(path) + ",\"functions\":[" + fns.join(",") + "],\"aliases\":[" + aliases.join(",") + "],\"not_listed\":[" + skipped.join(",") + "]}"
 
 # A TextEdit[] that replaces the whole document with its formatted form.
 def lspFormatEdits(text: str): str
@@ -4873,13 +5020,31 @@ def main()
     if args.contains("--allow-implicit-try")
         sys.errln("zebra: --allow-implicit-try was removed (0.9.0-rc5): a throws call must be marked with `?`. Compile without the flag and every unmarked call is named with its line.")
         sys.exit(2)
-    var known_flags: str = "--also --gc --no-gc --build-file --census --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --partial --print --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
+    var known_flags: str = "--also --gc --no-gc --build-file --census --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --partial --print --print-signatures --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
     var bad_flag: str = args.unknownFlag(known_flags)
     if bad_flag != ""
         sys.errln("zebra: unrecognized flag: " + bad_flag)
         sys.errln("")
         emitUsage(false)
         sys.exit(2)
+    # --print-signatures is a CHECK that prints one thing. With a flag or a subcommand that
+    # picks another output it would be ignored by one of them (probed 2026-12-16: `--target
+    # v` wrote a .v and printed nothing, `diagnostics` printed diagnostics), so it is refused
+    # by name instead. Flags that only shape the check (--strict, --module-path, ...) stay.
+    if args.contains("--print-signatures")
+        var ps_bad: str = ""
+        for ps_flag in ["--target", "--emit-zig", "--emit-exe", "--shared", "--gui-backend", "--check-full", "--output-dir", "--scaffold-only", "--coverage", "--census", "--single-file", "--library-mode"]
+            # both spellings: `--target v` and `--target=v`
+            if ps_bad == "" and (args.contains(ps_flag) or args.option(ps_flag, "") != "")
+                ps_bad = ps_flag
+        if ps_bad == ""
+            if args.positional(0) as ps_sub
+                for ps_word in ["test", "build", "debug", "repl", "lsp", "diagnostics", "fmt", "check", "types", "typecheck-merge", "up"]
+                    if ps_bad == "" and ps_sub == ps_word
+                        ps_bad = "`zebra " + ps_word + "`"
+        if ps_bad != ""
+            sys.errln("zebra: --print-signatures cannot be combined with " + ps_bad + ": it checks the file and prints its signatures as JSON, nothing else. Run the two separately.")
+            sys.exit(2)
 
     # -- Version -----------------------------------------------------------
 
@@ -5206,6 +5371,10 @@ def main()
     # Gate: check_mode_check.sh leg 1b, a sentinel only running the program can print.
     if check_full
         mode_c = true
+    # --print-signatures is a check: the front end runs, nothing is built or run.
+    var print_sigs           = args.contains("--print-signatures")
+    if print_sigs
+        mode_c = true
     var mode_emit            = args.contains("--emit-zig")
     var mode_shared          = args.contains("--shared")   # BUG-356 leg 1
     var release              = args.contains("--release")
@@ -5475,6 +5644,7 @@ def main()
     mc.warn_non_exhaustive = warn_ne
     mc.warnings_as_errors = werror
     mc.strict_check = strict_ck
+    mc.print_signatures = print_sigs
     mc.allow_inference_guess = args.contains("--allow-inference-guess")
     mc.module_path = module_path
     mc.node_addon = mode_node
@@ -5690,6 +5860,11 @@ def main()
     # crash, so skipping it would trade real coverage for a few milliseconds.
     # What is skipped is only the `zig build-exe` invocation below.
     if mode_c and not check_full
+        if print_sigs
+            if mc.signatures_json == ""
+                sys.errln("zebra --print-signatures: internal error: the check passed but no signatures were recorded for " + path + " -- please report this with the file")
+                mc.exitWith(2, false)
+            print(mc.signatures_json)
         mc.exitWith(0, false)
 
     # GUI-via-selfhost: tui/libui_ng wrap the emitted zig (already using the

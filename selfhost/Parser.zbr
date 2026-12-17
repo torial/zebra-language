@@ -65,6 +65,17 @@ def cueMangle(cue_name: str, param_type_names: List(str)): str
         out = out + "_" + cueTypeSpelling(tn)
     return out
 
+# The inverse of cueMangle for a tool that wants the name the source wrote (`zbrop_plus_vec`
+# -> `plus`, `zbrop_plusassign_vec` -> `plusAssign`): the operator cue whose lowercased name
+# is the mangled prefix. A name that is no mangled cue comes back unchanged.
+def cueSourceName(built: str): str
+    for op in OP_CUE_NAMES.split("|")
+        if op != ""
+            var pre: str = "zbrop_" + op.lower()
+            if built == pre or built.startsWith(pre + "_")
+                return op
+    return built
+
 # The name a method declaration is BUILT under: its mangled name for an operator or index cue,
 # its own name otherwise. Resolver (duplicate members) and AstBuilder (the Decl) both call it,
 # so the two can never disagree about which declarations collide.

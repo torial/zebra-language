@@ -3784,7 +3784,31 @@ zebra --emit-zig file.zbr             # emit Zig source without running
 zebra --emit-exe=app file.zbr         # build once, keep the executable, do not run it
 zebra --turbo file.zbr                # strip contract checks (faster)
 zebra --gui-backend=libui_ng f.zbr    # GUI with native OS controls
+zebra --print-signatures file.zbr     # check, then print the functions' signatures as JSON
 ```
+
+`--print-signatures` is for tools that would otherwise scrape `def` lines. It checks
+exactly what `-c` checks, codegen's refusals included. A file `-c` refuses prints its
+diagnostics and no JSON (exit 1); one it accepts prints a single object:
+`{"zebra_signatures": 1, "file", "functions", "aliases", "not_listed"}`.
+
+- **`functions`:** each top-level `def` (`kind` `"fn"`), each class or struct method
+  (`"method"`, `"static"`), each `cue init` (`"init"`), and the methods of a mixin or an
+  `extend` (`"mixin"`, `"extend"`), and the functions of a namespace (`"namespace"`). Each
+  entry carries `name`, `owner`, `cue`, `line`, `type_params`, `owner_type_params` (a generic
+  class's, which its methods' types may name), `params` (`name`, `type`, `variadic`,
+  `default`), `returns`, `throws`, the `requires` / `ensures` / `invariants` counts,
+  `private`, `static` and `test`. An operator cue is listed under the name the source wrote
+  (`plus`), not the one it is built under.
+- **Types** are spelled as source spells them: `int?`, `List(str)`, `def(int): str`.
+- **`null` means unknown:** a missing annotation is `null`, and so is a line the compiler
+  did not record (a `cue init` or a type alias, today). It is never a guessed type or a 0.
+- **`not_listed`** names the declaration kinds PRESENT in this file that this version
+  leaves out (an interface, a `sig` type), so silence about them is not read as absence.
+- **Scope:** only the root file is listed, not the modules it `use`s.
+- **Alone:** combined with a flag or subcommand that picks another output (`--target`,
+  `--emit-zig`, `--emit-exe`, `test`, `diagnostics`, ...) it is refused by name, rather than
+  one of the two being ignored. Flags that shape the check (`--strict`, `--module-path`) stay.
 
 ### From the repository
 

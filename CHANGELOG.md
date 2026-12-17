@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **New: `zebra --print-signatures FILE`.** The compiler checks the file, then prints its
+  functions' signatures as JSON. That covers top-level `def`s, class and struct methods,
+  statics and inits, mixin, `extend` and namespace functions, and type aliases. Each entry
+  has its parameters, return type, `throws`, its own and its owner's type parameters and
+  contract counts, with types spelled as source spells them and an operator cue under the
+  name the source wrote. A missing annotation or an unrecorded line is `null`, never a
+  guess. The JSON is printed only where `-c` would succeed, so a file any front-end or
+  codegen check refuses prints its diagnostics and no JSON. Combined with a flag or
+  subcommand that picks another output (`--target v`, `diagnostics`, ...) it is refused by
+  name. `tools/edgegen.zbr`
+  now reads its functions from here instead of scanning `def` lines, so it also sees
+  signatures split over lines and plain aliases of value types (`type Age = int`). Methods
+  and inits are now listed as skipped where the text scan did not see them at all. Gated
+  by twelve `cli-surface` legs; the codegen-refusal leg was watched red on a first version
+  that printed after the checker. Writing the first leg found issue #89 (a parameter typed
+  as an alias of `int` cannot be an operand of `+`; not a regression).
 - **Changed: `tools/edgegen` is written in Zebra.** `tools/edgegen.zbr` replaces
   `tools/edgegen.py`. Run it as `bash tools/edgegen.sh FILE.zbr`; the wrapper pins zig and
   builds the tool once into `$ZBR_TMP/edgegen-tool`. The flags, case lists, control fixture,

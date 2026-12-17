@@ -14,7 +14,7 @@ named in the tool's header; what it cannot see is listed there too.
 
 `cue init` `cue toString` `cue equals` `cue hash` `cue compare` `cue iter` `cue next` `cue begin` `cue end` `cue plus` `cue minus` `cue times` `cue div` `cue rem` `cue negate` `cue rplus` `cue rminus` `cue rtimes` `cue rdiv` `cue rrem` `cue plusAssign` `cue minusAssign` `cue timesAssign` `cue divAssign` `cue remAssign` `cue at` `cue set`
 
-## Command forms (51)
+## Command forms (52)
 
 - `zebra <source.zbr>`
 - `zebra repl`
@@ -53,6 +53,7 @@ named in the tool's header; what it cannot see is listed there too.
 - `zebra --warn-non-exhaustive <source.zbr>`
 - `zebra --warnings-as-errors <source.zbr>`
 - `zebra -c --strict <source.zbr>`
+- `zebra --print-signatures <source.zbr>`
 - `zebra --allow-inference-guess <f.zbr>`
 - `zebra --gui-backend=BACKEND <source.zbr>`
 - `zebra --keep-temp <source.zbr>`
@@ -68,9 +69,9 @@ named in the tool's header; what it cannot see is listed there too.
 - `zebra fmt --print <file.zbr>`
 - `zebra up`
 
-## Flags (39)
+## Flags (40)
 
-`--allow-inference-guess` `--also` `--build-file` `--census` `--check` `--check-full` `--coverage` `--cpu` `--dump-map` `--dump-transform` `--emit-exe` `--emit-zig` `--gc` `--gui-backend` `--keep-temp` `--list` `--list-targets` `--module-path` `--no-gc` `--only` `--out` `--output-dir` `--partial` `--print` `--release` `--scaffold-only` `--shared` `--single-threaded` `--source-root` `--strict` `--tag` `--target` `--to` `--turbo` `--version` `--warn-non-exhaustive` `--warnings-as-errors` `-c` `-h`
+`--allow-inference-guess` `--also` `--build-file` `--census` `--check` `--check-full` `--coverage` `--cpu` `--dump-map` `--dump-transform` `--emit-exe` `--emit-zig` `--gc` `--gui-backend` `--keep-temp` `--list` `--list-targets` `--module-path` `--no-gc` `--only` `--out` `--output-dir` `--partial` `--print` `--print-signatures` `--release` `--scaffold-only` `--shared` `--single-threaded` `--source-root` `--strict` `--tag` `--target` `--to` `--turbo` `--version` `--warn-non-exhaustive` `--warnings-as-errors` `-c` `-h`
 
 ## Generic constructors (7)
 
