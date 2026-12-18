@@ -1411,159 +1411,184 @@ pub const _zbr_ty_Resolver = struct {
                 const a = _ptr_a.*;
 // zbr:selfhost/Resolver.zbr:792
                 for (a.target.items) |expr| {
-// zbr:selfhost/Resolver.zbr:793
+// zbr:selfhost/Resolver.zbr:795
+                    if (_zbr_val(expr) == .expr_tuple_lit) {
+                        const a_tl_ptr = expr.expr_tuple_lit;
+                        const a_tl = a_tl_ptr.*;
+// zbr:selfhost/Resolver.zbr:796
+                        for (a_tl.elems.items) |te| {
+// zbr:selfhost/Resolver.zbr:797
+                            if (_zbr_val(te) == .expr_id) {
+                                const te_id_ptr = te.expr_id;
+                                const te_id = te_id_ptr.*;
+// zbr:selfhost/Resolver.zbr:798
+                                if (std.mem.eql(u8, te_id.name, "_")) {
+                                    continue;
+                                }
+// zbr:selfhost/Resolver.zbr:800
+                                (try self.resolveExpr(te));
+// zbr:selfhost/Resolver.zbr:801
+                                self.noteWrite(te_id.name, a.line, a.col);
+                            } else {
+// zbr:selfhost/Resolver.zbr:803
+                                (try self.resolveExpr(te));
+                            }
+                        }
+                        continue;
+                    }
+// zbr:selfhost/Resolver.zbr:805
                     (try self.resolveExpr(expr));
-// zbr:selfhost/Resolver.zbr:794
+// zbr:selfhost/Resolver.zbr:806
                     if (_zbr_val(expr) == .expr_id) {
                         const a_id_ptr = expr.expr_id;
                         const a_id = a_id_ptr.*;
-// zbr:selfhost/Resolver.zbr:795
+// zbr:selfhost/Resolver.zbr:807
                         self.noteWrite(a_id.name, a.line, a.col);
                     }
                 }
-// zbr:selfhost/Resolver.zbr:796
+// zbr:selfhost/Resolver.zbr:808
                 for (a.value.items) |expr| {
-// zbr:selfhost/Resolver.zbr:797
+// zbr:selfhost/Resolver.zbr:809
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_assert => |_ptr_a| {
                 const a = _ptr_a.*;
-// zbr:selfhost/Resolver.zbr:799
+// zbr:selfhost/Resolver.zbr:811
                 for (a.cond.items) |expr| {
-// zbr:selfhost/Resolver.zbr:800
+// zbr:selfhost/Resolver.zbr:812
                     (try self.resolveExpr(expr));
                 }
-// zbr:selfhost/Resolver.zbr:801
+// zbr:selfhost/Resolver.zbr:813
                 for (a.message.items) |expr| {
-// zbr:selfhost/Resolver.zbr:802
+// zbr:selfhost/Resolver.zbr:814
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_raise => |_ptr_r| {
                 const r = _ptr_r.*;
-// zbr:selfhost/Resolver.zbr:804
+// zbr:selfhost/Resolver.zbr:816
                 for (r.message.items) |expr| {
-// zbr:selfhost/Resolver.zbr:805
+// zbr:selfhost/Resolver.zbr:817
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_try_catch => |_ptr_tc| {
                 const tc = _ptr_tc.*;
-// zbr:selfhost/Resolver.zbr:807
+// zbr:selfhost/Resolver.zbr:819
                 (try self.resolveBlock(tc.body_stmts));
-// zbr:selfhost/Resolver.zbr:808
+// zbr:selfhost/Resolver.zbr:820
                 const tc_saved = _zbr_copy(self.method_scope);
-// zbr:selfhost/Resolver.zbr:809
+// zbr:selfhost/Resolver.zbr:821
                 if (!std.mem.eql(u8, tc.catch_binding, "")) {
-// zbr:selfhost/Resolver.zbr:810
+// zbr:selfhost/Resolver.zbr:822
                     self.declare(tc.catch_binding, 4);
                 }
-// zbr:selfhost/Resolver.zbr:811
+// zbr:selfhost/Resolver.zbr:823
                 (try self.resolveStmts(tc.catch_stmts));
-// zbr:selfhost/Resolver.zbr:812
+// zbr:selfhost/Resolver.zbr:824
                 self.method_scope = tc_saved;
             },
             .stmt_branch => |_ptr_br| {
                 const br = _ptr_br.*;
-// zbr:selfhost/Resolver.zbr:814
+// zbr:selfhost/Resolver.zbr:826
                 for (br.subject.items) |expr| {
-// zbr:selfhost/Resolver.zbr:815
+// zbr:selfhost/Resolver.zbr:827
                     (try self.resolveExpr(expr));
                 }
-// zbr:selfhost/Resolver.zbr:816
+// zbr:selfhost/Resolver.zbr:828
                 for (br.arms.items) |arm| {
-// zbr:selfhost/Resolver.zbr:817
+// zbr:selfhost/Resolver.zbr:829
                     const arm_saved = _zbr_copy(self.method_scope);
-// zbr:selfhost/Resolver.zbr:818
+// zbr:selfhost/Resolver.zbr:830
                     if (!std.mem.eql(u8, arm.binding, "")) {
-// zbr:selfhost/Resolver.zbr:819
+// zbr:selfhost/Resolver.zbr:831
                         self.declare(arm.binding, 4);
                     }
-// zbr:selfhost/Resolver.zbr:820
+// zbr:selfhost/Resolver.zbr:832
                     (try self.resolveStmts(arm.stmts));
-// zbr:selfhost/Resolver.zbr:821
+// zbr:selfhost/Resolver.zbr:833
                     self.method_scope = arm_saved;
                 }
-// zbr:selfhost/Resolver.zbr:822
+// zbr:selfhost/Resolver.zbr:834
                 (try self.resolveBlock(br.else_stmts));
             },
             .stmt_with => |_ptr_wi| {
                 const wi = _ptr_wi.*;
-// zbr:selfhost/Resolver.zbr:825
+// zbr:selfhost/Resolver.zbr:837
                 for (wi.target.items) |expr| {
-// zbr:selfhost/Resolver.zbr:826
+// zbr:selfhost/Resolver.zbr:838
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_in => |_ptr_ins| {
                 const ins = _ptr_ins.*;
-// zbr:selfhost/Resolver.zbr:829
+// zbr:selfhost/Resolver.zbr:841
                 for (ins.expr.items) |expr| {
-// zbr:selfhost/Resolver.zbr:830
+// zbr:selfhost/Resolver.zbr:842
                     (try self.resolveExpr(expr));
                 }
-// zbr:selfhost/Resolver.zbr:831
+// zbr:selfhost/Resolver.zbr:843
                 (try self.resolveBlock(ins.stmts));
             },
             .stmt_allocate => |_ptr_al| {
                 const al = _ptr_al.*;
-// zbr:selfhost/Resolver.zbr:834
+// zbr:selfhost/Resolver.zbr:846
                 for (al.source.items) |expr| {
-// zbr:selfhost/Resolver.zbr:835
+// zbr:selfhost/Resolver.zbr:847
                     (try self.resolveExpr(expr));
                 }
-// zbr:selfhost/Resolver.zbr:836
+// zbr:selfhost/Resolver.zbr:848
                 (try self.resolveBlock(al.stmts));
             },
             .stmt_require => |rq| {
-// zbr:selfhost/Resolver.zbr:838
+// zbr:selfhost/Resolver.zbr:850
                 for (rq.items) |expr| {
-// zbr:selfhost/Resolver.zbr:839
+// zbr:selfhost/Resolver.zbr:851
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_ensure => |en| {
-// zbr:selfhost/Resolver.zbr:841
+// zbr:selfhost/Resolver.zbr:853
                 for (en.items) |expr| {
-// zbr:selfhost/Resolver.zbr:842
+// zbr:selfhost/Resolver.zbr:854
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_copy_out => |_ptr_co| {
                 const co = _ptr_co.*;
-// zbr:selfhost/Resolver.zbr:844
+// zbr:selfhost/Resolver.zbr:856
                 for (co.target.items) |expr| {
-// zbr:selfhost/Resolver.zbr:845
+// zbr:selfhost/Resolver.zbr:857
                     (try self.resolveExpr(expr));
-// zbr:selfhost/Resolver.zbr:846
+// zbr:selfhost/Resolver.zbr:858
                     if (co.deep) {
-// zbr:selfhost/Resolver.zbr:847
+// zbr:selfhost/Resolver.zbr:859
                         if (_zbr_val(expr) == .expr_id) {
                             const co_id_ptr = expr.expr_id;
                             const co_id = co_id_ptr.*;
-// zbr:selfhost/Resolver.zbr:848
+// zbr:selfhost/Resolver.zbr:860
                             self.noteWrite(co_id.name, co.line, co.col);
                         }
                     }
                 }
-// zbr:selfhost/Resolver.zbr:849
+// zbr:selfhost/Resolver.zbr:861
                 for (co.value.items) |expr| {
-// zbr:selfhost/Resolver.zbr:850
+// zbr:selfhost/Resolver.zbr:862
                     (try self.resolveExpr(expr));
                 }
             },
             .stmt_expr => |_ptr_inner| {
                 const inner = _ptr_inner.*;
-// zbr:selfhost/Resolver.zbr:852
+// zbr:selfhost/Resolver.zbr:864
                 (try self.resolveExpr(inner));
             },
             .stmt_print => |arg_nodes| {
-// zbr:selfhost/Resolver.zbr:854
+// zbr:selfhost/Resolver.zbr:866
                 const arg_list: _ZbrList(_zbr_ty_PNode) = arg_nodes;
-// zbr:selfhost/Resolver.zbr:855
+// zbr:selfhost/Resolver.zbr:867
                 for (arg_list.items) |an| {
-// zbr:selfhost/Resolver.zbr:856
+// zbr:selfhost/Resolver.zbr:868
                     (try self.resolveExpr(an));
                 }
             },
@@ -1582,195 +1607,195 @@ pub const _zbr_ty_Resolver = struct {
         }
     }
 
-    // zbr:selfhost/Resolver.zbr:876
+    // zbr:selfhost/Resolver.zbr:888
     pub fn resolveExpr(self: *_zbr_ty_Resolver, expr: _zbr_ty_PNode) anyerror!void {
         @setRuntimeSafety(true);
-// zbr:selfhost/Resolver.zbr:877
+// zbr:selfhost/Resolver.zbr:889
         switch (_zbr_val(expr)) {
             .expr_orelse => |_ptr_por| {
                 const por = _ptr_por.*;
-// zbr:selfhost/Resolver.zbr:879
+// zbr:selfhost/Resolver.zbr:891
                 for (por.expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:880
+// zbr:selfhost/Resolver.zbr:892
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:881
+// zbr:selfhost/Resolver.zbr:893
                 for (por.fallback.items) |e| {
-// zbr:selfhost/Resolver.zbr:882
+// zbr:selfhost/Resolver.zbr:894
                     (try self.resolveExpr(e));
                 }
             },
             .expr_catch => |_ptr_pca| {
                 const pca = _ptr_pca.*;
-// zbr:selfhost/Resolver.zbr:884
+// zbr:selfhost/Resolver.zbr:896
                 for (pca.expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:885
+// zbr:selfhost/Resolver.zbr:897
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:886
+// zbr:selfhost/Resolver.zbr:898
                 const pca_saved = _zbr_copy(self.method_scope);
-// zbr:selfhost/Resolver.zbr:887
+// zbr:selfhost/Resolver.zbr:899
                 if (!std.mem.eql(u8, pca.binding, "")) {
-// zbr:selfhost/Resolver.zbr:888
+// zbr:selfhost/Resolver.zbr:900
                     self.declare(pca.binding, 4);
                 }
-// zbr:selfhost/Resolver.zbr:889
+// zbr:selfhost/Resolver.zbr:901
                 for (pca.fallback.items) |e| {
-// zbr:selfhost/Resolver.zbr:890
+// zbr:selfhost/Resolver.zbr:902
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:891
+// zbr:selfhost/Resolver.zbr:903
                 self.method_scope = pca_saved;
             },
             .expr_chained_cmp => |_ptr_pcc| {
                 const pcc = _ptr_pcc.*;
-// zbr:selfhost/Resolver.zbr:893
+// zbr:selfhost/Resolver.zbr:905
                 for (pcc.operands.items) |e| {
-// zbr:selfhost/Resolver.zbr:894
+// zbr:selfhost/Resolver.zbr:906
                     (try self.resolveExpr(e));
                 }
             },
             .expr_pipeline => |_ptr_ppl| {
                 const ppl = _ptr_ppl.*;
-// zbr:selfhost/Resolver.zbr:896
+// zbr:selfhost/Resolver.zbr:908
                 for (ppl.lhs.items) |e| {
-// zbr:selfhost/Resolver.zbr:897
+// zbr:selfhost/Resolver.zbr:909
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:898
+// zbr:selfhost/Resolver.zbr:910
                 for (ppl.rhs.items) |e| {
-// zbr:selfhost/Resolver.zbr:899
+// zbr:selfhost/Resolver.zbr:911
                     (try self.resolvePipeRhs(e));
                 }
             },
             .expr_list_lit => |_ptr_pll| {
                 const pll = _ptr_pll.*;
-// zbr:selfhost/Resolver.zbr:901
+// zbr:selfhost/Resolver.zbr:913
                 for (pll.elems.items) |e| {
-// zbr:selfhost/Resolver.zbr:902
+// zbr:selfhost/Resolver.zbr:914
                     (try self.resolveExpr(e));
                 }
             },
             .expr_set_lit => |_ptr_psl| {
                 const psl = _ptr_psl.*;
-// zbr:selfhost/Resolver.zbr:904
+// zbr:selfhost/Resolver.zbr:916
                 for (psl.elems.items) |e| {
-// zbr:selfhost/Resolver.zbr:905
+// zbr:selfhost/Resolver.zbr:917
                     (try self.resolveExpr(e));
                 }
             },
             .expr_array_lit => |_ptr_pal| {
                 const pal = _ptr_pal.*;
-// zbr:selfhost/Resolver.zbr:907
+// zbr:selfhost/Resolver.zbr:919
                 for (pal.elems.items) |e| {
-// zbr:selfhost/Resolver.zbr:908
+// zbr:selfhost/Resolver.zbr:920
                     (try self.resolveExpr(e));
                 }
             },
             .expr_tuple_lit => |_ptr_ptl| {
                 const ptl = _ptr_ptl.*;
-// zbr:selfhost/Resolver.zbr:910
+// zbr:selfhost/Resolver.zbr:922
                 for (ptl.elems.items) |e| {
-// zbr:selfhost/Resolver.zbr:911
+// zbr:selfhost/Resolver.zbr:923
                     (try self.resolveExpr(e));
                 }
             },
             .expr_dict_lit => |_ptr_pdl| {
                 const pdl = _ptr_pdl.*;
-// zbr:selfhost/Resolver.zbr:913
+// zbr:selfhost/Resolver.zbr:925
                 for (pdl.keys.items) |e| {
-// zbr:selfhost/Resolver.zbr:914
+// zbr:selfhost/Resolver.zbr:926
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:915
+// zbr:selfhost/Resolver.zbr:927
                 for (pdl.values.items) |e| {
-// zbr:selfhost/Resolver.zbr:916
+// zbr:selfhost/Resolver.zbr:928
                     (try self.resolveExpr(e));
                 }
             },
             .expr_named_arg => |_ptr_pna| {
                 const pna = _ptr_pna.*;
-// zbr:selfhost/Resolver.zbr:918
+// zbr:selfhost/Resolver.zbr:930
                 for (pna.value.items) |e| {
-// zbr:selfhost/Resolver.zbr:919
+// zbr:selfhost/Resolver.zbr:931
                     (try self.resolveExpr(e));
                 }
             },
             .expr_lambda => |plm| {
-// zbr:selfhost/Resolver.zbr:921
+// zbr:selfhost/Resolver.zbr:933
                 const plm_saved = _zbr_copy(self.method_scope);
-// zbr:selfhost/Resolver.zbr:922
+// zbr:selfhost/Resolver.zbr:934
                 const plm_thread: bool = self.next_lambda_thread;
-// zbr:selfhost/Resolver.zbr:923
+// zbr:selfhost/Resolver.zbr:935
                 self.next_lambda_thread = false;
-// zbr:selfhost/Resolver.zbr:927
+// zbr:selfhost/Resolver.zbr:939
                 for (plm.captures.items) |lc| {
-// zbr:selfhost/Resolver.zbr:928
+// zbr:selfhost/Resolver.zbr:940
                     for (lc.init_expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:929
+// zbr:selfhost/Resolver.zbr:941
                         (try self.resolveExpr(e));
                     }
                 }
-// zbr:selfhost/Resolver.zbr:930
+// zbr:selfhost/Resolver.zbr:942
                 var plm_frame = _zbr_ty_LamFrame.init(plm.captures, plm_thread);
-// zbr:selfhost/Resolver.zbr:931
+// zbr:selfhost/Resolver.zbr:943
                 self.lam_stack.append(_zbr_rt._allocator, plm_frame) catch @panic("OOM");
-// zbr:selfhost/Resolver.zbr:932
+// zbr:selfhost/Resolver.zbr:944
                 self.fn_lams.append(_zbr_rt._allocator, plm_frame) catch @panic("OOM");
-// zbr:selfhost/Resolver.zbr:933
+// zbr:selfhost/Resolver.zbr:945
                 for (plm.params.items) |lp| {
-// zbr:selfhost/Resolver.zbr:934
+// zbr:selfhost/Resolver.zbr:946
                     self.declare(lp.name, 3);
                 }
-// zbr:selfhost/Resolver.zbr:935
+// zbr:selfhost/Resolver.zbr:947
                 for (plm.captures.items) |lc| {
-// zbr:selfhost/Resolver.zbr:936
+// zbr:selfhost/Resolver.zbr:948
                     self.declare(lc.name, 4);
-// zbr:selfhost/Resolver.zbr:937
+// zbr:selfhost/Resolver.zbr:949
                     if (std.mem.eql(u8, lc.name, "_zbr_this")) {
-// zbr:selfhost/Resolver.zbr:938
+// zbr:selfhost/Resolver.zbr:950
                         plm_frame.this_line = (-1);
                     }
                 }
-// zbr:selfhost/Resolver.zbr:939
+// zbr:selfhost/Resolver.zbr:951
                 for (plm.body_expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:940
+// zbr:selfhost/Resolver.zbr:952
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:941
+// zbr:selfhost/Resolver.zbr:953
                 (try self.resolveStmts(plm.body_stmts));
-// zbr:selfhost/Resolver.zbr:942
+// zbr:selfhost/Resolver.zbr:954
                 _ = (try _zbr_list_pop(self.lam_stack));
-// zbr:selfhost/Resolver.zbr:943
+// zbr:selfhost/Resolver.zbr:955
                 self.method_scope = plm_saved;
-// zbr:selfhost/Resolver.zbr:947
+// zbr:selfhost/Resolver.zbr:959
                 var plm_this: i64 = 0;
-// zbr:selfhost/Resolver.zbr:948
+// zbr:selfhost/Resolver.zbr:960
                 if (_zebra_gt(plm_frame.this_line, 0)) {
-// zbr:selfhost/Resolver.zbr:949
+// zbr:selfhost/Resolver.zbr:961
                     plm_this = 1;
                 }
-// zbr:selfhost/Resolver.zbr:950
+// zbr:selfhost/Resolver.zbr:962
                 self.last_lambda_captures = ((@as(i64, @intCast(plm.captures.items.len)) + @as(i64, @intCast(plm_frame.implicit.items.len))) + plm_this);
             },
             .expr_id => |_ptr_id| {
                 const id = _ptr_id.*;
-// zbr:selfhost/Resolver.zbr:952
+// zbr:selfhost/Resolver.zbr:964
                 if ((self.dflt_later.contains(id.name) and (!self.method_scope.contains(id.name)))) {
-// zbr:selfhost/Resolver.zbr:954
+// zbr:selfhost/Resolver.zbr:966
                     self.errors.append(_zbr_rt._allocator, _zbr_ty_ResolveError.init(self.fmtErrAt(id.line, id.col, _str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", self.dflt_param, _zbr_rt._allocator), " names the parameter ", _zbr_rt._allocator), id.name, _zbr_rt._allocator), " of the same def, which is not declared before it: a default sees only the parameters before it, and never an outer name in a later one's place (move the parameter up, or pass the argument)", _zbr_rt._allocator)))) catch @panic("OOM");
                 } else {
-// zbr:selfhost/Resolver.zbr:955
+// zbr:selfhost/Resolver.zbr:967
                     if ((self.dflt_earlier.contains(id.name) and (!self.lambdaOwns(id.name)))) {
-// zbr:selfhost/Resolver.zbr:957
+// zbr:selfhost/Resolver.zbr:969
                         self.errors.append(_zbr_rt._allocator, _zbr_ty_ResolveError.init(self.fmtErrAt(id.line, id.col, _str_concat(_str_concat(_str_concat(_str_concat("the default of the parameter ", self.dflt_param, _zbr_rt._allocator), " names the parameter ", _zbr_rt._allocator), id.name, _zbr_rt._allocator), " of the same def: not yet supported (a default is written at the call, where a parameter has no name yet: until it is supported, pass the argument, or read the parameter in the body)", _zbr_rt._allocator)))) catch @panic("OOM");
                     } else {
-// zbr:selfhost/Resolver.zbr:958
+// zbr:selfhost/Resolver.zbr:970
                         if ((!self.isInScope(id.name))) {
-// zbr:selfhost/Resolver.zbr:959
+// zbr:selfhost/Resolver.zbr:971
                             self.errors.append(_zbr_rt._allocator, _zbr_ty_ResolveError.init(self.fmtErrAt(id.line, id.col, _str_concat(_str_concat("undefined name: '", id.name, _zbr_rt._allocator), "'", _zbr_rt._allocator)))) catch @panic("OOM");
                         } else {
-// zbr:selfhost/Resolver.zbr:961
+// zbr:selfhost/Resolver.zbr:973
                             self.noteCapture(id.name, id.line, id.col);
                         }
                     }
@@ -1778,148 +1803,148 @@ pub const _zbr_ty_Resolver = struct {
             },
             .expr_binary => |_ptr_b| {
                 const b = _ptr_b.*;
-// zbr:selfhost/Resolver.zbr:963
+// zbr:selfhost/Resolver.zbr:975
                 for (b.left.items) |e| {
-// zbr:selfhost/Resolver.zbr:964
+// zbr:selfhost/Resolver.zbr:976
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:965
+// zbr:selfhost/Resolver.zbr:977
                 for (b.right.items) |e| {
-// zbr:selfhost/Resolver.zbr:966
+// zbr:selfhost/Resolver.zbr:978
                     (try self.resolveExpr(e));
                 }
             },
             .expr_unary => |_ptr_u| {
                 const u = _ptr_u.*;
-// zbr:selfhost/Resolver.zbr:968
+// zbr:selfhost/Resolver.zbr:980
                 for (u.operand.items) |e| {
-// zbr:selfhost/Resolver.zbr:969
+// zbr:selfhost/Resolver.zbr:981
                     (try self.resolveExpr(e));
                 }
             },
             .expr_call => |_ptr_c| {
                 const c = _ptr_c.*;
-// zbr:selfhost/Resolver.zbr:971
+// zbr:selfhost/Resolver.zbr:983
                 if ((!std.mem.eql(u8, self.dflt_fn, "") and !std.mem.eql(u8, self.dflt_param, ""))) {
-// zbr:selfhost/Resolver.zbr:972
+// zbr:selfhost/Resolver.zbr:984
                     self.noteDefaultEdge(c);
                 }
-// zbr:selfhost/Resolver.zbr:973
+// zbr:selfhost/Resolver.zbr:985
                 for (c.callee.items) |e| {
-// zbr:selfhost/Resolver.zbr:974
+// zbr:selfhost/Resolver.zbr:986
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:978
+// zbr:selfhost/Resolver.zbr:990
                 var generic_ctor: bool = false;
-// zbr:selfhost/Resolver.zbr:979
+// zbr:selfhost/Resolver.zbr:991
                 for (c.callee.items) |ce| {
-// zbr:selfhost/Resolver.zbr:980
+// zbr:selfhost/Resolver.zbr:992
                     if (_zbr_val(ce) == .expr_id) {
                         const cid_ptr = ce.expr_id;
                         const cid = cid_ptr.*;
-// zbr:selfhost/Resolver.zbr:981
+// zbr:selfhost/Resolver.zbr:993
                         if ((((((std.mem.eql(u8, cid.name, "List") or std.mem.eql(u8, cid.name, "HashMap")) or std.mem.eql(u8, cid.name, "Set")) or std.mem.eql(u8, cid.name, "Atomic")) or std.mem.eql(u8, cid.name, "Chan")) or std.mem.eql(u8, cid.name, "ObjectPool"))) {
-// zbr:selfhost/Resolver.zbr:982
+// zbr:selfhost/Resolver.zbr:994
                             generic_ctor = true;
                         }
                     }
                 }
-// zbr:selfhost/Resolver.zbr:985
+// zbr:selfhost/Resolver.zbr:997
                 var go_call: bool = false;
-// zbr:selfhost/Resolver.zbr:986
+// zbr:selfhost/Resolver.zbr:998
                 for (c.callee.items) |ce2| {
-// zbr:selfhost/Resolver.zbr:987
+// zbr:selfhost/Resolver.zbr:999
                     if (_zbr_val(ce2) == .expr_member) {
                         const gm_ptr = ce2.expr_member;
                         const gm = gm_ptr.*;
-// zbr:selfhost/Resolver.zbr:988
+// zbr:selfhost/Resolver.zbr:1000
                         if ((std.mem.eql(u8, gm.member, "go") and (@as(i64, @intCast(gm.base.items.len)) == 1))) {
-// zbr:selfhost/Resolver.zbr:989
+// zbr:selfhost/Resolver.zbr:1001
                             if (_zbr_val(_zbr_at(gm.base.items, 0)) == .expr_id) {
                                 const gid_ptr = _zbr_at(gm.base.items, 0).expr_id;
                                 const gid = gid_ptr.*;
-// zbr:selfhost/Resolver.zbr:990
+// zbr:selfhost/Resolver.zbr:1002
                                 go_call = std.mem.eql(u8, gid.name, "sys");
                             }
                         }
                     }
                 }
-// zbr:selfhost/Resolver.zbr:991
+// zbr:selfhost/Resolver.zbr:1003
                 for (c.args.items) |e| {
-// zbr:selfhost/Resolver.zbr:992
+// zbr:selfhost/Resolver.zbr:1004
                     var skip_e: bool = false;
-// zbr:selfhost/Resolver.zbr:993
+// zbr:selfhost/Resolver.zbr:1005
                     if (generic_ctor) {
-// zbr:selfhost/Resolver.zbr:994
+// zbr:selfhost/Resolver.zbr:1006
                         if (_zbr_val(e) == .expr_id) {
                             const aid_ptr = e.expr_id;
                             const aid = aid_ptr.*;
-// zbr:selfhost/Resolver.zbr:995
+// zbr:selfhost/Resolver.zbr:1007
                             if (_zbr_fn_isBuiltinTypeName(aid.name)) {
-// zbr:selfhost/Resolver.zbr:996
+// zbr:selfhost/Resolver.zbr:1008
                                 skip_e = true;
                             }
                         }
                     }
-// zbr:selfhost/Resolver.zbr:997
+// zbr:selfhost/Resolver.zbr:1009
                     if ((!skip_e)) {
-// zbr:selfhost/Resolver.zbr:998
+// zbr:selfhost/Resolver.zbr:1010
                         if ((go_call and (_zbr_val(e) == .expr_lambda))) {
-// zbr:selfhost/Resolver.zbr:999
+// zbr:selfhost/Resolver.zbr:1011
                             self.next_lambda_thread = true;
                         }
-// zbr:selfhost/Resolver.zbr:1000
+// zbr:selfhost/Resolver.zbr:1012
                         (try self.resolveExpr(e));
                     }
                 }
             },
             .expr_index => |_ptr_ix| {
                 const ix = _ptr_ix.*;
-// zbr:selfhost/Resolver.zbr:1002
+// zbr:selfhost/Resolver.zbr:1014
                 for (ix.object.items) |e| {
-// zbr:selfhost/Resolver.zbr:1003
+// zbr:selfhost/Resolver.zbr:1015
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1004
+// zbr:selfhost/Resolver.zbr:1016
                 for (ix.index.items) |e| {
-// zbr:selfhost/Resolver.zbr:1005
+// zbr:selfhost/Resolver.zbr:1017
                     (try self.resolveExpr(e));
                 }
             },
             .expr_slice => |_ptr_sl| {
                 const sl = _ptr_sl.*;
-// zbr:selfhost/Resolver.zbr:1007
+// zbr:selfhost/Resolver.zbr:1019
                 for (sl.object.items) |e| {
-// zbr:selfhost/Resolver.zbr:1008
+// zbr:selfhost/Resolver.zbr:1020
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1009
+// zbr:selfhost/Resolver.zbr:1021
                 for (sl.start.items) |e| {
-// zbr:selfhost/Resolver.zbr:1010
+// zbr:selfhost/Resolver.zbr:1022
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1011
+// zbr:selfhost/Resolver.zbr:1023
                 for (sl.stop_.items) |e| {
-// zbr:selfhost/Resolver.zbr:1012
+// zbr:selfhost/Resolver.zbr:1024
                     (try self.resolveExpr(e));
                 }
             },
             .expr_member => |_ptr_m| {
                 const m = _ptr_m.*;
-// zbr:selfhost/Resolver.zbr:1014
+// zbr:selfhost/Resolver.zbr:1026
                 for (m.base.items) |e| {
-// zbr:selfhost/Resolver.zbr:1015
+// zbr:selfhost/Resolver.zbr:1027
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1016
+// zbr:selfhost/Resolver.zbr:1028
                 if ((@as(i64, @intCast(m.base.items.len)) == 0)) {
-// zbr:selfhost/Resolver.zbr:1017
+// zbr:selfhost/Resolver.zbr:1029
                     self.noteThis(m.line, m.col);
                 }
             },
             .expr_this => |_ptr_pthis| {
                 const pthis = _ptr_pthis.*;
-// zbr:selfhost/Resolver.zbr:1019
+// zbr:selfhost/Resolver.zbr:1031
                 self.noteThis(pthis.line, pthis.col);
             },
             .expr_try => {
@@ -1930,56 +1955,56 @@ pub const _zbr_ty_Resolver = struct {
             },
             .expr_except => |_ptr_ex| {
                 const ex = _ptr_ex.*;
-// zbr:selfhost/Resolver.zbr:1028
+// zbr:selfhost/Resolver.zbr:1040
                 for (ex.base.items) |e| {
-// zbr:selfhost/Resolver.zbr:1029
+// zbr:selfhost/Resolver.zbr:1041
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1030
+// zbr:selfhost/Resolver.zbr:1042
                 for (ex.fields.items) |f| {
-// zbr:selfhost/Resolver.zbr:1031
+// zbr:selfhost/Resolver.zbr:1043
                     for (f.value.items) |v| {
-// zbr:selfhost/Resolver.zbr:1032
+// zbr:selfhost/Resolver.zbr:1044
                         (try self.resolveExpr(v));
                     }
                 }
             },
             .expr_string_interp => |_ptr_si| {
                 const si = _ptr_si.*;
-// zbr:selfhost/Resolver.zbr:1034
+// zbr:selfhost/Resolver.zbr:1046
                 for (si.parts.items) |part| {
-// zbr:selfhost/Resolver.zbr:1035
+// zbr:selfhost/Resolver.zbr:1047
                     (try self.resolveExpr(part));
                 }
             },
             .expr_opt_chain => |_ptr_poc| {
                 const poc = _ptr_poc.*;
-// zbr:selfhost/Resolver.zbr:1037
+// zbr:selfhost/Resolver.zbr:1049
                 for (poc.base.items) |e| {
-// zbr:selfhost/Resolver.zbr:1038
+// zbr:selfhost/Resolver.zbr:1050
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1039
+// zbr:selfhost/Resolver.zbr:1051
                 for (poc.args.items) |e| {
-// zbr:selfhost/Resolver.zbr:1040
+// zbr:selfhost/Resolver.zbr:1052
                     (try self.resolveExpr(e));
                 }
             },
             .expr_if_expr => |_ptr_pie| {
                 const pie = _ptr_pie.*;
-// zbr:selfhost/Resolver.zbr:1042
+// zbr:selfhost/Resolver.zbr:1054
                 for (pie.cond.items) |e| {
-// zbr:selfhost/Resolver.zbr:1043
+// zbr:selfhost/Resolver.zbr:1055
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1044
+// zbr:selfhost/Resolver.zbr:1056
                 for (pie.then_expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:1045
+// zbr:selfhost/Resolver.zbr:1057
                     (try self.resolveExpr(e));
                 }
-// zbr:selfhost/Resolver.zbr:1046
+// zbr:selfhost/Resolver.zbr:1058
                 for (pie.else_expr.items) |e| {
-// zbr:selfhost/Resolver.zbr:1047
+// zbr:selfhost/Resolver.zbr:1059
                     (try self.resolveExpr(e));
                 }
             },
@@ -1989,184 +2014,184 @@ pub const _zbr_ty_Resolver = struct {
         }
     }
 
-    // zbr:selfhost/Resolver.zbr:1054
+    // zbr:selfhost/Resolver.zbr:1066
     pub fn isInScope(self: *_zbr_ty_Resolver, name: []const u8) bool {
         @setRuntimeSafety(true);
-// zbr:selfhost/Resolver.zbr:1055
+// zbr:selfhost/Resolver.zbr:1067
         if (self.method_scope.contains(name)) {
-// zbr:selfhost/Resolver.zbr:1056
+// zbr:selfhost/Resolver.zbr:1068
             return true;
         }
-// zbr:selfhost/Resolver.zbr:1057
-        if (self.class_scope.contains(name)) {
-// zbr:selfhost/Resolver.zbr:1058
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1059
-        if (self.ns_scope.contains(name)) {
-// zbr:selfhost/Resolver.zbr:1060
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1061
-        if (self.module_scope.contains(name)) {
-// zbr:selfhost/Resolver.zbr:1062
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1063
-        if (self.isBuiltin(name)) {
-// zbr:selfhost/Resolver.zbr:1064
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1065
-        return false;
-    }
-
-    // zbr:selfhost/Resolver.zbr:1067
-    pub fn isBuiltin(self: *_zbr_ty_Resolver, name: []const u8) bool {
-        @setRuntimeSafety(true);
 // zbr:selfhost/Resolver.zbr:1069
-        if ((((std.mem.eql(u8, name, "int") or std.mem.eql(u8, name, "str")) or std.mem.eql(u8, name, "bool")) or std.mem.eql(u8, name, "float"))) {
+        if (self.class_scope.contains(name)) {
 // zbr:selfhost/Resolver.zbr:1070
             return true;
         }
+// zbr:selfhost/Resolver.zbr:1071
+        if (self.ns_scope.contains(name)) {
+// zbr:selfhost/Resolver.zbr:1072
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1073
+        if (self.module_scope.contains(name)) {
+// zbr:selfhost/Resolver.zbr:1074
+            return true;
+        }
 // zbr:selfhost/Resolver.zbr:1075
-        if ((std.mem.eql(u8, name, "char") or std.mem.eql(u8, name, "uint"))) {
+        if (self.isBuiltin(name)) {
 // zbr:selfhost/Resolver.zbr:1076
             return true;
         }
-// zbr:selfhost/Resolver.zbr:1081
-        if ((((std.mem.eql(u8, name, "int8") or std.mem.eql(u8, name, "int16")) or std.mem.eql(u8, name, "int32")) or std.mem.eql(u8, name, "int64"))) {
-// zbr:selfhost/Resolver.zbr:1082
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1083
-        if ((((std.mem.eql(u8, name, "uint8") or std.mem.eql(u8, name, "uint16")) or std.mem.eql(u8, name, "uint32")) or std.mem.eql(u8, name, "uint64"))) {
-// zbr:selfhost/Resolver.zbr:1084
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1085
-        if (((std.mem.eql(u8, name, "float16") or std.mem.eql(u8, name, "float32")) or std.mem.eql(u8, name, "float64"))) {
-// zbr:selfhost/Resolver.zbr:1086
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1087
-        if (((std.mem.eql(u8, name, "f16") or std.mem.eql(u8, name, "f32")) or std.mem.eql(u8, name, "f64"))) {
-// zbr:selfhost/Resolver.zbr:1088
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1089
-        if (((std.mem.eql(u8, name, "nil") or std.mem.eql(u8, name, "true")) or std.mem.eql(u8, name, "false"))) {
-// zbr:selfhost/Resolver.zbr:1090
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1091
-        if (((std.mem.eql(u8, name, "this") or std.mem.eql(u8, name, "print")) or std.mem.eql(u8, name, "assert"))) {
-// zbr:selfhost/Resolver.zbr:1092
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1094
-        if ((((std.mem.eql(u8, name, "List") or std.mem.eql(u8, name, "HashMap")) or std.mem.eql(u8, name, "StringBuilder")) or std.mem.eql(u8, name, "Chan"))) {
-// zbr:selfhost/Resolver.zbr:1095
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1096
-        if ((((std.mem.eql(u8, name, "Atomic") or std.mem.eql(u8, name, "ThreadPool")) or std.mem.eql(u8, name, "ObjectPool")) or std.mem.eql(u8, name, "Set"))) {
-// zbr:selfhost/Resolver.zbr:1097
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1098
-        if (std.mem.eql(u8, name, "DynLib")) {
-// zbr:selfhost/Resolver.zbr:1099
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1105
-        if (_zbr_fn_isStdlibNs(name)) {
-// zbr:selfhost/Resolver.zbr:1106
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1110
-        if (((std.mem.eql(u8, name, "WsConn") or std.mem.eql(u8, name, "CsvWriter")) or std.mem.eql(u8, name, "Calendar"))) {
-// zbr:selfhost/Resolver.zbr:1111
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1116
-        if (std.mem.eql(u8, name, "CodeEditor")) {
-// zbr:selfhost/Resolver.zbr:1117
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1118
-        if (((std.mem.eql(u8, name, "SqliteDb") or std.mem.eql(u8, name, "SqliteRow")) or std.mem.eql(u8, name, "Base64"))) {
-// zbr:selfhost/Resolver.zbr:1119
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1120
-        if ((std.mem.eql(u8, name, "Allocator") or std.mem.eql(u8, name, "Arena"))) {
-// zbr:selfhost/Resolver.zbr:1121
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1122
-        if (((std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "FixedBuffer")) or std.mem.eql(u8, name, "StackFallback"))) {
-// zbr:selfhost/Resolver.zbr:1123
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1124
-        if (((std.mem.eql(u8, name, "Page") or std.mem.eql(u8, name, "Smp")) or std.mem.eql(u8, name, "C"))) {
-// zbr:selfhost/Resolver.zbr:1125
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1126
-        if (self.isSimdName(name)) {
-// zbr:selfhost/Resolver.zbr:1127
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1128
+// zbr:selfhost/Resolver.zbr:1077
         return false;
     }
 
-    // zbr:selfhost/Resolver.zbr:1130
+    // zbr:selfhost/Resolver.zbr:1079
+    pub fn isBuiltin(self: *_zbr_ty_Resolver, name: []const u8) bool {
+        @setRuntimeSafety(true);
+// zbr:selfhost/Resolver.zbr:1081
+        if ((((std.mem.eql(u8, name, "int") or std.mem.eql(u8, name, "str")) or std.mem.eql(u8, name, "bool")) or std.mem.eql(u8, name, "float"))) {
+// zbr:selfhost/Resolver.zbr:1082
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1087
+        if ((std.mem.eql(u8, name, "char") or std.mem.eql(u8, name, "uint"))) {
+// zbr:selfhost/Resolver.zbr:1088
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1093
+        if ((((std.mem.eql(u8, name, "int8") or std.mem.eql(u8, name, "int16")) or std.mem.eql(u8, name, "int32")) or std.mem.eql(u8, name, "int64"))) {
+// zbr:selfhost/Resolver.zbr:1094
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1095
+        if ((((std.mem.eql(u8, name, "uint8") or std.mem.eql(u8, name, "uint16")) or std.mem.eql(u8, name, "uint32")) or std.mem.eql(u8, name, "uint64"))) {
+// zbr:selfhost/Resolver.zbr:1096
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1097
+        if (((std.mem.eql(u8, name, "float16") or std.mem.eql(u8, name, "float32")) or std.mem.eql(u8, name, "float64"))) {
+// zbr:selfhost/Resolver.zbr:1098
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1099
+        if (((std.mem.eql(u8, name, "f16") or std.mem.eql(u8, name, "f32")) or std.mem.eql(u8, name, "f64"))) {
+// zbr:selfhost/Resolver.zbr:1100
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1101
+        if (((std.mem.eql(u8, name, "nil") or std.mem.eql(u8, name, "true")) or std.mem.eql(u8, name, "false"))) {
+// zbr:selfhost/Resolver.zbr:1102
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1103
+        if (((std.mem.eql(u8, name, "this") or std.mem.eql(u8, name, "print")) or std.mem.eql(u8, name, "assert"))) {
+// zbr:selfhost/Resolver.zbr:1104
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1106
+        if ((((std.mem.eql(u8, name, "List") or std.mem.eql(u8, name, "HashMap")) or std.mem.eql(u8, name, "StringBuilder")) or std.mem.eql(u8, name, "Chan"))) {
+// zbr:selfhost/Resolver.zbr:1107
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1108
+        if ((((std.mem.eql(u8, name, "Atomic") or std.mem.eql(u8, name, "ThreadPool")) or std.mem.eql(u8, name, "ObjectPool")) or std.mem.eql(u8, name, "Set"))) {
+// zbr:selfhost/Resolver.zbr:1109
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1110
+        if (std.mem.eql(u8, name, "DynLib")) {
+// zbr:selfhost/Resolver.zbr:1111
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1117
+        if (_zbr_fn_isStdlibNs(name)) {
+// zbr:selfhost/Resolver.zbr:1118
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1122
+        if (((std.mem.eql(u8, name, "WsConn") or std.mem.eql(u8, name, "CsvWriter")) or std.mem.eql(u8, name, "Calendar"))) {
+// zbr:selfhost/Resolver.zbr:1123
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1128
+        if (std.mem.eql(u8, name, "CodeEditor")) {
+// zbr:selfhost/Resolver.zbr:1129
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1130
+        if (((std.mem.eql(u8, name, "SqliteDb") or std.mem.eql(u8, name, "SqliteRow")) or std.mem.eql(u8, name, "Base64"))) {
+// zbr:selfhost/Resolver.zbr:1131
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1132
+        if ((std.mem.eql(u8, name, "Allocator") or std.mem.eql(u8, name, "Arena"))) {
+// zbr:selfhost/Resolver.zbr:1133
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1134
+        if (((std.mem.eql(u8, name, "Debug") or std.mem.eql(u8, name, "FixedBuffer")) or std.mem.eql(u8, name, "StackFallback"))) {
+// zbr:selfhost/Resolver.zbr:1135
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1136
+        if (((std.mem.eql(u8, name, "Page") or std.mem.eql(u8, name, "Smp")) or std.mem.eql(u8, name, "C"))) {
+// zbr:selfhost/Resolver.zbr:1137
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1138
+        if (self.isSimdName(name)) {
+// zbr:selfhost/Resolver.zbr:1139
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1140
+        return false;
+    }
+
+    // zbr:selfhost/Resolver.zbr:1142
     pub fn isSimdName(self: *_zbr_ty_Resolver, name: []const u8) bool {
         @setRuntimeSafety(true);
         _ = self;
-// zbr:selfhost/Resolver.zbr:1132
-        if ((!(std.mem.indexOf(u8, name, "x") != null))) {
-// zbr:selfhost/Resolver.zbr:1133
-            return false;
-        }
-// zbr:selfhost/Resolver.zbr:1134
-        const parts: _ZbrList([]const u8) = blk092_5: { var _ll_5: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_5 = std.mem.splitSequence(u8, name, "x"); while (_split_iter_5.next()) |_se_5| { _ll_5.append(_zbr_rt._allocator, _se_5) catch @panic("OOM"); } break :blk092_5 _ll_5; };
-// zbr:selfhost/Resolver.zbr:1135
-        if ((@as(i64, @intCast(parts.items.len)) != 2)) {
-// zbr:selfhost/Resolver.zbr:1136
-            return false;
-        }
-// zbr:selfhost/Resolver.zbr:1137
-        if (std.mem.eql(u8, _zbr_at(parts.items, 1), "")) {
-// zbr:selfhost/Resolver.zbr:1138
-            return false;
-        }
-// zbr:selfhost/Resolver.zbr:1139
-        const prefix: []const u8 = _zbr_at(parts.items, 0);
-// zbr:selfhost/Resolver.zbr:1140
-        if (((std.mem.eql(u8, prefix, "f16") or std.mem.eql(u8, prefix, "f32")) or std.mem.eql(u8, prefix, "f64"))) {
-// zbr:selfhost/Resolver.zbr:1141
-            return true;
-        }
-// zbr:selfhost/Resolver.zbr:1142
-        if ((((std.mem.eql(u8, prefix, "i8") or std.mem.eql(u8, prefix, "i16")) or std.mem.eql(u8, prefix, "i32")) or std.mem.eql(u8, prefix, "i64"))) {
-// zbr:selfhost/Resolver.zbr:1143
-            return true;
-        }
 // zbr:selfhost/Resolver.zbr:1144
-        if ((((std.mem.eql(u8, prefix, "u8") or std.mem.eql(u8, prefix, "u16")) or std.mem.eql(u8, prefix, "u32")) or std.mem.eql(u8, prefix, "u64"))) {
+        if ((!(std.mem.indexOf(u8, name, "x") != null))) {
 // zbr:selfhost/Resolver.zbr:1145
-            return true;
+            return false;
         }
 // zbr:selfhost/Resolver.zbr:1146
-        if (std.mem.eql(u8, prefix, "bool")) {
+        const parts: _ZbrList([]const u8) = blk092_5: { var _ll_5: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_5 = std.mem.splitSequence(u8, name, "x"); while (_split_iter_5.next()) |_se_5| { _ll_5.append(_zbr_rt._allocator, _se_5) catch @panic("OOM"); } break :blk092_5 _ll_5; };
 // zbr:selfhost/Resolver.zbr:1147
+        if ((@as(i64, @intCast(parts.items.len)) != 2)) {
+// zbr:selfhost/Resolver.zbr:1148
+            return false;
+        }
+// zbr:selfhost/Resolver.zbr:1149
+        if (std.mem.eql(u8, _zbr_at(parts.items, 1), "")) {
+// zbr:selfhost/Resolver.zbr:1150
+            return false;
+        }
+// zbr:selfhost/Resolver.zbr:1151
+        const prefix: []const u8 = _zbr_at(parts.items, 0);
+// zbr:selfhost/Resolver.zbr:1152
+        if (((std.mem.eql(u8, prefix, "f16") or std.mem.eql(u8, prefix, "f32")) or std.mem.eql(u8, prefix, "f64"))) {
+// zbr:selfhost/Resolver.zbr:1153
             return true;
         }
-// zbr:selfhost/Resolver.zbr:1148
+// zbr:selfhost/Resolver.zbr:1154
+        if ((((std.mem.eql(u8, prefix, "i8") or std.mem.eql(u8, prefix, "i16")) or std.mem.eql(u8, prefix, "i32")) or std.mem.eql(u8, prefix, "i64"))) {
+// zbr:selfhost/Resolver.zbr:1155
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1156
+        if ((((std.mem.eql(u8, prefix, "u8") or std.mem.eql(u8, prefix, "u16")) or std.mem.eql(u8, prefix, "u32")) or std.mem.eql(u8, prefix, "u64"))) {
+// zbr:selfhost/Resolver.zbr:1157
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1158
+        if (std.mem.eql(u8, prefix, "bool")) {
+// zbr:selfhost/Resolver.zbr:1159
+            return true;
+        }
+// zbr:selfhost/Resolver.zbr:1160
         return false;
     }
 
@@ -2176,7 +2201,7 @@ const _reflect_Resolver_name: []const u8 = "Resolver";
 const _reflect_Resolver_fields: []const []const u8 = &.{"module_scope", "class_scope", "method_scope", "mixin_methods", "ns_scope", "errors", "symbol_count", "file_name", "source", "lam_stack", "fn_lams", "fn_written_line", "fn_written_col", "fn_vars", "foldable", "next_lambda_thread", "last_lambda_captures", "this_kind", "member_lines", "top_lines", "dflt_later", "dflt_param", "dflt_earlier", "dflt_fn", "top_params", "dflt_edges", "dflt_srcs", "dflt_line", "dflt_col"};
 const _reflect_Resolver_field_types: []const []const u8 = &.{"HashMap(str, int)", "HashMap(str, int)", "HashMap(str, int)", "HashMap(str, List(str))", "HashMap(str, int)", "List(ResolveError)", "int", "str", "str", "List(LamFrame)", "List(LamFrame)", "HashMap(str, int)", "HashMap(str, int)", "HashMap(str, int)", "HashMap(str, int)", "bool", "int", "int", "HashMap(str, int)", "HashMap(str, int)", "HashMap(str, int)", "str", "HashMap(str, int)", "str", "HashMap(str, List(PParam))", "HashMap(str, List(str))", "List(str)", "HashMap(str, int)", "HashMap(str, int)"};
 
-// zbr:selfhost/Resolver.zbr:1152
+// zbr:selfhost/Resolver.zbr:1164
 pub fn main(_zinit: std.process.Init) void {
     @setRuntimeSafety(true);
     _zbr_rt._io = _zinit.io;
@@ -2186,7 +2211,7 @@ pub fn main(_zinit: std.process.Init) void {
     _zbr_rt._allocator = _prog_alloc();
     defer _zbr_rt._arena.deinit();
     _initModuleVars();
-// zbr:selfhost/Resolver.zbr:1153
+// zbr:selfhost/Resolver.zbr:1165
     _zbr_print("{s}\n", .{"resolver: loaded (run resolver_test.zbr to exercise)"});
 }
 

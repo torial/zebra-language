@@ -15948,8 +15948,21 @@ struct Generator
         w.emit(" = ")
         genExpr(d.init_expr)
         w.emit(";\n")
+        # `_` skips a value, as in `for a, _ in pairs`: it binds nothing (it reached Zig as
+        # `const _ = ...`, "'_' used as an identifier"). With every name `_`, the temporary
+        # itself is discarded, or Zig refuses it as an unused local.
+        var any_bound: bool = false
+        for dn0 in d.names
+            if dn0 != "_"
+                any_bound = true
+        if not any_bound
+            writeIndent()
+            w.emit("_ = " + tmp + ";\n")
         var i = 0
         while i < d.names.len
+            if d.names.at(i) == "_"
+                i += 1
+                continue
             writeIndent()
             # BUG-472: a destructured name the block later ASSIGNS is a `var` -- it was
             # always `const`, so `a += 10` reached Zig as "cannot assign to constant".

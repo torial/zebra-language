@@ -790,6 +790,18 @@ class Resolver
                 .resolveBlock(fnum.else_stmts)?
             on PNode.stmt_assign as a
                 for expr in a.target
+                    # GH-92: `a, b = ...` -- each target resolves (and a name is a write,
+                    # BUG-569) on its own; `_` is no name and is skipped.
+                    if expr is PNode.expr_tuple_lit as a_tl
+                        for te in a_tl.elems
+                            if te is PNode.expr_id as te_id
+                                if te_id.name == "_"
+                                    continue
+                                .resolveExpr(te)?
+                                .noteWrite(te_id.name, a.line, a.col)
+                            else
+                                .resolveExpr(te)?
+                        continue
                     .resolveExpr(expr)?
                     if expr is PNode.expr_id as a_id
                         .noteWrite(a_id.name, a.line, a.col)       # BUG-569

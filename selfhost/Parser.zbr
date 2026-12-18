@@ -3065,6 +3065,35 @@ class Parser
         const line = .peek().line
         const col = .peek().col
         const target_expr = .parseExpr()?
+        # `a, b = b, a + b`: several targets at once (Python's spelling).
+        if .textIs(",")
+            var targets = List(PNode)()
+            var tl = List(int)()
+            var tc = List(int)()
+            targets.add(target_expr)
+            tl.add(line)
+            tc.add(col)
+            while .textIs(",")
+                .advance()
+                tl.add(.peek().line)
+                tc.add(.peek().col)
+                targets.add(.parseExpr()?)
+            if not .textIs("=")
+                if .isEol() or .isEof() or .isDedent()
+                    raise .errorAtPos(line, col, "names separated by commas with no `=` after them: a comma list on the left is only an assignment's targets (`a, b = b, a`)")
+                raise .errorAt("several targets take a plain `=` only (`a, b = b, a`); `${.peek().text}` would need one value per target -- write one statement per target")
+            .advance()
+            return .parseMultiAssignValue(targets, tl, tc, line, col)?
+        # `(a, b) = (b, a + b)`: the same, spelled like `var (x, y) = ...`.
+        if target_expr is PNode.expr_tuple_lit as ttl
+            if .textIs("=")
+                .advance()
+                var tl2 = List(int)()
+                var tc2 = List(int)()
+                for _e in ttl.elems
+                    tl2.add(line)
+                    tc2.add(col)
+                return .parseMultiAssignValue(ttl.elems, tl2, tc2, line, col)?
         var op: str = ""
         if .textIs("=")
             op = "="
@@ -3116,6 +3145,8 @@ class Parser
             val.add(value_expr)
             return PNode.stmt_copy_out(PCopyOut(tgt, val, co_deep, line, col))
         if op != ""
+            if target_expr is PNode.expr_tuple_lit
+                raise .errorAtPos(line, col, "several targets take a plain `=` only (`(a, b) = (b, a)`); `${op}` would need one value per target -- write one statement per target")
             .advance()
             const value_expr = .parseExpr()?
             .skipEol()
@@ -3126,6 +3157,54 @@ class Parser
             return PNode.stmt_assign(PAssign(op, tgt, val, line, col))
         .skipEol()
         return PNode.stmt_expr(target_expr)
+
+    # The value side of `a, b = ...` / `(a, b) = ...`, after the `=`. The targets are checked
+    # here, where their positions are known: a name, a field or an element each, no name
+    # twice, nothing nested. The right side is `b, a + b` (made a tuple literal) or any one
+    # expression; when it is a literal its count must match. AstBuilder.buildMultiAssign
+    # lowers the statement: the whole right side is evaluated into hidden names first, then
+    # each target is assigned in order -- Python's rule, so `a, b = b, a` swaps.
+    def parseMultiAssignValue(targets: List(PNode), tl: List(int), tc: List(int), line: int, col: int): PNode throws
+        var seen = HashMap(str, bool)()
+        var real = 0
+        for i in 0..targets.len
+            var t = targets.at(i)
+            if t is PNode.expr_id as tid
+                if tid.name == "_"
+                    continue
+                if seen.contains(tid.name)
+                    raise .errorAtPos(tid.line, tid.col, "`${tid.name}` is assigned twice in one statement; each target may appear once")
+                seen.set(tid.name, true)
+                real = real + 1
+            else if t is PNode.expr_member
+                real = real + 1
+            else if t is PNode.expr_index
+                real = real + 1
+            else if t is PNode.expr_tuple_lit
+                raise .errorAtPos(tl.at(i), tc.at(i), "nested targets are not supported: name each target at one level (`a, b, c = ...`)")
+            else
+                raise .errorAtPos(tl.at(i), tc.at(i), "this cannot be assigned to: each target of `a, b = ...` is a name, a field (`p.x`) or an element (`xs[i]`)")
+        if real == 0
+            raise .errorAtPos(line, col, "every target is `_`, so nothing would be assigned")
+        const vl = .peek().line
+        const vc = .peek().col
+        var value = .parseExpr()?
+        if .textIs(",")
+            var elems = List(PNode)()
+            elems.add(value)
+            while .textIs(",")
+                .advance()
+                elems.add(.parseExpr()?)
+            value = PNode.expr_tuple_lit(PTupleLit(elems))
+        if value is PNode.expr_tuple_lit as vt
+            if vt.elems.len != targets.len
+                raise .errorAtPos(vl, vc, "the right side has ${vt.elems.len} values and the left names ${targets.len} targets")
+        .skipEol()
+        var tgt = List(PNode)()
+        tgt.add(PNode.expr_tuple_lit(PTupleLit(targets)))
+        var val = List(PNode)()
+        val.add(value)
+        return PNode.stmt_assign(PAssign("=", tgt, val, line, col))
 
     # -- Expressions -----------------------------------------------------------
     # Precedence (lowest - highest):

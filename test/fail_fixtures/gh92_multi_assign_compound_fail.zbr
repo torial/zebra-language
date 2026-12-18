@@ -1,0 +1,6 @@
+# GH-92: several targets take a plain `=` only.
+def main()
+    var a = 1
+    var b = 2
+    a, b += 1, 2
+    print(a + b)

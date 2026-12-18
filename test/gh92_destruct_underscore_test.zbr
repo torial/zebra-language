@@ -1,0 +1,9 @@
+# `_` in a tuple destructure skips a value; it reached Zig as `const _ = ...` before.
+def pair(): (int, str)
+    return (4, "four")
+
+def main()
+    var (n, _) = pair()
+    var (_, w) = pair()
+    var (_, _) = pair()
+    print("skip: ${n} ${w}")

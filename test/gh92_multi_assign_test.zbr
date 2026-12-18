@@ -1,0 +1,82 @@
+# GH-92: assigning several targets at once -- `a, b = b, a + b` and `(a, b) = (b, a + b)`.
+# The right side is evaluated in full before any target is assigned (Python's rule), so a
+# swap needs no temporary. Targets may be names, fields or list elements; `_` skips one.
+# Every value below was worked out by hand before the compiler ran it.
+
+class Point
+    var x: int = 0
+    var y: int = 0
+
+    def flip()
+        .x, .y = .y, .x
+
+def minmax(a: int, b: int): (int, int)
+    if a < b
+        return (a, b)
+    return (b, a)
+
+def fib(n: int): int
+    var a = 0
+    var b = 1
+    for i in 0..n
+        a, b = b, a + b
+    return a
+
+def main()
+    var out = List(str)()
+
+    # swap, bare and parenthesised
+    var a = 1
+    var b = 2
+    a, b = b, a
+    out.add("${a}${b}")                    # 21
+    (a, b) = (b, a)
+    out.add("${a}${b}")                    # 12
+
+    # the right side uses the OLD values of every target
+    out.add("${fib(10)}")                  # 55
+
+    # three targets, mixed types
+    var s = "x"
+    var n = 0
+    var f = 0.5
+    s, n, f = "y", 7, 1.5
+    out.add("${s}${n}${f}")                # y71.5
+
+    # from a call that returns a tuple
+    var lo = 0
+    var hi = 0
+    lo, hi = minmax(9, 4)
+    out.add("${lo}-${hi}")                 # 4-9
+
+    # `_` skips a value
+    var keep = 0
+    keep, _ = minmax(8, 3)
+    out.add("${keep}")                     # 3
+
+    # list elements: the classic swap
+    var xs = [10, 20, 30]
+    xs[0], xs[2] = xs[2], xs[0]
+    out.add("${xs[0]},${xs[1]},${xs[2]}")  # 30,20,10
+
+    # an element index is read AFTER the right side is evaluated
+    var i = 0
+    var ys = [5, 6]
+    i, ys[i] = 1, 9
+    out.add("${i}:${ys[0]},${ys[1]}")      # 1:5,9
+
+    # fields, through `.x` in a method and through a variable
+    var p = Point()
+    p.x, p.y = 3, 4
+    p.flip()
+    out.add("${p.x}${p.y}")                # 43
+
+    # inside a lambda's statement body
+    var g = def(q: int): int
+        var u = q
+        var v = 0
+        u, v = v, u
+        return v
+    out.add("${g(6)}")                     # 6
+
+    print("gh92: " + out.join(" "))

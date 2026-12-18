@@ -678,8 +678,41 @@ class ASTBuilder
     def buildStmts(nodes: List(PNode)): List(Stmt) throws
         var stmts: List(Stmt) = List(Stmt)()
         for pn in nodes
-            stmts.add(.buildStmt(pn)?)
+            if not .buildMultiAssign(pn, stmts)?
+                stmts.add(.buildStmt(pn)?)
         return stmts
+
+    # `a, b = b, a + b` / `(a, b) = (b, a + b)` arrives as `=` with a tuple-literal target
+    # (the parser has checked the targets). It is lowered to two statement kinds that exist:
+    #     var (_zbr_daL_C_0, _zbr_daL_C_1) = (b, a + b)    -- the right side, in full, first
+    #     a = _zbr_daL_C_0
+    #     b = _zbr_daL_C_1                                 -- then each target, in order
+    # so no walker, checker rule or backend needs a new arm, and an element target such as
+    # `xs[i]` is evaluated after the right side, as in Python. A `_` target assigns nothing.
+    # The hidden names are unique per statement (its line and column). A right side that is
+    # not a tuple literal -- a call returning a tuple -- is counted by the destructure's own
+    # check ("destructuring expects N names but tuple has M elements").
+    def buildMultiAssign(pn: PNode, out: List(Stmt)): bool throws
+        if pn is PNode.stmt_assign as pa
+            if pa.op != "="
+                return false
+            if pa.target.at(0) is PNode.expr_tuple_lit as tt
+                var sp = Span(pa.line, pa.col, pa.line, pa.col)
+                var names = List(str)()
+                for i in 0..tt.elems.len
+                    names.add("_zbr_da${pa.line}_${pa.col}_${i}")
+                const init_expr = .buildExpr(pa.value.at(0))?
+                out.add(Stmt.destruct(StmtDestruct(sp, names, init_expr, false)))
+                for i in 0..tt.elems.len
+                    var te = tt.elems.at(i)
+                    if te is PNode.expr_id as tid
+                        if tid.name == "_"
+                            continue
+                    const target_expr = .buildExpr(te)?
+                    const from_expr = Expr.ident(ExprIdent(sp, names.at(i)))
+                    out.add(Stmt.assign(StmtAssign(sp, target_expr, AssignOp.assign, from_expr, .nid())))
+                return true
+        return false
 
     # Rewrite `x = val` → `target.x = val` inside a `with target` block.
     # Non-assign / non-ident-targeted stmts pass through unchanged.
@@ -1481,9 +1514,7 @@ class ASTBuilder
             const bexpr = .buildExpr(pl.body_expr.at(0))?
             lbody = LambdaBody.expr_(bexpr)
         else
-            var stmts = List(Stmt)()
-            for ps in pl.body_stmts
-                stmts.add(.buildStmt(ps)?)
+            const stmts = .buildStmts(pl.body_stmts)?
             lbody = LambdaBody.stmts(stmts)
         var captures = List(DeclVar)()
         for cv in pl.captures

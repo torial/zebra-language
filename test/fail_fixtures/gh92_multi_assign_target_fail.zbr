@@ -1,0 +1,8 @@
+# GH-92: a call is not something to assign to.
+def one(): int
+    return 1
+
+def main()
+    var b = 2
+    one(), b = 1, 2
+    print(b)

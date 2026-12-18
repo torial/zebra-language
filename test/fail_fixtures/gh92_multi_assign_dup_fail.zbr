@@ -1,0 +1,5 @@
+# GH-92: one name assigned twice in one statement is refused (which value would win?).
+def main()
+    var a = 1
+    a, a = 1, 2
+    print(a)

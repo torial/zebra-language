@@ -5688,6 +5688,45 @@ def main()
     list have 3 fields and the loop names 2"), and so is naming more names than fields. `_` skips
     a field you do not need: `for a, b, _ in list`.
 
+### Several targets at once (GH-92)
+
+```zebra
+def fib(n: int): int
+    var a = 0
+    var b = 1
+    for i in 0..n
+        a, b = b, a + b        # Python's spelling
+    return a
+
+def main()
+    var xs = [10, 20, 30]
+    xs[0], xs[2] = xs[2], xs[0]
+    var lo = 0
+    var hi = 0
+    (lo, hi) = (hi, lo)        # the spelling of `var (x, y) = ...`
+    var n = 0
+    n, _ = (fib(10), 0)
+    print(n)                   # 55
+```
+
+- The whole right side is evaluated first, then each target is assigned in order, so
+  `a, b = b, a` swaps. An element target's index is read after the right side:
+  `i, ys[i] = 1, 9` sets `ys[1]`.
+- Targets are names, fields (`p.x`, `.x`) and elements (`xs[i]`). `_` skips a value.
+- The right side is a list of values (`b, a + b`), a tuple literal, or any expression of tuple
+  type, such as a call that returns `(int, int)`. A written-out list needs one value per target.
+- These are refused at `-c`, each naming the place:
+  - a name assigned twice;
+  - a nested target (`a, (b, c) = ...`);
+  - a compound operator (`a, b += 1, 2`);
+  - a target that is not a name, field or element;
+  - every target `_`.
+- `var (x, _) = f()` skips a value the same way (it reached Zig as `const _` before).
+- It is lowered to `var (t0, t1) = <right side>` with hidden names, then `a = t0`, `b = t1`, so
+  every rule for a plain `=` (`const`, parameters) applies to each target. One gap comes with it:
+  a plain `=` is not type-checked at `-c` yet (#95). A mismatched value builds as far as Zig,
+  which refuses it at the Zebra line.
+
 ### Zig mapping
 
 `(T1, T2)` maps to `struct { T1, T2 }` (Zig anonymous tuple struct).

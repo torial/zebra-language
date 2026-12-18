@@ -1,0 +1,6 @@
+# GH-92: names separated by commas, then nothing: not a statement.
+def main()
+    var a = 1
+    var b = 2
+    a, b
+    print(a + b)

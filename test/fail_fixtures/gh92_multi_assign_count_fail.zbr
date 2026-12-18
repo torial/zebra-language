@@ -1,0 +1,6 @@
+# GH-92: a written-out right side must have one value per target.
+def main()
+    var a = 1
+    var b = 2
+    a, b = 1, 2, 3
+    print(a + b)

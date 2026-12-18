@@ -1,0 +1,4 @@
+# GH-92: when every target is `_`, nothing is assigned -- refused rather than ignored.
+def main()
+    _, _ = 1, 2
+    print("unreached")

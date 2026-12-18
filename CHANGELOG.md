@@ -23,6 +23,36 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **New: several targets in one assignment (GH-92).** `a, b = b, a + b` (Python's spelling)
+  and `(a, b) = (b, a + b)` (the spelling of `var (x, y) = ...`).
+  - The whole right side is evaluated first, then each target is assigned in order, so
+    `a, b = b, a` swaps.
+  - Targets are names, fields and list elements, so `xs[i], xs[j] = xs[j], xs[i]` works.
+    `_` skips a value.
+  - The right side is a list of values, a tuple literal, or any expression of tuple type.
+  - Refused at `-c`, each at its line and column:
+    - a written-out right side whose count differs;
+    - a name assigned twice;
+    - a nested target;
+    - a compound operator;
+    - a target that is not a name, field or element;
+    - every target `_`;
+    - a comma list with no `=`.
+  - It was refused with "`,` follows a complete statement" before. `(a, b) = (b, a)` passed
+    `-c` and failed inside Zig.
+  - **How it is lowered:** AstBuilder turns it into a tuple destructure into hidden names,
+    then one plain `=` per target. No walker, checker rule or backend needed a new statement
+    kind.
+  - **The Resolver** resolves each target in the list, and notes each name as a write. A
+    lambda that writes a captured variable this way gets the shared cell BUG-569 gives a
+    plain `=`.
+  - **V route:** the destructure it lowers to is not in the V subset yet, so `--target v`
+    refuses it by name and writes nothing (as it already did for `var (x, y) = ...`).
+  - **Found on the way:**
+    - `var (x, _) = f()` reached Zig as `const _ = ...`. `_` now binds nothing in a
+      destructure.
+    - A plain `=` is not type-checked at `-c` (#95), so a mismatched multi-assign also
+      builds as far as Zig.
 - **`tools/edgegen` builds class, list, optional, enum and struct arguments, and calls
   methods.** It reads a new `types` section of `zebra --print-signatures` (each class,
   struct, enum, union and interface, with its own inits, fields in order with their

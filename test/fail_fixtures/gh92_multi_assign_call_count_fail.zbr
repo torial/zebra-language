@@ -1,0 +1,9 @@
+# GH-92: a call returning a tuple is counted by the destructure it lowers to.
+def three(): (int, int, int)
+    return (1, 2, 3)
+
+def main()
+    var a = 0
+    var b = 0
+    a, b = three()
+    print(a + b)

@@ -3303,6 +3303,19 @@ smoke_run test/gh86_row_asbool_test.zbr "gh86: OK"
 # GH-83 step B: an accessor naming a column the row does not have traps, naming it and the row's columns
 smoke_run_fail test/gh83_missing_column_trap_test.zbr "no column 'nmae' in this row (columns: id, x, n)"
 smoke_run_fail test/gh83_missing_column_isnull_trap_test.zbr "no column 'c' in this row (columns: a, b)"
+# GH-92: several targets at once (`a, b = b, a + b`, `(a, b) = ...`), lowered by AstBuilder to a
+# tuple destructure into hidden names, then one plain `=` per target. The positive fixture's
+# values were worked out by hand first; each refusal names its line and column.
+smoke_run test/gh92_multi_assign_test.zbr "gh92: 21 12 55 y71.5 4-9 3 30,20,10 1:5,9 43 6"
+smoke_run test/gh92_destruct_underscore_test.zbr "skip: 4 four"
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_count_fail.zbr 'gh92_multi_assign_count_fail.zbr:5:12: error: the right side has 3 values and the left names 2 targets'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_dup_fail.zbr 'gh92_multi_assign_dup_fail.zbr:4:8: error: `a` is assigned twice in one statement'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_nested_fail.zbr 'gh92_multi_assign_nested_fail.zbr:6:8: error: nested targets are not supported'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_compound_fail.zbr 'gh92_multi_assign_compound_fail.zbr:5:10: error: several targets take a plain `=` only'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_target_fail.zbr 'gh92_multi_assign_target_fail.zbr:7:5: error: this cannot be assigned to'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_underscore_fail.zbr 'gh92_multi_assign_underscore_fail.zbr:3:5: error: every target is `_`, so nothing would be assigned'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_noeq_fail.zbr 'gh92_multi_assign_noeq_fail.zbr:5:5: error: names separated by commas with no `=` after them'
+smoke_tc_fail test/fail_fixtures/gh92_multi_assign_call_count_fail.zbr 'gh92_multi_assign_call_count_fail.zbr:8:12: error: destructuring expects 2 names but tuple has 3 elements'
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"
