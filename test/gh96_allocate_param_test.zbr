@@ -1,0 +1,51 @@
+# GH-96: a parameter read only inside a statement kind the usage walker skipped
+# was discarded (`_ = name;`) and then read, so zig refused the program with
+# "pointless discard of function parameter". Each function below reads its
+# parameter in exactly one such place and nowhere else.
+
+# Only inside an `allocate` block.
+def scoped(depth: int): int
+    var result = 0
+    allocate Arena()
+        result = depth * 2
+    return result
+
+# Only inside an `if` nested in an `allocate` block.
+def nested(n: int): int
+    var total = 0
+    allocate Arena()
+        if total == 0
+            total = n + 1
+    return total
+
+# Only as the value copied out of an arena with `<<-`.
+def copied(src: List(int)): List(int)
+    var out: List(int) = List(int)()
+    allocate Arena()
+        out <<- src
+    return out
+
+# Only in a `yield`.
+def echo(v: int): Iter(int)
+    yield v
+
+class Box
+    var base: int
+
+    cue init(base: int)
+        .base = base
+
+    # A method: the same walker decides its parameters.
+    def scaled(k: int): int
+        var r = 0
+        allocate Arena()
+            r = .base * k
+        return r
+
+def main()
+    var xs: List(int) = [3, 4]
+    var ys = copied(xs)
+    var e = 0
+    for v in echo(9)
+        e = v
+    print("gh96: ${scoped(21)} ${nested(6)} ${ys.count()}${ys[1]} ${e} ${Box(5).scaled(3)}")

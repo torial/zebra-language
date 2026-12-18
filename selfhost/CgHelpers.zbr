@@ -879,6 +879,10 @@ def nameEscapesStmt(name: str, stmt: Stmt): bool
         on Stmt.pass_
             return false
 
+# GH-96: exhaustive, so a statement kind added later cannot fall through to
+# "unused" -- a parameter read only inside `allocate` was discarded and Zig
+# refused the program ("pointless discard of function parameter").
+# stmt-walker: exhaustive
 def nameUsedInStmt(name: str, stmt: Stmt): bool
     branch stmt
         on Stmt.var_ as n
@@ -979,7 +983,26 @@ def nameUsedInStmt(name: str, stmt: Stmt): bool
             if nameUsedInExpr(name, ins.expr)
                 return true
             return nameUsedInStmts(name, ins.stmts)
-        else
+        on Stmt.allocate_ as alc
+            if nameUsedInExpr(name, alc.source)
+                return true
+            return nameUsedInStmts(name, alc.stmts)
+        on Stmt.copy_out as cpo
+            if nameUsedInExpr(name, cpo.target)
+                return true
+            return nameUsedInExpr(name, cpo.value)
+        on Stmt.contract as ctr
+            for ce in ctr.exprs
+                if nameUsedInExpr(name, ce)
+                    return true
+            return false
+        on Stmt.yield_ as yl
+            return nameUsedInExpr(name, yl.value)
+        on Stmt.pass_
+            return false
+        on Stmt.break_
+            return false
+        on Stmt.continue_
             return false
 
 # ── collectAllIdents ──────────────────────────────────────────────────────────

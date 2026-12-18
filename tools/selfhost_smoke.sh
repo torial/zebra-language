@@ -3316,6 +3316,9 @@ smoke_tc_fail test/fail_fixtures/gh92_multi_assign_target_fail.zbr 'gh92_multi_a
 smoke_tc_fail test/fail_fixtures/gh92_multi_assign_underscore_fail.zbr 'gh92_multi_assign_underscore_fail.zbr:3:5: error: every target is `_`, so nothing would be assigned'
 smoke_tc_fail test/fail_fixtures/gh92_multi_assign_noeq_fail.zbr 'gh92_multi_assign_noeq_fail.zbr:5:5: error: names separated by commas with no `=` after them'
 smoke_tc_fail test/fail_fixtures/gh92_multi_assign_call_count_fail.zbr 'gh92_multi_assign_call_count_fail.zbr:8:12: error: destructuring expects 2 names but tuple has 3 elements'
+# GH-96: a parameter read only inside `allocate`, `<<-` or `yield` was discarded and then
+# read, so zig refused the program. Values worked out by hand first.
+smoke_run test/gh96_allocate_param_test.zbr "gh96: 42 7 24 9 15"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

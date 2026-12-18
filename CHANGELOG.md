@@ -23,6 +23,7 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed: a parameter read only inside `allocate` no longer breaks the build (GH-96).** Codegen decided a parameter was unused when its only read was inside an `allocate` block, on the right of `<<-`, or in a `yield`, emitted `_ = name;`, and zig refused the program ("pointless discard of function parameter"). The walker that decides it (`nameUsedInStmt`) now handles every statement kind and is marked `# stmt-walker: exhaustive`, so `expr-walker` fails if a kind is added without an arm. Found by writing the binarytrees benchmark. Fixture `test/gh96_allocate_param_test.zbr`.
 - **New: several targets in one assignment (GH-92).** `a, b = b, a + b` (Python's spelling)
   and `(a, b) = (b, a + b)` (the spelling of `var (x, y) = ...`).
   - The whole right side is evaluated first, then each target is assigned in order, so
