@@ -7526,6 +7526,9 @@ def checkExpr(e: Expr, expected: Type_?, file: str, line: int, col: int, ctx: In
     if optionalContainerIntoPlain(exp, inferred)   # BUG-731
         ctx.addErr(file, d_line, d_col, "type mismatch: expected " + userTypeName(exp) + ", got " + userTypeName(inferred) + " " + UNWRAP_HINT)
         return exp
+    if kindMismatch(exp, inferred)   # GH-105
+        ctx.addErr(file, d_line, d_col, "type mismatch: expected " + userTypeName(exp) + ", got " + userTypeName(inferred))
+        return exp
     if not isPrimitive(exp)
         return inferred
     if optionalIntoPlain(exp, inferred)
@@ -7544,6 +7547,120 @@ def checkExpr(e: Expr, expected: Type_?, file: str, line: int, col: int, ctx: In
         ctx.addErr(file, d_line, d_col, "type mismatch: expected " + typeTag(exp) + ", got " + typeTag(inferred))
         return exp
     return inferred
+
+# GH-105: the checks above compare a value with its slot only when both are plain primitives
+# (or a container of them, or a declared class). Anything else -- an int32, a tuple, a
+# StringBuilder, a List into a Set -- passed -c and zig refused it in its own words. A KIND
+# is the coarse shape of a type; a value whose kind is known and differs from its slot's
+# known kind can never convert. Every type the checker may only half-know has no kind and is
+# never refused: a named type (a generic T, an alias, a class: compared above), a
+# cross-module type, ^T, JsonValue (checkJsonInto owns its conversions), unknown and
+# unresolved. Two primitives keep their own checks and messages.
+def valueKind(t: Type_): str
+    branch t
+        on Type_.int_
+            return "number"
+        on Type_.uint_
+            return "number"
+        on Type_.float_
+            return "number"
+        on Type_.char_
+            return "number"
+        on Type_.int_n
+            return "number"
+        on Type_.uint_n
+            return "number"
+        on Type_.float_n
+            return "number"
+        on Type_.bool_
+            return "bool"
+        on Type_.string_
+            return "str"
+        on Type_.str_slice
+            return "str"
+        on Type_.void_
+            return "void"
+        on Type_.list_
+            return "List"
+        on Type_.hashmap_ as vk_hm
+            # An empty `{}` infers as HashMap(unknown, unknown), and its slot
+            # decides whether it is a Set or a HashMap: no kind of its own.
+            if vk_hm.key_t is Type_.unknown_
+                return ""
+            return "HashMap"
+        on Type_.set_
+            return "Set"
+        on Type_.chan_
+            return "Chan"
+        on Type_.tuple_
+            return "tuple"
+        on Type_.fn_type_
+            return "function"
+        on Type_.string_builder
+            return "StringBuilder"
+        on Type_.regex
+            return "Regex"
+        on Type_.str_set
+            return "StrSet"
+        on Type_.sys_process
+            return "SysProcess"
+        on Type_.timer_handle
+            return "Timer"
+        on Type_.build_ctx
+            return "Build"
+        on Type_.build_target
+            return "BuildTarget"
+        on Type_.ws_conn
+            return "WsConn"
+        on Type_.tcp_conn
+            return "TcpConn"
+        on Type_.udp_socket
+            return "UdpSocket"
+        on Type_.sqlite_db
+            return "SqliteDb"
+        on Type_.sqlite_row
+            return "SqliteRow"
+        on Type_.http_request
+            return "HttpRequest"
+        on Type_.gui_context
+            return "Gui"
+        on Type_.code_editor
+            return "CodeEditor"
+        on Type_.optional
+            return ""
+        on Type_.ref_to
+            return ""
+        on Type_.named
+            return ""
+        on Type_.cross_module
+            return ""
+        on Type_.json_value
+            return ""
+        on Type_.sqlite_row_list
+            return ""
+        on Type_.allocator_ctx
+            return ""
+        on Type_.unknown_
+            return ""
+        on Type_.context_dependent
+            return ""
+        on Type_.unresolved
+            return ""
+
+# GH-105: true when `inferred` can never go into a `declared` slot (see valueKind). An
+# optional slot takes its payload's kind (T into T?); an optional VALUE is left to the
+# unwrap checks, which know about narrowing.
+def kindMismatch(declared: Type_, inferred: Type_): bool
+    if isPrimitive(declared) and isPrimitive(inferred)
+        return false
+    var dk_t: Type_ = declared
+    if declared is Type_.optional as dk_inner
+        dk_t = dk_inner
+    var dk: str = valueKind(dk_t)
+    var ik: str = valueKind(inferred)
+    if dk == "" or ik == ""
+        return false
+    return dk != ik
 
 # BUG-379: an optional flowing into a plain primitive slot (`var n: int =
 # m.get(k)`, `return xs.find(p)` from an `int` method) passed -c and failed in
@@ -11322,6 +11439,8 @@ def checkVarDecl(dv: DeclVar, file: str, ctx: InferCtx)
                 ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + userTypeName(declared) + ", found " + userTypeName(nd_inferred))
             else if optionalContainerIntoPlain(declared, nd_inferred)   # BUG-731
                 ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + userTypeName(declared) + ", found " + userTypeName(nd_inferred) + " " + UNWRAP_HINT)
+            else if kindMismatch(declared, nd_inferred)   # GH-105
+                ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + userTypeName(declared) + ", found " + userTypeName(nd_inferred))
         return
     if dv.init_expr == nil
         return
@@ -11352,6 +11471,8 @@ def checkVarDecl(dv: DeclVar, file: str, ctx: InferCtx)
             npw = bareUnionVariant(dv.init_expr!, ctx)
         if npw != ""
             ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + typeTag(declared) + ", found " + npw)
+        else if kindMismatch(declared, inferred)   # GH-105
+            ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + userTypeName(declared) + ", found " + userTypeName(inferred))
         return
     if not typesCompatible(declared, inferred)
         ctx.addErr(file, varDiagLine(dv), varDiagCol(dv), "type mismatch: expected " + typeTag(declared) + ", found " + typeTag(inferred))
