@@ -3333,6 +3333,15 @@ smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, g
 smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got def(int): int"
 smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got JsonValue?"
 smoke_tc_fail test/gh103_type_names_fail.zbr 'found JsonValue? -- it may be nil: unwrap it first'
+# GH-105: a value whose kind can never go into its slot is refused before zig sees it,
+# and every conversion that builds stays accepted.
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected str, found int32"
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected int, got StringBuilder"
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected int, got (int, str)"
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected int32, found str"
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected StringBuilder, found str"
+smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected List(int32), found str"
+smoke_run test/gh105_kind_ok_test.zbr "gh105-ok: 5 7 3 2.0 2 -1 4 0 0 0 0"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

@@ -1,0 +1,17 @@
+# GH-105: a value whose kind can never go into its slot is refused by the front end. Each
+# of these passed -c and failed inside zig, in zig's words ("expected type 'i64', found
+# 'List(u8)'"), because the checks compared only primitive types.
+def f(a: int): int
+    return a
+
+def main()
+    var b: int32 = 5
+    var s: str = b
+    var sb = StringBuilder()
+    print(f(sb))
+    var tp = (1, "x")
+    print(f(tp))
+    var a: int32 = "s"
+    var e: StringBuilder = "s"
+    var g: List(int32) = "s"
+    print(s)
