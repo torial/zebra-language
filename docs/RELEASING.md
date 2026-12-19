@@ -19,7 +19,11 @@ Written 2026-09-10 for the first public release, `0.9.0_zig0.16` (public 0.9 = i
 1. `--daily` green on the commit you will tag (Windows: `bash tools/gates.sh --daily`;
    the container cannot run the git-dependent static gates -- they need the real tree).
 2. Bump `_zbr_version` from `x.y.z-dev` to `x.y.z`; regenerate (`bash tools/rebuild.sh`,
-   the preamble is embedded); commit "release: x.y.z".
+   the preamble is embedded); commit "release: x.y.z". If the version leaves its
+   major.minor line (0.9.1 was cut from a `1.0.0-dev` main), also move the caret, tilde and
+   exact pins in `test/build_requires_test.zbr` to the new line: they are pinned to the
+   current line on purpose, and smoke and full_sweep both fail on them otherwise (both did
+   on 0.9.1's first gate run). Move them back with step 6.
 3. `CHANGELOG.md`: a section for the version.
 4. Tag: `git tag v0.9.0_zig0.17 && git push origin main --tags`. The workflow runs; the
    first job fails fast if the tag and `_zbr_version` disagree.

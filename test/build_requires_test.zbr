@@ -9,13 +9,15 @@
 # fixture reminding us the check is real. Moved from the 0.9 line to the 1.0 line
 # on 2026-11-09, when main became 1.0.0-dev (a prerelease counts as its release, so
 # 1.0.0-dev satisfies `1.0.0`; under it, `^0.9` -- major 0, same minor -- refuses).
+# Back to the 0.9 line on 2026-12-19 for the 0.9.1 release; return it to the 1.0
+# forms when main goes back to 1.0.0-dev.
 def main()
     var b = Build.new()
     b.requires(">=0.9")
     b.requires(">=0.9.0")
-    b.requires("^1.0")          # same major, at least 1.0.0
-    b.requires("~1.0.0")        # same major.minor
-    b.requires("1.0.0")         # exact (a prerelease of 1.0.0 counts as 1.0.0)
-    b.requires("=1.0.0")
+    b.requires("^0.9")          # major 0: same minor, at least 0.9.0
+    b.requires("~0.9.0")        # same major.minor
+    b.requires("0.9.1")         # exact
+    b.requires("=0.9.1")
     var app = b.exe("req_app", "test/toplevel_main_test.zbr")
     print("build requires: ok")
