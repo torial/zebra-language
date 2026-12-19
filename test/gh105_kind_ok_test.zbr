@@ -1,0 +1,31 @@
+# redcheck: passes-on-base the control for gh105_kind_mismatch_fail: conversions the kind check must keep accepting
+# GH-105: the kind check must leave every conversion that builds alone. Each line here is
+# legal and must stay accepted: numbers of different widths, a value into its optional, a
+# literal into a sized or container slot, a value into a slot of its own kind.
+def wide(a: int): int
+    return a
+
+def maybe(s: StringBuilder?): int
+    if s as v
+        return v.len()
+    return -1
+
+def pair(t: (int, str)): int
+    return t.0
+
+def main()
+    var n: int32 = 5
+    var m: int = wide(n)
+    var b: byte = 7
+    var xs: List(int32) = [1, 2, 3]
+    var f: float = 2
+    var sb = StringBuilder()
+    sb.append("ab")
+    var o: StringBuilder? = sb
+    var t = (4, "x")
+    var ys: List(int) = []
+    var h: HashMap(str, int) = HashMap(str, int)()
+    # An empty `{}` takes its kind from the slot (the sweep's one false positive).
+    var es: Set(str) = {}
+    var em: HashMap(str, int) = {}
+    print("gh105-ok: ${m} ${b} ${xs.count()} ${f} ${maybe(o)} ${maybe(nil)} ${pair(t)} ${ys.count()} ${h.count()} ${es.len} ${em.count()}")

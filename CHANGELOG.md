@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed: a value of the wrong kind is refused at its line instead of failing inside Zig (GH-105).**
+  The checker compared a value against its slot only when both types were primitive, so a `str` slot
+  given an `int32`, an `int` parameter given a `StringBuilder` or a tuple, an `int32` slot given a `str`,
+  or a `List(int32)` given a `str` passed `-c` and failed in the Zig compiler with a message about code
+  the user never wrote. Variable declarations, arguments and returns now compare the KIND
+  of both sides (number, bool, str, List, HashMap, Set, a tuple, a function, each runtime type) and
+  refuse a difference, naming both types. Kinds that convert legally are left alone: numbers of any
+  width, a value into its optional, `nil`, an empty `{}` (a Set or a HashMap, decided by its slot), and
+  named, cross-module and `JsonValue` types, which keep their own checks. Measured before landing over
+  3,532 files of this repo, zebra-ide and the GameEngine: no new refusal in a file that builds today
+  (the one false positive found, `var s: Set(str) = {}`, is fixed and pinned). Fixtures
+  `test/gh105_kind_mismatch_fail.zbr` (six refusals) and `test/gh105_kind_ok_test.zbr` (the control).
+  A plain `=` assignment is still not compared at all, primitives included; that is a separate issue.
 - **Fixed: diagnostics name the type they found instead of printing `?` (GH-103).** A message such as
   `req.header's name must be a str, got ...` printed `?` for a tuple, a function type, a sized integer,
   `StringBuilder`, `JsonValue`, the other runtime types and more, and `??` for a `JsonValue?`. Every
