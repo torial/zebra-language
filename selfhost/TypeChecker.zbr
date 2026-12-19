@@ -7686,24 +7686,108 @@ def fnValueMismatch(slot: Type_, val: Type_, ctx: InferCtx): str
     return ""
 
 # The spelling a user writes, for the BUG-626 message: `List(int?)`, `HashMap(str, int)`.
+# A type as the user writes it, for diagnostics. GH-103: this ended in `return "?"`, so
+# JsonValue, the sized integers, tuples, function types and every runtime object type
+# printed as `?` ("found ??" for a JsonValue?). It is an exhaustive branch with no `else`
+# on purpose: a new Type_ variant is a compile error here, not a silent placeholder.
 def userTypeName(t: Type_): str
-    if t is Type_.optional as o
-        return userTypeName(o) + "?"
-    if t is Type_.list_ as l
-        return "List(" + userTypeName(l) + ")"
-    if t is Type_.set_ as st
-        return "Set(" + userTypeName(st) + ")"
-    if t is Type_.chan_ as ch
-        return "Chan(" + userTypeName(ch) + ")"
-    if t is Type_.hashmap_ as hm
-        return "HashMap(" + userTypeName(hm.key_t) + ", " + userTypeName(hm.val_t) + ")"
-    if t is Type_.float_
-        return "float"          # typeTag spells it `flt`
-    if isPrimitive(t)
-        return typeTag(t)
-    if t is Type_.named as n
-        return n
-    return "?"
+    branch t
+        on Type_.optional as o
+            return userTypeName(o) + "?"
+        on Type_.ref_to as r
+            return "^" + userTypeName(r)
+        on Type_.list_ as l
+            return "List(" + userTypeName(l) + ")"
+        on Type_.set_ as st
+            return "Set(" + userTypeName(st) + ")"
+        on Type_.chan_ as ch
+            return "Chan(" + userTypeName(ch) + ")"
+        on Type_.hashmap_ as hm
+            return "HashMap(" + userTypeName(hm.key_t) + ", " + userTypeName(hm.val_t) + ")"
+        on Type_.tuple_ as tt
+            var tparts: str = ""
+            for te in tt.elems
+                if tparts != ""
+                    tparts = tparts + ", "
+                tparts = tparts + userTypeName(te)
+            return "(" + tparts + ")"
+        on Type_.fn_type_ as ft
+            var fparts: str = ""
+            for fp in ft.params
+                if fparts != ""
+                    fparts = fparts + ", "
+                fparts = fparts + userTypeName(fp)
+            if ft.ret is TypeRef.void_
+                return "def(" + fparts + ")"
+            return "def(" + fparts + "): " + userTypeName(typeFromRef(ft.ret))
+        on Type_.int_
+            return "int"
+        on Type_.uint_
+            return "uint"
+        on Type_.float_
+            return "float"
+        on Type_.bool_
+            return "bool"
+        on Type_.char_
+            return "char"
+        on Type_.string_
+            return "str"
+        on Type_.str_slice
+            return "str"
+        on Type_.void_
+            return "void"
+        on Type_.int_n
+            return numTypeName(t)
+        on Type_.uint_n
+            return numTypeName(t)
+        on Type_.float_n
+            return numTypeName(t)
+        on Type_.named as n
+            return n
+        on Type_.cross_module as cm
+            return cm.type_name
+        on Type_.string_builder
+            return "StringBuilder"
+        on Type_.regex
+            return "Regex"
+        on Type_.str_set
+            return "StrSet"
+        on Type_.allocator_ctx
+            return "Allocator"
+        on Type_.sys_process
+            return "SysProcess"
+        on Type_.timer_handle
+            return "Timer"
+        on Type_.build_ctx
+            return "Build"
+        on Type_.build_target
+            return "BuildTarget"
+        on Type_.ws_conn
+            return "WsConn"
+        on Type_.tcp_conn
+            return "TcpConn"
+        on Type_.udp_socket
+            return "UdpSocket"
+        on Type_.sqlite_db
+            return "SqliteDb"
+        on Type_.sqlite_row
+            return "SqliteRow"
+        on Type_.http_request
+            return "HttpRequest"
+        on Type_.sqlite_row_list
+            return "List(SqliteRow)"
+        on Type_.gui_context
+            return "Gui"
+        on Type_.code_editor
+            return "CodeEditor"
+        on Type_.json_value
+            return "JsonValue"
+        on Type_.unknown_
+            return "(a type the checker could not determine)"
+        on Type_.context_dependent
+            return "(a type set by where it is used, such as nil)"
+        on Type_.unresolved
+            return "(a type the checker failed to derive)"
 
 # Reconstruct a primitive Type_ from a typeTag string. Returns nil for
 # non-primitive tags so checkCallExpr skips those param positions.
@@ -10865,6 +10949,9 @@ def checkJsonBuilderArgs(recv: Type_, mem: ExprMember, call: ExprCall, file: str
         var fix: str = "store its text, or build it as a JsonValue"
         if typed != ""
             fix = "use " + m + typed + "(" + if(is_put, "k, ", "") + "v)"
+        if vt is Type_.optional
+            # GH-103: a JsonValue? (what Json.parse returns) is refused for its nil case.
+            fix = "it may be nil: unwrap it first (`v!`, or `if v as x`)"
         ctx.addErr(file, eline, ecol, "JsonValue." + m + " takes a str or a JsonValue, found " + userTypeName(vt) + " -- " + fix)
         return
     var scalar: Type_ = Type_.bool_

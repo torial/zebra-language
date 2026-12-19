@@ -3326,6 +3326,13 @@ smoke_run test/gh97_map_tombstones_test.zbr "gh97: OK 10000"
 # GH-98: a single-threaded build that links libc backs scoped arenas with malloc, not the page
 # allocator (bug696_scoped_backing_test covers the build without libc).
 smoke_run_flag test/gh98_scoped_backing_libc_test.zbr --single-threaded "gh98: OK c"
+# GH-103: diagnostics name the type they found instead of printing `?`.
+smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got (int, str)"
+smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got StringBuilder"
+smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got int32"
+smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got def(int): int"
+smoke_tc_fail test/gh103_type_names_fail.zbr "req.header's name must be a str, got JsonValue?"
+smoke_tc_fail test/gh103_type_names_fail.zbr 'found JsonValue? -- it may be nil: unwrap it first'
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"
