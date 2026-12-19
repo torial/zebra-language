@@ -3193,7 +3193,7 @@ shared checker's. `zstr_align` and the emitter's `alignWidth` / `alignKind`
 are gone (`zfmt_pad` is their general form).
 
 **Refused by name** (never spliced): an exponent type (`e`, `E`), a float
-precision over 9 (`zfmt_one`'s digits), a precision or a float type on an
+precision over 99 (one or two digits since 2026-12-18; over 9 until then), a precision or a float type on an
 integer, a type letter on a str, and an alignment, a fill or a space sign on
 a value whose type this route does not know -- V would drop it without a
 word. Any other spec on an untyped value is spliced as V's own, as before
@@ -3375,7 +3375,7 @@ reads the checkout's `selfhost/zebra_rt.v` first.)
 - `x.toFloat()` on a float32 inside a larger expression does not build on the
   Zig route (the checker has no type for a float32 receiver's methods:
   BUG-769), so the fixture widens by assignment.
-- A float precision over 9 in a spec, the `e` type, and a sort of a
+- A float precision over 99 in a spec (over 9 until 2026-12-18), the `e` type, and a sort of a
   `List(float32)` are as they were (refused, refused, unmapped).
 - Float division by zero is `inf` on both routes and is not a trap on either.
 

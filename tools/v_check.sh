@@ -352,18 +352,19 @@ def main()
     var k: int = n + 0
     var f: float = n * 1.5
     print("${f:.2e}")
-    print("${f:.12f}")
+    print("${f:.100f}")
+    print("${f:.05f}")
     print("${k:.2f}")
     print("${f:x}")
 ZBR
 (cd "$OUT" && "$ZEBRA" --target v fmt_refuse.zbr > "$OUT/fmt_refuse_emit.txt" 2>&1)
-fmt_refused=$(grep -cE '^    a format spec \((\.2e|\.12f|\.2f|x)\): ' "$OUT/fmt_refuse_emit.txt")
+fmt_refused=$(grep -cE '^    a format spec \((\.2e|\.100f|\.05f|\.2f|x)\): ' "$OUT/fmt_refuse_emit.txt")
 # the controls: the Zig run printed a padded int (a program with no spec'd hole would compare
 # clean), and the emitted V reaches the runtime's pad over the sign text
 if ! grep -qxF 'i >3    [  1] [ -1] [  0] [1234567]' "$OUT/control_v_format_specs_test.txt"; then echo "fmt: FAILED -- NO CONTROL: the Zig run did not print the padded ints the row is about"; fail=1
 elif ! grep -q 'zfmt_pad(zfmt_itext(' "$WT/test/v_format_specs_test_prog.v"; then echo "fmt: FAILED -- the emitted V does not reach zfmt_pad over zfmt_itext: the comparison ran V's own interpolation"; fail=1
-elif [ "$fmt_refused" != 4 ]; then echo "fmt: FAILED -- $fmt_refused of 4 unwritable specs refused by name (an exponent type, a precision over 9, a precision on an int, x on a float)"; grep -E '^    |error' "$OUT/fmt_refuse_emit.txt" | head -4 | cut -c1-160; fail=1
-else echo "fmt: ok (the Zig control printed padded ints; the emitted V reaches zfmt_pad over zfmt_itext; 4 unwritable specs refused by name)"; fi
+elif [ "$fmt_refused" != 5 ]; then echo "fmt: FAILED -- $fmt_refused of 5 unwritable specs refused by name (an exponent type, a precision over 99, a precision with a leading zero, a precision on an int, x on a float)"; grep -E '^    |error' "$OUT/fmt_refuse_emit.txt" | head -5 | cut -c1-160; fail=1
+else echo "fmt: ok (the Zig control printed padded ints; the emitted V reaches zfmt_pad over zfmt_itext; 5 unwritable specs refused by name)"; fi
 echo "── the sized integers and byte, on both routes (BUG-761, 2026-11-17) ──"
 # Until this row the V route passed `int8`, `uint64`, `byte` through as written (unknown
 # types in V), typed an int8 local as V's int, and had no mapping for a suffixed literal or

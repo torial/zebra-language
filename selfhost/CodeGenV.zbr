@@ -7389,7 +7389,7 @@ class VGen
     # What the checker warns as ignored (`#`,
     # digit grouping, a sign on a float, `%`) is ignored here too, since the parser skips
     # it. What this route cannot write is refused by name: an exponent type, a float
-    # precision over 9, a precision or a float type on an integer.
+    # precision over 99, a precision or a float type on an integer.
     # Returns "" for a hole the branches of vInterp own: a char's `c` / `x` / `X` / `d`, an
     # int's bare `c`, and a value whose type the emitter does not know -- where a spec V
     # would drop is refused, and any other is spliced as V's own, as before.
@@ -7446,9 +7446,15 @@ class VGen
                 return .specRefused(spec, e, "the type `" + ty + "` on a float")
             sign_aware = true
             if prec.len >= 2
-                if prec.len != 2
-                    return .specRefused(spec, e, "a float precision over 9")
-                body = "zfmt_one(f64(" + e + "), " + prec.substring(1, 2) + ")"
+                # one or two digits (2026-12-18): zfmt_fixed writes the exact digits at any precision, and its
+                # buffers hold the widest double at 99 places (a sign, 309 digits, the point, 99: 410 of 512)
+                if prec.len > 3
+                    return .specRefused(spec, e, "a float precision over 99")
+                var digits: str = prec.substring(1, prec.len)
+                if digits.len == 2 and digits.substring(0, 1) == "0"
+                    # the Zig route does not build `.05f` (zig: "number '05' has leading zero"), so it is not written here either
+                    return .specRefused(spec, e, "a float precision written with a leading zero")
+                body = "zfmt_one(f64(" + e + "), " + digits + ")"
             else
                 body = "zshow_f(f64(" + e + "))"   # BUG-760: the bare hole's text, then the pad (until then Zig's {d}, which dropped a whole value's ".0")
                 if t == "f32"

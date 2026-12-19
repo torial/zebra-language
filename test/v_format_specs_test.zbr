@@ -61,6 +61,20 @@ def floats(f: float, g: float, h: float, k: float, q: float)
     print("f .2g   [${f:.2g}] [${g:.2g}]")
     print("f plain [${f}] [${g}] [${h}] [${k}] [${q}]")
 
+# a precision of two digits (2026-12-18: the V route refused one over 9 until then): the exact binary
+# digits, half to even, on both routes -- never a short decimal padded with zeros, which is what V's own
+# interpolation writes (0.1 at .17f is 0.10000000000000001 here and 0.10000000000000000 there)
+def deep(g: float, t: float, p: float, w: float, s: float, half: float)
+    print("d .10f  [${g:.10f}] [${t:.10f}] [${p:.10f}] [${s:.10f}]")
+    print("d .16f  [${g:.16f}] [${t:.16f}] [${p:.16f}] [${s:.16f}]")
+    print("d .17f  [${g:.17f}] [${t:.17f}] [${p:.17f}]")
+    print("d .20f  [${t:.20f}] [${p:.20f}] [${s:.30f}]")
+    print("d half  [${half:.0f}] [${half:.10f}] [${t:.9f}] [${p:.11f}]")
+    print("d 24.16 [${p:24.16f}] [${t:<22.17f}|] [${g:026.20f}] [${p:*^25.18f}]")
+    print("d wide  [${w:.1f}]")
+    print("d .99f  [${t:.99f}]")
+    print("d w.99f [${w:.99f}]")
+
 def texts(s: str, e: str, t: str, c: char)
     print("t >5    [${s:>5}] [${e:>3}] [${t:>6}]")
     print("t <5    [${s:<5}|] [${e:<3}|] [${t:<6}|]")
@@ -85,5 +99,11 @@ def main()
     var k: float = n * 0.0
     var q: float = n * 123456.789
     floats(f, g, h, k, q)
+    var t: float = n * 0.1
+    var p: float = n * 3.141592653589793
+    var w: float = 0.0 - n * 1.7976931348623157e308
+    var s: float = n * 0.000001234
+    var half: float = n * 0.5
+    deep(g, t, p, w, s, half)
     texts("ab", "", "abcdef", c'x')
     print("v_format_specs: OK")

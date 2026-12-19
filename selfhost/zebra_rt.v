@@ -4417,10 +4417,10 @@ pub fn zfmt_f(zf_fmt string, zf_v []f64) string {
 
 // one float at a precision, as a string (the mixed interpolation's hole)
 pub fn zfmt_one(zf_x f64, zf_prec int) string {
-	mut zf_buf := [400]u8{}
-	zf_n := zfmt_val(unsafe { &zf_buf[0] }, 400, 0, zf_x, zf_prec)
+	mut zf_buf := [512]u8{}
+	zf_n := zfmt_val(unsafe { &zf_buf[0] }, 512, 0, zf_x, zf_prec)
 	unsafe {
-		zf_buf[if zf_n < 399 { zf_n } else { 399 }] = 0
+		zf_buf[if zf_n < 511 { zf_n } else { 511 }] = 0
 	}
 	return unsafe { tos_clone(&zf_buf[0]) }
 }
@@ -4490,7 +4490,7 @@ fn zfmt_lit(zf_t &u8, zf_s string) int {
 
 // one value at a precision into out at pos, in Zig's spelling (see above); returns the new pos
 fn zfmt_val(zf_out &u8, zf_cap int, zf_pos int, zf_x f64, zf_prec int) int {
-	mut zf_tmp := [400]u8{}
+	mut zf_tmp := [512]u8{} // the widest: a sign, 309 digits, the point, 99 places = 410
 	zf_tp := unsafe { &zf_tmp[0] }
 	mut zf_len := 0
 	if zf_x != zf_x {
@@ -4500,10 +4500,10 @@ fn zfmt_val(zf_out &u8, zf_cap int, zf_pos int, zf_x f64, zf_prec int) int {
 	} else if zf_x < -1.7976931348623157e308 {
 		zf_len = zfmt_lit(zf_tp, '-inf')
 	} else {
-		zf_len = zfmt_fixed(zf_tp, 400, zf_x, zf_prec)
+		zf_len = zfmt_fixed(zf_tp, 512, zf_x, zf_prec)
 	}
-	if zf_len > 400 {
-		zf_len = 400
+	if zf_len > 512 {
+		zf_len = 512
 	}
 	for zf_k in 0 .. zf_len {
 		zfmt_put(zf_out, zf_cap, zf_pos + zf_k, zf_tmp[zf_k])
@@ -4687,7 +4687,7 @@ fn zfmt_fixed(zf_out &u8, zf_cap int, zf_x f64, zf_prec int) int {
 		}
 	}
 	// the digits: the integer part's, then prec + 1 of the fraction's
-	mut zf_digits := [400]u8{}
+	mut zf_digits := [512]u8{} // 309 integer digits, prec + 1 of the fraction (prec is 99 at most), a carry
 	mut zf_nint := zfbig_decimal(zf_int, unsafe { &zf_digits[0] })
 	mut zf_n := zf_nint
 	for _ in 0 .. zf_prec + 1 {
