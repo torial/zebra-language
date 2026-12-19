@@ -1,0 +1,20 @@
+# GH-103: a diagnostic names the type it found. `userTypeName` ended in `return "?"`, so
+# every line below said "got ?" (and the JsonValue? one "got ??"). Each line must be
+# refused, naming the type as the program writes it.
+def handle(req: HttpRequest): str
+    var tp = (1, "x")
+    var sb = StringBuilder()
+    var n: int32 = 3
+    var fn = def(x: int): int = x + 1
+    var j = Json.parse("1")
+    var a = req.header(tp)
+    var b = req.header(sb)
+    var c = req.header(n)
+    var d = req.header(fn)
+    var e = req.header(j)
+    var arr = Json.array()
+    arr.append(j)
+    return "ok"
+
+def main()
+    print("gh103")

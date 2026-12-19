@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed: diagnostics name the type they found instead of printing `?` (GH-103).** A message such as
+  `req.header's name must be a str, got ...` printed `?` for a tuple, a function type, a sized integer,
+  `StringBuilder`, `JsonValue`, the other runtime types and more, and `??` for a `JsonValue?`. Every
+  type now prints as the program writes it (`(int, str)`, `def(int): int`, `int32`, `JsonValue?`). The
+  naming is an exhaustive `branch` with no `else`, so a new type kind is a compile error there rather
+  than a new `?`. `JsonValue.append` / `put` given a `JsonValue?` (what `Json.parse` returns) now says to
+  unwrap it. Many checks still compare only primitive types, so most of these names are reached only
+  by a few messages today; the comparison gap is issue #105, still open.
 - **Fixed: a map that keeps removing and adding keys no longer slows to a scan of the whole table (GH-97).**
   Zig's hash map marks a removed slot with a tombstone and reclaims tombstones only when the map
   grows, so a map of constant size, such as a cache that evicts one key for each key it adds,
