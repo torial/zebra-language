@@ -62,6 +62,11 @@ confirmed via `tools/bootstrap_check.sh`.
   is now left out, none being the optional's zero (`test/v_fn_field_test.zbr`, three rows in
   `tools/v_check.sh`: the outputs compared, V's own message about a bare `fn` field, and
   `v -prod -check` of the emitted file).
+- **An editor's squiggle starts at the right character** (`zebra lsp`): `publishDiagnostics`
+  sent the compiler's 1-based column as LSP's 0-based `character`, so every diagnostic began
+  one character late, and the range of a one-character token (`x`) missed it entirely. The
+  column is converted now. `zebra diagnostics` JSON is unchanged (compiler-native, 1-based).
+  documentSymbol ranges still carry the same offset.
 
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 

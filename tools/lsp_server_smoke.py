@@ -79,7 +79,9 @@ def main():
     # recorded DURING CODEGEN, which `zebra lsp` never runs, so an editor showed a clean file
     # that a build refused. BUG-778 moved all three into the checker; this pins that they
     # reach the editor over publishDiagnostics, at the line AND column -c names (0-based
-    # here; -c says 8:18, 9:18, 11:11 -- 1-based lines, 0-based columns). Its own URI, so
+    # here; -c says 8:18, 9:18, 11:11 -- 1-based lines AND columns, so each is one less).
+    # The column half caught a real bug: the server sent -c's column unconverted, one
+    # character late (2026-12-19). Its own URI, so
     # the legs above keep their documents. The negative control is the clean didChange above.
     #  0 def risky(n: int): int throws     6 def main()
     #  1     if n < 0                      7     var a: int = risky(1)          <- needs '?'
@@ -93,9 +95,9 @@ def main():
                   "    var x = zig\"@as(i64, 5)\"\n    print(x + 1 + a + b)\n")
     refuse_uri = "file:///tmp/lsp_refusals.zbr"  # hazard-ok:H12 a URI sent to the server with the text inline; no file is written
     REFUSALS = [  # (0-based line, character, a substring of the message)
-        (7, 18, "throws call needs '?'"),
-        (8, 18, "cannot fail"),
-        (10, 11, "cannot infer the type of `x`"),
+        (7, 17, "throws call needs '?'"),   # `risky` -- index 17 of its line
+        (8, 17, "cannot fail"),             # `three`
+        (10, 10, "cannot infer the type of `x`"),   # `x`
     ]
 
     convo = [

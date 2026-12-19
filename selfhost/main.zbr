@@ -2156,8 +2156,8 @@ catch |e|
 # `zebra diagnostics <file>` runs the front-end (parse → resolve → typecheck) and
 # emits a JSON array of {line, col, severity, message} to stdout.  This is the
 # structured seam an editor / LSP server consumes for live squiggles.  Positions
-# are compiler-native (1-based line, 0-based col); the LSP layer converts to the
-# 0-based LSP coordinate space.
+# are compiler-native (1-based line, 1-based col, 0 = no column); the LSP layer
+# converts to the 0-based LSP coordinate space.
 
 struct LspDiag
     var line: int
@@ -2356,7 +2356,10 @@ def lspClearDiagnostics(uri: str)
     lspWriteMessage("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"" + diagJsonEscape(uri) + "\",\"diagnostics\":[]}}")
 
 # Run the front-end on `src` and push a publishDiagnostics notification for `uri`.
-# Compiler positions are 1-based line / 0-based col; LSP wants 0-based both.
+# Compiler positions are 1-based line AND 1-based col (Lexer.col() is `pos - lineStart + 1`;
+# col 0 means "no column", which diag-columns refuses); LSP wants 0-based both. The column
+# went out unconverted until 2026-12-19, so every squiggle began one character late and a
+# one-character token's range [col, col+1] missed it entirely.
 def lspPublishDiagnostics(uri: str, src: str)
     var diags: List(LspDiag) = collectLspDiags(src, uri)
     var sb: StringBuilder = StringBuilder()
@@ -2371,6 +2374,9 @@ def lspPublishDiagnostics(uri: str, src: str)
         var lsp_line: int = d.line - 1
         if lsp_line < 0
             lsp_line = 0
+        var lsp_char: int = d.col - 1
+        if lsp_char < 0
+            lsp_char = 0
         var sev_num: int = 1
         if d.severity == "warning"
             sev_num = 2
@@ -2379,11 +2385,11 @@ def lspPublishDiagnostics(uri: str, src: str)
         sb.append("{\"range\":{\"start\":{\"line\":")
         sb.append(lsp_line.toString())
         sb.append(",\"character\":")
-        sb.append(d.col.toString())
+        sb.append(lsp_char.toString())
         sb.append("},\"end\":{\"line\":")
         sb.append(lsp_line.toString())
         sb.append(",\"character\":")
-        sb.append((d.col + 1).toString())
+        sb.append((lsp_char + 1).toString())
         sb.append("}},\"severity\":")
         sb.append(sev_num.toString())
         sb.append(",\"message\":\"")
@@ -2392,8 +2398,10 @@ def lspPublishDiagnostics(uri: str, src: str)
     sb.append("]}}")
     lspWriteMessage(sb.build())
 
-# LSP range JSON from a compiler Span (compiler is 1-based line / 0-based col;
-# LSP wants 0-based both).
+# LSP range JSON from a compiler Span (LSP wants 0-based both). NOTE: a Span's col is
+# 1-based like a diagnostic's (2026-12-19), and this passes it through, so a
+# documentSymbol range starts one character late too. Not yet converted: nothing here
+# pins what the clients do with it.
 def lspSpanRange(sp: Span): str
     var sl: int = sp.line - 1
     if sl < 0

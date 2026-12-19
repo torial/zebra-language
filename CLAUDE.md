@@ -1665,10 +1665,17 @@ python tools/lsp_server_smoke.py   # THE LSP PROTOCOL GATE, registered as `lsp-s
                                 #   recorded only DURING CODEGEN, which `zebra lsp` never
                                 #   runs. BUG-778 moved all three into the checker. Three legs
                                 #   open one document carrying all three and require each at
-                                #   the 0-based line AND column `-c` names. Red-checked by
-                                #   switching off the checker's unmarked-throws refusal: that
-                                #   leg alone goes red, while `-c` still refuses through the
-                                #   codegen tripwire ("internal: the checker missed ...").
+                                #   `-c`'s line AND column converted to LSP's 0-based space
+                                #   (the compiler's columns are 1-based: Lexer.col() is
+                                #   `pos - lineStart + 1`). Red-checked by switching off the
+                                #   checker's unmarked-throws refusal: that leg alone goes
+                                #   red, while `-c` still refuses through the codegen
+                                #   tripwire ("internal: the checker missed ..."). THE COLUMN
+                                #   HALF FOUND A BUG: publishDiagnostics sent the 1-based
+                                #   column unconverted, so every squiggle began one character
+                                #   late (fixed the same day; the pre-fix server fails all
+                                #   three legs). documentSymbol ranges (lspSpanRange) carry
+                                #   the same offset and are NOT converted yet.
 python tools/lsp_workspace_smoke.py  # THE `use`-GRAPH GATE, registered as `lsp-workspace`
                                 #   (FAST tier, ~3s). Three files in a temp dir, ONE open:
                                 #   references / definition / rename must reach the module
