@@ -1,5 +1,6 @@
 #!/bin/bash
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
+# pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= unsafe { nil }`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
 # pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
 # pins: GH-81 on the V route Chan.recvTimeout judges its timeout as the Zig route does (a NaN stops with "Chan.recvTimeout: the timeout is nan", inf / 1e30 s is a wait with no deadline, a negative one a zero wait), a channel whose type is inferred is a channel (`var ch = Chan(int)(2)`), row.asInt reads a REAL by its value and stops past int with f.toInt()'s words (it was the REAL's text: 1.0e+300 read as 1), and a SIMD vector type is refused by name at emit (it was V's `undefined variable: u8x16`) -- the gh81 rows
@@ -139,6 +140,42 @@ echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 
 for t in v_untyped_const_test v_hashes_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── a sig-typed field has a value on the V route (GH-113; 2026-12-19) ──"
+# v_fn_field: a sig-typed field without an initializer was a bare `fn` struct field. V notes
+# it, later V warns, -prod refuses (the engine's optimised host, for one field). The second
+# row reads V's own messages about the emitted file, after proving on a planted file that
+# this V says the words at all: a V that says nothing of a bare fn field cannot judge.
+compare v_fn_field_test "$WT" test/v_fn_field_test.zbr "$OUT/control_v_fn_field_test.txt" "$WT/test/v_fn_field_test_prog.v"
+rows=$((rows + 1))
+fnf_words='uninitialized `fn` struct fields'
+printf 'type F = fn () string\n\nstruct S {\nmut:\n\tf F\n}\n\nfn main() {\n\ts := S{}\n\t_ = s\n}\n' > "$OUT/fn_field_ctl.v"
+(cd "$OUT/scratch" && "$V" -gc none run "$OUT/fn_field_ctl.v" > /dev/null 2> "$OUT/fn_field_ctl_err.txt")
+if ! grep -qF "$fnf_words" "$OUT/fn_field_ctl_err.txt"; then
+  echo "fn field: NOT JUDGED (this V says nothing of a bare fn field in a planted file: the row cannot see)"; fail=1
+elif [ ! -f "$OUT/v_fn_field_test_v_err.txt" ]; then
+  echo "fn field: NOT JUDGED (the emitted file was not built: the row above says why)"; fail=1
+elif grep -qF "$fnf_words" "$OUT/v_fn_field_test_v_err.txt"; then
+  echo "fn field: BARE ($(grep -cF "$fnf_words" "$OUT/v_fn_field_test_v_err.txt") emitted fn field(s) without a value; V -prod refuses them)"
+  grep -F "$fnf_words" "$OUT/v_fn_field_test_v_err.txt" | head -3 | cut -c1-120; fail=1
+else
+  echo "fn field: ok -- V says nothing of an uninitialized fn field in the emitted file (and does of a planted one)"
+fi
+# ... and the emitted file passes V's check as an OPTIMISED build would see it: -prod makes
+# V's warnings errors, which is where a field default V calls unnecessary (`later ?Namer =
+# none`, from `var later: Namer? = nil`) is refused. The planted file is the control again:
+# its `= none` field must be refused, or this V's -prod check sees nothing.
+rows=$((rows + 1))
+printf 'struct S {\nmut:\n\ta ?int = none\n}\n\nfn main() {\n\ts := S{}\n\t_ = s\n}\n' > "$OUT/fn_field_prod_ctl.v"
+(cd "$OUT/scratch" && "$V" -gc none -prod -check "$OUT/fn_field_prod_ctl.v" > "$OUT/fn_field_prod_ctl.txt" 2>&1); fnf_ctl_rc=$?
+if [ "$fnf_ctl_rc" = 0 ] || ! grep -q "unnecessary default value" "$OUT/fn_field_prod_ctl.txt"; then
+  echo "fn field -prod: NOT JUDGED (this V's -prod check accepts a planted \`= none\` field default: the row cannot see)"; fail=1
+elif [ ! -f "$WT/test/v_fn_field_test_prog.v" ]; then
+  echo "fn field -prod: NOT JUDGED (no emitted file)"; fail=1
+else
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -prod -check "$WT/test/v_fn_field_test_prog.v" > "$OUT/fn_field_prod.txt" 2>&1); fnf_rc=$?
+  if [ "$fnf_rc" = 0 ]; then echo "fn field -prod: ok -- the emitted file passes V's -prod check (a planted \`= none\` default does not)"
+  else echo "fn field -prod: REFUSED (exit $fnf_rc)"; grep -m3 "error:" "$OUT/fn_field_prod.txt" | cut -c1-160; fail=1; fi
+fi
 echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
 # The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
 # for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all

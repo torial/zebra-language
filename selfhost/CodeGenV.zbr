@@ -4009,6 +4009,11 @@ class VGen
             # the same value. (An optional field keeps it: its zero is none, not 0.)
             if not fdt.startsWith("?") and (dflt == "0" or dflt == "false" or dflt == "''")
                 return ""
+            # GH-113: and so is `= nil` on an optional field (`var later: Namer? = nil`): none
+            # is an optional's zero, V warns "unnecessary default value of `none`", and -prod
+            # refuses it
+            if fdt.startsWith("?") and dflt == "none" and dlines.count() == 0
+                return ""
             return " = " + fieldValueFn(dflt, dlines, fdt)
         # a container field without an initializer: the empty container, as
         # Zebra's zero value (V wants every reference field initialized; the
@@ -4018,6 +4023,12 @@ class VGen
         if vt.startsWith("&ZMap["): return " = new_zmap" + vt.substring(5, vt.len) + "()"
         if vt.startsWith("&ZSet["): return " = new_zset" + vt.substring(5, vt.len) + "()"
         if vt == "&ZStringBuilder": return " = new_zstring_builder()"
+        # GH-113: a sig-typed field without an initializer is a V `fn` field with no value.
+        # V 0.5.3 notes it ("uninitialized `fn` struct fields are not allowed"), later V
+        # warns, and -prod makes the warning an error: the engine's optimised host did not
+        # build for one such field. Nil is the field's zero, as for a class-typed field
+        # (structLit); `cue init` assigns it, and an optional sig (`?Namer`) is V's none.
+        if .isSigName(vt): return " = unsafe { nil }"
         return ""
 
     def genFunction(m: DeclMethod)

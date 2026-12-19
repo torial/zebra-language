@@ -1,0 +1,65 @@
+# A sig-typed field on BOTH routes (tools/v_check.sh runs this through the Zig backend and
+# through --target v, diffs the output, and reads V's own messages about the emitted file).
+#
+# What it pins (GH-113): a field whose type is a sig, declared without an initializer, is
+# emitted with a value (`get_name Namer = unsafe { nil }`). It was a bare `fn` struct field,
+# which V 0.5.3 notes ("uninitialized `fn` struct fields are not allowed, since they can
+# result in segfaults"), later V warns of, and `-prod` refuses: the engine's optimised V
+# host did not build for one such field in a class of the game's.
+#
+# In a class with a `cue init`, in a class without one (the constructor is a struct literal),
+# and in a struct; an optional sig field beside them, which is V's `none` and was never bare.
+
+sig Namer(): str
+
+sig Scale(n: int): int
+
+class Track
+    var getName: Namer
+    var plays: int = 0
+
+    cue init(getName: Namer)
+        .getName = getName
+
+    def name(): str
+        .plays += 1
+        return .getName()
+
+class Slot
+    var scale: Scale
+    var label: str = "slot"
+
+struct Pair
+    var first: Namer
+    var n: int
+
+class Maybe
+    var later: Namer? = nil
+    var count: int = 0
+
+def day(): str
+    return "day"
+
+def twice(n: int): int
+    return n * 2
+
+def main()
+    var t = Track(def(): str
+        return "night"
+    )
+    print(t.name())
+    print(t.name())
+    print(t.plays)
+    var s = Slot()
+    s.scale = twice
+    print(s.scale(21))
+    print(s.label)
+    var p = Pair(day, 2)
+    print(p.first())
+    print(p.n)
+    var m = Maybe()
+    print(m.later == nil)
+    m.later = day
+    if m.later as f
+        print(f())
+    print(m.count)
