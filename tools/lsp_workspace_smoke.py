@@ -14,6 +14,16 @@ other.zbr exclusion were written with the fix and not flipped):
   * rename from main.zbr edits BOTH files
   * rename from geo.zbr (the module; main.zbr NOT open) reaches its dependent main.zbr
   * a sibling that does not `use` geo (other.zbr, which has its own `area`) is NOT touched
+`use` RESOLUTION (2026-12-19): the LSP resolves every `use` in compileDep_use's order
+(MultiCompiler.useTarget), so it refuses what `-c` refuses and accepts what it accepts:
+  * `use Geo` beside geo.zbr is refused as a case-only match, naming geo.zbr (BUG-450)
+  * PIN: `use nosuch` (nothing on disk) is NOT refused yet -- the editor has no
+    --module-path (BUG-428's editor half; fails the day that changes)
+  * `use cdep` beside cdep.c (a C dependency, never read as Zebra) is NOT refused
+  * the clean main.zbr publishes no diagnostics at all
+Before 2026-12-19 the case-only file was published as clean ([]), red-checked with a binary
+without the shared resolver; `use cdep` and main.zbr are the controls that the refusal is
+not a blanket one.
 Exit 0 on all-pass; 1 otherwise. Stdlib only.
 """
 import json, os, subprocess, sys, tempfile
@@ -28,7 +38,8 @@ ws = tempfile.mkdtemp(prefix="zebra_lsp_ws_")
 geo = "def area(s: int): int\n    return s * s\n\ndef perimeter(s: int): int\n    return 4 * area(s) / s\n"
 main = "use geo exposing area\n\ndef main()\n    var total: int = 0\n    total = total + area(3)\n    print(total.toString())\n"
 other = "def area(x: int): int\n    return x\n"
-for name, text in (("geo.zbr", geo), ("main.zbr", main), ("other.zbr", other)):
+cdep = "int cdep_three(void) { return 3; }\n"
+for name, text in (("geo.zbr", geo), ("main.zbr", main), ("other.zbr", other), ("cdep.c", cdep)):
     with open(os.path.join(ws, name), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
 def uri_of(name):
@@ -38,16 +49,25 @@ U = {n: uri_of(n) for n in ("geo.zbr", "main.zbr", "other.zbr")}
 
 def frame(o):
     b = json.dumps(o).encode(); return b"Content-Length: %d\r\n\r\n" % len(b) + b
+NOTES = []   # every notification of the last run(), in arrival order
 def run(msgs):
     r = subprocess.run([zebra, "lsp"], input=b"".join(frame(m) for m in msgs), capture_output=True, timeout=120)
     out, replies, i = r.stdout, {}, 0
+    del NOTES[:]
     while True:
         h = out.find(b"Content-Length:", i)
         if h < 0: break
         e = out.find(b"\r\n\r\n", h); n = int(out[h + 15:e].strip()); body = out[e + 4:e + 4 + n]; i = e + 4 + n
         m = json.loads(body)
         if "id" in m: replies[m["id"]] = m
+        elif "method" in m: NOTES.append(m)
     return replies
+
+def published(uri):
+    """The LAST publishDiagnostics for uri in the last run(), or None if there was none."""
+    pubs = [m["params"]["diagnostics"] for m in NOTES
+            if m.get("method") == "textDocument/publishDiagnostics" and m["params"].get("uri") == uri]
+    return pubs[-1] if pubs else None
 
 fails = 0
 def check(cond, label):
@@ -87,6 +107,39 @@ rep = run([
 ch = (rep.get(2, {}).get("result") or {}).get("changes", {})
 check(set(ch.keys()) == {U["geo.zbr"], U["main.zbr"]}, f"rename from geo.zbr reaches its unopened dependent main.zbr, not other.zbr (got {sorted(ch.keys())})")
 
+# `use` RESOLUTION: four documents opened beside geo.zbr and cdep.c (the first three are
+# never written; resolution reads the directory of the URI, the text comes from didOpen)
+res_docs = {
+    "res_missing.zbr": "use geo exposing area\nuse nosuch\n\ndef main()\n    print(area(2).toString())\n",
+    "res_case.zbr": "use Geo exposing area\n\ndef main()\n    print(area(2).toString())\n",
+    "res_c.zbr": "use cdep\n\ndef main()\n    print(\"c dep\")\n",
+    "main.zbr": main,
+}
+RU = {n: uri_of(n) for n in res_docs}
+msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}}]
+for n, text in res_docs.items():
+    msgs.append({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": RU[n], "languageId": "zebra", "version": 1, "text": text}}})
+msgs.append({"jsonrpc": "2.0", "id": 9, "method": "shutdown", "params": {}})
+run(msgs)
+def has_err(uri, line, char, needle):
+    ds = published(uri) or []
+    return any(d["range"]["start"]["line"] == line and d["range"]["start"]["character"] == char
+               and d.get("severity") == 1 and needle in d.get("message", "") for d in ds)
+# PINNED, not asserted: the editor has no --module-path, so it does not refuse a `use` that
+# resolves to nothing (75 GameEngine scripts would turn red, 71 of which build with one;
+# refusal_parity_baseline.txt carries the same gap). This asserts TODAY's answer and fails
+# the day the module path reaches the editor -- the signal to turn it into
+#   has_err(RU["res_missing.zbr"], 1, 0, "`use nosuch`: module not found")
+print("  PIN: BUG-428's editor half -- `use nosuch` is not refused without a module path")
+check(not has_err(RU["res_missing.zbr"], 1, 0, "module not found"),
+      f"PIN BUG-428: `use nosuch` is NOT refused in the editor yet (got {published(RU['res_missing.zbr'])})")
+check(has_err(RU["res_case.zbr"], 0, 0, "case-sensitive, and the file here is geo.zbr"),
+      f"BUG-450: `use Geo` beside geo.zbr is refused as a case-only match (got {published(RU['res_case.zbr'])})")
+res_c = published(RU["res_c.zbr"])
+check(res_c is not None and not any("module" in d.get("message", "") for d in res_c),
+      f"control: `use cdep` beside cdep.c is not refused (got {res_c})")
+check(published(RU["main.zbr"]) == [], f"control: the clean main.zbr publishes [] (got {published(RU['main.zbr'])})")
+
 # BUG-430: a client that spells the open document `file://C:/x` (two slashes; the spec
 # form is `file:///C:/x`) must get the disk-resolved modules spelled the SAME way, because
 # LSP compares URIs as strings and the client's edit list otherwise drops them (zebra-ide's
@@ -106,10 +159,10 @@ if len(wsf) > 1 and wsf[1] == ":":
     ])
     ch = (rep.get(2, {}).get("result") or {}).get("changes", {})
     check(set(ch.keys()) == {U2["geo.zbr"], U2["main.zbr"]}, f"BUG-430: a two-slash client URI gets its unopened module spelled the same way (got {sorted(ch.keys())})")
-    total = 8
+    total = 12
 else:
     print("  SKIP: BUG-430 leg needs a drive-letter path (two-slash form is relative here; cannot discriminate)")
-    total = 7
+    total = 11
 
 print(f"lsp workspace smoke: {total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

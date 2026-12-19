@@ -1562,6 +1562,18 @@ bash tools/refusal_parity_check.sh  # THE REFUSAL-PARITY GATE, registered as `re
                                 #   tools/refusal_parity_baseline.txt; a NEW gap fails and a
                                 #   baselined gap that CLOSED fails, naming the line to delete.
                                 #   PRE-CHANGE COMPILER: 23 gaps among 288 fixtures where 8 had been filed.
+                                #   ONE GAP LEFT since 2026-12-19. The last three were module
+                                #   resolution the editor's side check never did. It now asks
+                                #   MultiCompiler.useTarget, the compile route's own order (.zbr,
+                                #   --module-path, .c, libraries, .zig), and `-c` names the `use`
+                                #   line. BUG-450 (`use Geo` beside geo.zbr) and the stem clash
+                                #   closed. BUG-428 (`use nosuch`) is kept OPEN on purpose: the
+                                #   editor has no --module-path, and refusing an unresolvable
+                                #   `use` there turned 75 GameEngine scripts red that the old
+                                #   editor showed clean, 71 of which build with `--module-path
+                                #   zbra` (measured over 3,536 files of this repo, zebra-ide and
+                                #   the GameEngine; 0 files refused by the editor and accepted by
+                                #   plain `-c`). It closes when the editor is given the path.
                                 #   CONTROLS first, both directions per consumer (a clean probe
                                 #   accepted by all three, a checker error refused by all three),
                                 #   or it REFUSES (exit 2). CANNOT SEE: a refusal not registered as
@@ -1694,7 +1706,16 @@ python tools/lsp_workspace_smoke.py  # THE `use`-GRAPH GATE, registered as `lsp-
                                 #   letter: there the two-slash form is a RELATIVE path and
                                 #   the server spells it back with two slashes fixed or not
                                 #   -- measured by red-checking on Linux and getting green.
-                                #   So its count is 8/8 on torial and 7/7 in the container.
+                                #   So its count is 12/12 on torial and 11/11 in the container.
+                                #   FOUR `use`-RESOLUTION LEGS (2026-12-19): `use Geo` beside
+                                #   geo.zbr refused as a case-only match (BUG-450; published as
+                                #   a clean file by a binary without the shared resolver,
+                                #   red-checked with one), two controls that the refusal is not
+                                #   blanket (`use cdep` beside cdep.c accepted, the clean
+                                #   main.zbr publishes []), and a PIN: `use nosuch` is NOT
+                                #   refused yet -- the editor has no --module-path (BUG-428's
+                                #   editor half; refusal-parity's one baselined gap). The pin
+                                #   fails the day the module path reaches the editor.
 bash tools/cli_check.sh         # THE CLI-SURFACE GATE, registered as `cli-surface`
                                 #   (FAST tier, ~16s) -- the only gate that exercises the
                                 #   compiler AS A COMMAND rather than as a translator.
@@ -2668,8 +2689,13 @@ JOBS=2 bash tools/full_sweep.sh --examples --gate  # gate label: `examples_sweep
                                 #   are NAMED in its output, not just counted, because on this
                                 #   corpus each one is a question worth answering.
                                 #   `DEPMISS` ≠ broken: a search-path dep that --output-dir
-                                #   never emitted (lsystem RUNS fine). A gate that libels a
-                                #   working file is one people learn to disbelieve.
+                                #   never emitted. A gate that libels a working file is one
+                                #   people learn to disbelieve. (The example this line used to
+                                #   name, examples/lsystem.zbr, does NOT run: its `use math`
+                                #   resolves to nothing, and `-c` has refused it since an
+                                #   unresolved `use` became a refusal on 2026-09-16. Found
+                                #   2026-12-19; it is outside the examples baseline, so the
+                                #   sweep never said so.)
 JOBS=2 bash tools/full_sweep.sh --gate   # THE FULL-CORPUS WITNESS — and since
                                 #   2026-08-19 it carries TWO legs, because it absorbed
                                 #   compile_check's property rather than duplicating its

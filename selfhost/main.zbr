@@ -676,26 +676,25 @@ class MultiCompiler
         # a later lookup -- there is no later.
         .popInProgress()
 
-    def compileDep_use(u: PUse, parent_path: str) throws
+    # Where `use u` in parent_path resolves, as "<kind>\t<path>", or "" when nothing does.
+    # The ONE resolution order (2026-12-19): compileDep_use acts on it, and the editor's
+    # side check (sideDepTypes) asks it, so `zebra diagnostics` / `zebra lsp` refuse exactly
+    # the `use` lines a compile refuses (BUG-428, BUG-450) and accept a C or library dep a
+    # compile accepts. Pure: it reads the filesystem and changes nothing. Kinds, in order:
+    #   zbr  a .zbr beside the source       mp   a .zbr on --module-path (types only)
+    #   c    a C source beside the source   lib  a prebuilt library (beside, or on --module-path)
+    #   zig  a native .zig beside the source
+    def useTarget(u: PUse, parent_path: str): str
         # Resolve dep path: same directory: parent. Try .zbr first, then .c.
         var src_dir: str = .dirOf(parent_path)
         # `use pkg.mod` is the file pkg/mod.zbr; the module it brings in is `mod`
-        # (PUse.bindName), which is the name every native-dep registration below uses.
+        # (PUse.bindName), which is the name every native-dep registration uses.
         var dep_name: str = useFilePath(u.path)
         var dep_path: str = dep_name + ".zbr"
         if src_dir != ""
             dep_path = src_dir + "/" + dep_name + ".zbr"
         if fileExistsExact(dep_path)
-            # A module is known by its file's stem from here on -- the `use` binding, the
-            # emitted <stem>.zig -- so a second file with the same stem would silently take
-            # the first one's place. Refuse it, naming both.
-            var clash: str = .stemClash(dep_path)
-            if clash != ""
-                raise parent_path + ":" + useLineOf(File.read(parent_path), u.path).toString() + ":1: error: `use " + u.path + "`: this program already has a module named `" + useBindName(u.path) + "` (" + clash + "); a module is known by its file name, so two files called " + useBindName(u.path) + ".zbr cannot both be used -- rename one"
-            .recordImportEdge(dep_path, parent_path)
-            .noteModDep(parent_path, dep_path)
-            .compileDep(dep_path, false)?
-            return
+            return "zbr\t" + dep_path
         # BUG-125: dep not adjacent to the source.  Try the --module-path dir.
         # A dep found there (e.g. an engine's zbra/ecs.zbr next to a game
         # script under game/scripts/) is parsed for TYPES ONLY — its decls
@@ -705,47 +704,15 @@ class MultiCompiler
         if module_path != ""
             var mp_path: str = module_path + "/" + dep_name + ".zbr"
             if fileExistsExact(mp_path)
-                .noteModDep(parent_path, mp_path)
-                .scanDepForTypes(mp_path)?
-                # BUG-516: SAY so. A standalone user (a plain run, `--emit-zig`,
-                # `--output-dir`) otherwise met zig's `unable to load 'dep.zig':
-                # FileNotFound` about a file the compiler chose not to write. Recorded
-                # here and reported ONCE by reportModulePathDeps after the graph is known
-                # -- one line per dep buried a hand-compiled engine test in ten.
-                if not mp_noted.contains(useBindName(u.path))
-                    mp_noted.add(useBindName(u.path))
-                return
-        # Native C dep: collect path and optional -I dir; zig handles compilation.
+                return "mp\t" + mp_path
+        # Native C dep: zig handles compilation.
         var c_path: str = dep_name + ".c"
         if src_dir != ""
             c_path = src_dir + "/" + dep_name + ".c"
         if fileExistsExact(c_path)
-            c_sources.add(c_path)
-            var h_path: str = dep_name + ".h"
-            if src_dir != ""
-                h_path = src_dir + "/" + dep_name + ".h"
-            # BUG-261: tell the codegen this `use` is native C.  Without this the
-            # path below records the -I dir and the .c file for zig, but genUse
-            # still emits `@import("<dep>.zig")` for a file that does not exist.
-            # Registered on the module's name (`use pkg.foo` -> `foo`), because
-            # that is the key genUse looks up — not the resolved filesystem path.
-            addNativeCUse(useBindName(u.path), File.exists(h_path))
-            if File.exists(h_path)
-                var c_dir: str = .dirOf(c_path)
-                if c_dir == ""
-                    c_dir = "."
-                c_headers.add(useBindName(u.path) + "\t" + h_path + "\t" + c_dir)
-                var already_added: bool = false
-                var dchk: int = 0
-                while dchk < c_i_dirs.len
-                    if c_i_dirs.at(dchk) == c_dir
-                        already_added = true
-                    dchk = dchk + 1
-                if not already_added
-                    c_i_dirs.add(c_dir)
-            # A source dep is fully handled; do not fall through to the library scan
-            # below, so a `foo.c` beside a stale `foo.lib` keeps compiling the source.
-            return
+            # A source dep is fully handled; the library scan below is not reached, so a
+            # `foo.c` beside a stale `foo.lib` keeps compiling the source.
+            return "c\t" + c_path
 
         # BUG-266: a PREBUILT library dep -- `use foo` where foo.lib / foo.a / foo.so /
         # foo.dylib sits beside the source (or on --module-path). zig takes these as
@@ -799,9 +766,7 @@ class MultiCompiler
             if not File.exists(lib_path) and module_path != ""
                 lib_path = module_path + "/" + lib_name
             if fileExistsExact(lib_path)
-                lib_sources.add(lib_path)
-                addNativeLibUse(useBindName(u.path))
-                return
+                return "lib\t" + lib_path
             ln = ln + 1
         # BUG-262: a native `.zig` dep, and it is LAST on purpose.
         #
@@ -825,20 +790,23 @@ class MultiCompiler
         if src_dir != ""
             zig_dep_path = src_dir + "/" + dep_name + ".zig"
         if fileExistsExact(zig_dep_path)
-            var zs_seen: bool = false
-            var zsi: int = 0
-            while zsi < zig_sources.len
-                if zig_sources.at(zsi) == zig_dep_path
-                    zs_seen = true
-                zsi = zsi + 1
-            if not zs_seen
-                zig_sources.add(zig_dep_path)
-            addNativeZigUse(useBindName(u.path))                   # BUG-263
-            return
-        # Nothing matched. Until 2026-09-16 this fell off the end and compilation went on
-        # with the `use` unresolved -- genUse still emitted `@import("<dep>.zig")`, the
-        # checker never saw the module, and the failure surfaced (if at all) as zig
-        # errors about types it had never been told about. Say it here, by name.
+            return "zig\t" + zig_dep_path
+        return ""
+
+    # The refusal for a `use` useTarget found nothing for, positioned at the `use` line
+    # (1-based, column 1 -- PUse carries no position, so the line is found in the text).
+    # Until 2026-09-16 an unresolved `use` fell off the end and compilation went on with
+    # it unresolved -- genUse still emitted `@import("<dep>.zig")`, the checker never saw
+    # the module, and the failure surfaced (if at all) as zig errors about types it had
+    # never been told about. Until 2026-12-19 the refusal named no line, and the editor's
+    # side check did not make it at all.
+    def useNotFound(u: PUse, parent_path: str, line: int): str
+        var src_dir: str = .dirOf(parent_path)
+        var dep_name: str = useFilePath(u.path)
+        var dep_path: str = dep_name + ".zbr"
+        if src_dir != ""
+            dep_path = src_dir + "/" + dep_name + ".zbr"
+        var at: str = parent_path + ":" + line.toString() + ":1: error: "
         var looked: str = "beside " + parent_path
         if src_dir == ""
             looked = "in the current directory"
@@ -849,10 +817,84 @@ class MultiCompiler
         var near: str = caseOnlyMatch(dep_path)
         if near != ""
             var near_stem: str = near.substring(0, near.len - 4)
-            raise "`use " + u.path + "`: module not found -- module names are case-sensitive, and the file here is " + near + "; did you mean `use " + near_stem + "`?"
+            return at + "`use " + u.path + "`: module not found -- module names are case-sensitive, and the file here is " + near + "; did you mean `use " + near_stem + "`?"
         # Worded "module not found" so tools/doc_example_check.py files a doc fragment
         # whose `use` target is not beside it as an ARTIFACT, not a broken example.
-        raise "`use " + u.path + "`: module not found -- no " + dep_name + ".zbr (or .c / .lib / .a / .so / .dylib, lib" + dep_name + ".a/.so/.dylib, .zig) " + looked
+        return at + "`use " + u.path + "`: module not found -- no " + dep_name + ".zbr (or .c / .lib / .a / .so / .dylib, lib" + dep_name + ".a/.so/.dylib, .zig) " + looked
+
+    # A module is known by its file's stem -- the `use` binding, the emitted <stem>.zig --
+    # so a second file with the same stem would silently take the first one's place.
+    # The refusal naming both, or "" when dep_path clashes with nothing visited.
+    def useStemClash(u: PUse, parent_path: str, dep_path: str, line: int): str
+        var clash: str = .stemClash(dep_path)
+        if clash == ""
+            return ""
+        return parent_path + ":" + line.toString() + ":1: error: `use " + u.path + "`: this program already has a module named `" + useBindName(u.path) + "` (" + clash + "); a module is known by its file name, so two files called " + useBindName(u.path) + ".zbr cannot both be used -- rename one"
+
+    def compileDep_use(u: PUse, parent_path: str) throws
+        var target: str = .useTarget(u, parent_path)
+        if target == ""
+            raise .useNotFound(u, parent_path, useLineOf(File.read(parent_path), u.path))
+        var tab: int = target.indexOf("\t")
+        var kind: str = target.substring(0, tab)
+        var dep_path: str = target.substring(tab + 1, target.len)
+        if kind == "zbr"
+            var clash_msg: str = .useStemClash(u, parent_path, dep_path, useLineOf(File.read(parent_path), u.path))
+            if clash_msg != ""
+                raise clash_msg
+            .recordImportEdge(dep_path, parent_path)
+            .noteModDep(parent_path, dep_path)
+            .compileDep(dep_path, false)?
+            return
+        if kind == "mp"
+            .noteModDep(parent_path, dep_path)
+            .scanDepForTypes(dep_path)?
+            # BUG-516: SAY so. A standalone user (a plain run, `--emit-zig`,
+            # `--output-dir`) otherwise met zig's `unable to load 'dep.zig':
+            # FileNotFound` about a file the compiler chose not to write. Recorded
+            # here and reported ONCE by reportModulePathDeps after the graph is known
+            # -- one line per dep buried a hand-compiled engine test in ten.
+            if not mp_noted.contains(useBindName(u.path))
+                mp_noted.add(useBindName(u.path))
+            return
+        if kind == "c"
+            var c_path: str = dep_path
+            c_sources.add(c_path)
+            var h_path: str = c_path.substring(0, c_path.len - 2) + ".h"
+            # BUG-261: tell the codegen this `use` is native C.  Without this the
+            # path below records the -I dir and the .c file for zig, but genUse
+            # still emits `@import("<dep>.zig")` for a file that does not exist.
+            # Registered on the module's name (`use pkg.foo` -> `foo`), because
+            # that is the key genUse looks up — not the resolved filesystem path.
+            addNativeCUse(useBindName(u.path), File.exists(h_path))
+            if File.exists(h_path)
+                var c_dir: str = .dirOf(c_path)
+                if c_dir == ""
+                    c_dir = "."
+                c_headers.add(useBindName(u.path) + "\t" + h_path + "\t" + c_dir)
+                var already_added: bool = false
+                var dchk: int = 0
+                while dchk < c_i_dirs.len
+                    if c_i_dirs.at(dchk) == c_dir
+                        already_added = true
+                    dchk = dchk + 1
+                if not already_added
+                    c_i_dirs.add(c_dir)
+            return
+        if kind == "lib"
+            lib_sources.add(dep_path)
+            addNativeLibUse(useBindName(u.path))
+            return
+        # kind == "zig"
+        var zs_seen: bool = false
+        var zsi: int = 0
+        while zsi < zig_sources.len
+            if zig_sources.at(zsi) == dep_path
+                zs_seen = true
+            zsi = zsi + 1
+        if not zs_seen
+            zig_sources.add(dep_path)
+        addNativeZigUse(useBindName(u.path))                   # BUG-263
 
     # The visited module whose stem equals dep_path's while the file differs, or "".
     def stemClash(dep_path: str): str
@@ -2085,18 +2127,49 @@ catch |e|
 # deps, recursively, by scanDepForTypes). A dep that does not build is reported ON THIS
 # FILE's `use` line, naming the dep and where its error is -- raised as is, its own
 # `dep.zbr:4:14` was shown at line 4 of the file being edited.
+# EVERY `use` is resolved by MultiCompiler.useTarget, the compile route's own order
+# (2026-12-19): one that matches a file beside it only in case (BUG-450), or brings in a
+# second file with a stem already used (a stem clash), is refused at its line as `-c`
+# refuses it -- two of the editor's three refusal-parity gaps. A C source, a prebuilt
+# library or a native .zig is accepted without being read. Positions come from `src`, the
+# buffer being edited, not the file on disk.
+# CANNOT SEE: a `use` that resolves to NOTHING (BUG-428, the third gap; why, below); a stem
+# clash reached only TRANSITIVELY (only this file's direct `use`s are compared, beside the
+# file itself); a case-only match beside the file whose right-cased module is on the
+# --module-path the editor does not have (refused here, accepted by such a build; measured
+# 0 such files in this repo, zebra-ide and the GameEngine).
 def sideDepTypes(pm: PModule, path: str, src: str): ModuleTypes throws
     var drv = MultiCompiler(defaultPreamblePath(), "")
-    var dir: str = drv.dirOf(lspUriToPath(path))
+    var fs_path: str = lspUriToPath(path)
+    drv.visited.add(fs_path)
     for decl in pm.decls
         if decl is PNode.use_ as u
-            var dep: str = useFilePath(u.path) + ".zbr"
-            if dir != ""
-                dep = dir + "/" + dep
-            if fileExistsExact(dep)
+            var use_line: int = useLineOf(src, u.path)
+            var target: str = drv.useTarget(u, fs_path)
+            if target == ""
+                # fs_path, not path: under the LSP `path` is a URI, and the case-only lookup
+                # and the "looked beside" text both need the file's real directory
+                var nf: str = drv.useNotFound(u, fs_path, use_line)
+                # A case-only match beside the file is refused (BUG-450): -c refuses it
+                # whatever --module-path says, unless the right-cased file is THERE too.
+                # A `use` that resolves to nothing is NOT refused here (BUG-428 stays a
+                # refusal-parity gap, baselined): this side check has no --module-path,
+                # and measured 2026-12-19, 75 GameEngine scripts the old editor showed
+                # clean would turn red, 71 of which build with `--module-path zbra`.
+                # Closing it needs the module path given to the editor (a `zebra
+                # diagnostics --module-path` flag, an LSP initializationOptions field).
+                if nf.contains("module names are case-sensitive")
+                    raise nf
+            var tab: int = target.indexOf("\t")
+            if target != "" and target.substring(0, tab) == "zbr"
+                var dep: str = target.substring(tab + 1, target.len)
+                var clash_msg: str = drv.useStemClash(u, path, dep, use_line)
+                if clash_msg != ""
+                    raise clash_msg
+                drv.visited.add(dep)
                 var dmsg: str = depScanError(drv, dep)
                 if dmsg != ""
-                    raise path + ":" + useLineOf(src, u.path).toString() + ":0: error: module '" + u.path + "' does not compile: " + dmsg
+                    raise path + ":" + use_line.toString() + ":1: error: module '" + u.path + "' does not compile: " + dmsg
     return drv.dep_types
 
 # "" when the dep's types were read, else its error.

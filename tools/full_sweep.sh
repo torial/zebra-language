@@ -119,9 +119,10 @@ check_one() {
   # A DEPENDENCY THAT WAS NEVER EMITTED IS NOT A BROKEN PROGRAM, and calling it one
   # is worse than not checking at all -- a gate that libels a working file is a gate
   # people learn to disbelieve. `--output-dir` emits SIBLING deps (verified: bug082_lib
-  # lands next to bug082_test) but not deps resolved through a SEARCH PATH, so e.g.
-  # examples/lsystem.zbr -- which runs correctly end to end -- emits an @import of a
-  # math.zig that is never written. Bucketed separately and never gated.
+  # lands next to bug082_test) but not deps resolved through a SEARCH PATH (--module-path):
+  # the program imports a <dep>.zig that is never written. Bucketed separately and never
+  # gated. (examples/lsystem.zbr was this comment's example; it is broken now -- its
+  # `use math` resolves to nothing, refused by `-c` since 2026-09-16 -- found 2026-12-19.)
   elif grep -q "unable to load .*FileNotFound" "$berr"; then
     echo "DEPMISS $name"
   elif zbr_zig_infra_error "$berr"; then

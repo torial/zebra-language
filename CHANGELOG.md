@@ -62,6 +62,14 @@ confirmed via `tools/bootstrap_check.sh`.
   is now left out, none being the optional's zero (`test/v_fn_field_test.zbr`, three rows in
   `tools/v_check.sh`: the outputs compared, V's own message about a bare `fn` field, and
   `v -prod -check` of the emitted file).
+- **The editor refuses a wrong-case `use` and a stem clash, at the `use` line** (BUG-450 and
+  the stem clash): `zebra diagnostics` and `zebra lsp` showed a file with `use Geo` beside
+  `geo.zbr`, or bringing in a second `util.zbr`, as clean. They now resolve every `use` in the
+  compile route's own order (`.zbr`, `--module-path`, `.c`, prebuilt libraries, `.zig`), so a
+  C or library dependency is still accepted. `-c`'s "module not found" now names the `use`
+  line (`file:3:1: error:`; it named no position before). A `use` that resolves to nothing
+  (BUG-428) is still not refused in the editor, which has no `--module-path`: refusing it
+  would turn scripts red that build with one.
 - **An editor's squiggle starts at the right character** (`zebra lsp`): `publishDiagnostics`
   sent the compiler's 1-based column as LSP's 0-based `character`, so every diagnostic began
   one character late, and the range of a one-character token (`x`) missed it entirely. The
