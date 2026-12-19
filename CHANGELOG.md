@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-112: `Json.parse` no longer scans its whole input before parsing.** The 256-level
+  depth limit (BUG-734) was checked by a pass over every byte of the text, which made
+  json-serde 9-16% slower in 0.9.1 than 0.9.0 (measured on CI, interleaved runs). The parser
+  now refuses the 257th `[` or `{` as it reaches it. The limit is unchanged: 256 levels
+  parse, 257 are nil, and brackets inside a string do not count
+  (`test/bug734_json_depth_test.zbr`). The V route's pre-scan is not changed by this entry.
 - **GH-107: a `DateTime` from `inZone` or `DateTime.local()` names the same instant.** Both
   used to add the zone's offset to `epoch_ms`, so the value kept the local wall clock but
   moved the moment: `toIso8601()` printed New York's 11:07 as `11:07:41Z`, `equals` said

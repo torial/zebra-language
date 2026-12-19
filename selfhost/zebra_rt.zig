@@ -3156,33 +3156,9 @@ pub const JsonValue = *_ZbrJsonNode;
 /// ReleaseSafe -- so a parsed value can always be stringified. Each `[` or `{` outside a
 /// string opens a level; a top-level scalar is level 0. The V route counts the same way.
 pub const _json_max_depth: usize = 256;
-/// True when `src` nests no deeper than `_json_max_depth`. A scan of the TEXT, before the
-/// parser sees it, so the answer is the same whatever the parser's own limits. In text the
-/// parser will accept, brackets outside strings balance, so this is that text's real depth;
-/// in text it will refuse, the answer does not matter. (It also bounds `_json_parse_node`'s
-/// recursion.)
-pub fn _json_depth_ok(src: []const u8) bool {
-    var depth: usize = 0;
-    var in_str = false;
-    var i: usize = 0;
-    while (i < src.len) : (i += 1) {
-        const c = src[i];
-        if (in_str) {
-            if (c == '\\') i += 1 else if (c == '"') in_str = false;
-            continue;
-        }
-        switch (c) {
-            '"' => in_str = true,
-            '[', '{' => {
-                depth += 1;
-                if (depth > _json_max_depth) return false;
-            },
-            ']', '}' => depth -|= 1,
-            else => {},
-        }
-    }
-    return true;
-}
+// GH-112: the parser holds the limit itself (`_json_parse_node`'s `depth`), refusing the
+// 257th `[` or `{` as it reaches it. It used to scan the whole text first, which cost
+// json-serde 9-16% in 0.9.1; a bracket inside a string is not a token, so it never counts.
 // BUG-722: what the BUILDER stores lives in `_zbr_scoped_backing()` -- an allocator that frees
 // and outlives every `allocate` block (the host's under --library-mode) -- so a value put
 // inside a block survives it, as a JsonValue always has.
@@ -3200,7 +3176,7 @@ fn _json_new(a: std.mem.Allocator, d: _ZbrJsonData, own: bool) *_ZbrJsonNode {
 // first and copying it. BUG-556: built in `_allocator` -- the program arena, or the enclosing
 // `allocate` block's -- like every other value (the page allocator committed 13 GB for the
 // GameEngine's 13 MB of scenes).
-fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.Token, max: usize) anyerror!*_ZbrJsonNode {
+fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.Token, max: usize, depth: usize) anyerror!*_ZbrJsonNode {
     switch (tok) {
         .null => return _json_new(a, .null, false),
         .true => return _json_new(a, .{ .bool = true }, false),
@@ -3212,23 +3188,25 @@ fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.T
             else => .{ .number_string = s },
         }, false),
         .array_begin => {
+            if (depth >= _json_max_depth) return error.SyntaxError;
             const n = _json_new(a, .{ .array = .empty }, false);
             while (true) {
                 const t = try sc.nextAllocMax(a, .alloc_always, max);
                 if (t == .array_end) break;
-                const c = try _json_parse_node(sc, a, t, max);
+                const c = try _json_parse_node(sc, a, t, max, depth + 1);
                 c.parent = n;
                 try n.data.array.append(a, c);
             }
             return n;
         },
         .object_begin => {
+            if (depth >= _json_max_depth) return error.SyntaxError;
             const n = _json_new(a, .{ .object = .empty }, false);
             while (true) {
                 switch (try sc.nextAllocMax(a, .alloc_always, max)) {
                     .object_end => break,
                     .allocated_string => |key| {
-                        const c = try _json_parse_node(sc, a, try sc.nextAllocMax(a, .alloc_always, max), max);
+                        const c = try _json_parse_node(sc, a, try sc.nextAllocMax(a, .alloc_always, max), max, depth + 1);
                         c.parent = n;
                         const gop = try n.data.object.getOrPut(a, key);
                         if (gop.found_existing) return error.DuplicateField;
@@ -3243,12 +3221,11 @@ fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.T
     }
 }
 pub fn _json_parse(src: []const u8) ?JsonValue {
-    if (!_json_depth_ok(src)) return null;
     const a = _allocator;
     var sc = std.json.Scanner.initCompleteInput(a, src);
     defer sc.deinit();
     const first = sc.nextAllocMax(a, .alloc_always, src.len) catch return null;
-    const n = _json_parse_node(&sc, a, first, src.len) catch return null;
+    const n = _json_parse_node(&sc, a, first, src.len, 0) catch return null;
     const end = sc.next() catch return null;
     if (end != .end_of_document) return null;
     return n;
@@ -3416,7 +3393,7 @@ pub fn _json_arr_bool(v: anytype, val: bool) void {
 }
 // BUG-722: put(k, v) / append(v) of a JsonValue store a SNAPSHOT (Sean, 2026-11-15): a deep
 // copy, strings included, so a later change to the original is not seen and a value parsed
-// inside an `allocate` block outlives the block once stored. Depth counts as `_json_depth_ok`
+// inside an `allocate` block outlives the block once stored. Depth counts as Json.parse
 // does -- an object or array is a level, a scalar none. The receiver's level counts from its
 // ROOT (BUG-751 rule 10): a root is level 1, so a value whose own depth is 256 is refused under
 // any key, and one level less is refused under a child.

@@ -2665,6 +2665,7 @@ smoke_tc_fail test/bug722_json_args_fail_test.zbr "bug722_json_args_fail_test.zb
 smoke_tc_fail test/bug722_json_args_fail_test.zbr "bug722_json_args_fail_test.zbr:17:18: error: type mismatch: expected bool, got int"
 smoke_tc_fail test/bug722_json_args_fail_test.zbr "bug722_json_args_fail_test.zbr:18:7: error: JsonValue.put takes 2 argument(s), found 1"
 smoke_run test/bug733_decode_base64_optional_test.zbr "bug733_decode_base64_optional: OK"
+# pins: GH-112 the in-parser depth check: 256 levels parse, 257 are nil (red with the check removed)
 smoke_run test/bug734_json_depth_test.zbr "bug734_json_depth: OK"
 smoke_tc_fail test/fail_fixtures/bug701_serve_restart_args_test.zbr "Ws.serve has no parameter 'restart' -- only Http.serve restarts"
 smoke_tc_fail test/fail_fixtures/bug701_serve_restart_args_test.zbr "Tcp.serve has no parameter 'restart'"
