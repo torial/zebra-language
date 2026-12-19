@@ -28,6 +28,8 @@ const _zebra_sort_natural = _zbr_rt._zebra_sort_natural;
 const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
+const _zbr_map_iter_begin = _zbr_rt._zbr_map_iter_begin;
+const _zbr_map_iter_end = _zbr_rt._zbr_map_iter_end;
 const _zebra_map_keys = _zbr_rt._zebra_map_keys;
 const _zbr_print = _zbr_rt._zbr_print;
 const _ZbrInitFrame = _zbr_rt._ZbrInitFrame;
@@ -3489,6 +3491,8 @@ pub const _zbr_ty_InferCtx = struct {
 // zbr:selfhost/TypeChecker.zbr:1995
         {
             var _it_ik = outer.scope.iterator();
+            _zbr_map_iter_begin();
+            defer _zbr_map_iter_end();
             while (_it_ik.next()) |_ent_ik| {
                 const ik = _ent_ik.key_ptr.*;
                 const iv = _ent_ik.value_ptr.*;
@@ -16044,6 +16048,8 @@ pub fn _zbr_fn_sortKeyType(lam: _zbr_ty_ExprLambda, elem: _zbr_ty_Type_, ctx: *_
 // zbr:selfhost/TypeChecker.zbr:8796
         {
             var _it_sk = ctx.scope.iterator();
+            _zbr_map_iter_begin();
+            defer _zbr_map_iter_end();
             while (_it_sk.next()) |_ent_sk| {
                 const sk = _ent_sk.key_ptr.*;
                 const sv = _ent_sk.value_ptr.*;
@@ -16155,6 +16161,8 @@ pub fn _zbr_fn_checkLambdaBody(lam: _zbr_ty_ExprLambda, file: []const u8, line: 
 // zbr:selfhost/TypeChecker.zbr:8846
     {
         var _it_lk = ctx.scope.iterator();
+        _zbr_map_iter_begin();
+        defer _zbr_map_iter_end();
         while (_it_lk.next()) |_ent_lk| {
             const lk = _ent_lk.key_ptr.*;
             const lv = _ent_lk.value_ptr.*;
@@ -21615,6 +21623,8 @@ pub fn _zbr_fn_structHoldsContainer(t: _zbr_ty_Type_, ctx: *_zbr_ty_InferCtx) bo
 // zbr:selfhost/TypeChecker.zbr:11498
                 {
                     var _it_shf_k = sc.field_types.iterator();
+                    _zbr_map_iter_begin();
+                    defer _zbr_map_iter_end();
                     while (_it_shf_k.next()) |_ent_shf_k| {
                         const shf_k = _ent_shf_k.key_ptr.*;
                         _ = shf_k;
@@ -23206,6 +23216,8 @@ pub fn _zbr_fn_checkDecl(decl: _zbr_ty_Decl, file: []const u8, ctx: *_zbr_ty_Inf
 // zbr:selfhost/TypeChecker.zbr:12316
                 {
                     var _it_mds_k = ctx.scope.iterator();
+                    _zbr_map_iter_begin();
+                    defer _zbr_map_iter_end();
                     while (_it_mds_k.next()) |_ent_mds_k| {
                         const mds_k = _ent_mds_k.key_ptr.*;
                         const mds_v = _ent_mds_k.value_ptr.*;
@@ -23364,6 +23376,8 @@ pub fn _zbr_fn_checkDecl(decl: _zbr_ty_Decl, file: []const u8, ctx: *_zbr_ty_Inf
 // zbr:selfhost/TypeChecker.zbr:12405
                 {
                     var _it_dis_k = ctx.scope.iterator();
+                    _zbr_map_iter_begin();
+                    defer _zbr_map_iter_end();
                     while (_it_dis_k.next()) |_ent_dis_k| {
                         const dis_k = _ent_dis_k.key_ptr.*;
                         const dis_v = _ent_dis_k.value_ptr.*;
@@ -26547,6 +26561,8 @@ pub fn _zbr_fn_checkImplementsMembers(m: _zbr_ty_Module, file: []const u8, ctx: 
 // zbr:selfhost/TypeChecker.zbr:13852
             {
                 var _it_mk = src.method_returns.iterator();
+                _zbr_map_iter_begin();
+                defer _zbr_map_iter_end();
                 while (_it_mk.next()) |_ent_mk| {
                     const mk = _ent_mk.key_ptr.*;
                     const mv = _ent_mk.value_ptr.*;
@@ -26603,6 +26619,8 @@ pub fn _zbr_fn_checkImplementsMembers(m: _zbr_ty_Module, file: []const u8, ctx: 
 // zbr:selfhost/TypeChecker.zbr:13875
                 {
                     var _it_ik = ict.?.method_returns.iterator();
+                    _zbr_map_iter_begin();
+                    defer _zbr_map_iter_end();
                     while (_it_ik.next()) |_ent_ik| {
                         const ik = _ent_ik.key_ptr.*;
                         const iv = _ent_ik.value_ptr.*;
@@ -26712,6 +26730,8 @@ pub fn _zbr_fn_depNonAtomicNames(ctx: *_zbr_ty_InferCtx) []const u8 {
 // zbr:selfhost/TypeChecker.zbr:13920
     {
         var _it_dn = ctx.dep_types.classes.iterator();
+        _zbr_map_iter_begin();
+        defer _zbr_map_iter_end();
         while (_it_dn.next()) |_ent_dn| {
             const dn = _ent_dn.key_ptr.*;
             const dct = _ent_dn.value_ptr.*;
@@ -26852,6 +26872,8 @@ pub fn _zbr_fn_showMutatingStruct(t: _zbr_ty_Type_, seen: []const u8, ctx: *_zbr
 // zbr:selfhost/TypeChecker.zbr:13987
                     {
                         var _it_fname = ct.field_types.iterator();
+                        _zbr_map_iter_begin();
+                        defer _zbr_map_iter_end();
                         while (_it_fname.next()) |_ent_fname| {
                             const fname = _ent_fname.key_ptr.*;
                             _ = fname;

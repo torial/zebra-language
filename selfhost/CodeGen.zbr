@@ -12922,6 +12922,11 @@ struct Generator
             ig.w.emit("var _it_" + kname + " = ")
             genExpr(fi.iter)
             ig.w.emit(".iterator();\n")
+            # GH-97: no map is rebuilt while a map loop runs; a remove inside it stays legal.
+            ig.writeIndent()
+            ig.w.emit("_zbr_map_iter_begin();\n")
+            ig.writeIndent()
+            ig.w.emit("defer _zbr_map_iter_end();\n")
             # for-else: wrap while in labeled block so break suppresses else.
             var label: str? = nil
             var wg = ig
@@ -20114,9 +20119,10 @@ struct Generator
                         w.emit(").?)")
                         return
                     if mname == "remove"
-                        w.emit("_ = ")
+                        # GH-97: through the runtime, which clears tombstones now and then.
+                        w.emit("_ = _zbr_map_remove(")
                         genExpr(m.object)
-                        w.emit(".remove(")
+                        w.emit(", ")
                         if args.len > 0
                             genExpr(args.at(0).value)
                         w.emit(")")
@@ -20181,9 +20187,10 @@ struct Generator
                         w.emit(")")
                         return
                     if mname == "remove"
-                        w.emit("_ = ")
+                        # GH-97: through the runtime, which clears tombstones now and then.
+                        w.emit("_ = _zbr_map_remove(")
                         genExpr(m.object)
-                        w.emit(".remove(")
+                        w.emit(", ")
                         if args.len > 0
                             genExpr(args.at(0).value)
                         w.emit(")")
@@ -21215,9 +21222,10 @@ struct Generator
                 var rem_nm = rem_obj_name!
                 is_hashmap_rem = fieldAwareIsHashMap(rem_nm)
             if is_hashmap_rem
-                w.emit("_ = ")
+                # GH-97: through the runtime, which clears tombstones now and then.
+                w.emit("_ = _zbr_map_remove(")
                 genExpr(m.object)
-                w.emit(".remove(")
+                w.emit(", ")
                 if args.len > 0
                     genExpr(args.at(0).value)
                 w.emit(")")

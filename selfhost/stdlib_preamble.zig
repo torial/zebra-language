@@ -95,7 +95,15 @@ pub fn _initAllocator(a: std.mem.Allocator) void {
 // `comptime` keeps the other branch from being analysed at all).
 pub fn _zbr_scoped_backing() std.mem.Allocator {
     if (_host_alloc_set) return _host_alloc;
-    if (comptime @import("builtin").single_threaded) return std.heap.page_allocator;
+    // GH-98: the page allocator maps and unmaps pages for every request, so a program running
+    // many short blocks (an arena per tree in binarytrees) spent most of its time in the
+    // kernel. A build that links libc -- every --release build does -- uses malloc, which
+    // keeps freed memory for reuse. Only a single-threaded build without libc (the debug
+    // fast path with --single-threaded) still goes to the OS.
+    if (comptime @import("builtin").single_threaded) {
+        if (comptime @import("builtin").link_libc) return std.heap.c_allocator;
+        return std.heap.page_allocator;
+    }
     return std.heap.smp_allocator;
 }
 // BUG-356: a shared library (`zebra --shared`) has no main() to hand it an Io, so `_io`
@@ -1423,6 +1431,47 @@ pub fn _zbr_copy(c: anytype) _ZbrCopyOf(@TypeOf(c)) {
 // (`repeat()`'s builder). It stays a plain value through the flip.
 pub fn _ZbrScratch(comptime T: type) type {
     return std.ArrayList(T);
+}
+// GH-97: std.HashMap marks a removed slot with a tombstone and reclaims tombstones only when
+// the map grows. A map whose size stays about constant -- a cache evicting one key per key it
+// adds -- never grows, so tombstones replace its empty slots and a lookup for a missing key
+// probes most of the table (an LRU benchmark timed out at 1,000 entries). Every Zebra map
+// remove goes through `_zbr_map_remove`, which rebuilds the table in place (`rehash`, no
+// allocation) once per (capacity - count) / 4 removes from that map: O(1) amortised, and at
+// least three quarters of the non-entry slots stay empty between rebuilds. A map is a bare
+// `*std.HashMap` with no room for a counter, so the count lives in a 256-slot table indexed by
+// a hash of the map's address. Two maps that share a slot share a count; the cost is a
+// rebuild schedule off by the other map's removes, never a wrong answer. (A single process-wide
+// counter tested `count % every`, and with `every` changing on each remove it could pass
+// thousands of removes without firing; a small map's frequent rebuilds also reset a big map's
+// count.)
+//
+// A rebuild MOVES entries, and removing from a map while a `for` loop walks it is legal Zebra
+// (Zig's own remove never moves anything). So every emitted map `for` loop brackets itself with
+// `_zbr_map_iter_begin` / `_zbr_map_iter_end` (via defer), and no rebuild happens while any map
+// iteration is in progress anywhere in the process. A loop that never reaches its end (a
+// generator abandoned mid-walk) only stops rebuilds: slower, never wrong.
+pub var _zbr_map_iters: std.atomic.Value(u32) = .init(0);
+pub var _zbr_map_removes: [256]std.atomic.Value(u32) = @splat(.init(0));
+pub fn _zbr_map_iter_begin() void {
+    _ = _zbr_map_iters.fetchAdd(1, .monotonic);
+}
+pub fn _zbr_map_iter_end() void {
+    _ = _zbr_map_iters.fetchSub(1, .monotonic);
+}
+pub fn _zbr_map_remove(m: anytype, key: anytype) bool {
+    const removed = m.remove(key);
+    if (removed and _zbr_map_iters.load(.monotonic) == 0) {
+        const free = m.capacity() - m.count();
+        const every = @max(16, free / 4);
+        const a: u64 = @intFromPtr(m);
+        const slot = &_zbr_map_removes[@as(u8, @truncate(((a >> 4) *% 0x9E3779B97F4A7C15) >> 56))];
+        if (slot.fetchAdd(1, .monotonic) + 1 >= every) {
+            slot.store(0, .monotonic);
+            m.rehash();
+        }
+    }
+    return removed;
 }
 pub fn _zbr_AutoMap(comptime K: type, comptime V: type) type {
     if (comptime _zbr_has_cue(K, "hash") and _zbr_has_cue(K, "equals"))

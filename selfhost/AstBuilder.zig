@@ -25,6 +25,9 @@ const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_copy = _zbr_rt._zbr_copy;
+const _zbr_map_iter_begin = _zbr_rt._zbr_map_iter_begin;
+const _zbr_map_iter_end = _zbr_rt._zbr_map_iter_end;
+const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zbr_print = _zbr_rt._zbr_print;
 const _zbr_show = _zbr_rt._zbr_show;
 
@@ -1045,6 +1048,8 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:480
                     {
                         var _it_fk = self.mx_fields.iterator();
+                        _zbr_map_iter_begin();
+                        defer _zbr_map_iter_end();
                         while (_it_fk.next()) |_ent_fk| {
                             const fk = _ent_fk.key_ptr.*;
                             const fv = _ent_fk.value_ptr.*;
@@ -2561,7 +2566,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:1354
                 if (!std.mem.eql(u8, pc.binding, "")) {
 // zbr:selfhost/AstBuilder.zbr:1355
-                    _ = self.mx_bare.remove(pc.binding);
+                    _ = _zbr_map_remove(self.mx_bare, pc.binding);
                 }
 // zbr:selfhost/AstBuilder.zbr:1356
                 const fb_val = (try self.buildExpr(_zbr_at(pc.fallback.items, 0)));
@@ -2683,12 +2688,12 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:1422
                 for (pl.params.items) |plp| {
 // zbr:selfhost/AstBuilder.zbr:1423
-                    _ = self.mx_bare.remove(plp.name);
+                    _ = _zbr_map_remove(self.mx_bare, plp.name);
                 }
 // zbr:selfhost/AstBuilder.zbr:1424
                 for (pl.captures.items) |plc| {
 // zbr:selfhost/AstBuilder.zbr:1425
-                    _ = self.mx_bare.remove(plc.name);
+                    _ = _zbr_map_remove(self.mx_bare, plc.name);
                 }
 // zbr:selfhost/AstBuilder.zbr:1426
                 const pl_built = (try self.buildLambdaExpr(pl));

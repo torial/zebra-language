@@ -23,6 +23,20 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Fixed: a map that keeps removing and adding keys no longer slows to a scan of the whole table (GH-97).**
+  Zig's hash map marks a removed slot with a tombstone and reclaims tombstones only when the map
+  grows, so a map of constant size, such as a cache that evicts one key for each key it adds,
+  filled with them. Lookups for missing keys then probed most of the table: an LRU benchmark
+  with 1,000 entries went past a 5 s limit that Go, Nim and Odin met in about 100 ms. Map and
+  set removes now go through the runtime, which rebuilds the table in place once per
+  (capacity - count) / 4 removes from that map. It never does so while a map `for` loop is running, because a
+  rebuild moves entries and removing from the map being walked is legal.
+- **Fixed: scoped arenas in single-threaded builds no longer go to the OS for every block (GH-98).**
+  A single-threaded build backed `allocate Arena()` with the page allocator, which maps and
+  unmaps memory for every request, so a program running many short blocks spent most of its
+  time in the kernel (binarytrees: 490 of 627 ms of CPU). A single-threaded build that links
+  libc, as every `--release` build does, now uses malloc. A single-threaded build without libc
+  keeps the page allocator.
 - **Fixed: a parameter read only inside `allocate` no longer breaks the build (GH-96).** Codegen decided a parameter was unused when its only read was inside an `allocate` block, on the right of `<<-`, or in a `yield`, emitted `_ = name;`, and zig refused the program ("pointless discard of function parameter"). The walker that decides it (`nameUsedInStmt`) now handles every statement kind and is marked `# stmt-walker: exhaustive`, so `expr-walker` fails if a kind is added without an arm. Found by writing the binarytrees benchmark. Fixture `test/gh96_allocate_param_test.zbr`.
 - **New: several targets in one assignment (GH-92).** `a, b = b, a + b` (Python's spelling)
   and `(a, b) = (b, a + b)` (the spelling of `var (x, y) = ...`).

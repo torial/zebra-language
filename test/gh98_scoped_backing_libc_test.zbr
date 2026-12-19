@@ -1,0 +1,35 @@
+# GH-98: in a single-threaded build, a scoped `allocate Arena()` block got its chunks straight
+# from the page allocator -- an mmap / munmap (VirtualAlloc / VirtualFree) pair per block -- so
+# a program running many short blocks spent most of its time in the kernel (binarytrees:
+# 490 of 627 ms of CPU at depth 15, over the 5 s limit at depth 18). BUG-696 had moved the
+# multi-threaded build to smp_allocator, which a single-threaded build cannot use. A build
+# that links libc -- every --release build does -- now uses malloc (std.heap.c_allocator),
+# which keeps freed memory for reuse.
+#
+# Registered with --single-threaded. DateTime.local() makes this program link libc even in a
+# debug build (BUG-711), which is the case the fix covers; bug696_scoped_backing_test covers
+# the single-threaded build WITHOUT libc, which keeps the page allocator. The allocator is
+# named by its vtable, because timing is not a witness on a shared host.
+
+def work(k: int): int
+    var s = "abcdefghij".repeat(50).upper()
+    var parts = s.split("E")
+    return parts.len + k % 3
+
+def main()
+    var off = DateTime.local().toEpoch() - DateTime.now().toEpoch()
+    var single: bool = zig"builtin.single_threaded"
+    var libc: bool = zig"builtin.link_libc"
+    var is_c: bool = zig"(if (builtin.link_libc) _zbr_rt._zbr_scoped_backing().vtable == std.heap.c_allocator.vtable else false)"
+    var total = 0
+    var k = 0
+    while k < 2000
+        allocate Arena()
+            total += work(k)
+        k += 1
+    assert total == 2000 * 51 + 1999, "same work in every block (${total})"
+    assert Math.abs(off) <= 86400000, "local time within a day of UTC (ms) (${off})"
+    assert single, "registered with --single-threaded"
+    assert libc, "DateTime.local() links libc"
+    assert is_c, "single-threaded with libc: a scoped block must be backed by malloc, not the page allocator"
+    print("gh98: OK c")

@@ -3319,6 +3319,13 @@ smoke_tc_fail test/fail_fixtures/gh92_multi_assign_call_count_fail.zbr 'gh92_mul
 # GH-96: a parameter read only inside `allocate`, `<<-` or `yield` was discarded and then
 # read, so zig refused the program. Values worked out by hand first.
 smoke_run test/gh96_allocate_param_test.zbr "gh96: 42 7 24 9 15"
+# GH-97: a map that removes and adds at a constant size filled with tombstones and every
+# lookup for a missing key probed most of the table. The fixture counts tombstones, and checks
+# that removing inside the loop that walks the map still visits every entry once.
+smoke_run test/gh97_map_tombstones_test.zbr "gh97: OK 10000"
+# GH-98: a single-threaded build that links libc backs scoped arenas with malloc, not the page
+# allocator (bug696_scoped_backing_test covers the build without libc).
+smoke_run_flag test/gh98_scoped_backing_libc_test.zbr --single-threaded "gh98: OK c"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"

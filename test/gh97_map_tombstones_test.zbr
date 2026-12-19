@@ -1,0 +1,60 @@
+# GH-97: std.HashMap marks a removed slot with a tombstone and reclaims tombstones only when
+# the map grows. A map that keeps removing one key and adding another never grows, so its
+# empty slots turned into tombstones and every lookup for a missing key probed most of the
+# table: an LRU cache of 1,000 entries went past a 5 s limit that Go, Nim and Odin met in
+# about 100 ms. Every map remove now goes through the runtime, which rebuilds the table in
+# place now and then -- but never while a map `for` loop is running, because a rebuild moves
+# entries and removing from the map you are walking is legal.
+#
+# Timing is not a witness on a shared host, so this counts the tombstones (zig"..." reads
+# the map's slot metadata) and checks the iteration half by its results.
+
+def tombstones(m: HashMap(int, int)): int
+    return zig"(blk: { var t: i64 = 0; const md = m.unmanaged.metadata orelse break :blk t; var i: usize = 0; while (i < m.capacity()) : (i += 1) { if (md[i].isTombstone()) t += 1; } break :blk t; })"
+
+def main()
+    # Churn: a fixed-size table, one key out and one key in per step.
+    var m = HashMap(int, int)()
+    var size = 1000
+    for i in 0 : size
+        m.set(i, i)
+    var cap: int = zig"@as(i64, m.capacity())"
+    for i in 0 : 200000
+        m.remove(i)
+        m.set(i + size, i)
+    var t = tombstones(m)
+    var cap2: int = zig"@as(i64, m.capacity())"
+    assert m.count() == size, "count stays ${size} (${m.count()})"
+    assert cap2 == cap, "the table did not grow (${cap} -> ${cap2})"
+    # Between rebuilds at most (capacity - count) / 4 removes accumulate.
+    assert t * 4 <= cap - size + 64, "tombstones stay bounded: ${t} of ${cap - size} free slots"
+    var all = true
+    for i in 200000 : 200000 + size
+        if not m.contains(i)
+            all = false
+    assert all, "every live key is still found after the rebuilds"
+
+    # Remove inside the loop that walks the map: every entry is visited exactly once.
+    # Large enough that the every-Nth-remove rehash must fall inside the walk several
+    # times: with the iteration guard removed, entries are skipped (measured: 4 of
+    # 20000) and even values survive. A 1000-entry walk did not trigger it.
+    var w = HashMap(int, int)()
+    for i in 0 : 20000
+        w.set(i * 7919, i)
+    var seen = 0
+    var removed = 0
+    var visited = HashMap(int, int)()
+    for k, v in w
+        seen += 1
+        visited.set(k, 1)
+        if v % 2 == 0
+            w.remove(k)
+            removed += 1
+    assert seen == 20000 and visited.count() == 20000, "each entry visited once while removing (${seen}, ${visited.count()})"
+    assert removed == 10000 and w.count() == 10000, "half removed (${removed}, ${w.count()})"
+    var odd = true
+    for k, v in w
+        if v % 2 == 0
+            odd = false
+    assert odd, "only odd values remain"
+    print("gh97: OK ${w.count()}")

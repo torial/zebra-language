@@ -25,6 +25,7 @@ const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_copy = _zbr_rt._zbr_copy;
+const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zebra_map_keys = _zbr_rt._zebra_map_keys;
 const _zbr_list_join = _zbr_rt._zbr_list_join;
 const _zbr_show = _zbr_rt._zbr_show;
@@ -14116,7 +14117,7 @@ pub const _zbr_ty_VGen = struct {
                 self.local_types.put(_intern(p.name), _intern(lpt)) catch @panic("OOM");
             } else {
 // zbr:selfhost/CodeGenV.zbr:7197
-                _ = self.local_types.remove(p.name);
+                _ = _zbr_map_remove(self.local_types, p.name);
             }
         }
 // zbr:selfhost/CodeGenV.zbr:7198
@@ -15118,7 +15119,7 @@ pub const _zbr_ty_VGen = struct {
             self.local_types.put(_intern(name), _intern(h)) catch @panic("OOM");
         } else {
 // zbr:selfhost/CodeGenV.zbr:7706
-            _ = self.local_types.remove(name);
+            _ = _zbr_map_remove(self.local_types, name);
         }
     }
 

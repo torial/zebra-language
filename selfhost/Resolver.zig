@@ -20,6 +20,9 @@ const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_copy = _zbr_rt._zbr_copy;
+const _zbr_map_iter_begin = _zbr_rt._zbr_map_iter_begin;
+const _zbr_map_iter_end = _zbr_rt._zbr_map_iter_end;
+const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zebra_map_keys = _zbr_rt._zebra_map_keys;
 const _zbr_print = _zbr_rt._zbr_print;
 const _zbr_list_pop = _zbr_rt._zbr_list_pop;
@@ -612,6 +615,8 @@ pub const _zbr_ty_Resolver = struct {
 // zbr:selfhost/Resolver.zbr:380
         {
             var _it_sk = self.ns_scope.iterator();
+            _zbr_map_iter_begin();
+            defer _zbr_map_iter_end();
             while (_it_sk.next()) |_ent_sk| {
                 const sk = _ent_sk.key_ptr.*;
                 const sv = _ent_sk.value_ptr.*;
@@ -937,7 +942,7 @@ pub const _zbr_ty_Resolver = struct {
                 self.dflt_param = _intern("");
             }
 // zbr:selfhost/Resolver.zbr:550
-            _ = later.remove(p.name);
+            _ = _zbr_map_remove(later, p.name);
 // zbr:selfhost/Resolver.zbr:551
             earlier.put(_intern(p.name), 1) catch @panic("OOM");
 // zbr:selfhost/Resolver.zbr:552
@@ -1036,7 +1041,7 @@ pub const _zbr_ty_Resolver = struct {
 // zbr:selfhost/Resolver.zbr:594
         if (self.foldable.contains(name)) {
 // zbr:selfhost/Resolver.zbr:595
-            _ = self.foldable.remove(name);
+            _ = _zbr_map_remove(self.foldable, name);
         }
 // zbr:selfhost/Resolver.zbr:596
         if (_zebra_gt(@as(i64, @intCast(self.lam_stack.items.len)), 0)) {
