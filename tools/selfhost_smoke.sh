@@ -3344,6 +3344,27 @@ smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected int32, 
 smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected StringBuilder, found str"
 smoke_tc_fail test/gh105_kind_mismatch_fail.zbr "type mismatch: expected List(int32), found str"
 smoke_run test/gh105_kind_ok_test.zbr "gh105-ok: 5 7 3 2.0 2 -1 4 0 0 0 0"
+# GH-107: a zoned DateTime keeps its instant and carries its offset
+smoke_run test/gh107_inzone_instant_test.zbr "utc iso [2026-12-19T16:07:41Z]"
+smoke_run test/gh107_inzone_instant_test.zbr "ny iso [2026-12-19T11:07:41-05:00]"
+smoke_run test/gh107_inzone_instant_test.zbr "ny clock [11:7] offset [-300] utc offset [0]"
+smoke_run test/gh107_inzone_instant_test.zbr "same instant [true] [0] [true] [true]"
+smoke_run test/gh107_inzone_instant_test.zbr "order [false] [false]"
+smoke_run test/gh107_inzone_instant_test.zbr "kolkata [2026-12-19T21:37:41+05:30]"
+smoke_run test/gh107_inzone_instant_test.zbr "tokyo [7] [20] [2026-12-20 01:07] [20]"
+smoke_run test/gh107_inzone_instant_test.zbr "tokyo vs ny [true] [0]"
+smoke_run test/gh107_inzone_instant_test.zbr "july [2026-07-04T08:00:00-04:00]"
+smoke_run test/gh107_inzone_instant_test.zbr "add hours [2026-12-19T13:07:41-05:00]"
+smoke_run test/gh107_inzone_instant_test.zbr "jan [2026-01-31T23:30:00-05:00] feb [2026-02-28T23:30:00-05:00] next year [2027-01-31T23:30:00-05:00]"
+smoke_run test/gh107_inzone_instant_test.zbr "utc zone [2026-12-19T16:07:41Z]"
+smoke_run test/gh107_inzone_instant_test.zbr "eq [true] [false] [true] [true]"
+smoke_run test/gh107_inzone_instant_test.zbr "pre-1970 [1969-12-31T18:59:59-05:00]"
+smoke_run test/gh107_inzone_instant_test.zbr "ordered [true] [false] [true] [true] [false]"
+smoke_run test/gh107_datetime_containers_test.zbr "set literal [2] [true]"
+smoke_run test/gh107_datetime_containers_test.zbr "dict literal [2] [new york]"
+smoke_run test/gh107_datetime_containers_test.zbr "list [2] [2026-12-19T11:07:41-05:00]"
+smoke_run test/gh107_datetime_containers_test.zbr "set [2]"
+smoke_run test/gh107_datetime_containers_test.zbr "map [1] [7]"
 # defs named like C library functions: this route's half of tools/v_check.sh's clib names row,
 # where the V route used to write them bare into its C (`def trunc` did not build there)
 smoke_run test/v_clib_names_test.zbr "clib names: 61 defs, total 79483"
@@ -3370,7 +3391,7 @@ smoke_run test/bug711_inzone_nil_test.zbr "denver [5:0]"
 smoke_run test/bug711_inzone_nil_test.zbr "computed known [false]"
 smoke_run test/bug711_inzone_nil_test.zbr "computed typo [true]"
 smoke_run test/bug711_inzone_nil_test.zbr "chain [5] [-1]"
-smoke_run test/bug711_inzone_nil_test.zbr "local [true] [true]"
+smoke_run test/bug711_inzone_nil_test.zbr "local [true] [true] [true]"
 smoke_tc_fail test/bug711_inzone_literal_fail_test.zbr 'bug711_inzone_literal_fail_test.zbr:6:25: error: DateTime.inZone("America/Phonix"): not a zone the runtime knows -- did you mean "America/Phoenix"?'
 smoke_tc_fail test/bug711_inzone_literal_fail_test.zbr 'bug711_inzone_literal_fail_test.zbr:7:25: error: DateTime.inZone("America/Boise"): not a zone the runtime knows (docs/SURFACE.md lists the zones it knows)'
 smoke_tc_fail test/bug711_inzone_literal_fail_test.zbr 'bug711_inzone_literal_fail_test.zbr:8:18: error: DateTime.inZone takes one argument, the IANA zone name'

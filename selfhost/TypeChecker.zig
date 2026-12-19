@@ -4320,7 +4320,7 @@ pub fn _zbr_fn_randomMethodKnown(name: []const u8) bool {
 pub fn _zbr_fn_dateTimeFieldKnown(name: []const u8) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:2436
-    return (((((((std.mem.eql(u8, name, "year") or std.mem.eql(u8, name, "month")) or std.mem.eql(u8, name, "day")) or std.mem.eql(u8, name, "hour")) or std.mem.eql(u8, name, "minute")) or std.mem.eql(u8, name, "second")) or std.mem.eql(u8, name, "weekday")) or std.mem.eql(u8, name, "epoch_ms"));
+    return ((((((((std.mem.eql(u8, name, "year") or std.mem.eql(u8, name, "month")) or std.mem.eql(u8, name, "day")) or std.mem.eql(u8, name, "hour")) or std.mem.eql(u8, name, "minute")) or std.mem.eql(u8, name, "second")) or std.mem.eql(u8, name, "weekday")) or std.mem.eql(u8, name, "epoch_ms")) or std.mem.eql(u8, name, "offsetMinutes"));
 }
 
 // zbr:selfhost/TypeChecker.zbr:2438

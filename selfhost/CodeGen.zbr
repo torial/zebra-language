@@ -7737,6 +7737,8 @@ struct Generator
                     return "*" + typeZigName(n)
                 if struct_names.contains_(n) or enum_names.contains_(n) or union_names.contains_(n)
                     return typeZigName(n)
+                if n == "DateTime"
+                    return "_DateTime"
                 return ""
             on Type_.tuple_ as tt
                 # spelled as a declared `(A, B)` is (genType's TypeRef.tuple arm)
@@ -10935,9 +10937,23 @@ struct Generator
                                     return
         genExpr(v)
 
+    # A named element type of a set / dict literal, as Zig spells it. A class is a pointer;
+    # DateTime is the runtime's `_DateTime` (it reached zig as `DateTime`, undeclared).
+    def literalElemZig(nm: str): str
+        if class_names.contains_(nm)
+            return "*" + nm
+        if nm == "DateTime"
+            return "_DateTime"
+        return nm
+
     def genTypeFromExpr(e: Expr)
         branch e
             on Expr.ident as id
+                # `List(DateTime)()` / `Set(DateTime)()` / `HashMap(DateTime, V)()`: the
+                # runtime's struct, as the annotation form spells it (genType's arm).
+                if id.name == "DateTime" and not class_names.contains_("DateTime")
+                    w.emit("_DateTime")
+                    return
                 if class_names.contains_(id.name)
                     w.emit("*")
                     emitTypeName(id.name)                   # BUG-281 B
@@ -16298,15 +16314,16 @@ struct Generator
                         if m.member == "LN10"
                             w.emit("std.math.ln10")
                             return
-                # DateTime field access: obj.year → _dt_to_gregorian(obj.epoch_ms).year
-                # obj.weekday → _dt_weekday(obj)
+                # DateTime field access: obj.year → _dt_to_gregorian(_dt_local_ms(obj)).year
+                # (GH-107: the local wall clock, epoch_ms + the value's offset); obj.weekday →
+                # _dt_weekday(obj). `epoch_ms` and `offsetMinutes` are plain struct fields.
                 var is_dt_field = m.member == "year" or m.member == "month" or m.member == "day"
                 var is_dt_field2 = m.member == "hour" or m.member == "minute" or m.member == "second"
                 if is_dt_field or is_dt_field2
                     if isDateTimeExpr(m.object)
-                        w.emit("_dt_to_gregorian(")
+                        w.emit("_dt_to_gregorian(_dt_local_ms(")
                         genExpr(m.object)
-                        w.emit(".epoch_ms).")
+                        w.emit(")).")
                         w.emit(m.member)
                         return
                 if m.member == "weekday"
@@ -16742,10 +16759,7 @@ struct Generator
                 else
                     var sl_elem_zig: str = "i64"
                     if structNameFromType(sl_elem_t) as sl_snm
-                        if class_names.contains_(sl_snm)
-                            sl_elem_zig = "*" + sl_snm
-                        else
-                            sl_elem_zig = sl_snm
+                        sl_elem_zig = literalElemZig(sl_snm)
                     else
                         sl_elem_zig = zigTypeForListElem(sl_elem_t)
                     w.emit("_ZbrAutoMap(" + sl_elem_zig + ", void)")
@@ -16783,10 +16797,7 @@ struct Generator
                 var dv_is_str = dv_t is Type_.string_
                 var dv_zig: str = "i64"
                 if structNameFromType(dv_t) as dvs
-                    if class_names.contains_(dvs)
-                        dv_zig = "*" + dvs
-                    else
-                        dv_zig = dvs
+                    dv_zig = literalElemZig(dvs)
                 else
                     dv_zig = zigTypeForListElem(dv_t)
                 # As with the list literal: no entries means no `.put`, so the
@@ -16802,10 +16813,7 @@ struct Generator
                 else
                     var dk_zig: str = "i64"
                     if structNameFromType(dk_t) as dks
-                        if class_names.contains_(dks)
-                            dk_zig = "*" + dks
-                        else
-                            dk_zig = dks
+                        dk_zig = literalElemZig(dks)
                     else
                         dk_zig = zigTypeForListElem(dk_t)
                     w.emit("_ZbrAutoMap(" + dk_zig + ", " + dv_zig + ")")
@@ -17847,8 +17855,10 @@ struct Generator
             # `cue equals` (hand-written, or the one @derive(Eq) writes): route == / !=
             # through it. Classes are pointers and structs pass by value; either way the
             # call is `left.equals(right)`.
+            # GH-107/108: a DateTime compares by its instant (the runtime's `_DateTime.equals`);
+            # a bare `==` on the struct was refused by zig.
             if not either_nil
-                if .isEqualsCueExpr(b.left)
+                if .isEqualsCueExpr(b.left) or isDateTimeExpr(b.left)
                     if b.op == BinaryOp.ne
                         w.emit("!")
                     # BUG-553: parenthesised -- a struct LITERAL on the left (`P(x: 1) == p`)

@@ -2593,7 +2593,25 @@ pub fn _build_run(b: *_Build) void {
         }
     }
 }
-pub const _DateTime = struct { epoch_ms: i64 };
+// GH-107: `epoch_ms` is always the INSTANT (ms since the Unix epoch, UTC). A value from
+// inZone / local() also carries the zone's UTC offset at that instant, in minutes; the
+// calendar fields, format, inCalendar and toIso8601 read the local wall clock
+// (epoch_ms + offset), while comparisons, intervals, timestamp and toEpoch read the instant.
+// The offset is fixed: adding hours to a zoned value does not re-read DST.
+// Equality, ordering and hashing are the INSTANT's, so `==`, `<`, `in`, a Set member and a
+// map key agree with `.equals` / `.before` (Fable's finding: with two fields the generic
+// struct arm compared both).
+pub const _DateTime = struct {
+    epoch_ms: i64,
+    offsetMinutes: i64 = 0,
+    pub fn equals(self: _DateTime, other: _DateTime) bool { return self.epoch_ms == other.epoch_ms; }
+    pub fn hash(self: _DateTime) u64 { return std.hash.Wyhash.hash(0, std.mem.asBytes(&self.epoch_ms)); }
+    // GH-108: `<` `<=` `>` `>=` go through _zebra_lt & co., which order by a `compare` cue.
+    pub fn compare(self: _DateTime, other: _DateTime) i64 {
+        return if (self.epoch_ms < other.epoch_ms) -1 else if (self.epoch_ms > other.epoch_ms) 1 else 0;
+    }
+};
+pub fn _dt_local_ms(dt: _DateTime) i64 { return dt.epoch_ms + dt.offsetMinutes * 60000; }
 pub const _CalendarView = struct {
     year: i64, month: i64, day: i64, weekday: i64,
     monthName: []const u8, era: []const u8,
@@ -2644,38 +2662,49 @@ pub fn _dt_from_gregorian(year: i64, month: i64, day: i64, hour: i64, minute: i6
 pub fn _dt_now() _DateTime { return .{ .epoch_ms = @intCast(@divTrunc(std.Io.Timestamp.now(_io, .real).nanoseconds, std.time.ns_per_ms)) }; }
 pub fn _dt_weekday(dt: _DateTime) i64 {
     // epoch_days=0 is Thursday (ISO 4); Monday=1 … Sunday=7
-    const epoch_days = @divFloor(dt.epoch_ms, 86400000);
+    const epoch_days = @divFloor(_dt_local_ms(dt), 86400000);
     return @mod(epoch_days + 3, 7) + 1;
 }
-pub fn _dt_add_days(dt: _DateTime, n: i64) _DateTime    { return .{ .epoch_ms = dt.epoch_ms + n * 86400000 }; }
-pub fn _dt_add_hours(dt: _DateTime, n: i64) _DateTime   { return .{ .epoch_ms = dt.epoch_ms + n * 3600000 }; }
-pub fn _dt_add_minutes(dt: _DateTime, n: i64) _DateTime { return .{ .epoch_ms = dt.epoch_ms + n * 60000 }; }
-pub fn _dt_add_seconds(dt: _DateTime, n: i64) _DateTime { return .{ .epoch_ms = dt.epoch_ms + n * 1000 }; }
+pub fn _dt_add_days(dt: _DateTime, n: i64) _DateTime    { return .{ .epoch_ms = dt.epoch_ms + n * 86400000, .offsetMinutes = dt.offsetMinutes }; }
+pub fn _dt_add_hours(dt: _DateTime, n: i64) _DateTime   { return .{ .epoch_ms = dt.epoch_ms + n * 3600000, .offsetMinutes = dt.offsetMinutes }; }
+pub fn _dt_add_minutes(dt: _DateTime, n: i64) _DateTime { return .{ .epoch_ms = dt.epoch_ms + n * 60000, .offsetMinutes = dt.offsetMinutes }; }
+pub fn _dt_add_seconds(dt: _DateTime, n: i64) _DateTime { return .{ .epoch_ms = dt.epoch_ms + n * 1000, .offsetMinutes = dt.offsetMinutes }; }
+// The calendar arithmetic works on the local wall clock and keeps the offset.
+fn _dt_from_local(local: _DateTime, offset_min: i64) _DateTime {
+    return .{ .epoch_ms = local.epoch_ms - offset_min * 60000, .offsetMinutes = offset_min };
+}
 pub fn _dt_add_months(dt: _DateTime, months: i64) _DateTime {
-    const g      = _dt_to_gregorian(dt.epoch_ms);
+    const g      = _dt_to_gregorian(_dt_local_ms(dt));
     const total  = (g.month - 1) + months;
     const ny     = g.year + @divFloor(total, 12);
     const nm     = @mod(total, 12) + 1;
     const max_d  = _dt_days_in_month(ny, nm);
     const nd     = if (g.day > max_d) max_d else g.day;
-    return _dt_from_gregorian(ny, nm, nd, g.hour, g.minute, g.second);
+    return _dt_from_local(_dt_from_gregorian(ny, nm, nd, g.hour, g.minute, g.second), dt.offsetMinutes);
 }
 pub fn _dt_add_years(dt: _DateTime, years: i64) _DateTime {
-    const g     = _dt_to_gregorian(dt.epoch_ms);
+    const g     = _dt_to_gregorian(_dt_local_ms(dt));
     const ny    = g.year + years;
     const max_d = _dt_days_in_month(ny, g.month);
     const nd    = if (g.day > max_d) max_d else g.day;
-    return _dt_from_gregorian(ny, g.month, nd, g.hour, g.minute, g.second);
+    return _dt_from_local(_dt_from_gregorian(ny, g.month, nd, g.hour, g.minute, g.second), dt.offsetMinutes);
 }
 pub fn _dt_to_iso8601(dt: _DateTime) []const u8 {
-    const g = _dt_to_gregorian(dt.epoch_ms);
+    const g = _dt_to_gregorian(_dt_local_ms(dt));
+    // GH-107: the wall clock is labelled with its own offset; `Z` only when it is UTC's.
+    var zbuf: [8]u8 = undefined;
+    const zone: []const u8 = if (dt.offsetMinutes == 0) "Z" else blk: {
+        const a: u64 = @abs(dt.offsetMinutes);
+        break :blk std.fmt.bufPrint(&zbuf, "{c}{d:0>2}:{d:0>2}",
+            .{ @as(u8, if (dt.offsetMinutes < 0) '-' else '+'), a / 60, a % 60 }) catch "Z";
+    };
     return std.fmt.allocPrint(_allocator,
-        "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}Z",
+        "{d:0>4}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}{s}",
         .{ @as(u32, @intCast(g.year)), @as(u8, @intCast(g.month)), @as(u8, @intCast(g.day)),
-           @as(u8, @intCast(g.hour)),  @as(u8, @intCast(g.minute)), @as(u8, @intCast(g.second)) }) catch "";
+           @as(u8, @intCast(g.hour)),  @as(u8, @intCast(g.minute)), @as(u8, @intCast(g.second)), zone }) catch "";
 }
 pub fn _dt_format(dt: _DateTime, pattern: []const u8) []const u8 {
-    const g = _dt_to_gregorian(dt.epoch_ms);
+    const g = _dt_to_gregorian(_dt_local_ms(dt));
     const _sm = [_][]const u8{"","Jan","Feb","Mar","Apr","May","Jun","Jul","Aug","Sep","Oct","Nov","Dec"};
     const _lm = [_][]const u8{"","January","February","March","April","May","June","July","August","September","October","November","December"};
     const _sw = [_][]const u8{"","Mon","Tue","Wed","Thu","Fri","Sat","Sun"};
@@ -2716,7 +2745,7 @@ pub fn _dt_days_between(a: _DateTime, b: _DateTime) i64    { return @divFloor(b.
 pub fn _dt_seconds_between(a: _DateTime, b: _DateTime) i64 { return @divFloor(b.epoch_ms - a.epoch_ms, 1000); }
 pub fn _dt_in_calendar(dt: _DateTime, cal: []const u8) _CalendarView {
     _ = cal; // only Gregorian implemented; future: dispatch on cal
-    const g  = _dt_to_gregorian(dt.epoch_ms);
+    const g  = _dt_to_gregorian(_dt_local_ms(dt));
     const _lm2 = [_][]const u8{"","January","February","March","April","May","June","July","August","September","October","November","December"};
     return .{
         .year = g.year, .month = g.month, .day = g.day,
@@ -2920,11 +2949,10 @@ pub fn _tz_nz_dst_active(epoch_ms: i64, std_min: i16) bool {
 pub fn _dt_in_zone(dt: _DateTime, zone: []const u8) ?_DateTime {
     for (&_tz_table) |*entry| {
         if (std.mem.eql(u8, entry.name, zone)) {
-            const std_ms: i64 = @as(i64, entry.std) * 60000;
+            // GH-107: the instant stays; the value carries the zone's offset at that instant.
             if (entry.std == entry.dst or entry.rule == 0) {
-                return .{ .epoch_ms = dt.epoch_ms + std_ms };
+                return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = entry.std };
             }
-            const dst_ms: i64 = @as(i64, entry.dst) * 60000;
             const in_dst = switch (entry.rule) {
                 1 => _tz_us_dst_active(dt.epoch_ms, entry.std),
                 2 => _tz_eu_dst_active(dt.epoch_ms),
@@ -2932,7 +2960,7 @@ pub fn _dt_in_zone(dt: _DateTime, zone: []const u8) ?_DateTime {
                 4 => _tz_nz_dst_active(dt.epoch_ms, entry.std),
                 else => false,
             };
-            return .{ .epoch_ms = dt.epoch_ms + (if (in_dst) dst_ms else std_ms) };
+            return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = if (in_dst) entry.dst else entry.std };
         }
     }
     return null; // BUG-711: an unknown zone has no answer; UTC would be a fabricated one
@@ -2944,7 +2972,7 @@ pub fn _dt_in_zone(dt: _DateTime, zone: []const u8) ?_DateTime {
 // A program calling it links libc and takes the LLVM path (CodeGen's _emitted_libc).
 pub fn _dt_local() _DateTime {
     const now = _dt_now();
-    return .{ .epoch_ms = now.epoch_ms + _dt_local_offset_ms(now.epoch_ms) };
+    return .{ .epoch_ms = now.epoch_ms, .offsetMinutes = @divTrunc(_dt_local_offset_ms(now.epoch_ms), 60000) };
 }
 
 /// `File.exists`. GH-67: std's Windows `access()` treats a name NT refuses as malformed

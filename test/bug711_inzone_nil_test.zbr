@@ -20,9 +20,10 @@ def main()
     print("computed typo [${noon.inZone(zoneOf(1)) == nil}]")
     # A field through `?.` on the optional, with the program's own fallback.
     print("chain [${noon.inZone(zoneOf(0))?.hour orelse -1}] [${noon.inZone(zoneOf(1))?.hour orelse -1}]")
-    # DateTime.local(): now, shifted by the OS's offset -- within a day of UTC, and a whole
-    # number of quarter hours (every real zone offset is).
-    var off = DateTime.local().toEpoch() - DateTime.now().toEpoch()
-    var r = off % 900000
-    var whole = (r > -5000 and r < 5000) or r > 895000 or r < -895000
-    print("local [${off > -86400000 and off < 86400000}] [${whole}]")
+    # DateTime.local(): now, carrying the OS's offset -- within a day of UTC, and a whole
+    # number of quarter hours (every real zone offset is). GH-107: it names the same instant
+    # as DateTime.now(), so the two toEpoch() values are within the few ms between the calls.
+    var loc = DateTime.local()
+    var off = loc.offsetMinutes
+    var gap = DateTime.now().toEpoch() - loc.toEpoch()
+    print("local [${off > -1440 and off < 1440}] [${off % 15 == 0}] [${gap >= 0 and gap < 5000}]")

@@ -1,0 +1,26 @@
+# Found fixing GH-107: a DateTime as a container element passed -c and then failed inside
+# zig ("use of undeclared identifier 'DateTime'") in a set literal, a dict literal, and
+# List(DateTime)() / Set(DateTime)() / HashMap(DateTime, V)(); only a list literal worked.
+# A set member and a map key are the INSTANT, like `==`: two zones' views of one moment are
+# one member (the runtime's _DateTime.hash / equals).
+def main()
+    var t = DateTime.of(2026, 12, 19, 16, 7, 41)
+    var ny = t.inZone("America/New_York")!
+    var later = t.addHours(1)
+    var lit = {t, ny, later}
+    print("set literal [${lit.count()}] [${ny in lit}]")
+    var d = {ny: "new york", later: "later"}
+    print("dict literal [${d.count()}] [${d[t]}]")
+    var xs = List(DateTime)()
+    xs.add(later)
+    xs.add(ny)
+    print("list [${xs.count()}] [${xs[1].toIso8601()}]")
+    var s = Set(DateTime)()
+    s.add(t)
+    s.add(ny)
+    s.add(later)
+    print("set [${s.count()}]")
+    var m = HashMap(DateTime, int)()
+    m[ny] = 5
+    m[t] = 7
+    print("map [${m.count()}] [${m[ny]}]")

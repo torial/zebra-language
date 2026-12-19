@@ -4793,7 +4793,7 @@ disagreements in `find` and `match`.
 | Call                              | Returns    | Notes                               |
 |-----------------------------------|------------|--------------------------------------|
 | `DateTime.now()`                  | `DateTime` | Current time, in UTC                 |
-| `DateTime.local()`                | `DateTime` | Current time in the machine's own zone |
+| `DateTime.local()`                | `DateTime` | Current time, with the machine's own UTC offset |
 | `DateTime.fromEpoch(ms)`          | `DateTime` | From milliseconds since Unix epoch   |
 | `DateTime.of(y,m,d)`             | `DateTime` | Midnight UTC on that date            |
 | `DateTime.of(y,m,d,h,min,s)`     | `DateTime` | Full UTC date+time                   |
@@ -4801,7 +4801,15 @@ disagreements in `find` and `match`.
 `DateTime` is also a type you can name: a class field (`var when: DateTime`), a parameter,
 a return type, `List(DateTime)`, `DateTime?`. A member it does not have is refused at `-c`.
 
-**Field access** (computed from `epoch_ms`)
+A `DateTime` is an instant (`epoch_ms`, milliseconds since the Unix epoch, always UTC) plus
+the UTC offset it is shown in (`offsetMinutes`: 0 except for a value from `inZone` or
+`local()`). The calendar fields, `format`, `inCalendar` and `toIso8601` read the local clock
+(the instant shifted by the offset); `equals`, `before`, `after`, `daysBetween`,
+`secondsBetween`, `timestamp` and `toEpoch` read the instant, so two zones' views of one
+moment are equal. So do `==`, `!=`, `<`, `<=`, `>`, `>=`, `in`, a `Set(DateTime)` member and
+a `HashMap(DateTime, V)` key.
+
+**Field access** (the local clock)
 
 | Field        | Returns | Notes               |
 |--------------|---------|----------------------|
@@ -4812,29 +4820,34 @@ a return type, `List(DateTime)`, `DateTime?`. A member it does not have is refus
 | `dt.minute`  | int     | 0–59                 |
 | `dt.second`  | int     | 0–59                 |
 | `dt.weekday` | int     | 1=Mon … 7=Sun (ISO)  |
+| `dt.offsetMinutes` | int | UTC offset shown in: −300 for New York in winter |
+| `dt.epoch_ms` | int    | the instant, as `toEpoch()` |
 
 **Methods**
 
 | Call                              | Returns        | Notes                                        |
 |-----------------------------------|----------------|-----------------------------------------------|
-| `dt.inZone(zone)`                 | `DateTime?`    | Shift to named IANA timezone (see below)      |
+| `dt.inZone(zone)`                 | `DateTime?`    | The same instant in a named IANA zone (below) |
 | `dt.inCalendar(cal)`              | `CalendarView` | Calendar-specific lens (Gregorian, Hebrew, …) |
-| `dt.addDays(n)`                   | `DateTime`     |                                               |
+| `dt.addDays(n)`                   | `DateTime`     | `addDays`…`addSeconds` move the instant and keep the offset |
 | `dt.addHours(n)`                  | `DateTime`     |                                               |
 | `dt.addMinutes(n)`                | `DateTime`     |                                               |
 | `dt.addSeconds(n)`                | `DateTime`     |                                               |
-| `dt.addMonths(n)`                 | `DateTime`     |                                               |
+| `dt.addMonths(n)`                 | `DateTime`     | months and years count on the local calendar  |
 | `dt.addYears(n)`                  | `DateTime`     |                                               |
 | `dt.toEpoch()`                    | int            | Milliseconds since Unix epoch                 |
-| `dt.toIso8601()`                  | str            | e.g. `"2024-03-15T14:30:45Z"` (UTC)          |
+| `dt.toIso8601()`                  | str            | `"2024-03-15T14:30:45Z"`; `…T10:30:45-04:00` in a zone |
 | `dt.format(pattern)`              | str            | `"yyyy-MM-dd HH:mm:ss"` etc.                  |
 | `dt.daysBetween(other)`           | int            |                                               |
 | `dt.secondsBetween(other)`        | int            |                                               |
 
 **`dt.inZone(zone)` — IANA timezone support**
 
-Returns a new `DateTime` whose `epoch_ms` is shifted by the UTC offset of the
-named IANA zone, accounting for DST rules where applicable.  The result is a
+Returns the same instant shown in the named IANA zone: `epoch_ms` is unchanged and
+`offsetMinutes` is the zone's UTC offset at that instant, accounting for DST rules where
+applicable.  The value carries an OFFSET, not the zone: `addHours` across a DST change
+keeps it, and a December New York value plus `addMonths(6)` still prints `-05:00` in June,
+so call `inZone` again on the result to re-read the zone.  The result is a
 `DateTime?`: **nil for a zone the runtime's table does not hold**, never a silent
 UTC answer.  A literal name outside the table is refused at `-c`, naming the
 nearest real zone (`inZone("America/Phonix")` -> did you mean "America/Phoenix"?),
@@ -4847,6 +4860,8 @@ var epoch = DateTime.fromEpoch(0)
 var ny    = epoch.inZone("America/New_York")!   # a literal known zone: unwrap
 print(ny.year)   # 1969
 print(ny.hour)   # 19   (UTC-5 winter)
+print(ny.toIso8601())        # 1969-12-31T19:00:00-05:00
+print(ny.equals(epoch))      # true: the same instant
 
 var summer = DateTime.of(2024, 7, 4, 12, 0, 0)
 if summer.inZone("America/New_York") as ny_edt
@@ -4856,7 +4871,7 @@ def hourIn(dt: DateTime, zone: str): int
     return dt.inZone(zone)?.hour orelse -1   # a computed name may be unknown
 ```
 
-**`DateTime.local()`** is the current time in the machine's own zone, as the OS
+**`DateTime.local()`** is the current instant with the machine's own UTC offset, as the OS
 reports it (`GetTimeZoneInformation` on Windows, libc's `localtime_r` elsewhere,
 which honours `TZ`; a system with no zone configured answers UTC).  A program that
 calls it links libc.  `DateTime.now()` is UTC.

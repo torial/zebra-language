@@ -21,6 +21,32 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ---
 
+## Unreleased
+
+- **GH-107: a `DateTime` from `inZone` or `DateTime.local()` names the same instant.** Both
+  used to add the zone's offset to `epoch_ms`, so the value kept the local wall clock but
+  moved the moment: `toIso8601()` printed New York's 11:07 as `11:07:41Z`, `equals` said
+  two views of one moment differ, `secondsBetween` put them five hours apart, and
+  `toEpoch()`/`timestamp()` were off by the offset. A `DateTime` now carries its UTC offset
+  in a new field, **`offsetMinutes`** (0 unless the value came from `inZone` or `local()`);
+  `epoch_ms` is always the instant. The calendar fields, `format`, `inCalendar` and
+  `toIso8601` read the local clock, and `toIso8601` labels it with its offset
+  (`2026-12-19T11:07:41-05:00`, `Z` for UTC). Comparisons, intervals, `timestamp` and
+  `toEpoch` read the instant. `addDays`…`addSeconds` keep the offset; `addMonths` and
+  `addYears` count on the local calendar. Programs that measured the machine's offset as
+  `DateTime.local().toEpoch() - DateTime.now().toEpoch()` now get about 0 and should read
+  `DateTime.local().offsetMinutes`. Fixture `test/gh107_inzone_instant_test.zbr`. The V
+  route's DateTime is unchanged by this entry.
+- **GH-108: `==`, `!=`, `<`, `<=`, `>`, `>=` on two `DateTime` values compare the instant.**
+  They passed `-c` and then failed inside Zig (`operator == not allowed for type
+  '_DateTime'`). They now agree with `equals`, `before` and `after`, so two zones' views of
+  one moment are `==`.
+- **A `DateTime` as a container element** passed `-c` and then failed inside Zig ("use of
+  undeclared identifier 'DateTime'") in a set literal, a dict literal and
+  `List(DateTime)()`, `Set(DateTime)()`, `HashMap(DateTime, V)()`; only a list literal
+  worked. All of them build now. A set member and a map key are the instant, as `==` is.
+  Found while fixing GH-107; fixture `test/gh107_datetime_containers_test.zbr`.
+
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 
 **0.9.1 carries every change since 0.9.0, not only fixes.** It was cut to put the GH-97 and

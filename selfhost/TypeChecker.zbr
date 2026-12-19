@@ -2433,7 +2433,7 @@ def randomMethodKnown(name: str): bool
 # BUG-680: DateTime's surface, from QUICKSTART's DateTime tables and the CodeGen arms that
 # dispatch them (isDateTimeExpr's users). A name outside these is refused in the front end.
 def dateTimeFieldKnown(name: str): bool
-    return name == "year" or name == "month" or name == "day" or name == "hour" or name == "minute" or name == "second" or name == "weekday" or name == "epoch_ms"
+    return name == "year" or name == "month" or name == "day" or name == "hour" or name == "minute" or name == "second" or name == "weekday" or name == "epoch_ms" or name == "offsetMinutes"
 
 def dateTimeMethodKnown(name: str): bool
     if name == "inZone" or name == "inCalendar" or name == "toEpoch" or name == "timestamp" or name == "toIso8601" or name == "format"

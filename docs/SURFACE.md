@@ -175,9 +175,9 @@ named in the tool's header; what it cannot see is listed there too.
 
 `addDays` `addHours` `addMinutes` `addMonths` `addSeconds` `addYears` `after` `before` `daysBetween` `equals` `format` `inCalendar` `inZone` `secondsBetween` `timestamp` `toEpoch` `toIso8601`
 
-### DateTime instance (fields) (8)
+### DateTime instance (fields) (9)
 
-`day` `epoch_ms` `hour` `minute` `month` `second` `weekday` `year`
+`day` `epoch_ms` `hour` `minute` `month` `offsetMinutes` `second` `weekday` `year`
 
 ### CalendarView instance (fields) (6)
 

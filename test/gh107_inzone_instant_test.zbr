@@ -1,0 +1,36 @@
+# GH-107: inZone (and DateTime.local) kept the wall-clock time but moved the INSTANT: the
+# zone's offset was added to epoch_ms, so toIso8601 labelled New York's 11:07 as 11:07 UTC,
+# equals said two names for one moment differ, and secondsBetween put them 5 h apart.
+# A zoned value now keeps epoch_ms and carries its offset (offsetMinutes); the calendar
+# fields, format and toIso8601 read the local clock, comparisons and intervals the instant.
+# Expected values worked out by hand from the instant 2026-12-19 16:07:41 UTC (a Saturday).
+def main()
+    var t = DateTime.of(2026, 12, 19, 16, 7, 41)
+    var ny = t.inZone("America/New_York")!
+    print("utc iso [${t.toIso8601()}]")
+    print("ny iso [${ny.toIso8601()}]")
+    print("ny clock [${ny.hour}:${ny.minute}] offset [${ny.offsetMinutes}] utc offset [${t.offsetMinutes}]")
+    print("same instant [${ny.equals(t)}] [${t.secondsBetween(ny)}] [${ny.toEpoch() == t.toEpoch()}] [${ny.timestamp() == t.timestamp()}]")
+    print("order [${ny.before(t)}] [${ny.after(t)}]")
+    # a positive, half-hour offset
+    var ist = t.inZone("Asia/Kolkata")!
+    print("kolkata [${ist.toIso8601()}]")
+    # the local date crosses midnight: Sunday the 20th in Tokyo
+    var tk = t.inZone("Asia/Tokyo")!
+    print("tokyo [${tk.weekday}] [${tk.day}] [${tk.format("yyyy-MM-dd HH:mm")}] [${tk.inCalendar(Calendar.Gregorian).day}]")
+    print("tokyo vs ny [${tk.equals(ny)}] [${tk.daysBetween(ny)}]")
+    # summer time: New York is UTC-4 in July
+    var july = DateTime.of(2026, 7, 4, 12, 0, 0).inZone("America/New_York")!
+    print("july [${july.toIso8601()}]")
+    # arithmetic keeps the offset; months and years count on the local calendar
+    print("add hours [${ny.addHours(2).toIso8601()}]")
+    var jan = DateTime.of(2026, 2, 1, 4, 30, 0).inZone("America/New_York")!
+    print("jan [${jan.toIso8601()}] feb [${jan.addMonths(1).toIso8601()}] next year [${jan.addYears(1).toIso8601()}]")
+    # a value in UTC prints Z, whether it came from of() or from inZone("UTC")
+    print("utc zone [${t.inZone("UTC")!.toIso8601()}]")
+    # `==` and `in` follow the instant too, like `.equals`
+    print("eq [${ny == t}] [${ny != t}] [${t in [ny]}] [${tk in [ny, t]}]")
+    # before 1970, in a zone west of UTC: the local clock is on the previous day
+    print("pre-1970 [${DateTime.fromEpoch(-1000).inZone("America/New_York")!.toIso8601()}]")
+    # GH-108: `<` and `>` order by the instant as well
+    print("ordered [${t < t.addSeconds(1)}] [${tk > ny}] [${tk >= ny}] [${july < t}] [${t <= july}]")
