@@ -1,0 +1,44 @@
+# An untyped module-level const on BOTH routes (tools/v_check.sh runs this through the Zig
+# backend and through --target v and diffs the output).
+#
+# What it pins: an untyped const is its value's type. Left to V, `const WIDTH = 60` was V's
+# `int`, which is no Zebra int, so `Math.min(WIDTH, left)` did not build on the V route
+# (`cannot use i64 as int in argument 2 to math.min`), and arithmetic on it was "an operand
+# of unknown type" to the emitter. Found building a program of the engine's, 2026-12-18.
+# A float const is here for its text (`${TINY}` must be the route's own, not V's 1e-07).
+
+const WIDTH = 60
+const DOUBLE = WIDTH * 2
+const NEG = -7
+const RATIO = 1.5
+const TINY = 0.0000001
+const NAME = "w"
+const ON = true
+
+def clampTo(n: int): int
+    return Math.min(WIDTH, n)
+
+def main()
+    var left: int = 45
+    print(Math.min(WIDTH, left))
+    print(Math.max(DOUBLE, left))
+    print(Math.max(left, NEG))
+    print(Math.clamp(left, NEG, WIDTH))
+    var total: int = WIDTH + left
+    print(total)
+    var xs = List(int)()
+    xs.add(WIDTH)
+    xs.add(DOUBLE - left)
+    print(xs)
+    print(clampTo(100))
+    print(clampTo(3))
+    print(WIDTH / 7)
+    print(WIDTH % 7)
+    print(WIDTH == left + 15)
+    print(RATIO * 2.0)
+    print("${NAME} ${RATIO} ${TINY} ${WIDTH} ${DOUBLE} ${NEG} ${ON}")
+    var sum: int = 0
+    for i in 0..WIDTH
+        sum = sum + i
+    print(sum)
+    print("untyped consts ok")

@@ -3596,6 +3596,28 @@ pub fn zcrypto_equal(zr_a string, zr_b string) bool {
 }
 // == crypto end ==
 
+// == hashes begin ==
+// Hash.md5 / sha512 / blake3 / hmac512: hex digests, as the Zig preamble's _hash_* answer
+// them. Inlined, with `import crypto.md5`, `import crypto.sha512`, `import crypto.blake3`
+// (and `import crypto.hmac`), only when a program names one. KEY FIRST in hmac512, as in
+// hmac256 (RFC 4231 case 2 pins it in test/v_hashes_test.zbr).
+pub fn zhash_md5(zr_s string) string {
+	return md5.hexhash(zr_s)
+}
+
+pub fn zhash_sha512(zr_s string) string {
+	return sha512.hexhash(zr_s)
+}
+
+pub fn zhash_blake3(zr_s string) string {
+	return blake3.sum256(zr_s.bytes()).hex()
+}
+
+pub fn zhash_hmac512(zr_key string, zr_msg string) string {
+	return hmac.new(zr_key.bytes(), zr_msg.bytes(), sha512.sum512, sha512.block_size).hex()
+}
+// == hashes end ==
+
 // ── Arg: the builtin argument parser (the Zig preamble's ArgResult) ────────
 pub struct ZArgs {
 pub mut:
@@ -4311,6 +4333,11 @@ pub fn zbyte_str(zr_n i64) string {
 
 // ── Math ───────────────────────────────────────────────────────────────────
 pub fn zmath_clamp(zr_x f64, zr_lo f64, zr_hi f64) f64 {
+	return math.min(math.max(zr_x, zr_lo), zr_hi)
+}
+
+// Math.clamp of three ints: an int, by the same rule
+pub fn zmath_iclamp(zr_x i64, zr_lo i64, zr_hi i64) i64 {
 	return math.min(math.max(zr_x, zr_lo), zr_hi)
 }
 

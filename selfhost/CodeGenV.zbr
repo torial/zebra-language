@@ -269,7 +269,7 @@ def vSafe(name: str): str
     # the modules the emitted file imports: a parameter `time` was a duplicate of one
     # every symbol the emitted file's imports bind (sync, sqlite and http were missing
     # until 2026-11-12; generateV refuses an import whose symbol is not here)
-    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net" or s == "dl"
+    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net" or s == "dl" or s == "md5" or s == "sha512" or s == "blake3"
         return s + "_"
     # a private function of V's builtin module (vlang/v#32404)
     if isVBuiltinPrivate(s)
@@ -3541,6 +3541,18 @@ class VGen
                 .global_types.set(gname, gt)   # keyed by the emitted name: two modules' same-named vars differ
                 if gt == "i64" and isIntLit(v.init_expr!)
                     rhs = "i64(" + rhs + ")"
+            else
+                if v.is_const
+                    # An untyped const is its value's type, as an untyped module-level var
+                    # already was. Left to V, `const WIDTH = 60` is V's `int`, which is no
+                    # Zebra int: `Math.min(WIDTH, left)` did not build (`cannot use i64 as
+                    # int`), and arithmetic on it was "an operand of unknown type", so not
+                    # overflow-checked. (Found building a program of the engine's, 2026-12-18.)
+                    var ut: str = .vTypeOf(v.init_expr!)
+                    if ut != ""
+                        .global_types.set(gname, ut)
+                    if ut == "i64"
+                        rhs = "i64(" + rhs + ")"
             if v.is_const
                 if glines.count() > 0
                     # a function called where the value stands: V runs a const's value once
@@ -8132,7 +8144,13 @@ class VGen
                 return "math." + name + "(" + .argsStr(args) + ")"
             if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)
             if name == "exp" or name == "log": return "math." + name + "(" + .argsStr(args) + ")"
-            if name == "clamp": return .rtFree("zmath_clamp(" + .argsStr(args) + ")", span)
+            if name == "clamp"
+                # Math.clamp of three ints is an int, as Math.min / max of two are. zmath_clamp
+                # is f64's: an int variable does not go into its parameters (`cannot use i64 as
+                # f64`), so an all-int clamp never built here.
+                if args.count() == 3 and .vTypeOf(args.at(0).value) == "i64" and .vTypeOf(args.at(1).value) == "i64" and .vTypeOf(args.at(2).value) == "i64"
+                    return .rtFree("zmath_iclamp(" + .argsStr(args) + ")", span)
+                return .rtFree("zmath_clamp(" + .argsStr(args) + ")", span)
             .refuse("Math." + name, span)
             return "math." + name + "(" + .argsStr(args) + ")"
         var statics: str = .staticCall(m, args, span)
@@ -8568,7 +8586,12 @@ class VGen
             if name == "sha256": return "zhash_sha256(" + a + ")"
             if name == "hmac256": return "zhash_hmac256(" + a + ")"
             if name == "fnv64": return "zhash_fnv64(" + a + ")"   # BUG-773: what `s.hash()` is
-            .refuse("Hash." + name + " (sha256, hmac256 and fnv64 are mapped)", span)
+            # the runtime's hashes section, inlined with its imports only when one is named
+            if name == "md5": return "zhash_md5(" + a + ")"
+            if name == "sha512": return "zhash_sha512(" + a + ")"
+            if name == "blake3": return "zhash_blake3(" + a + ")"
+            if name == "hmac512": return "zhash_hmac512(" + a + ")"
+            .refuse("Hash." + name + " (sha256, sha512, md5, blake3, hmac256, hmac512 and fnv64 are mapped)", span)
             return "zhash_" + snakeCase(name) + "(" + a + ")"
         if ns == "Crypto"
             # the runtime's crypto section (inlined with its imports only when a
@@ -10216,12 +10239,25 @@ def generateV(ms: List(Module), runtime: str, section: str): VResult
         var cb: int = rt_text.indexOf("// == crypto end ==")
         if ca >= 0 and cb > ca
             rt_text = rt_text.substring(0, ca) + "// (the crypto section is left out: the program names no Crypto call)\n" + rt_text.substring(cb + "// == crypto end ==".len, rt_text.len)
+    # Hash.md5 / sha512 / blake3 / hmac512: three more of V's crypto modules, paid for only
+    # by a program that names one (hmac is the crypto section's import too: once)
+    var needs_hashes: bool = body.contains("zhash_md5(") or body.contains("zhash_sha512(") or body.contains("zhash_blake3(") or body.contains("zhash_hmac512(")
+    var hash_imports: str = "import crypto.md5\nimport crypto.sha512\nimport crypto.blake3\n"
+    if needs_hashes
+        head = head + hash_imports
+        if not needs_crypto
+            head = head + "import crypto.hmac\n"
+    else
+        var ha: int = rt_text.indexOf("// == hashes begin ==")
+        var hb: int = rt_text.indexOf("// == hashes end ==")
+        if ha >= 0 and hb > ha
+            rt_text = rt_text.substring(0, ha) + "// (the hashes section is left out: the program names none of them)\n" + rt_text.substring(hb + "// == hashes end ==".len, rt_text.len)
     # Every module this header can import is a name V will not let a local shadow
     # (`duplicate of an import symbol`), so vSafe must rename each one's symbol: the
     # last path component, or the alias after ` as `. Checked HERE, where the imports
     # are declared: one added without its vSafe entry refuses at once and names the
     # fix. The conditional imports are checked whether or not this program has them.
-    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\nimport dl\n" + crypto_imports
+    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\nimport dl\n" + crypto_imports + hash_imports
     for iline in import_lines.split("\n")
         if iline.startsWith("import ")
             var ipath: str = iline.substring(7, iline.len).trim()

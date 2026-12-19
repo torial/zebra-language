@@ -4234,6 +4234,28 @@ Not handled:
   binding of an optional struct reads a `^T` field undereferenced on the Zig route (-c
   accepts it: BUG-911).
 
+## An untyped const, an all-int clamp, four more hashes (2026-12-18)
+
+Three gaps found building programs of the engine's through the route (the Zebra seat's
+finds; `test/v_untyped_const_test.zbr`, `test/v_hashes_test.zbr`, both rows of v_check):
+
+- **An untyped module-level const is its value's type.** `const WIDTH = 60` was written
+  `const width = 60`, which V types as its own `int`: `Math.min(WIDTH, left)` did not build
+  (`cannot use i64 as int in argument 2 to math.min`), and the emitter did not know the
+  const's type either, so arithmetic on it was "an operand of unknown type" (not
+  overflow-checked) and a float const in a string was spliced as V's own text. `genGlobal`
+  now asks `vTypeOf` of the value, as it already did for an untyped module-level `var`,
+  records it, and writes an int as `i64(...)`. As before, a const is typed where it is
+  met: a function ABOVE the const in the file reads it untyped.
+- **`Math.clamp` of three ints** went to `zmath_clamp`, whose parameters are f64 (`cannot
+  use i64 as f64`): no all-int clamp ever built. It is `zmath_iclamp` now, an int. A clamp
+  with a float among its arguments is as before.
+- **`Hash.md5`, `Hash.sha512`, `Hash.blake3`, `Hash.hmac512`** were refused by name. They
+  are the runtime's `hashes` section (V's `crypto.md5`, `crypto.sha512`, `crypto.blake3`,
+  and `crypto.hmac` over `sha512.sum512`, key first), inlined with its imports only when a
+  program names one, as the crypto section is. The three new import symbols are in
+  `vSafe`'s list (a local named `md5` is renamed), and `generateV`'s own check holds that.
+
 ## If the branch ever merges to main
 
 - `tools/regen_selfhost.sh`'s FILES list names CodeGenV (this branch); since

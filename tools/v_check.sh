@@ -132,6 +132,13 @@ echo "── import names a program may use, and Crypto / Hash.hmac256, on both 
 for t in v_import_names_test v_crypto_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
+# v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
+# v_hashes: digests of fixed inputs, asserted against published vectors and printed; its
+# locals named md5 / sha512 / blake3 are the new imports' symbols.
+for t in v_untyped_const_test v_hashes_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
 # The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
 # for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all

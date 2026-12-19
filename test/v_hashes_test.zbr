@@ -1,0 +1,46 @@
+# Hash.md5 / sha512 / blake3 / hmac512 on BOTH routes (tools/v_check.sh runs this through
+# the Zig backend and through --target v and diffs the output). Until 2026-12-18 the V route
+# mapped sha256, hmac256 and fnv64 only and refused the rest by name.
+#
+# The digests are of fixed inputs, so they are printed; and they are ASSERTED against
+# published vectors, so agreement between the routes cannot be two routes wrong alike:
+# md5 and sha512 of "abc" and of "" (RFC 1321, FIPS 180), BLAKE3 of "" (the reference
+# test vectors' first), HMAC-SHA512 of RFC 4231's case 2, which also pins KEY FIRST.
+#
+# The parameters and locals named md5, sha512 and blake3 are the symbols the emitted V file's
+# new imports bind: V refuses a local that duplicates one, so the route must rename them.
+
+def named(md5: int, sha512: int, blake3: int): int
+    return md5 + sha512 * 10 + blake3 * 100
+
+def main()
+    var m1 = Hash.md5("abc")
+    var m0 = Hash.md5("")
+    print("md5 ${m1} ${m0}")
+    assert m1 == "900150983cd24fb0d6963f7d28e17f72"
+    assert m0 == "d41d8cd98f00b204e9800998ecf8427e"
+
+    var s1 = Hash.sha512("abc")
+    print("sha512 ${s1}")
+    assert s1 == "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f"
+    assert Hash.sha512("").len == 128
+
+    var b0 = Hash.blake3("")
+    var b1 = Hash.blake3("The quick brown fox jumps over the lazy dog")
+    print("blake3 ${b0} ${b1}")
+    assert b0 == "af1349b9f5f9a1a6a0404dea36dcc9499bcb25c9adc112b7cc9a93cae41f3262"
+    assert b1.len == 64
+
+    var h = Hash.hmac512("Jefe", "what do ya want for nothing?")
+    print("hmac512 ${h}")
+    assert h == "164b7a7bfcf819e2e395fbe73b56e0a387bd64222e831fd610270cd7ea2505549758bf75c05a994a6d034f65f8f0e6fdcaeab1a34d4a6b4b636e070a38bce737"
+
+    # beside the two that were always mapped: one program, both sections' imports
+    print("sha256 ${Hash.sha256("abc")}")
+    print("hmac256 ${Hash.hmac256("Jefe", "what do ya want for nothing?")}")
+    var md5 = 1
+    var sha512 = 2
+    var blake3 = 3
+    print("names ${named(md5, sha512, blake3)} ${md5 + sha512 + blake3}")
+    assert named(md5, sha512, blake3) == 321
+    print("hashes ok")
