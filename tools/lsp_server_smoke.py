@@ -74,6 +74,30 @@ def main():
     # `helper` in the call on line 8 spans cols 10..15 → point at char 12.
     HELPER_USE = {"line": 8, "character": 12}
 
+    # THE REFUSALS THAT USED TO BE CODEGEN-ONLY (2026-12-19). §28b "throws call needs '?'",
+    # BUG-546's "cannot fail ... drop the `catch`" and §28a's "cannot infer the type" were
+    # recorded DURING CODEGEN, which `zebra lsp` never runs, so an editor showed a clean file
+    # that a build refused. BUG-778 moved all three into the checker; this pins that they
+    # reach the editor over publishDiagnostics, at the line AND column -c names (0-based
+    # here; -c says 8:18, 9:18, 11:11 -- 1-based lines, 0-based columns). Its own URI, so
+    # the legs above keep their documents. The negative control is the clean didChange above.
+    #  0 def risky(n: int): int throws     6 def main()
+    #  1     if n < 0                      7     var a: int = risky(1)          <- needs '?'
+    #  2         raise "neg"               8     var b: int = three() catch 0   <- cannot fail
+    #  3     return n                      9     var x = zig"@as(i64, 5)"
+    #  4 def three(): int                 10     print(x + 1 + a + b)           <- cannot infer
+    #  5     return 3
+    refuse_src = ("def risky(n: int): int throws\n    if n < 0\n        raise \"neg\"\n    return n\n"
+                  "def three(): int\n    return 3\n"
+                  "def main()\n    var a: int = risky(1)\n    var b: int = three() catch 0\n"
+                  "    var x = zig\"@as(i64, 5)\"\n    print(x + 1 + a + b)\n")
+    refuse_uri = "file:///tmp/lsp_refusals.zbr"  # hazard-ok:H12 a URI sent to the server with the text inline; no file is written
+    REFUSALS = [  # (0-based line, character, a substring of the message)
+        (7, 18, "throws call needs '?'"),
+        (8, 18, "cannot fail"),
+        (10, 11, "cannot infer the type of `x`"),
+    ]
+
     convo = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         {"jsonrpc": "2.0", "method": "initialized", "params": {}},
@@ -82,6 +106,8 @@ def main():
         {"jsonrpc": "2.0", "method": "textDocument/didChange",
          "params": {"textDocument": {"uri": uri},
                     "contentChanges": [{"text": good_src}]}},
+        {"jsonrpc": "2.0", "method": "textDocument/didOpen",
+         "params": {"textDocument": {"uri": refuse_uri, "text": refuse_src}}},
         {"jsonrpc": "2.0", "id": 3, "method": "textDocument/documentSymbol",
          "params": {"textDocument": {"uri": uri}}},
         {"jsonrpc": "2.0", "id": 4, "method": "textDocument/formatting",
@@ -166,7 +192,10 @@ def main():
         if m.get("id") == 2 and "method" not in m:
             break
     by_id = {m["id"]: m for m in msgs if "id" in m and "method" not in m}
-    diags = [m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"]
+    all_diags = [m for m in msgs if m.get("method") == "textDocument/publishDiagnostics"]
+    diags = [m for m in all_diags if m["params"].get("uri") == uri]
+    # the LAST publish for the refusal document (a server may clear before it publishes)
+    refuse_pubs = [m for m in all_diags if m["params"].get("uri") == refuse_uri]
     init = by_id.get(1)
     check(init and init.get("id") == 1 and "capabilities" in init.get("result", {}),
           "initialize response has capabilities")
@@ -185,6 +214,14 @@ def main():
     check(diag_change and diag_change.get("method") == "textDocument/publishDiagnostics"
           and len(diag_change["params"]["diagnostics"]) == 0,
           "debounced didChange flushes clean diagnostics after the lull")
+
+    refuse_got = refuse_pubs[-1]["params"]["diagnostics"] if refuse_pubs else []
+    for (rl, rc, rmsg) in REFUSALS:
+        hit = any(d["range"]["start"]["line"] == rl and d["range"]["start"]["character"] == rc
+                  and rmsg in d.get("message", "") and d.get("severity") == 1 for d in refuse_got)
+        if not hit:
+            print("    published for %s: %s" % (refuse_uri, [(d["range"]["start"], d.get("message", "")[:60]) for d in refuse_got]))
+        check(hit, "a former codegen-only refusal reaches the editor at %d:%d (%s)" % (rl, rc, rmsg))
 
     docsym = by_id.get(3)
     syms = docsym.get("result", []) if docsym else []

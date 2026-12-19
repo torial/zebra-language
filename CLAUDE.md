@@ -1637,13 +1637,13 @@ bash tools/library_mode_check.sh  # THE EMBEDDING GATE, registered as `library-m
 python tools/lsp_server_smoke.py   # THE LSP PROTOCOL GATE, registered as `lsp-smoke`
                                 #   (FAST tier, ~2s). Drives `zebra lsp` through a real
                                 #   JSON-RPC conversation over stdio -- Content-Length
-                                #   framed, same as a live editor -- and checks 14
+                                #   framed, same as a live editor -- and checks 17
                                 #   responses: diagnostics after a debounced didChange,
                                 #   documentSymbol, hover, go-to-definition, completion,
                                 #   member completion, signature help, formatting,
                                 #   MethodNotFound for an unknown request, shutdown.
                                 #   IT EXISTED SINCE THE LSP EPIC AND WAS IN NO TIER
-                                #   (registered 2026-09-02). It passes 14/14 today, which
+                                #   (registered 2026-09-02). It passed 14/14 then, which
                                 #   is luck rather than design: an ungated test is real
                                 #   only on days somebody remembers it, and this repo has
                                 #   the receipt for how that ends -- node-addon sat
@@ -1658,7 +1658,17 @@ python tools/lsp_server_smoke.py   # THE LSP PROTOCOL GATE, registered as `lsp-s
                                 #   docket previously assumed.
                                 #   CANNOT SEE: whether an editor renders any of it, or
                                 #   anything about the LSP paths the conversation does not
-                                #   exercise. 14 assertions.
+                                #   exercise. 17 assertions.
+                                #   THE FORMER CODEGEN-ONLY REFUSALS (2026-12-19): §28b
+                                #   "throws call needs '?'", BUG-546's "cannot fail ... drop
+                                #   the `catch`" and §28a's "cannot infer the type" were once
+                                #   recorded only DURING CODEGEN, which `zebra lsp` never
+                                #   runs. BUG-778 moved all three into the checker. Three legs
+                                #   open one document carrying all three and require each at
+                                #   the 0-based line AND column `-c` names. Red-checked by
+                                #   switching off the checker's unmarked-throws refusal: that
+                                #   leg alone goes red, while `-c` still refuses through the
+                                #   codegen tripwire ("internal: the checker missed ...").
 python tools/lsp_workspace_smoke.py  # THE `use`-GRAPH GATE, registered as `lsp-workspace`
                                 #   (FAST tier, ~3s). Three files in a temp dir, ONE open:
                                 #   references / definition / rename must reach the module
