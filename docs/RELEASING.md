@@ -32,6 +32,14 @@ Written 2026-09-10 for the first public release, `0.9.0_zig0.16` (public 0.9 = i
    release test; nothing in CI stands in for it.
 6. Bump `_zbr_version` to the next `-dev` and commit.
 
+**If the release workflow fails for a reason outside the tagged sources** (a runner image
+change, a network fetch), fix the workflow on main and re-run it for the SAME tag:
+`gh workflow run release.yml --ref main -f tag=v0.9.1_zig0.17`. That builds the tag's
+sources with main's workflow file. Never move a pushed tag. A tag-push run always uses the
+workflow at the tagged commit, so re-running the failed run cannot pick up the fix.
+Receipt: 0.9.1's first Windows job died on `unzip: command not found` (windows-2025-vs2026
+no longer ships it), 2026-12-19.
+
 ## Known gaps on 2026-09-10
 
 - ~~No LICENSE file in the repo.~~ **MIT, added 2026-09-10 (Sean's call)**; `LICENSE` is

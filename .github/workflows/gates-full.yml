@@ -54,7 +54,9 @@ jobs:
           curl -fsSL "$url" -o zig.zip
           got=$(sha256sum zig.zip | cut -d' ' -f1)
           [ "$got" = "$want" ] || { echo "::error::Zig checksum mismatch: got $got want $want"; exit 1; }
-          unzip -q zig.zip
+          # unzip is not on every Windows runner image (windows-2025-vs2026 dropped it; the
+          # 0.9.1 release job died on it, 2026-12-19), so fall back to 7z, then PowerShell.
+          if command -v unzip >/dev/null 2>&1; then unzip -q zig.zip; elif command -v 7z >/dev/null 2>&1; then 7z x -y -bd zig.zip > /dev/null; else powershell -NoProfile -Command "Expand-Archive -Path zig.zip -DestinationPath ."; fi
           mv zig-x86_64-windows-0.17.1 zig-toolchain
 
       - name: Put Zig on PATH and prove it runs

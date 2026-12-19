@@ -20,6 +20,16 @@ name: release
 on:
   push:
     tags: ['v*']
+  # Re-run a release whose tag is already pushed, building THAT tag's sources with this
+  # workflow file (2026-12-19: v0.9.1_zig0.17's Windows job died on a missing `unzip`, and a
+  # tag-push run always uses the workflow at the tagged commit, so fixing it on main could
+  # not rebuild the tag without moving it). The vscode job checks out the dispatching ref.
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: 'An existing release tag, e.g. v0.9.1_zig0.17'
+        required: true
+        type: string
 
 jobs:
   tag-matches-version:
@@ -28,13 +38,15 @@ jobs:
       version: ${{ steps.v.outputs.version }}
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
       - id: v
         shell: bash
         run: |
           set -euo pipefail
           ver=$(grep -oE '_zbr_version: \[\]const u8 = "[^"]+"' selfhost/stdlib_preamble.zig | sed -E 's/.*"([^"]+)"/\1/')
           [ -n "$ver" ] || { echo "::error::_zbr_version not found in selfhost/stdlib_preamble.zig"; exit 1; }
-          tag="${GITHUB_REF_NAME}"
+          tag="${{ inputs.tag || github.ref_name }}"
           want="v${ver}_zig0.17"
           if [ "$tag" != "$want" ]; then
             echo "::error::tag '$tag' does not match the compiler's version: expected '$want' (bump _zbr_version in selfhost/stdlib_preamble.zig, or fix the tag)"
@@ -75,6 +87,8 @@ jobs:
     timeout-minutes: 60
     steps:
       - uses: actions/checkout@v5
+        with:
+          ref: ${{ inputs.tag || github.ref }}
 
       - name: Download Zig 0.17.1 (${{ matrix.zig }})
         shell: bash
@@ -89,7 +103,7 @@ jobs:
           fi
           got=$(sha256sum "zig.${{ matrix.ext }}" | cut -d" " -f1)
           [ "$got" = "$want" ] || { echo "::error::Zig checksum mismatch: got $got want $want"; exit 1; }
-          if [ "${{ matrix.ext }}" = zip ]; then unzip -q "zig.${{ matrix.ext }}"; else tar xf "zig.${{ matrix.ext }}"; fi
+          if [ "${{ matrix.ext }}" = zip ]; then if command -v unzip >/dev/null 2>&1; then unzip -q "zig.${{ matrix.ext }}"; elif command -v 7z >/dev/null 2>&1; then 7z x -y -bd "zig.${{ matrix.ext }}" > /dev/null; else powershell -NoProfile -Command "Expand-Archive -Path "zig.${{ matrix.ext }}" -DestinationPath ."; fi; else tar xf "zig.${{ matrix.ext }}"; fi
           mv "${{ matrix.zig }}" zig-toolchain
           echo "$GITHUB_WORKSPACE/zig-toolchain" >> "$GITHUB_PATH"
 
@@ -130,7 +144,8 @@ jobs:
           cp install/README-INSTALL.md "dist/$name/INSTALL.md"
           cd dist
           if [ "${{ matrix.ext }}" = zip ]; then
-            7z a -r "$name.zip" "$name" > /dev/null
+            if command -v 7z >/dev/null 2>&1; then 7z a -r "$name.zip" "$name" > /dev/null
+            else powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"; fi
           else
             tar czf "$name.tar.gz" "$name"
           fi
@@ -194,10 +209,12 @@ jobs:
       - uses: actions/checkout@v5
         with:
           path: notes
+          ref: ${{ inputs.tag || github.ref }}
           sparse-checkout: install/RELEASE_NOTES.md
           sparse-checkout-cone-mode: false
       - uses: softprops/action-gh-release@v3
         with:
+          tag_name: ${{ inputs.tag || github.ref_name }}
           files: |
             dist/zebra-*.zip
             dist/zebra-*.tar.gz
