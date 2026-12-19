@@ -21,7 +21,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ---
 
-## Unreleased
+## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
+
+**0.9.1 carries every change since 0.9.0, not only fixes.** It was cut to put the GH-97 and
+GH-98 fixes (map tombstones reclaimed; single-threaded scoped arenas backed by libc) into a
+release the public benchmarks can build. It also includes the front-end refusals added since
+0.9.0 (GH-105, kind mismatches, among them), so a program that compiled under 0.9.0 can be refused here.
+Each refusal names its line and the fix. The entries below are newest first.
 
 - **Fixed: a value of the wrong kind is refused at its line instead of failing inside Zig (GH-105).**
   The checker compared a value against its slot only when both types were primitive, so a `str` slot
