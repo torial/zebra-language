@@ -2519,6 +2519,8 @@ smoke_run_bounded test/crypto_password_test.zbr "crypto_password: OK" 120
 # own verdicts over hashes made by OpenSSL, by this route and by the V route.
 smoke_run_bounded test/v_crypto_test.zbr "v_crypto: OK" 120
 smoke_run test/v_import_names_test.zbr "v_import_names: OK"
+smoke_run test/v_hashes_test.zbr "hashes ok"
+smoke_run test/v_untyped_const_test.zbr "untyped consts ok"
 # v_format_specs: the Zig side of v_check's format-spec row -- the padded-ints line is what
 # the V route used to drop (vlang/v#32420); the Zig route must keep printing it.
 smoke_run test/v_format_specs_test.zbr "i >3    [  1] [ -1] [  0] [1234567]"
