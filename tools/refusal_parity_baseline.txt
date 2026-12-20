@@ -1,6 +1,4 @@
 # refusal_parity_check.sh baseline: must-reject fixtures one consumer does not refuse.
 # BUG-778. Shrink it; never grow it. Regenerate with --update-baseline.
-# BUG-428's editor half: an unresolvable `use` is not refused by `zebra diagnostics`, which has
-# no --module-path -- 75 GameEngine scripts would turn red, 71 of which build with one
-# (measured 2026-12-19). Closes when the editor is given the module path.
-bug428_unresolved_use_fail diag-miss
+# EMPTY since 2026-12-20: the last gap, BUG-428's editor half, closed when `zebra
+# diagnostics` and the LSP took a module path (--module-path / initializationOptions).

@@ -35,6 +35,7 @@ server could not start, VS Code could not find `zebra`; set its path (below).
 | setting | default | meaning |
 |---|---|---|
 | `zebra.serverPath` | `zebra` | The `zebra` executable. Set an absolute path when it is not on `PATH`, e.g. a local build: `C:/Projects/zebra-language/zig-out/bin/zebra.exe`. |
+| `zebra.modulePath` | (empty) | The directory your build passes as `--module-path` (for example `zbra`). The server resolves a `use` of a module there as `zebra -c --module-path` does; without it, such a `use` is reported as `module not found`. A relative path is taken from the first workspace folder. |
 | `zebra.trace.server` | `off` | `messages` or `verbose` logs the JSON-RPC traffic to **Output, Zebra Language Server**. |
 
 ## Debugging

@@ -49,6 +49,11 @@
           "default": "zebra",
           "description": "Path to the zebra executable (which provides the `zebra lsp` server). Use an absolute path to a local build, e.g. C:/Projects/zebra-language/zig-out/bin/zebra.exe, or put zig-out/bin on your PATH."
         },
+        "zebra.modulePath": {
+          "type": "string",
+          "default": "",
+          "description": "The directory your build passes as `--module-path` (e.g. `zbra`), sent to the server so a `use` of a module there resolves in the editor as it does in `zebra -c --module-path`. A relative path is taken from the first workspace folder. Empty: modules are looked for beside each file only, and a `use` of a module that lives on a path is reported as not found."
+        },
         "zebra.trace.server": {
           "type": "string",
           "enum": [

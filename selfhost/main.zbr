@@ -1384,7 +1384,7 @@ def emitUsage(to_stdout: bool)
     usageLine("  zebra typecheck-merge <file.zbr>         type-check both sides of a conflict", to_stdout)
     usageLine("  zebra check <file.zbr>                   dead code detection (arms, phantoms, unreachable fns)", to_stdout)
     usageLine("  zebra types <file.zbr>                   print inferred types at each var declaration", to_stdout)
-    usageLine("  zebra diagnostics <file.zbr> [--out F]   front-end diagnostics as JSON, to stdout or to F", to_stdout)
+    usageLine("  zebra diagnostics <file.zbr> [--module-path DIR] [--out F]   front-end diagnostics as JSON, to stdout or to F", to_stdout)
     usageLine("  zebra lsp                                language server for an editor, over stdin/stdout (JSON-RPC)", to_stdout)
     usageLine("  zebra fmt <file.zbr>                     normalize formatting in-place (tabs→spaces, trim whitespace)", to_stdout)
     usageLine("  zebra fmt --check <file.zbr>             exit 1 if file would be reformatted", to_stdout)
@@ -2138,8 +2138,9 @@ catch |e|
 # file itself); a case-only match beside the file whose right-cased module is on the
 # --module-path the editor does not have (refused here, accepted by such a build; measured
 # 0 such files in this repo, zebra-ide and the GameEngine).
-def sideDepTypes(pm: PModule, path: str, src: str): ModuleTypes throws
+def sideDepTypes(pm: PModule, path: str, src: str, module_path: str = "", refuse_unresolved: bool = false): ModuleTypes throws
     var drv = MultiCompiler(defaultPreamblePath(), "")
+    drv.module_path = module_path
     var fs_path: str = lspUriToPath(path)
     drv.visited.add(fs_path)
     for decl in pm.decls
@@ -2152,20 +2153,30 @@ def sideDepTypes(pm: PModule, path: str, src: str): ModuleTypes throws
                 var nf: str = drv.useNotFound(u, fs_path, use_line)
                 # A case-only match beside the file is refused (BUG-450): -c refuses it
                 # whatever --module-path says, unless the right-cased file is THERE too.
-                # A `use` that resolves to nothing is NOT refused here (BUG-428 stays a
-                # refusal-parity gap, baselined): this side check has no --module-path,
-                # and measured 2026-12-19, 75 GameEngine scripts the old editor showed
-                # clean would turn red, 71 of which build with `--module-path zbra`.
-                # Closing it needs the module path given to the editor (a `zebra
-                # diagnostics --module-path` flag, an LSP initializationOptions field).
                 if nf.contains("module names are case-sensitive")
                     raise nf
+                # A `use` that resolves to nothing is refused as -c refuses it (BUG-428,
+                # 2026-12-20). The editor resolves through the module path it was GIVEN --
+                # `zebra diagnostics --module-path DIR`, the LSP's initializationOptions
+                # `modulePath` -- never one guessed from the directory. Without one, a
+                # module that lives on a path reads as missing, so the message says how to
+                # give it. `typecheck-merge` keeps the old lenient answer: it has no path.
+                if refuse_unresolved
+                    if module_path == ""
+                        raise nf + " -- if it lives on a module path, give the editor that path (`zebra diagnostics --module-path DIR`, or the LSP initializationOptions `modulePath`)"
+                    raise nf
             var tab: int = target.indexOf("\t")
-            if target != "" and target.substring(0, tab) == "zbr"
+            var tkind: str = ""
+            if target != ""
+                tkind = target.substring(0, tab)
+            if tkind == "zbr" or tkind == "mp"
                 var dep: str = target.substring(tab + 1, target.len)
-                var clash_msg: str = drv.useStemClash(u, path, dep, use_line)
-                if clash_msg != ""
-                    raise clash_msg
+                # a module found on the module path is read for its TYPES, as -c reads it
+                # (it is not compiled there either); a stem clash is a beside-the-file rule
+                if tkind == "zbr"
+                    var clash_msg: str = drv.useStemClash(u, path, dep, use_line)
+                    if clash_msg != ""
+                        raise clash_msg
                 drv.visited.add(dep)
                 var dmsg: str = depScanError(drv, dep)
                 if dmsg != ""
@@ -2189,7 +2200,7 @@ def useLineOf(src: str, name: str): int
             return ln
     return 1
 
-def tcCheckSide(src: str, path: str, diags: List(str), with_warnings: bool = false)
+def tcCheckSide(src: str, path: str, diags: List(str), with_warnings: bool = false, module_path: str = "", refuse_unresolved: bool = false)
     var pm_node = Parser.Parser.parse(src, path)?
     var resolver = Resolver.Resolver(path, src)
     resolver.resolve(pm_node)?
@@ -2203,7 +2214,7 @@ def tcCheckSide(src: str, path: str, diags: List(str), with_warnings: bool = fal
         var tc_mt: ModuleTypes = buildModuleTypes(module)
         var tc_ctx: InferCtx = InferCtx(tc_mt, "")
         tc_ctx.withSource(src)
-        tc_ctx.withDepTypes(sideDepTypes(pm, path, src)?)
+        tc_ctx.withDepTypes(sideDepTypes(pm, path, src, module_path, refuse_unresolved)?)
         tc_ctx.enableStrict()
         tc_ctx.withReservedRuntimeNames(rtReservedNames(defaultPreamblePath()))   # BUG-359
         tc_ctx.withRuntimePublicNames(rtPublicNames(defaultPreamblePath()))       # BUG-446
@@ -2309,9 +2320,9 @@ def parseDiagLine(s: str): LspDiag?
     return LspDiag(line, col, sev, message)
 
 # Run the front-end on a source buffer and return structured diagnostics.
-def collectLspDiags(src: str, path: str): List(LspDiag)
+def collectLspDiags(src: str, path: str, module_path: str = ""): List(LspDiag)
     var raw: List(str) = List(str)()
-    tcCheckSide(src, path, raw, true)
+    tcCheckSide(src, path, raw, true, module_path, true)
     var diags: List(LspDiag) = List(LspDiag)()
     for entry in raw
         for ln in entry.split("\n")
@@ -2324,11 +2335,11 @@ def collectLspDiags(src: str, path: str): List(LspDiag)
                 diags.add(LspDiag(1, 0, "error", ln[7..ln.len] + " (the compiler gave no position; shown on line 1)"))
     return diags
 
-def buildDiagnosticsJson(path: str): str throws
+def buildDiagnosticsJson(path: str, module_path: str = ""): str throws
     if not File.exists(path)
         return "[]"
     var src: str = File.read(path)
-    var diags: List(LspDiag) = collectLspDiags(src, path)
+    var diags: List(LspDiag) = collectLspDiags(src, path, module_path)
     var out: StringBuilder = StringBuilder()
     out.append("[")
     var first: bool = true
@@ -2351,8 +2362,8 @@ def buildDiagnosticsJson(path: str): str throws
 # `--out <file>` writes the JSON to a file (the unambiguous interface for an LSP
 # server / CI, since `print` lands on stderr on the Windows fast-backend build).
 # Without `--out` the JSON goes to `print` (stderr) for manual viewing.
-def runDiagnostics(path: str, out_path: str) throws
-    var json: str = buildDiagnosticsJson(path)?
+def runDiagnostics(path: str, out_path: str, module_path: str = "") throws
+    var json: str = buildDiagnosticsJson(path, module_path)?
     if out_path != ""
         File.write(out_path, json)
     else
@@ -2433,8 +2444,8 @@ def lspClearDiagnostics(uri: str)
 # col 0 means "no column", which diag-columns refuses); LSP wants 0-based both. The column
 # went out unconverted until 2026-12-19, so every squiggle began one character late and a
 # one-character token's range [col, col+1] missed it entirely.
-def lspPublishDiagnostics(uri: str, src: str)
-    var diags: List(LspDiag) = collectLspDiags(src, uri)
+def lspPublishDiagnostics(uri: str, src: str, module_path: str = "")
+    var diags: List(LspDiag) = collectLspDiags(src, uri, module_path)
     var sb: StringBuilder = StringBuilder()
     sb.append("{\"jsonrpc\":\"2.0\",\"method\":\"textDocument/publishDiagnostics\",\"params\":{\"uri\":\"")
     sb.append(diagJsonEscape(uri))
@@ -3534,6 +3545,7 @@ def runLsp()
     var evCh: Chan(str) = Chan(str)(256)
     var eof: Atomic(bool) = Atomic(bool)(false)
     var dirty: HashMap(str, bool) = HashMap(str, bool)()
+    var lsp_module_path: str = ""     # initializationOptions.modulePath, from `initialize`
     sys.go(def()
         capture
             var evCh: Chan(str) = evCh
@@ -3559,7 +3571,7 @@ def runLsp()
             # A ~200ms lull (or EOF): publish coalesced diagnostics for changed docs.
             for du in dirty.keys()
                 if docs.get(du) as dtext
-                    lspPublishDiagnostics(du, dtext)
+                    lspPublishDiagnostics(du, dtext, lsp_module_path)
             dirty = HashMap(str, bool)()
             if eof_before
                 break
@@ -3573,6 +3585,10 @@ def runLsp()
         var j = jv!
         var method: str = j.tryStr("method") orelse ""
         if method == "initialize"
+            # The client says where `--module-path` modules live (BUG-428); nothing is
+            # guessed from the directory. Absolute, or relative to the server's cwd.
+            if lspParams(j).tryObj("initializationOptions") as iopts
+                lsp_module_path = iopts.tryStr("modulePath") orelse ""
             lspRespond(lspId(j), "{\"capabilities\":{\"textDocumentSync\":1,\"documentFormattingProvider\":true,\"documentSymbolProvider\":true,\"hoverProvider\":true,\"definitionProvider\":true,\"referencesProvider\":true,\"renameProvider\":true,\"completionProvider\":{\"triggerCharacters\":[\".\"]},\"signatureHelpProvider\":{\"triggerCharacters\":[\"(\",\",\"]}}}")
         else if method == "shutdown"
             lspRespond(lspId(j), "null")
@@ -3582,7 +3598,7 @@ def runLsp()
             var uri: str = lspUri(j)
             var text: str = lspDoc(j).tryStr("text") orelse ""
             docs.set(uri, text)
-            lspPublishDiagnostics(uri, text)
+            lspPublishDiagnostics(uri, text, lsp_module_path)
         else if method == "textDocument/didChange"
             var uri: str = lspUri(j)
             var new_text: str = ""
@@ -5213,10 +5229,10 @@ def main()
         if diag_pos == "diagnostics"
             if args.positional(1) as diag_file
                 var diag_out: str = args.option("--out", "")
-                runDiagnostics(diag_file, diag_out)?
+                runDiagnostics(diag_file, diag_out, args.option("--module-path", ""))?
                 sys.exit(0)
             else
-                sys.errln("usage: zebra diagnostics <file.zbr> [--out <file.json>]")
+                sys.errln("usage: zebra diagnostics <file.zbr> [--module-path DIR] [--out <file.json>]")
                 sys.exit(1)
 
     # -- lsp subcommand ----------------------------------------------------

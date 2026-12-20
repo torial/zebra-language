@@ -4,6 +4,7 @@
 // VS Code render its diagnostics.  All the language logic lives in the compiler;
 // this file is just the wiring.
 
+const path = require("path");
 const { workspace, window } = require("vscode");
 const { LanguageClient, TransportKind } = require("vscode-languageclient/node");
 
@@ -31,6 +32,10 @@ function activate(context) {
       fileEvents: workspace.createFileSystemWatcher("**/*.zbr"),
     },
     outputChannelName: "Zebra Language Server",
+    // `zebra.modulePath` -> initializationOptions.modulePath: where the build's
+    // `--module-path` modules live (BUG-428). Made absolute here, from the first
+    // workspace folder, because the server resolves a relative path from ITS cwd.
+    initializationOptions: { modulePath: resolveModulePath(config.get("modulePath") || "") },
   };
 
   client = new LanguageClient(
@@ -48,6 +53,13 @@ function activate(context) {
   });
 
   context.subscriptions.push({ dispose: () => client && client.stop() });
+}
+
+function resolveModulePath(mp) {
+  mp = mp.trim();
+  if (mp === "" || path.isAbsolute(mp)) return mp;
+  const folders = workspace.workspaceFolders;
+  return folders && folders.length > 0 ? path.join(folders[0].uri.fsPath, mp) : mp;
 }
 
 function deactivate() {

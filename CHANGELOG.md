@@ -86,6 +86,14 @@ confirmed via `tools/bootstrap_check.sh`.
   line (`file:3:1: error:`; it named no position before). A `use` that resolves to nothing
   (BUG-428) is still not refused in the editor, which has no `--module-path`: refusing it
   would turn scripts red that build with one.
+- **The editor takes a module path, and refuses a `use` that does not resolve** (BUG-428):
+  `zebra diagnostics F --module-path DIR`, the LSP's `initializationOptions`
+  `{"modulePath": "DIR"}`, and the VS Code setting `zebra.modulePath` (a relative path is
+  taken from the first workspace folder). A module found there is read for its types, as
+  `zebra -c --module-path` reads it. A `use` that resolves nowhere is now an error in the
+  editor at its line, as it is for `-c`; without a module path the message says how to give
+  one. **Configure the path**, or every `use` of a module that lives on one (the GameEngine's
+  `zbra`) shows as `module not found`. Nothing is guessed from the directory.
 - **An editor's squiggle starts at the right character** (`zebra lsp`): `publishDiagnostics`
   sent the compiler's 1-based column as LSP's 0-based `character`, so every diagnostic began
   one character late, and the range of a one-character token (`x`) missed it entirely. The

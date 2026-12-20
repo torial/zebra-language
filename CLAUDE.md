@@ -1576,18 +1576,24 @@ bash tools/refusal_parity_check.sh  # THE REFUSAL-PARITY GATE, registered as `re
                                 #   tools/refusal_parity_baseline.txt; a NEW gap fails and a
                                 #   baselined gap that CLOSED fails, naming the line to delete.
                                 #   PRE-CHANGE COMPILER: 23 gaps among 288 fixtures where 8 had been filed.
-                                #   ONE GAP LEFT since 2026-12-19. The last three were module
-                                #   resolution the editor's side check never did. It now asks
-                                #   MultiCompiler.useTarget, the compile route's own order (.zbr,
-                                #   --module-path, .c, libraries, .zig), and `-c` names the `use`
-                                #   line. BUG-450 (`use Geo` beside geo.zbr) and the stem clash
-                                #   closed. BUG-428 (`use nosuch`) is kept OPEN on purpose: the
-                                #   editor has no --module-path, and refusing an unresolvable
-                                #   `use` there turned 75 GameEngine scripts red that the old
-                                #   editor showed clean, 71 of which build with `--module-path
-                                #   zbra` (measured over 3,536 files of this repo, zebra-ide and
-                                #   the GameEngine; 0 files refused by the editor and accepted by
-                                #   plain `-c`). It closes when the editor is given the path.
+                                #   THE BASELINE IS EMPTY since 2026-12-20. The last three gaps
+                                #   were module resolution the editor's side check never did. It
+                                #   now asks MultiCompiler.useTarget, the compile route's own
+                                #   order (.zbr, --module-path, .c, libraries, .zig), and `-c`
+                                #   names the `use` line: BUG-450 (`use Geo` beside geo.zbr) and
+                                #   the stem clash closed 12-19. BUG-428 (`use nosuch`) closed
+                                #   12-20, once the editor could be GIVEN a module path (`zebra
+                                #   diagnostics --module-path DIR`, the LSP's initializationOptions
+                                #   `modulePath`, VS Code's `zebra.modulePath`); a module found
+                                #   there is read for its types, as `-c` reads it. Without a path
+                                #   the refusal names how to give one. Measured over the 1,031
+                                #   GameEngine scripts with a `use`, `--module-path zbra`: 0
+                                #   refused by the editor and accepted by `-c` with the same path;
+                                #   of the 75 the old editor showed clean while their `use` did
+                                #   not resolve beside them, 71 are clean now and 4 are refused
+                                #   (their modules exist nowhere, and `-c` refuses them too).
+                                #   An empty baseline makes the CONTROLS below load-bearing: read
+                                #   the fixture count on the PASS line before believing it.
                                 #   CONTROLS first, both directions per consumer (a clean probe
                                 #   accepted by all three, a checker error refused by all three),
                                 #   or it REFUSES (exit 2). CANNOT SEE: a refusal not registered as
@@ -1731,16 +1737,21 @@ python tools/lsp_workspace_smoke.py  # THE `use`-GRAPH GATE, registered as `lsp-
                                 #   letter: there the two-slash form is a RELATIVE path and
                                 #   the server spells it back with two slashes fixed or not
                                 #   -- measured by red-checking on Linux and getting green.
-                                #   So its count is 12/12 on torial and 11/11 in the container.
+                                #   So its count is 15/15 on torial and 14/14 in the container.
                                 #   FOUR `use`-RESOLUTION LEGS (2026-12-19): `use Geo` beside
                                 #   geo.zbr refused as a case-only match (BUG-450; published as
                                 #   a clean file by a binary without the shared resolver,
                                 #   red-checked with one), two controls that the refusal is not
                                 #   blanket (`use cdep` beside cdep.c accepted, the clean
-                                #   main.zbr publishes []), and a PIN: `use nosuch` is NOT
-                                #   refused yet -- the editor has no --module-path (BUG-428's
-                                #   editor half; refusal-parity's one baselined gap). The pin
-                                #   fails the day the module path reaches the editor.
+                                #   main.zbr publishes []). BUG-428 (2026-12-20, the pin it
+                                #   replaced held "NOT refused"): `use nosuch` refused at its
+                                #   line, naming how to give a module path; a `use shapes` that
+                                #   lives in lib/ refused without one; and in a session whose
+                                #   initialize sends `modulePath` lib/, that file publishes []
+                                #   (its type and function resolve -- the POSITIVE control,
+                                #   red when the module-path type scan is mutated out) while
+                                #   `use nosuch` is still refused, naming the path. All four
+                                #   red on the pre-change binary.
 bash tools/cli_check.sh         # THE CLI-SURFACE GATE, registered as `cli-surface`
                                 #   (FAST tier, ~16s) -- the only gate that exercises the
                                 #   compiler AS A COMMAND rather than as a translator.

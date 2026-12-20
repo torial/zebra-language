@@ -17,8 +17,12 @@ other.zbr exclusion were written with the fix and not flipped):
 `use` RESOLUTION (2026-12-19): the LSP resolves every `use` in compileDep_use's order
 (MultiCompiler.useTarget), so it refuses what `-c` refuses and accepts what it accepts:
   * `use Geo` beside geo.zbr is refused as a case-only match, naming geo.zbr (BUG-450)
-  * PIN: `use nosuch` (nothing on disk) is NOT refused yet -- the editor has no
-    --module-path (BUG-428's editor half; fails the day that changes)
+  * `use nosuch` (nothing on disk) is refused at its line, as -c refuses it, and the
+    message names how to give the editor a module path (BUG-428, 2026-12-20)
+  * with initializationOptions `modulePath` = lib/, `use shapes exposing Sq, twice`
+    (lib/shapes.zbr) is accepted AND its type and function resolve: [] -- the positive
+    control that the path is used, not merely that the refusal went quiet
+  * with that path, `use nosuch` is STILL refused, naming the path it looked on
   * `use cdep` beside cdep.c (a C dependency, never read as Zebra) is NOT refused
   * the clean main.zbr publishes no diagnostics at all
 Before 2026-12-19 the case-only file was published as clean ([]), red-checked with a binary
@@ -39,6 +43,9 @@ geo = "def area(s: int): int\n    return s * s\n\ndef perimeter(s: int): int\n  
 main = "use geo exposing area\n\ndef main()\n    var total: int = 0\n    total = total + area(3)\n    print(total.toString())\n"
 other = "def area(x: int): int\n    return x\n"
 cdep = "int cdep_three(void) { return 3; }\n"
+os.makedirs(os.path.join(ws, "lib"), exist_ok=True)
+with open(os.path.join(ws, "lib", "shapes.zbr"), "w", encoding="utf-8", newline="\n") as f:
+    f.write("struct Sq\n    var side: int\n\ndef twice(n: int): int\n    return n * 2\n")
 for name, text in (("geo.zbr", geo), ("main.zbr", main), ("other.zbr", other), ("cdep.c", cdep)):
     with open(os.path.join(ws, name), "w", encoding="utf-8", newline="\n") as f:
         f.write(text)
@@ -113,6 +120,7 @@ res_docs = {
     "res_missing.zbr": "use geo exposing area\nuse nosuch\n\ndef main()\n    print(area(2).toString())\n",
     "res_case.zbr": "use Geo exposing area\n\ndef main()\n    print(area(2).toString())\n",
     "res_c.zbr": "use cdep\n\ndef main()\n    print(\"c dep\")\n",
+    "res_mp.zbr": "use shapes exposing Sq, twice\n\ndef area(s: Sq): int\n    return twice(s.side * s.side)\n\ndef main()\n    print(area(Sq(3)).toString())\n",
     "main.zbr": main,
 }
 RU = {n: uri_of(n) for n in res_docs}
@@ -125,20 +133,31 @@ def has_err(uri, line, char, needle):
     ds = published(uri) or []
     return any(d["range"]["start"]["line"] == line and d["range"]["start"]["character"] == char
                and d.get("severity") == 1 and needle in d.get("message", "") for d in ds)
-# PINNED, not asserted: the editor has no --module-path, so it does not refuse a `use` that
-# resolves to nothing (75 GameEngine scripts would turn red, 71 of which build with one;
-# refusal_parity_baseline.txt carries the same gap). This asserts TODAY's answer and fails
-# the day the module path reaches the editor -- the signal to turn it into
-#   has_err(RU["res_missing.zbr"], 1, 0, "`use nosuch`: module not found")
-print("  PIN: BUG-428's editor half -- `use nosuch` is not refused without a module path")
-check(not has_err(RU["res_missing.zbr"], 1, 0, "module not found"),
-      f"PIN BUG-428: `use nosuch` is NOT refused in the editor yet (got {published(RU['res_missing.zbr'])})")
+# BUG-428 (2026-12-20): an unresolvable `use` is refused as -c refuses it. It was pinned
+# NOT refused while the editor had no module path to resolve through.
+check(has_err(RU["res_missing.zbr"], 1, 0, "`use nosuch`: module not found")
+      and "modulePath" in " ".join(d.get("message", "") for d in published(RU["res_missing.zbr"]) or []),
+      f"BUG-428: `use nosuch` is refused at its line, naming how to give a module path (got {published(RU['res_missing.zbr'])})")
+check(has_err(RU["res_mp.zbr"], 0, 0, "`use shapes`: module not found"),
+      f"without a module path, `use shapes` (it lives in lib/) is refused (got {published(RU['res_mp.zbr'])})")
 check(has_err(RU["res_case.zbr"], 0, 0, "case-sensitive, and the file here is geo.zbr"),
       f"BUG-450: `use Geo` beside geo.zbr is refused as a case-only match (got {published(RU['res_case.zbr'])})")
 res_c = published(RU["res_c.zbr"])
 check(res_c is not None and not any("module" in d.get("message", "") for d in res_c),
       f"control: `use cdep` beside cdep.c is not refused (got {res_c})")
 check(published(RU["main.zbr"]) == [], f"control: the clean main.zbr publishes [] (got {published(RU['main.zbr'])})")
+
+# the same documents in a session the client tells where its module path is
+lib_dir = os.path.join(ws, "lib")
+msgs = [{"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {"initializationOptions": {"modulePath": lib_dir}}}]
+for n in ("res_missing.zbr", "res_mp.zbr"):
+    msgs.append({"jsonrpc": "2.0", "method": "textDocument/didOpen", "params": {"textDocument": {"uri": RU[n], "languageId": "zebra", "version": 1, "text": res_docs[n]}}})
+msgs.append({"jsonrpc": "2.0", "id": 9, "method": "shutdown", "params": {}})
+run(msgs)
+check(published(RU["res_mp.zbr"]) == [],
+      f"modulePath lib/: `use shapes exposing Sq, twice` resolves, its type and function too: [] (got {published(RU['res_mp.zbr'])})")
+check(has_err(RU["res_missing.zbr"], 1, 0, "on --module-path"),
+      f"modulePath lib/: `use nosuch` is still refused, naming the path it looked on (got {published(RU['res_missing.zbr'])})")
 
 # BUG-430: a client that spells the open document `file://C:/x` (two slashes; the spec
 # form is `file:///C:/x`) must get the disk-resolved modules spelled the SAME way, because
@@ -159,10 +178,10 @@ if len(wsf) > 1 and wsf[1] == ":":
     ])
     ch = (rep.get(2, {}).get("result") or {}).get("changes", {})
     check(set(ch.keys()) == {U2["geo.zbr"], U2["main.zbr"]}, f"BUG-430: a two-slash client URI gets its unopened module spelled the same way (got {sorted(ch.keys())})")
-    total = 12
+    total = 15
 else:
     print("  SKIP: BUG-430 leg needs a drive-letter path (two-slash form is relative here; cannot discriminate)")
-    total = 11
+    total = 14
 
 print(f"lsp workspace smoke: {total - fails}/{total} passed")
 sys.exit(1 if fails else 0)

@@ -771,6 +771,18 @@ chk "BUG-653: an imported class is known to \`zebra diagnostics\` (diagnostics =
 run diagnostics zzmainbad.zbr
 chk "...and a real mismatch through it is still reported at its line (5:20)" \
     "$(case "$OUT" in *'"line":5,"col":20'*"expected str, found int"*) echo 0;; *) echo 1;; esac)" "exit=$RC stdout=[$(echo "$OUT" | head -c 300)]"
+# BUG-428 (2026-12-20): `zebra diagnostics --module-path DIR` resolves a `use` there as -c
+# does, types included (Pq is used as a type, so a module read for nothing would say
+# "unknown type"); without the flag the `use` is refused at its line, naming the fix.
+mkdir -p "$W/zzmp"
+printf 'class Pq\n    var x: int\n    cue init(x: int)\n        .x = x\n' > "$W/zzmp/zzmplib.zbr"
+printf 'use zzmplib exposing Pq\n\ndef main()\n    var p: Pq = Pq(3)\n    var n: int = p.x\n    print(n)\n' > "$W/zzmpuse.zbr"
+run diagnostics zzmpuse.zbr --module-path zzmp
+chk "BUG-428: \`zebra diagnostics --module-path DIR\` resolves a module there, its type too (diagnostics = [])" \
+    "$([ "$RC" = 0 ] && [ "$OUT" = "[]" ] && echo 0 || echo 1)" "exit=$RC stdout=[$(echo "$OUT" | head -c 300)]"
+run diagnostics zzmpuse.zbr
+chk "...and without the flag the \`use\` is refused at its line, naming --module-path" \
+    "$(case "$OUT" in *'"line":1,"col":1'*"module not found"*"--module-path DIR"*) echo 0;; *) echo 1;; esac)" "exit=$RC stdout=[$(echo "$OUT" | head -c 300)]"
 # BUG-654: an error with no position was DROPPED, so a file that does not compile showed
 # `[]` -- clean. The `is` refusal carries its position now; a dep that does not parse is
 # reported on THIS file's `use` line (raised as is, the dep's `4:14` landed on line 4 here).
