@@ -1291,6 +1291,17 @@ pub fn _zbr_new(comptime C: type) C {
     p.* = if (comptime @hasField(H, "items")) H.empty else H.init(_allocator);
     return p;
 }
+// GH-114: a struct value built without a `cue init` -- a literal construction in another
+// module, or `except` -- checks the struct's invariant here. The struct declares
+// `_zbr_inv_new` only when it has an invariant and contracts are not stripped (--turbo), so
+// for every other type this is the identity, decided at comptime.
+pub inline fn _zbr_invariant_ok(v: anytype) @TypeOf(v) {
+    const T = @TypeOf(v);
+    if (comptime @typeInfo(T) == .@"struct") {
+        if (comptime @hasDecl(T, "_zbr_inv_new")) return T._zbr_inv_new(v);
+    }
+    return v;
+}
 // BUG-569 step 4: a variable a closure shares with its function (or with other closures)
 // lives in a heap cell; the function and every closure hold the pointer, so a write through
 // any of them is seen by all. From the program allocator (the arena): the closure may outlive

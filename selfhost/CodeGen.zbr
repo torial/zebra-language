@@ -6402,10 +6402,17 @@ struct Generator
             sig_ig.writeIndent()
             w.emit(safetyStmt() + "\n")
             sig_ig.writeIndent()
-            if si_first
+            # GH-114: a struct with an invariant checks it on this path too.
+            var si_inv: bool = n.invariants.len > 0 and not strip_contracts
+            if si_first and si_inv
+                w.emit("return _zbr_inv_new(.{});\n")
+            else if si_first
                 w.emit("return .{};\n")
             else
-                w.emit("return .{")
+                if si_inv
+                    w.emit("return _zbr_inv_new(.{")
+                else
+                    w.emit("return .{")
                 var si_first2 = true
                 for si_decl2 in n.members
                     if si_decl2 is Decl.var_ as si_fld2
@@ -6418,7 +6425,10 @@ struct Generator
                         emitName(si_fld2.name)              # BUG-280: designator
                         w.emit(" = ")
                         emitName(si_fld2.name)              # ...and the parameter
-                w.emit(" };\n")
+                if si_inv
+                    w.emit(" });\n")
+                else
+                    w.emit(" };\n")
             ig.writeIndent()
             w.emit("}\n\n")
             # BUG-519: a module that USES this one and constructs the struct by named
@@ -6452,6 +6462,7 @@ struct Generator
                     w.emit("}\n\n")
         if n.invariants.len > 0 and not strip_contracts
             ig.genInvariantCheckFn()
+            ig.genInvariantNewFn()                          # GH-114
         if n.ifaces.len > 0
             # `struct S implements I` (2026-11-29): an interface holds a boxed COPY
             # (_ZbrStructBox in the runtime), tagged with `_zbr_tag` so `iface is S`
@@ -6738,6 +6749,9 @@ struct Generator
                         dig.w.emit("self._once_")
                         dig.w.emit(gomth.name)
                         dig.w.emit("_val = null;\n")
+            if n.invariants.len > 0 and not strip_contracts   # GH-114: no `cue init`, still checked
+                dig.writeIndent()
+                dig.w.emit("self._check_invariant();\n")
             dig.writeIndent()
             dig.w.emit("return self;\n")
             ig.writeIndent()
@@ -7454,6 +7468,9 @@ struct Generator
                         dig.w.emit("self._once_")
                         dig.w.emit(omth.name)
                         dig.w.emit("_val = null;\n")
+            if n.invariants.len > 0 and not strip_contracts   # GH-114: no `cue init`, still checked
+                dig.writeIndent()
+                dig.w.emit("self._check_invariant();\n")
             dig.writeIndent()
             dig.w.emit("return self;\n")
             ig.writeIndent()
@@ -15208,6 +15225,35 @@ struct Generator
 
     # ── genAssert ─────────────────────────────────────────────────────────────
 
+    # GH-114: a struct's value-building paths with no `cue init` (a literal, the synthesized
+    # `init`, `except`, a literal in another module) check the invariant through this.
+    def genInvariantNewFn()
+        writeIndent()
+        w.emit("pub fn _zbr_inv_new(v: @This()) @This() {\n")
+        emitSafety()
+        var ig0 = indented()
+        if ownStructRecv(owner, "$inv") == 1
+            ig0.line("v._check_invariant();")
+            ig0.line("return v;")
+        else
+            ig0.line("var c = v;")
+            ig0.line("c._check_invariant();")
+            ig0.line("return c;")
+        writeIndent()
+        w.emit("}\n\n")
+
+    # GH-114: true when a literal construction of struct `name` must go through
+    # `_zbr_invariant_ok`: a struct declared here with an invariant, or one declared elsewhere
+    # (whose invariant this module cannot see; the runtime decides at comptime).
+    def structLiteralChecksInvariant(name: str): bool
+        if strip_contracts
+            return false
+        for sd in module_decls
+            if sd is Decl.struct_ as sds
+                if sds.name == name
+                    return sds.invariants.len > 0
+        return true
+
     def genInvariantCheckFn()
         writeIndent()
         w.emit("fn _check_invariant(self: *")
@@ -17074,7 +17120,11 @@ struct Generator
                     else
                         genExpr(ef.value)
                     w.emit("; ")
-                w.emit("break :blk _except_tmp; }")
+                # GH-114: an updated struct is a new value; its invariant must hold.
+                if strip_contracts
+                    w.emit("break :blk _except_tmp; }")
+                else
+                    w.emit("break :blk _zbr_invariant_ok(_except_tmp); }")
 
             on Expr.opt_chain as oc
                 # Member: (if (base) |_oc_N| _oc_N.member else null)
@@ -19126,6 +19176,11 @@ struct Generator
                 return
             # BUG-118: plain struct (no cue init) → struct literal StructName{ .field = val }
             if struct_names.contains_(id.name)
+                # GH-114: checked against its invariant when it has one; a struct declared in
+                # another module is wrapped too, the runtime deciding at comptime.
+                var sf_inv: bool = structLiteralChecksInvariant(id.name)
+                if sf_inv
+                    w.emit("_zbr_invariant_ok(")
                 emitTypeName(id.name)                       # BUG-281 B
                 w.emit("{")
                 var first_sf = true
@@ -19179,6 +19234,8 @@ struct Generator
                 if not first_sf
                     w.emit(" ")
                 w.emit("}")
+                if sf_inv
+                    w.emit(")")
                 return
         # Bare method call: method(args) → self.method(args) or Owner.method(args)
         if c.callee is Expr.ident as id
@@ -24482,6 +24539,9 @@ struct Generator
         var tsp: str = zbrTypeSymbol(name)
         if mod != ""
             tsp = modRef(mod) + "." + tsp
+        # GH-114: the declaring module knows whether R has an invariant; the runtime asks R.
+        if not strip_contracts
+            w.emit("_zbr_invariant_ok(")
         w.emit(tsp + "{")
         var first = true
         var fi: int = 0
@@ -24510,6 +24570,8 @@ struct Generator
                     w.emit(tsp + "._zbr_dflt_" + fname + "()")
             fi += 1
         w.emit(" }")
+        if not strip_contracts
+            w.emit(")")
         return true
 
     # BUG-588: the type argument spelled through a module used WITHOUT `exposing`

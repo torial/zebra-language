@@ -1,0 +1,12 @@
+# GH-114: a struct with an invariant and no `cue init` never checked it when built;
+# Span2(9, 2) printed -7.
+struct Span2
+    var lo: int
+    var hi: int
+
+    invariant
+        lo <= hi
+
+def main()
+    var s = Span2(9, 2)
+    print(s.hi - s.lo)

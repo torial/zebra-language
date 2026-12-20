@@ -3654,6 +3654,15 @@ smoke_tc_fail test/fail_fixtures/gh114_contract_in_block_fail.zbr "gh114_contrac
 smoke_run test/gh114_catch_contract_test.zbr "body 105"
 smoke_run test/gh114_catch_contract_test.zbr "clause 1"
 smoke_run test/gh114_catch_contract_test.zbr "gh114: OK"
+# GH-114: a type with an invariant and no `cue init` checks it whenever a value is built.
+smoke_run_fail test/fail_fixtures/gh114_inv_struct_literal_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_struct_literal_fail.zbr:8: in 'Span2'"
+smoke_run_fail test/fail_fixtures/gh114_inv_struct_named_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_struct_named_fail.zbr:7: in 'Span2'"
+smoke_run_fail test/fail_fixtures/gh114_inv_except_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_except_fail.zbr:7: in 'Span2'"
+smoke_run_fail test/fail_fixtures/gh114_inv_class_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_class_fail.zbr:7: in 'Acc'"
+smoke_run_fail test/fail_fixtures/gh114_inv_generic_class_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_generic_class_fail.zbr:6: in 'Box'"
+smoke_run_fail test/fail_fixtures/gh114_inv_dep_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_dep_span.zbr:7: in 'Span'"
+smoke_run test/gh114_invariant_ctor_test.zbr "inv 2 4 7 5"
+smoke_run test/gh114_invariant_ctor_test.zbr "gh114 inv: OK"
 # BUG-502: a module is generated with the classes it can NAME, not every class compiled before it
 smoke_run test/bug502_scope_test.zbr "bug502: 42 7"
 smoke_run test/bug548_module_const_list_test.zbr "bug548: 0.25 0.5 y 2 42"

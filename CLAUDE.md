@@ -1090,7 +1090,12 @@ bash tools/contract_mode_check.sh  # THE CONTRACT-STRIPPING CONTRACT (FULL tier,
                                 #   --turbo stripping assert; the bootstrap ignoring
                                 #   --turbo): each mutant failed exactly one leg.
                                 #   A vacuous run is a FAILURE — it refuses to report unless
-                                #   all 11 checks ran.
+                                #   all 15 checks ran.
+                                #   GH-114 (2026-12-20) added four: an invariant checked when a
+                                #   type with no `cue init` is BUILT (a literal, `except`) fires
+                                #   by default and is stripped by --turbo, at runtime and at emit
+                                #   (`_zbr_inv_new`). Red on the previous compiler: the default
+                                #   legs read stripped / n=0.
                                 #   (`grammar_export.py --check`, THE GRAMMAR-DRIFT GATE
                                 #   `grammar-export`, sat here 2026-08-04 .. 2026-09-16:
                                 #   grammar.txt was GENERATED from the bootstrap's Earley
@@ -4059,7 +4064,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1217** <!-- doc-gen: 1217 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1218** <!-- doc-gen: 1218 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

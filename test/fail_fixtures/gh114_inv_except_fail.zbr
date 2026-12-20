@@ -1,0 +1,13 @@
+# GH-114: `except` builds a new value, so the struct's invariant applies to it; it printed 50.
+struct Span2
+    var lo: int
+    var hi: int
+
+    invariant
+        lo <= hi
+
+def main()
+    var s = Span2(1, 2)
+    print("built ${s.lo}")
+    var t = s except lo = 50
+    print(t.lo)

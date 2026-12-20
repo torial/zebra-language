@@ -1,0 +1,11 @@
+# GH-114: a class with no `cue init` was first checked when a public method returned;
+# Acc() printed -1.
+class Acc
+    var balance: int = -1
+
+    invariant
+        balance >= 0
+
+def main()
+    var a = Acc()
+    print(a.balance)

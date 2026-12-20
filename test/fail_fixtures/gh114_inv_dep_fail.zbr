@@ -1,0 +1,9 @@
+# GH-114: built in ANOTHER module, by a named literal that leaves out a defaulted field;
+# Span(lo: 50) printed 50.
+use gh114_inv_dep_span exposing Span
+
+def main()
+    var a = Span(lo: 3)
+    print("built ${a.hi}")
+    var s = Span(lo: 50)
+    print(s.lo)

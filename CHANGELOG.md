@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-114: a type with an `invariant` and no `cue init` checks it whenever a value is
+  built.** Only an explicit `cue init` checked it, so `Span2(9, 2)` against `lo <= hi`
+  built a broken value, and a class was first checked when a public method returned. Now a
+  struct built by position or by name (in its own module or another), a struct updated with
+  `except` (a new value), and the synthesized `init` of a class or generic class all check
+  it. `--turbo` strips the check with the other contracts.
 - **GH-114: a def with a def-level `catch` clause checks its `require` and `ensure`.** The
   clauses were wrapped into the try with the body, where nothing looked for them, so such a
   def checked none of its contract on any exit: `run(7)` against `require n != 7` returned

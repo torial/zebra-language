@@ -1,0 +1,22 @@
+# GH-114, the control: values whose invariant HOLDS build and update as before, by
+# position, by name, through `except`, and as a class with no `cue init`.
+struct Span2
+    var lo: int = 0
+    var hi: int = 0
+
+    invariant
+        lo <= hi
+
+class Acc
+    var balance: int = 5
+
+    invariant
+        balance >= 0
+
+def main()
+    var s = Span2(1, 2)
+    var n = Span2(hi: 4)
+    var t = s except hi = 7
+    var a = Acc()
+    print("inv ${s.hi} ${n.hi} ${t.hi} ${a.balance}")
+    print("gh114 inv: OK")

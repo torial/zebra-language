@@ -1,0 +1,7 @@
+# GH-114: a struct with an invariant, used from gh114_inv_dep_fail.zbr.
+struct Span
+    var lo: int
+    var hi: int = 10
+
+    invariant
+        lo <= hi

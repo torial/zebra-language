@@ -1,0 +1,10 @@
+# GH-114: the same for a generic class, which has its own synthesized `init`; printed -3.
+class Box(T)
+    var n: int = -3
+
+    invariant
+        n >= 0
+
+def main()
+    var b = Box(int)()
+    print(b.n)

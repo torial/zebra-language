@@ -65,6 +65,25 @@ def main()
     print("NO-CONTRACT")
 ZBR
 
+# GH-114: an invariant checked at CONSTRUCTION of a type with no `cue init` -- a
+# struct literal, an `except`. The check is emitted through `_zbr_inv_new`, so it is
+# a contract like the others: present by default, gone under --turbo.
+cat > "$WORK/inv.zbr" <<'ZBR'
+struct Span2
+    var lo: int
+    var hi: int
+
+    invariant
+        lo <= hi
+
+def main()
+    var s = Span2(1, 2)
+    print(s.lo)
+    var t = Span2(9, 2)
+    print(t.lo)
+    print("NO-INVARIANT")
+ZBR
+
 cat > "$WORK/assert.zbr" <<'ZBR'
 def main()
     var n: int = 5
@@ -118,6 +137,8 @@ check "default"           fired    "$(run_mode "$WORK/contract.zbr" NO-CONTRACT)
 check "--release"         fired    "$(run_mode "$WORK/contract.zbr" NO-CONTRACT --release)"
 check "--turbo"           stripped "$(run_mode "$WORK/contract.zbr" NO-CONTRACT --turbo)"
 check "--release --turbo" stripped "$(run_mode "$WORK/contract.zbr" NO-CONTRACT --release --turbo)"
+check "construction invariant"         fired    "$(run_mode "$WORK/inv.zbr" NO-INVARIANT)"
+check "construction invariant --turbo" stripped "$(run_mode "$WORK/inv.zbr" NO-INVARIANT --turbo)"
 
 echo "── assert (must SURVIVE --turbo)"
 check "default"           fired "$(run_mode "$WORK/assert.zbr" NO-ASSERT)"
@@ -176,6 +197,17 @@ emit_check "--release"         present "$(emit_count "$WORK/e2" --release)"
 emit_check "--turbo"           absent  "$(emit_count "$WORK/e3" --turbo)"
 emit_check "--release --turbo" absent  "$(emit_count "$WORK/e4" --release --turbo)"
 
+# GH-114: the construction check's own mechanism, `_zbr_inv_new`, the same way.
+inv_emit_count() {
+    local out="$1"; shift
+    mkdir -p "$out" || return 1
+    "$ZEBRA" "$@" --output-dir "$out" "$WORK/inv.zbr" >/dev/null 2>&1
+    [ -f "$out/inv.zig" ] || return 1
+    grep -c '_zbr_inv_new' "$out/inv.zig" 2>/dev/null || true
+}
+emit_check "construction invariant"         present "$(inv_emit_count "$WORK/i1")"
+emit_check "construction invariant --turbo" absent  "$(inv_emit_count "$WORK/i2" --turbo)"
+
 # ── The OTHER compiler (retired) ─────────────────────────────────────────────
 # Two legs used to drive zebra-bootstrap.exe here, because `--gui-backend=glfw|stub`
 # DELEGATED to it and a GUI app built `--release --turbo` took a path the legs above
@@ -187,7 +219,7 @@ echo
 # A skipped or vacuous run is a FAILURE, not a pass -- release_mode_check.sh
 # shipped once printing "all checks pass" with its only real assertion never
 # having run.
-EXPECTED=11
+EXPECTED=15
 if [ "$CHECKS" -ne "$EXPECTED" ]; then
     printf 'contract-mode: RAN %d OF %d checks -- refusing to report\n' "$CHECKS" "$EXPECTED"
     exit 1
