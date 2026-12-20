@@ -56,6 +56,41 @@ does not depend on Zig.
 | — | The compiler building itself on V (drop condition a) | **True in October, not re-measured.** Fixed point on 10-13 and again on 10-15 (note around lines 1340-1365): generations 0, 2 and 3 are identical, and generation 2's `--emit-zig` matches. The script and artifacts live **outside the repo**. The only in-repo witness is v_check's LSP row, which shows "builds and answers initialize", not "round-trips". The emitted `selfhost/main.v` is gitignored, so there is **no V stage-0** | note; survey |
 | — | Output parity on both routes (drop condition b) | **No instrument exists yet** | — |
 
+## 1b. Re-measured 2026-12-20 (Opus, at Sean's request: "evaluate the current state of the V compiler in terms of readiness of transition from zig to V")
+
+Measured today on `main` (70a85e8 and the commits just before it), V c4dee97 locally and the
+0.5.3 release on CI. Each row names its instrument.
+
+| Gate | State today | Instrument / receipt |
+|---|---|---|
+| Drop condition (a), the compiler on V | **Holds, by hand.** `zebra --target v --partial selfhost/main.zbr` writes 92,882 lines of V (63,227 on 10-15); V builds it in 39 s; the V-built compiler emits generation 1 **byte-identical** to generation 0, and generation 2 to 1 (sha256 8505ee49...). The V-built compiler's `--emit-zig` of the whole compiler is 14/14 files byte-identical to the Zig-built compiler's (a planted one-line change is seen). Two functions are stubbed in the V-built compiler, both `zig"..."` comptime tests (`selfHostedBackendUsable`, `dbgIsWindows`, main.zbr 4862/4870; October had 15 refusals). Not a gate: no `tools/` script, no committed stage-0 (D1). Its version string is still `zebra (V backend, proof of concept)` | the steps above, in `.zebra-tmp/zz_veval/fp` |
+| F2 / D2, corpus parity | **276 of 466 identical** on both Linux and Windows (59%; 273 on 12-09). Linux: differs 18, does not build 38, refused 125, Zig-only 9. Windows: differs 16, does not build 40. Of the 125 refused, 56 name library surface (Regex 7, ThreadPool, Shell.run, Progress, Path, Csv, Compress, Json.parseStrict, DateTime.fromEpoch, Build, Math.sinh, ...) and 69 a language construct: dict literals 6, user generic classes 8, `is` on a class 5, destructuring / **contracts** / yield 5, `branch` struct patterns and guards 4, type aliases with parameters 3, error unions / streams / fn types 5, mixins, `extend`, enum base types, generic interfaces, SIMD. The 38 that do not build are 38 emitter leaks into V's compiler (shadowed globals, ZMap methods, closure copies, ...) | `v-census.yml` run 50667339164 (and 50666514597, Linux) |
+| F1, safety parity | `v_check` **179 rows, every one identical** to a fresh Zig run, and `v-plugin` 16/16 (`gates.sh --v`, 2/2, 23 min). Still the `--v` focus set only: no tier and no CI job runs it; BUG-881's order witness is by hand | `gates.sh --v` today |
+| F3, `-prod` | Not measured; nothing runs an optimised V build of the corpus | — |
+| F4, memory | Engine green under Boehm (Fable, 12-09); the compiler as an LSP server for an hour not measured | — |
+| F5, miscompile guards | No list file; the known V bugs are cited inside `v_check.sh` only | grep |
+| F6, two OSes | Linux and Windows on CI (the census). macOS never tried | census |
+| F7, failure text | Not asserted corpus-wide | — |
+| F8, the pin | **Not met, and split:** the local gates hard-code V **master c4dee97** (`gates.sh` 897/900, `v_check.sh` 73); CI and the engine use the **0.5.3 release**. No `.v-version`, no `tools/v_toolchain.sh` | grep | <!-- doc-lint-ok: the proposed F8 tool, not yet written -->
+| F9, the route runs | **Not met.** `--target v` writes a `.v` and prints a `v run` line; it builds and runs nothing. `--release`, `--turbo`, `--coverage`, `--cpu`, `--library-mode` are still accepted and ignored under `--target v` (`--emit-exe` and `--census` are refused by name). **`zebra test --target v` writes the program's `main`, not its tests: a failing test file exits 0 (#119)** | probes today |
+| F10, surface | Mostly decided (§4, §7). Built since 12-09: DynLib both sides. Not built: `v"..."` (not in the lexer), node-addon on V, `extern def` on V, coverage on V | grep |
+| F11, tests moved | Not met (the engine's 327 test executables run on Zig) | — |
+| F12, stranger install | Not met: no release packages V or a C compiler | release.yml |
+| D3-D6 | Not started (they follow FLIP) | — |
+
+**Reading (Opus):** the route is a real compiler -- it hosts itself to a fixed point, reproduces
+the Zig-built compiler's output exactly, and 179 checked rows agree -- and it is not ready to
+flip. The distance is mostly not the emitter's quality but its **coverage** and the **driver**:
+41% of the corpus cannot yet be measured on V (refused or not building), contracts among the
+missing constructs, and the route still cannot build, run or test a program itself. Cheapest
+first, by this seat's estimate: F9's refusals by name and #119 (a day); F8's one pin and the
+`--v` set on CI (a day); D1 as a `tools/` gate with a committed stage-0, now that it holds (a
+day or two); then the corpus burn-down, which is the long pole and is mostly CodeGenV (Fable's)
+with the front-end half this seat's; then instruments and packaging. The CI census also died on
+Windows today for a reason that was not V's (`unzip` gone from the runner image; fixed in
+70a85e8) -- which is F11's point in miniature: an instrument nobody runs regularly breaks
+unseen.
+
 ## 2. The gates
 
 There are two milestones, the same order the note recommends ("flip, keep Zig second for one
