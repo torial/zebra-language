@@ -68,11 +68,32 @@ listing=$(powershell -NoProfile -Command \
 
 killed=0
 skipped=0
+# A process is THIS tree's when the git work tree that contains its executable IS this
+# root -- not when its path merely starts with the root's. The prefix test (until
+# 2026-12-19) matched every worktree NESTED under the main checkout
+# (.claude/worktrees/<name>/zig-out/bin/zebra.exe) and every sibling whose name extends
+# it (zebra-language-book): a `rebuild.sh` in the main checkout killed a worktree's
+# regen at 23:31 that day, and the worktree saw "the compiler refused its own source"
+# with no error -- the 2026-08-01 incident in a new costume. A path git cannot place
+# is left alone: not killing is the direction that cannot manufacture a result.
+owner_tree() {   # the lower-cased Windows path of the work tree holding exe $1, or ""
+    local d top
+    d="$(dirname "$1")"
+    top="$(git -C "$d" rev-parse --show-toplevel 2>/dev/null)" || return 0
+    [[ -n "$top" ]] || return 0
+    (cd "$top" 2>/dev/null && pwd -W 2>/dev/null || echo "$top") | tr '/' '\\' | tr 'A-Z' 'a-z'
+}
+
 while IFS='|' read -r pid path; do
     [[ -z "${pid:-}" ]] && continue
     lc="$(echo "${path:-}" | tr 'A-Z' 'a-z')"
+    mine=0
     case "$lc" in
-        "$WIN_ROOT"*)
+        "$WIN_ROOT"\\*)
+            [[ "$(owner_tree "$path")" == "$WIN_ROOT" ]] && mine=1 ;;
+    esac
+    case "$mine" in
+        1)
             if [[ $COUNT_ONLY -eq 1 ]]; then
                 echo "  would kill $pid  $path"
             else

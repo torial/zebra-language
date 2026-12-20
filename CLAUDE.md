@@ -146,6 +146,15 @@ process running from *this* tree, so path-scoping loses nothing — and the tool
 what it is leaving alone, because silence is what made the old behaviour look like an
 unrelated failure.
 
+**"This tree" means the git work tree that holds the executable, not a path prefix
+(2026-12-19).** The prefix test matched every worktree NESTED under the main checkout
+(`.claude/worktrees/<name>/zig-out/bin/zebra.exe`) and every sibling whose name extends the
+root's (`zebra-language-book`). So a `rebuild.sh` in the main checkout killed a worktree
+session's regen mid-emit twice in one day, and that session saw "the compiler refused its
+own source" with no error, and a round-trip red that would not reproduce. Red-checked with
+the real case, `--count --root <main checkout>` with a worktree's compiler running: before,
+"would kill"; after, "leaving alone", with that compiler still killed from its own root.
+
 **To FIND a stuck process machine-wide, `bash tools/stuck_procs.sh [--hours N]`** (report
 only, kills nothing). It flags shell/tool processes that are ORPHANED (their launcher is
 gone, e.g. a timed-out tool call's grep or compiler) or OLDER than N hours, with CPU
