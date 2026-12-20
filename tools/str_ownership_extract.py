@@ -199,7 +199,10 @@ SPLIT_HELPERS = ("splitSequence(u8, ", "splitScalar(u8, ", "splitAny(u8, ",
                  "tokenizeSequence(u8, ", "tokenizeScalar(u8, ", "tokenizeAny(u8, ",
                  # BUG-387: `lines()` is the runtime's own iterator now (a line is a
                  # subslice of the receiver, every terminator shape; same BORROW class).
-                 "_zbr_lines(")
+                 "_zbr_lines(",
+                 # GH-118: `split()` is the runtime's own iterator too (a piece is a
+                 # subslice of the receiver; an empty separator yields its characters).
+                 "_zbr_split(")
 
 
 def element_class(rhs: str, declared: str) -> str:

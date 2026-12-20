@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-118: `s.split("")` splits into characters instead of reaching `unreachable`.** The
+  Zig route emitted `std.mem.splitSequence`, which asserts a non-empty separator: any empty
+  separator, literal or not, panicked, and under `--release` was undefined behaviour. An
+  empty separator is now one piece per UTF-8 character (`"ab"` is two, `""` is none), as the
+  V route already returned and as Go and V split. A non-empty separator is unchanged, empty
+  pieces included. Found by edgegen on the GameEngine's `luaSplit`.
+- **GH-117: in a struct method, `this` as a value is the struct.** An argument
+  (`.dot(this)`), `return this`, `var c = this` and `xs.add(this)` passed `-c` and failed
+  inside Zig (`expected type 'V', found '*V'`): the receiver is a pointer and `this` was
+  emitted as it. Member access and calls through `this`, and a class's `this`, are unchanged.
+  Found by adding contracts to the GameEngine's `Vector3.cross`.
 - **`Json.parse` keeps less memory.** The parser's scratch state (the scanner, and a string
   it has to un-escape) now lives in an arena freed when the parse ends, and each array's or
   object's children are gathered there and stored once at exact size. Both used to grow in

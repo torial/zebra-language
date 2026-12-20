@@ -26,6 +26,7 @@ const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zebra_map_keys = _zbr_rt._zebra_map_keys;
 const _zbr_print = _zbr_rt._zbr_print;
 const _zbr_list_pop = _zbr_rt._zbr_list_pop;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_show = _zbr_rt._zbr_show;
 
 const _zbr_mod_Parser = @import("Parser.zig");
@@ -231,7 +232,7 @@ pub const _zbr_ty_Resolver = struct {
         var idx: i64 = 0;
 // zbr:selfhost/Resolver.zbr:187
         {
-            var _it_ln = std.mem.splitSequence(u8, self.source, "\n");
+            var _it_ln = _zbr_split(self.source, "\n");
             while (_it_ln.next()) |ln| {
 // zbr:selfhost/Resolver.zbr:188
                 if ((idx == li)) {
@@ -518,7 +519,7 @@ pub const _zbr_ty_Resolver = struct {
             .namespace_decl => |_ptr_ns| {
                 const ns = _ptr_ns.*;
 // zbr:selfhost/Resolver.zbr:330
-                const ns_root_parts: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, ns.name, "."); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
+                const ns_root_parts: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = _zbr_split(ns.name, "."); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
 // zbr:selfhost/Resolver.zbr:331
                 self.module_scope.put(_intern(_zbr_at(ns_root_parts.items, 0)), 0) catch @panic("OOM");
 // zbr:selfhost/Resolver.zbr:332
@@ -626,7 +627,7 @@ pub const _zbr_ty_Resolver = struct {
         }
 // zbr:selfhost/Resolver.zbr:382
         {
-            var _it_part = std.mem.splitSequence(u8, ns.name, ".");
+            var _it_part = _zbr_split(ns.name, ".");
             while (_it_part.next()) |part| {
 // zbr:selfhost/Resolver.zbr:383
                 self.ns_scope.put(_intern(part), 0) catch @panic("OOM");
@@ -679,7 +680,7 @@ pub const _zbr_ty_Resolver = struct {
                 .namespace_decl => |_ptr_nn| {
                     const nn = _ptr_nn.*;
 // zbr:selfhost/Resolver.zbr:403
-                    self.ns_scope.put(_intern(_zbr_at(blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = std.mem.splitSequence(u8, nn.name, "."); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; }.items, 0)), 0) catch @panic("OOM");
+                    self.ns_scope.put(_intern(_zbr_at(blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = _zbr_split(nn.name, "."); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; }.items, 0)), 0) catch @panic("OOM");
                 },
                 else => {
                     // pass
@@ -2163,7 +2164,7 @@ pub const _zbr_ty_Resolver = struct {
             return false;
         }
 // zbr:selfhost/Resolver.zbr:1146
-        const parts: _ZbrList([]const u8) = blk092_5: { var _ll_5: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_5 = std.mem.splitSequence(u8, name, "x"); while (_split_iter_5.next()) |_se_5| { _ll_5.append(_zbr_rt._allocator, _se_5) catch @panic("OOM"); } break :blk092_5 _ll_5; };
+        const parts: _ZbrList([]const u8) = blk092_5: { var _ll_5: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_5 = _zbr_split(name, "x"); while (_split_iter_5.next()) |_se_5| { _ll_5.append(_zbr_rt._allocator, _se_5) catch @panic("OOM"); } break :blk092_5 _ll_5; };
 // zbr:selfhost/Resolver.zbr:1147
         if ((@as(i64, @intCast(parts.items.len)) != 2)) {
 // zbr:selfhost/Resolver.zbr:1148

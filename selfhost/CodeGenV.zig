@@ -27,6 +27,7 @@ const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_copy = _zbr_rt._zbr_copy;
 const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zebra_map_keys = _zbr_rt._zebra_map_keys;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_list_join = _zbr_rt._zbr_list_join;
 const _zbr_show = _zbr_rt._zbr_show;
 
@@ -1150,7 +1151,7 @@ pub const _zbr_ty_VGen = struct {
         @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:622
         {
-            var _it_raw = std.mem.splitSequence(u8, text, "\n");
+            var _it_raw = _zbr_split(text, "\n");
             while (_it_raw.next()) |raw| {
 // zbr:selfhost/CodeGenV.zbr:623
                 var ln: []const u8 = raw;
@@ -1166,7 +1167,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:628
                     if ((_zebra_gt(close, 4) and _zebra_lt((close + 2), @as(i64, @intCast(ln.len))))) {
 // zbr:selfhost/CodeGenV.zbr:629
-                        const recv: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, _zbr_str_slice(ln, 4, close), " "); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
+                        const recv: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = _zbr_split(_zbr_str_slice(ln, 4, close), " "); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
 // zbr:selfhost/CodeGenV.zbr:630
                         const ty: []const u8 = _zbr_fn_rtBaseType(_zbr_at(recv.items, (@as(i64, @intCast(recv.items.len)) - 1)));
 // zbr:selfhost/CodeGenV.zbr:631
@@ -2249,7 +2250,7 @@ pub const _zbr_ty_VGen = struct {
     pub fn vNamed(self: *_zbr_ty_VGen, qualified: []const u8) []const u8 {
         @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:1179
-        const segs: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = std.mem.splitSequence(u8, qualified, "."); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
+        const segs: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = _zbr_split(qualified, "."); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
 // zbr:selfhost/CodeGenV.zbr:1180
         const name: []const u8 = _zbr_at(segs.items, (@as(i64, @intCast(segs.items.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:1181
@@ -4145,7 +4146,7 @@ pub const _zbr_ty_VGen = struct {
                     .use_ => |_ptr_u| {
                         const u = _ptr_u.*;
 // zbr:selfhost/CodeGenV.zbr:2167
-                        const segs: _ZbrList([]const u8) = blk092_7: { var _ll_7: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_7 = std.mem.splitSequence(u8, u.path, "/"); while (_split_iter_7.next()) |_se_7| { _ll_7.append(_zbr_rt._allocator, _se_7) catch @panic("OOM"); } break :blk092_7 _ll_7; };
+                        const segs: _ZbrList([]const u8) = blk092_7: { var _ll_7: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_7 = _zbr_split(u.path, "/"); while (_split_iter_7.next()) |_se_7| { _ll_7.append(_zbr_rt._allocator, _se_7) catch @panic("OOM"); } break :blk092_7 _ll_7; };
 // zbr:selfhost/CodeGenV.zbr:2168
                         self.module_names.append(_zbr_rt._allocator, _intern(_zbr_at(segs.items, (@as(i64, @intCast(segs.items.len)) - 1)))) catch @panic("OOM");
                     },
@@ -5700,7 +5701,7 @@ pub const _zbr_ty_VGen = struct {
     pub fn markHeap(self: *_zbr_ty_VGen, qualified: []const u8) void {
         @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:2940
-        const segs: _ZbrList([]const u8) = blk092_8: { var _ll_8: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_8 = std.mem.splitSequence(u8, qualified, "."); while (_split_iter_8.next()) |_se_8| { _ll_8.append(_zbr_rt._allocator, _se_8) catch @panic("OOM"); } break :blk092_8 _ll_8; };
+        const segs: _ZbrList([]const u8) = blk092_8: { var _ll_8: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_8 = _zbr_split(qualified, "."); while (_split_iter_8.next()) |_se_8| { _ll_8.append(_zbr_rt._allocator, _se_8) catch @panic("OOM"); } break :blk092_8 _ll_8; };
 // zbr:selfhost/CodeGenV.zbr:2941
         const name: []const u8 = _zbr_at(segs.items, (@as(i64, @intCast(segs.items.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:2942
@@ -6801,7 +6802,7 @@ pub const _zbr_ty_VGen = struct {
                 .use_ => |_ptr_u| {
                     const u = _ptr_u.*;
 // zbr:selfhost/CodeGenV.zbr:3472
-                    const segs: _ZbrList([]const u8) = blk092_9: { var _ll_9: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_9 = std.mem.splitSequence(u8, u.path, "/"); while (_split_iter_9.next()) |_se_9| { _ll_9.append(_zbr_rt._allocator, _se_9) catch @panic("OOM"); } break :blk092_9 _ll_9; };
+                    const segs: _ZbrList([]const u8) = blk092_9: { var _ll_9: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_9 = _zbr_split(u.path, "/"); while (_split_iter_9.next()) |_se_9| { _ll_9.append(_zbr_rt._allocator, _se_9) catch @panic("OOM"); } break :blk092_9 _ll_9; };
 // zbr:selfhost/CodeGenV.zbr:3473
                     self.current_uses.append(_zbr_rt._allocator, _intern(_zbr_at(segs.items, (@as(i64, @intCast(segs.items.len)) - 1)))) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:3474
@@ -14212,7 +14213,7 @@ pub const _zbr_ty_VGen = struct {
     pub fn vDocStringLit(self: *_zbr_ty_VGen, text: []const u8) []const u8 {
         @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:7261
-        const parts: _ZbrList([]const u8) = blk092_17: { var _ll_17: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_17 = std.mem.splitSequence(u8, text, "\"\"\""); while (_split_iter_17.next()) |_se_17| { _ll_17.append(_zbr_rt._allocator, _se_17) catch @panic("OOM"); } break :blk092_17 _ll_17; };
+        const parts: _ZbrList([]const u8) = blk092_17: { var _ll_17: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_17 = _zbr_split(text, "\"\"\""); while (_split_iter_17.next()) |_se_17| { _ll_17.append(_zbr_rt._allocator, _se_17) catch @panic("OOM"); } break :blk092_17 _ll_17; };
 // zbr:selfhost/CodeGenV.zbr:7262
         var content: []const u8 = "";
 // zbr:selfhost/CodeGenV.zbr:7263
@@ -18687,7 +18688,7 @@ pub fn _zbr_fn_isWrapSatV(op: _zbr_ty_BinaryOp) bool {
 pub fn _zbr_fn_vIsSimdTypeName(name: []const u8) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:9338
-    const parts: _ZbrList([]const u8) = blk092_19: { var _ll_19: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_19 = std.mem.splitSequence(u8, name, "x"); while (_split_iter_19.next()) |_se_19| { _ll_19.append(_zbr_rt._allocator, _se_19) catch @panic("OOM"); } break :blk092_19 _ll_19; };
+    const parts: _ZbrList([]const u8) = blk092_19: { var _ll_19: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_19 = _zbr_split(name, "x"); while (_split_iter_19.next()) |_se_19| { _ll_19.append(_zbr_rt._allocator, _se_19) catch @panic("OOM"); } break :blk092_19 _ll_19; };
 // zbr:selfhost/CodeGenV.zbr:9339
     if ((@as(i64, @intCast(parts.items.len)) != 2)) {
 // zbr:selfhost/CodeGenV.zbr:9340
@@ -19566,11 +19567,11 @@ pub fn _zbr_fn_declTypeName(d: _zbr_ty_Decl) []const u8 {
 pub fn _zbr_fn_moduleStem(file: []const u8) []const u8 {
     @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:9644
-    const segs: _ZbrList([]const u8) = blk092_20: { var _ll_20: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_20 = std.mem.splitSequence(u8, file, "/"); while (_split_iter_20.next()) |_se_20| { _ll_20.append(_zbr_rt._allocator, _se_20) catch @panic("OOM"); } break :blk092_20 _ll_20; };
+    const segs: _ZbrList([]const u8) = blk092_20: { var _ll_20: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_20 = _zbr_split(file, "/"); while (_split_iter_20.next()) |_se_20| { _ll_20.append(_zbr_rt._allocator, _se_20) catch @panic("OOM"); } break :blk092_20 _ll_20; };
 // zbr:selfhost/CodeGenV.zbr:9645
     var last: []const u8 = _zbr_at(segs.items, (@as(i64, @intCast(segs.items.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:9646
-    const bs: _ZbrList([]const u8) = blk092_21: { var _ll_21: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_21 = std.mem.splitSequence(u8, last, "\\"); while (_split_iter_21.next()) |_se_21| { _ll_21.append(_zbr_rt._allocator, _se_21) catch @panic("OOM"); } break :blk092_21 _ll_21; };
+    const bs: _ZbrList([]const u8) = blk092_21: { var _ll_21: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_21 = _zbr_split(last, "\\"); while (_split_iter_21.next()) |_se_21| { _ll_21.append(_zbr_rt._allocator, _se_21) catch @panic("OOM"); } break :blk092_21 _ll_21; };
 // zbr:selfhost/CodeGenV.zbr:9647
     last = _zbr_at(bs.items, (@as(i64, @intCast(bs.items.len)) - 1));
 // zbr:selfhost/CodeGenV.zbr:9648
@@ -20901,7 +20902,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
     const import_lines: []const u8 = _str_concat(_str_concat(_str_concat(head, "import db.sqlite\nimport net.http\nimport net\nimport dl\n", _zbr_rt._allocator), crypto_imports, _zbr_rt._allocator), hash_imports, _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:10272
     {
-        var _it_iline = std.mem.splitSequence(u8, import_lines, "\n");
+        var _it_iline = _zbr_split(import_lines, "\n");
         while (_it_iline.next()) |iline| {
 // zbr:selfhost/CodeGenV.zbr:10273
             if (std.mem.startsWith(u8, iline, "import ")) {
@@ -20917,7 +20918,7 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
                     isym = std.mem.trim(u8, _zbr_str_slice(ipath, (as_at + 4), @as(i64, @intCast(ipath.len))), " \t\n\r");
                 } else {
 // zbr:selfhost/CodeGenV.zbr:10280
-                    const iparts: _ZbrList([]const u8) = blk092_22: { var _ll_22: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_22 = std.mem.splitSequence(u8, ipath, "."); while (_split_iter_22.next()) |_se_22| { _ll_22.append(_zbr_rt._allocator, _se_22) catch @panic("OOM"); } break :blk092_22 _ll_22; };
+                    const iparts: _ZbrList([]const u8) = blk092_22: { var _ll_22: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_22 = _zbr_split(ipath, "."); while (_split_iter_22.next()) |_se_22| { _ll_22.append(_zbr_rt._allocator, _se_22) catch @panic("OOM"); } break :blk092_22 _ll_22; };
 // zbr:selfhost/CodeGenV.zbr:10281
                     isym = _zbr_at(iparts.items, (@as(i64, @intCast(iparts.items.len)) - 1));
                 }

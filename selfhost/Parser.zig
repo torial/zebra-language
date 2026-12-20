@@ -22,6 +22,7 @@ const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_file_exists = _zbr_rt._zbr_file_exists;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_show = _zbr_rt._zbr_show;
 
 const _zbr_mod_Token = @import("Token.zig");
@@ -95,7 +96,7 @@ pub fn _zbr_fn_cueSourceName(built: []const u8) []const u8 {
     @setRuntimeSafety(true);
 // zbr:selfhost/Parser.zbr:72
     {
-        var _it_op = std.mem.splitSequence(u8, _zbr_mv_OP_CUE_NAMES, "|");
+        var _it_op = _zbr_split(_zbr_mv_OP_CUE_NAMES, "|");
         while (_it_op.next()) |op| {
 // zbr:selfhost/Parser.zbr:73
             if (!std.mem.eql(u8, op, "")) {
@@ -1646,7 +1647,7 @@ pub const _zbr_ty_Parser = struct {
         var idx: i64 = 0;
 // zbr:selfhost/Parser.zbr:1013
         {
-            var _it_ln = std.mem.splitSequence(u8, self.source, "\n");
+            var _it_ln = _zbr_split(self.source, "\n");
             while (_it_ln.next()) |ln| {
 // zbr:selfhost/Parser.zbr:1014
                 if ((idx == li)) {

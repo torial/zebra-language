@@ -1,0 +1,25 @@
+# GH-118: `s.split("")` reached `unreachable` on the Zig route (std.mem.splitSequence asserts
+# a non-empty delimiter; under --release that was undefined behaviour). An empty separator
+# now splits into UTF-8 characters, as the V route, Go and V do; `"".split("")` is empty.
+# A non-empty separator is unchanged, empty pieces included.
+
+def pieces(s: str, sep: str): str
+    var out = ""
+    for p in s.split(sep)
+        out = out + "[" + p + "]"
+    return out
+
+def main()
+    print("ab " + pieces("ab", ""))
+    print("empty " + "".split("").len.toString())
+    var accented = "h" + "\u{e9}" + "!"
+    var cs = accented.split("")
+    print("utf8 ${cs.len} ${cs.at(1) == "\u{e9}"}")
+    var sep = ""
+    var xs: List(str) = "xyz".split(sep)
+    print("var-sep ${xs.len} ${xs.at(2)}")
+    print("index " + "pq".split("")[1])
+    print("commas " + pieces("a,,b", ","))
+    print("none " + pieces("", ",") + " ${"".split(",").len}")
+    print("multi " + pieces("a--b--", "--"))
+    print("gh118: OK")

@@ -3655,6 +3655,13 @@ smoke_tc_fail test/fail_fixtures/gh114_contract_in_block_fail.zbr "gh114_contrac
 smoke_run test/gh114_catch_contract_test.zbr "body 105"
 smoke_run test/gh114_catch_contract_test.zbr "clause 1"
 smoke_run test/gh114_catch_contract_test.zbr "gh114: OK"
+smoke_run test/gh117_struct_this_value_test.zbr "listed 9.0 4.0"
+smoke_run test/gh117_struct_this_value_test.zbr "counter 3"
+smoke_run test/gh117_struct_this_value_test.zbr "gh117: OK"
+smoke_run test/gh118_split_empty_sep_test.zbr "ab [a][b]"
+smoke_run test/gh118_split_empty_sep_test.zbr "utf8 3 true"
+smoke_run test/gh118_split_empty_sep_test.zbr "commas [a][][b]"
+smoke_run test/gh118_split_empty_sep_test.zbr "gh118: OK"
 # GH-114: a type with an invariant and no `cue init` checks it whenever a value is built.
 smoke_run_fail test/fail_fixtures/gh114_inv_struct_literal_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_struct_literal_fail.zbr:8: in 'Span2'"
 smoke_run_fail test/fail_fixtures/gh114_inv_struct_named_fail.zbr "invariant failed at test/fail_fixtures/gh114_inv_struct_named_fail.zbr:7: in 'Span2'"

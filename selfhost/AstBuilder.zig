@@ -29,6 +29,7 @@ const _zbr_map_iter_begin = _zbr_rt._zbr_map_iter_begin;
 const _zbr_map_iter_end = _zbr_rt._zbr_map_iter_end;
 const _zbr_map_remove = _zbr_rt._zbr_map_remove;
 const _zbr_print = _zbr_rt._zbr_print;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_show = _zbr_rt._zbr_show;
 
 const _zbr_mod_Ast = @import("Ast.zig");
@@ -468,7 +469,7 @@ pub fn _zbr_fn_stripZigQuotes(text: []const u8) []const u8 {
     var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:191
     {
-        var _it_p = std.mem.splitSequence(u8, text, quote);
+        var _it_p = _zbr_split(text, quote);
         while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:192
             parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -515,7 +516,7 @@ pub fn _zbr_fn_stripRawAndEscape(text: []const u8) []const u8 {
     var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:216
     {
-        var _it_p = std.mem.splitSequence(u8, text, quote);
+        var _it_p = _zbr_split(text, quote);
         while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:217
             parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -543,7 +544,7 @@ pub fn _zbr_fn_stripRawAndEscape(text: []const u8) []const u8 {
     var bs_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:229
     {
-        var _it_bp = std.mem.splitSequence(u8, content, "\\");
+        var _it_bp = _zbr_split(content, "\\");
         while (_it_bp.next()) |bp| {
 // zbr:selfhost/AstBuilder.zbr:230
             bs_parts.append(_zbr_rt._allocator, _intern(bp)) catch @panic("OOM");
@@ -583,7 +584,7 @@ pub fn _zbr_fn_stripCharQuotes(text: []const u8) []const u8 {
     var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:250
     {
-        var _it_p = std.mem.splitSequence(u8, text, "'");
+        var _it_p = _zbr_split(text, "'");
         while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:251
             parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -1975,7 +1976,7 @@ pub const _zbr_ty_ASTBuilder = struct {
                     var range_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1013
                     {
-                        var _it_rp = std.mem.splitSequence(u8, pat, "..");
+                        var _it_rp = _zbr_split(pat, "..");
                         while (_it_rp.next()) |rp| {
 // zbr:selfhost/AstBuilder.zbr:1014
                             range_parts.append(_zbr_rt._allocator, _intern(rp)) catch @panic("OOM");
@@ -2000,7 +2001,7 @@ pub const _zbr_ty_ASTBuilder = struct {
                         var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1023
                         {
-                            var _it_p = std.mem.splitSequence(u8, pat, ".");
+                            var _it_p = _zbr_split(pat, ".");
                             while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:1024
                                 parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -3310,7 +3311,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var after_alias = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1731
             {
-                var _it_alias_part = std.mem.splitSequence(u8, s, "__alias__");
+                var _it_alias_part = _zbr_split(s, "__alias__");
                 while (_it_alias_part.next()) |alias_part| {
 // zbr:selfhost/AstBuilder.zbr:1732
                     after_alias.append(_zbr_rt._allocator, _intern(alias_part)) catch @panic("OOM");
@@ -3322,7 +3323,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var name_args_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1735
             {
-                var _it_args_part = std.mem.splitSequence(u8, rest_alias, "__args__");
+                var _it_args_part = _zbr_split(rest_alias, "__args__");
                 while (_it_args_part.next()) |args_part| {
 // zbr:selfhost/AstBuilder.zbr:1736
                     name_args_parts.append(_zbr_rt._allocator, _intern(args_part)) catch @panic("OOM");
@@ -3338,7 +3339,7 @@ pub const _zbr_ty_ASTBuilder = struct {
                 const args_str: []const u8 = _zbr_at(name_args_parts.items, 1);
 // zbr:selfhost/AstBuilder.zbr:1741
                 {
-                    var _it_a = std.mem.splitSequence(u8, args_str, ",");
+                    var _it_a = _zbr_split(args_str, ",");
                     while (_it_a.next()) |a| {
 // zbr:selfhost/AstBuilder.zbr:1742
                         if (!std.mem.eql(u8, a, "")) {
@@ -3352,7 +3353,7 @@ pub const _zbr_ty_ASTBuilder = struct {
                                 var pos_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1747
                                 {
-                                    var _it_neg_part = std.mem.splitSequence(u8, a2, "-");
+                                    var _it_neg_part = _zbr_split(a2, "-");
                                     while (_it_neg_part.next()) |neg_part| {
 // zbr:selfhost/AstBuilder.zbr:1748
                                         pos_parts.append(_zbr_rt._allocator, _intern(neg_part)) catch @panic("OOM");
@@ -3409,7 +3410,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var rest_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1778
             {
-                var _it_p = std.mem.splitSequence(u8, s, "^");
+                var _it_p = _zbr_split(s, "^");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:1779
                     rest_parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -3433,7 +3434,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1790
             {
-                var _it_p = std.mem.splitSequence(u8, s, "?");
+                var _it_p = _zbr_split(s, "?");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:1791
                     parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -3452,7 +3453,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var name_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1799
             {
-                var _it_p = std.mem.splitSequence(u8, s, "(");
+                var _it_p = _zbr_split(s, "(");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/AstBuilder.zbr:1800
                     name_parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -3480,7 +3481,7 @@ pub const _zbr_ty_ASTBuilder = struct {
             var rparts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstBuilder.zbr:1812
             {
-                var _it_q = std.mem.splitSequence(u8, rest, ")");
+                var _it_q = _zbr_split(rest, ")");
                 while (_it_q.next()) |q| {
 // zbr:selfhost/AstBuilder.zbr:1813
                     rparts.append(_zbr_rt._allocator, _intern(q)) catch @panic("OOM");

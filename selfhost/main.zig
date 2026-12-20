@@ -74,6 +74,7 @@ const _zbr_print = _zbr_rt._zbr_print;
 const _term_print = _zbr_rt._term_print;
 const _zbr_exit = _zbr_rt._zbr_exit;
 const _zbr_lines = _zbr_rt._zbr_lines;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_list_join = _zbr_rt._zbr_list_join;
 const _zbr_show = _zbr_rt._zbr_show;
 const _sys_setenv = _zbr_rt._sys_setenv;
@@ -630,7 +631,7 @@ pub const _zbr_ty_MultiCompiler = struct {
 // zbr:selfhost/main.zbr:318
             const e: []const u8 = _zbr_at(self.import_edges.items, i);
 // zbr:selfhost/main.zbr:319
-            const parts: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, e, "|"); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
+            const parts: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = _zbr_split(e, "|"); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
 // zbr:selfhost/main.zbr:320
             if ((@as(i64, @intCast(parts.items.len)) == 2)) {
 // zbr:selfhost/main.zbr:321
@@ -1056,7 +1057,7 @@ pub const _zbr_ty_MultiCompiler = struct {
                         var base_na: []const u8 = stem_na;
 // zbr:selfhost/main.zbr:589
                         {
-                            var _it_seg = std.mem.splitSequence(u8, stem_na, "/");
+                            var _it_seg = _zbr_split(stem_na, "/");
                             while (_it_seg.next()) |seg| {
 // zbr:selfhost/main.zbr:590
                                 base_na = seg;
@@ -1119,7 +1120,7 @@ pub const _zbr_ty_MultiCompiler = struct {
 // zbr:selfhost/main.zbr:619
                 if ((!((_zbr_fn_singleFile() and (!self.node_addon)) and (!is_root)))) {
 // zbr:selfhost/main.zbr:631
-                    const sqParts: _ZbrList([]const u8) = blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = std.mem.splitSequence(u8, zig_src, "_sqlite_open"); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; };
+                    const sqParts: _ZbrList([]const u8) = blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = _zbr_split(zig_src, "_sqlite_open"); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; };
 // zbr:selfhost/main.zbr:632
                     if (_zebra_gt(@as(i64, @intCast(sqParts.items.len)), 2)) {
 // zbr:selfhost/main.zbr:633
@@ -1736,7 +1737,7 @@ pub const _zbr_ty_MultiCompiler = struct {
             var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1069
             {
-                var _it_p = std.mem.splitSequence(u8, base, "/");
+                var _it_p = _zbr_split(base, "/");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/main.zbr:1070
                     parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -1751,7 +1752,7 @@ pub const _zbr_ty_MultiCompiler = struct {
             var bparts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1074
             {
-                var _it_bp = std.mem.splitSequence(u8, base, "\\");
+                var _it_bp = _zbr_split(base, "\\");
                 while (_it_bp.next()) |bp| {
 // zbr:selfhost/main.zbr:1075
                     bparts.append(_zbr_rt._allocator, _intern(bp)) catch @panic("OOM");
@@ -1855,7 +1856,7 @@ pub const _zbr_ty_MultiCompiler = struct {
 // zbr:selfhost/main.zbr:1139
         while (_zebra_lt(i, @as(i64, @intCast(self.c_headers.items.len)))) {
 // zbr:selfhost/main.zbr:1140
-            const parts: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = std.mem.splitSequence(u8, _zbr_at(self.c_headers.items, i), "\t"); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
+            const parts: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = _zbr_split(_zbr_at(self.c_headers.items, i), "\t"); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
 // zbr:selfhost/main.zbr:1141
             var dst: []const u8 = _zbr_fn_cHeaderZigFile(_zbr_at(parts.items, 0));
 // zbr:selfhost/main.zbr:1142
@@ -1915,7 +1916,7 @@ pub const _zbr_ty_MultiCompiler = struct {
             var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1165
             {
-                var _it_p = std.mem.splitSequence(u8, zbr_path, "/");
+                var _it_p = _zbr_split(zbr_path, "/");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/main.zbr:1166
                     parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -1948,7 +1949,7 @@ pub const _zbr_ty_MultiCompiler = struct {
         var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1183
         {
-            var _it_part = std.mem.splitSequence(u8, path, "/");
+            var _it_part = _zbr_split(path, "/");
             while (_it_part.next()) |part| {
 // zbr:selfhost/main.zbr:1184
                 parts.append(_zbr_rt._allocator, _intern(part)) catch @panic("OOM");
@@ -2016,7 +2017,7 @@ pub const _zbr_ty_MultiCompiler = struct {
             var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1219
             {
-                var _it_p = std.mem.splitSequence(u8, zbr_path, "/");
+                var _it_p = _zbr_split(zbr_path, "/");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/main.zbr:1220
                     parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -2763,7 +2764,7 @@ pub fn _zbr_fn_replDropScratch(s: []const u8) []const u8 {
     var keep: []const u8 = "";
 // zbr:selfhost/main.zbr:1633
     {
-        var _it_ln = std.mem.splitSequence(u8, s, "\n");
+        var _it_ln = _zbr_split(s, "\n");
         while (_it_ln.next()) |ln| {
 // zbr:selfhost/main.zbr:1634
             if (std.mem.startsWith(u8, ln, marker)) {
@@ -2786,7 +2787,7 @@ pub fn _zbr_fn_replStripNoise(s: []const u8) []const u8 {
     var keep: []const u8 = "";
 // zbr:selfhost/main.zbr:1644
     {
-        var _it_ln = std.mem.splitSequence(u8, s, "\n");
+        var _it_ln = _zbr_split(s, "\n");
         while (_it_ln.next()) |ln| {
 // zbr:selfhost/main.zbr:1645
             if ((((std.mem.indexOf(u8, ln, "unused local") != null) or (std.mem.indexOf(u8, ln, "unused variable") != null)) or (std.mem.indexOf(u8, ln, "pointless discard") != null))) {
@@ -2826,7 +2827,7 @@ pub fn _zbr_fn_extractConflictSide(src: []const u8, want_ours: bool) []const u8 
     var state: i64 = 0;
 // zbr:selfhost/main.zbr:1661
     {
-        var _it_line = std.mem.splitSequence(u8, src, "\n");
+        var _it_line = _zbr_split(src, "\n");
         while (_it_line.next()) |line| {
 // zbr:selfhost/main.zbr:1662
             if (std.mem.startsWith(u8, line, "<<<<<<<")) {
@@ -3462,7 +3463,7 @@ pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, g
             if (!std.mem.eql(u8, also, "")) {
 // zbr:selfhost/main.zbr:1978
                 {
-                    var _it_extra = std.mem.splitSequence(u8, also, ",");
+                    var _it_extra = _zbr_split(also, ",");
                     while (_it_extra.next()) |extra| {
 // zbr:selfhost/main.zbr:1979
                         if (!std.mem.eql(u8, extra, "")) {
@@ -3802,7 +3803,7 @@ pub fn _zbr_fn_useLineOf(src: []const u8, name: []const u8) i64 {
     var ln: i64 = 0;
 // zbr:selfhost/main.zbr:2196
     {
-        var _it_l = std.mem.splitSequence(u8, src, "\n");
+        var _it_l = _zbr_split(src, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:2197
             ln += 1;
@@ -3837,7 +3838,7 @@ pub fn _zbr_fn_tcCheckSide(src: []const u8, path: []const u8, diags: _ZbrList([]
             if (_zebra_gt(resolver.errorCount(), 0)) {
 // zbr:selfhost/main.zbr:2208
                 {
-                    var _it_line = std.mem.splitSequence(u8, resolver.allErrorMessages(), "\n");
+                    var _it_line = _zbr_split(resolver.allErrorMessages(), "\n");
                     while (_it_line.next()) |line| {
 // zbr:selfhost/main.zbr:2209
                         if (!std.mem.eql(u8, std.mem.trimStart(u8, line, &std.ascii.whitespace), "")) {
@@ -3875,7 +3876,7 @@ pub fn _zbr_fn_tcCheckSide(src: []const u8, path: []const u8, diags: _ZbrList([]
                 if (tc_ctx.hasErrors()) {
 // zbr:selfhost/main.zbr:2223
                     {
-                        var _it_line = std.mem.splitSequence(u8, tc_ctx.errorMessages(), "\n");
+                        var _it_line = _zbr_split(tc_ctx.errorMessages(), "\n");
                         while (_it_line.next()) |line| {
 // zbr:selfhost/main.zbr:2224
                             if (!std.mem.eql(u8, std.mem.trimStart(u8, line, &std.ascii.whitespace), "")) {
@@ -3889,7 +3890,7 @@ pub fn _zbr_fn_tcCheckSide(src: []const u8, path: []const u8, diags: _ZbrList([]
                 if ((with_warnings and tc_ctx.hasWarnings())) {
 // zbr:selfhost/main.zbr:2229
                     {
-                        var _it_wline = std.mem.splitSequence(u8, tc_ctx.warningMessages(), "\n");
+                        var _it_wline = _zbr_split(tc_ctx.warningMessages(), "\n");
                         while (_it_wline.next()) |wline| {
 // zbr:selfhost/main.zbr:2230
                             if (!std.mem.eql(u8, std.mem.trimStart(u8, wline, &std.ascii.whitespace), "")) {
@@ -4008,7 +4009,7 @@ pub fn _zbr_fn_parseDiagLine(s: []const u8) ?_zbr_ty_LspDiag {
     var parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:2292
     {
-        var _it_p = std.mem.splitSequence(u8, s, sep);
+        var _it_p = _zbr_split(s, sep);
         while (_it_p.next()) |p| {
 // zbr:selfhost/main.zbr:2293
             parts.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -4041,7 +4042,7 @@ pub fn _zbr_fn_parseDiagLine(s: []const u8) ?_zbr_ty_LspDiag {
     var pparts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:2305
     {
-        var _it_pp = std.mem.splitSequence(u8, prefix, ":");
+        var _it_pp = _zbr_split(prefix, ":");
         while (_it_pp.next()) |pp| {
 // zbr:selfhost/main.zbr:2306
             pparts.append(_zbr_rt._allocator, _intern(pp)) catch @panic("OOM");
@@ -4092,7 +4093,7 @@ pub fn _zbr_fn_collectLspDiags(src: []const u8, path: []const u8, module_path: [
     for (raw.items) |entry| {
 // zbr:selfhost/main.zbr:2328
         {
-            var _it_ln = std.mem.splitSequence(u8, entry, "\n");
+            var _it_ln = _zbr_split(entry, "\n");
             while (_it_ln.next()) |ln| {
 // zbr:selfhost/main.zbr:2329
                 const d = _zbr_fn_parseDiagLine(ln);
@@ -4214,7 +4215,7 @@ pub fn _zbr_fn_lspReadMessage() ?[]const u8 {
             var hp = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:2393
             {
-                var _it_p = std.mem.splitSequence(u8, h, ":");
+                var _it_p = _zbr_split(h, ":");
                 while (_it_p.next()) |p| {
 // zbr:selfhost/main.zbr:2394
                     hp.append(_zbr_rt._allocator, _intern(p)) catch @panic("OOM");
@@ -5038,7 +5039,7 @@ pub fn _zbr_fn_lspOccurrences(text: []const u8, name: []const u8) _ZbrList(_zbr_
     var line_no: i64 = 0;
 // zbr:selfhost/main.zbr:2775
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:2776
             const n: i64 = @as(i64, @intCast(l.len));
@@ -5307,7 +5308,7 @@ pub fn _zbr_fn_lspUseNames(text: []const u8) _ZbrList([]const u8) {
     var out = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:2913
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:2914
             const t: []const u8 = std.mem.trim(u8, l, " \t\n\r");
@@ -5477,7 +5478,7 @@ pub fn _zbr_fn_lspWordAt(text: []const u8, line: i64, col: i64) []const u8 {
     var lines = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:2992
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:2993
             lines.append(_zbr_rt._allocator, _intern(l)) catch @panic("OOM");
@@ -5786,7 +5787,7 @@ pub fn _zbr_fn_lspDeclPosition(text: []const u8, detail: []const u8, name: []con
     var kw: []const u8 = "def";
 // zbr:selfhost/main.zbr:3125
     {
-        var _it_w = std.mem.splitSequence(u8, detail, " ");
+        var _it_w = _zbr_split(detail, " ");
         while (_it_w.next()) |w| {
 // zbr:selfhost/main.zbr:3126
             kw = w;
@@ -5799,7 +5800,7 @@ pub fn _zbr_fn_lspDeclPosition(text: []const u8, detail: []const u8, name: []con
     var lineno: i64 = 0;
 // zbr:selfhost/main.zbr:3130
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:3131
             const t: []const u8 = std.mem.trimStart(u8, l, &std.ascii.whitespace);
@@ -5828,7 +5829,7 @@ pub fn _zbr_fn_lspCompletionKind(detail: []const u8) i64 {
     var kw: []const u8 = "def";
 // zbr:selfhost/main.zbr:3143
     {
-        var _it_w = std.mem.splitSequence(u8, detail, " ");
+        var _it_w = _zbr_split(detail, " ");
         while (_it_w.next()) |w| {
 // zbr:selfhost/main.zbr:3144
             kw = w;
@@ -5871,7 +5872,7 @@ pub fn _zbr_fn_lspLineAt(text: []const u8, line: i64) []const u8 {
     var idx: i64 = 0;
 // zbr:selfhost/main.zbr:3161
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:3162
             if ((idx == line)) {
@@ -5961,7 +5962,7 @@ pub fn _zbr_fn_lspEnclosingType(text: []const u8, line: i64) []const u8 {
     var lines = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:3208
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:3209
             lines.append(_zbr_rt._allocator, _intern(l)) catch @panic("OOM");
@@ -6107,7 +6108,7 @@ pub fn _zbr_fn_lspTypeOfName(text: []const u8, name: []const u8, from_line: i64)
     var lines = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:3275
     {
-        var _it_l = std.mem.splitSequence(u8, text, "\n");
+        var _it_l = _zbr_split(text, "\n");
         while (_it_l.next()) |l| {
 // zbr:selfhost/main.zbr:3276
             lines.append(_zbr_rt._allocator, _intern(l)) catch @panic("OOM");
@@ -6311,7 +6312,7 @@ pub fn _zbr_fn_lspCompletionItems(text: []const u8, path: []const u8, line: i64,
     const kws: []const u8 = "def var const class struct union interface enum mixin namespace sig type if else while for in return branch on break continue pass and or not is as true false nil this print use exposing require ensure invariant throws raise try catch cue static private public where capture with";
 // zbr:selfhost/main.zbr:3365
     {
-        var _it_kw = std.mem.splitSequence(u8, kws, " ");
+        var _it_kw = _zbr_split(kws, " ");
         while (_it_kw.next()) |kw| {
 // zbr:selfhost/main.zbr:3366
             if ((seen.get(kw) == null)) {
@@ -7387,7 +7388,7 @@ pub fn _zbr_fn_fmtNormalize(src: []const u8) []const u8 {
     var in_triple: bool = false;
 // zbr:selfhost/main.zbr:3928
     {
-        var _it_line = std.mem.splitSequence(u8, src, "\n");
+        var _it_line = _zbr_split(src, "\n");
         while (_it_line.next()) |line| {
 // zbr:selfhost/main.zbr:3929
             const res: _zbr_ty_FmtLine = _zbr_fn_fmtLine(line, in_triple);
@@ -7793,7 +7794,7 @@ pub fn _zbr_fn_pathParts(p: []const u8) _ZbrList([]const u8) {
     var out = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:4219
     {
-        var _it_part = std.mem.splitSequence(u8, p, "/");
+        var _it_part = _zbr_split(p, "/");
         while (_it_part.next()) |part| {
 // zbr:selfhost/main.zbr:4220
             if ((std.mem.eql(u8, part, "") or std.mem.eql(u8, part, "."))) {
@@ -7917,7 +7918,7 @@ pub fn _zbr_fn_copyGuiDeps(zig_path: []const u8, srcDir: []const u8) void {
 // zbr:selfhost/main.zbr:4330
         const text: []const u8 = (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, cur, _zbr_rt._allocator, .unlimited) catch @panic("File.read error"));
 // zbr:selfhost/main.zbr:4331
-        const parts: _ZbrList([]const u8) = blk092_7: { var _ll_7: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_7 = std.mem.splitSequence(u8, text, "@import(\""); while (_split_iter_7.next()) |_se_7| { _ll_7.append(_zbr_rt._allocator, _se_7) catch @panic("OOM"); } break :blk092_7 _ll_7; };
+        const parts: _ZbrList([]const u8) = blk092_7: { var _ll_7: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_7 = _zbr_split(text, "@import(\""); while (_split_iter_7.next()) |_se_7| { _ll_7.append(_zbr_rt._allocator, _se_7) catch @panic("OOM"); } break :blk092_7 _ll_7; };
 // zbr:selfhost/main.zbr:4332
         var first: bool = true;
 // zbr:selfhost/main.zbr:4333
@@ -8281,7 +8282,7 @@ pub fn _zbr_fn_dbgLoadMarkers(zig_src: []const u8) _ZbrList(*_zbr_ty_DbgMarker) 
     var zig_line: i64 = 0;
 // zbr:selfhost/main.zbr:4540
     {
-        var _it_line = std.mem.splitSequence(u8, zig_src, "\n");
+        var _it_line = _zbr_split(zig_src, "\n");
         while (_it_line.next()) |line| {
 // zbr:selfhost/main.zbr:4541
             zig_line = (zig_line + 1);
@@ -8816,7 +8817,7 @@ pub fn _zbr_fn_dbgTakeFrames(buf: []const u8) _ZbrList([]const u8) {
         var content_len: i64 = (-1);
 // zbr:selfhost/main.zbr:4838
         {
-            var _it_h = std.mem.splitSequence(u8, header, "\r\n");
+            var _it_h = _zbr_split(header, "\r\n");
             while (_it_h.next()) |h| {
 // zbr:selfhost/main.zbr:4839
                 if (std.mem.startsWith(u8, h, "Content-Length:")) {
@@ -11035,7 +11036,7 @@ pub fn _zbr_fn_pathBasename(p: []const u8) []const u8 {
     var last: []const u8 = p;
 // zbr:selfhost/main.zbr:6330
     {
-        var _it_part = std.mem.splitSequence(u8, p, "/");
+        var _it_part = _zbr_split(p, "/");
         while (_it_part.next()) |part| {
 // zbr:selfhost/main.zbr:6331
             last = part;
@@ -11074,7 +11075,7 @@ pub fn _zbr_fn_findZbrComment(zig_lines: _ZbrList([]const u8), err_line: i64) []
             var found_pfx: bool = false;
 // zbr:selfhost/main.zbr:6348
             {
-                var _it_seg = std.mem.splitSequence(u8, trimmed, "// zbr:");
+                var _it_seg = _zbr_split(trimmed, "// zbr:");
                 while (_it_seg.next()) |seg| {
 // zbr:selfhost/main.zbr:6349
                     if (found_pfx) {
@@ -11258,7 +11259,7 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
     var stderr_lines = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:6448
     {
-        var _it_sln = std.mem.splitSequence(u8, stderr_text, "\n");
+        var _it_sln = _zbr_split(stderr_text, "\n");
         while (_it_sln.next()) |sln| {
 // zbr:selfhost/main.zbr:6449
             stderr_lines.append(_zbr_rt._allocator, _intern(sln)) catch @panic("OOM");
@@ -11359,7 +11360,7 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
                 var found_m: bool = false;
 // zbr:selfhost/main.zbr:6495
                 {
-                    var _it_seg = std.mem.splitSequence(u8, line, marker);
+                    var _it_seg = _zbr_split(line, marker);
                     while (_it_seg.next()) |seg| {
 // zbr:selfhost/main.zbr:6496
                         if (found_m) {
@@ -11377,7 +11378,7 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
                     var colon_parts = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:6502
                     {
-                        var _it_cp = std.mem.splitSequence(u8, after, ":");
+                        var _it_cp = _zbr_split(after, ":");
                         while (_it_cp.next()) |cp| {
 // zbr:selfhost/main.zbr:6503
                             colon_parts.append(_zbr_rt._allocator, _intern(cp)) catch @panic("OOM");

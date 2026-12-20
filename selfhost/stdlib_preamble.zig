@@ -8576,6 +8576,40 @@ pub const _ZbrLines = struct {
 pub fn _zbr_lines(s: []const u8) _ZbrLines {
     return .{ .rest = s, .done = false };
 }
+/// GH-118: `s.split(sep)`. A non-empty `sep` splits as std.mem.splitSequence does (every
+/// piece, the empty ones included: `"a,,b"` is three, `""` is one empty piece). An EMPTY
+/// `sep` is one piece per UTF-8 character, as Go's strings.Split and V's split do: `"ab"`
+/// is two, `""` is none. splitSequence asserts a non-empty delimiter, so `split("")`
+/// reached `unreachable` (undefined behaviour under --release). A byte that does not begin
+/// a valid sequence is a piece of one byte, never an error. Same `next()` shape as
+/// SplitIterator, which every split site calls and nothing else.
+pub const _ZbrSplit = struct {
+    buf: []const u8,
+    sep: []const u8,
+    at: ?usize,
+    pub fn next(self: *_ZbrSplit) ?[]const u8 {
+        const start = self.at orelse return null;
+        if (self.sep.len == 0) {
+            if (start >= self.buf.len) {
+                self.at = null;
+                return null;
+            }
+            const n = std.unicode.utf8ByteSequenceLength(self.buf[start]) catch 1;
+            const end = @min(start + n, self.buf.len);
+            self.at = end;
+            return self.buf[start..end];
+        }
+        if (std.mem.indexOfPos(u8, self.buf, start, self.sep)) |i| {
+            self.at = i + self.sep.len;
+            return self.buf[start..i];
+        }
+        self.at = null;
+        return self.buf[start..];
+    }
+};
+pub fn _zbr_split(s: []const u8, sep: []const u8) _ZbrSplit {
+    return .{ .buf = s, .sep = sep, .at = 0 };
+}
 // ── _zbr_show: the text a value prints as (2026-09-10) ──────────────────────────
 // `print(xs)` / `"${xs}"` on a List, HashMap, Set, enum or optional used to fall to
 // Zig's `{any}`, which prints the CONTAINER'S INTERNALS (`.{ .items = { 1, 2 },

@@ -1,0 +1,63 @@
+# GH-117: in a struct method `this` used as a VALUE -- an argument, `return this`, a binding,
+# a list element, the base of `except` -- is the struct value. The receiver is a pointer
+# (`self: *T`), and each of these emitted the pointer where a value was expected: it passed
+# `-c` and failed inside Zig. Member access and calls through `this` are unchanged.
+
+struct V
+    var x: float
+    var y: float
+
+    def dot(o: V): float
+        return .x * o.x + .y * o.y
+
+    def lenSq(): float
+        return .dot(this)
+
+    def me(): V
+        return this
+
+    def bound(): V
+        var c = this
+        return c
+
+    def listed(): V
+        var xs = List(V)()
+        xs.add(this)
+        xs.add(this except x = 9.0)
+        return xs.at(1)
+
+    def plus(o: V): V
+        return V(x: .x + o.x, y: .y + o.y)
+
+    def doubled(): V
+        return this.plus(this)
+
+    def withContract(): float
+        ensure
+            result == .dot(this)
+        return .x * .x + .y * .y
+
+struct Counter
+    var n: int
+
+    def bump()
+        this.n = this.n + 1
+
+    def twice()
+        this.bump()
+        .bump()
+
+def same(v: V): V
+    return v
+
+def main()
+    var v = V(x: 3.0, y: 4.0)
+    print("lenSq ${v.lenSq()}")
+    print("me ${v.me().x} ${same(v.bound()).y}")
+    print("listed ${v.listed().x} ${v.listed().y}")
+    print("doubled ${v.doubled().x}")
+    print("contract ${v.withContract()}")
+    var c = Counter(n: 1)
+    c.twice()
+    print("counter ${c.n}")
+    print("gh117: OK")

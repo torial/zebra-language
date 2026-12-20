@@ -5248,6 +5248,10 @@ struct Generator
             return capture_self + "." + binderName(name)
         return binderName(name)
 
+    # GH-117: `this` names a pointer to a struct value here -- a struct method's `self: *T`.
+    def thisIsStructReceiver(): bool
+        return in_method and self_name == "self" and owner != "" and struct_names.contains_(owner)
+
     def withSelfName(name: str): Generator
         var g = this except
             self_name = name
@@ -13140,12 +13144,12 @@ struct Generator
                     for_loop_vars.removeOne(vname)
                 return
             if isSplitIter(fi.iter)
-                # for p in str.split(sep) → while loop with splitSequence iterator
+                # for p in str.split(sep) → while loop over a _zbr_split iterator (GH-118)
                 # for line in str.lines() → splitScalar with '\n'
                 # BUG-387: lines() is its own iterator (line semantics), split() stays
                 # a SplitIterator with a separator.
                 var use_lines = isLinesIter(fi.iter)
-                var split_fn = "std.mem.splitSequence(u8, "
+                var split_fn = "_zbr_split("
                 if use_lines
                     split_fn = "_zbr_lines("
                 writeIndent()
@@ -16146,6 +16150,12 @@ struct Generator
                 w.emit("null")
             on Expr.this_
                 w.emit(self_name)
+                # GH-117: a struct method's receiver is `self: *T`, and a struct is a VALUE,
+                # so `this` in a value position (an argument, `return this`, a binding) is
+                # `self.*`. A dereference is an lvalue, so `this.x` and `this.m()` stay valid.
+                # A struct init's `_self` is the value itself; a class's `this` IS the pointer.
+                if thisIsStructReceiver()
+                    w.emit(".*")
             on Expr.result_
                 # `result` in ensure clause — emit the captured return-value local.
                 w.emit("_result")
@@ -17107,7 +17117,7 @@ struct Generator
                         base_is_this = true
                     else
                         pass
-                if base_is_this and in_method
+                if base_is_this and in_method and not thisIsStructReceiver()   # GH-117: genExpr already wrote `self.*`
                     w.emit(".*")
                 w.emit("; ")
                 for ef in ex.fields
@@ -20598,7 +20608,7 @@ struct Generator
                         w.emit(")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1))")
                         return
                     if mname == "split"
-                        w.emit("std.mem.splitSequence(u8, ")
+                        w.emit("_zbr_split(")
                         genExpr(m.object)
                         w.emit(", ")
                         if args.len > 0
@@ -21665,8 +21675,8 @@ struct Generator
             w.emit(")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1))")
             return
         if mname == "split"
-            # Returns a splitSequence iterator (use in for-in via isSplitIter/genForIn)
-            w.emit("std.mem.splitSequence(u8, ")
+            # Returns a _zbr_split iterator (GH-118; same next() as SplitIterator) (use in for-in via isSplitIter/genForIn)
+            w.emit("_zbr_split(")
             genExpr(m.object)
             w.emit(", ")
             if args.len > 0
@@ -22137,7 +22147,7 @@ struct Generator
             return
         if mname == "split" and args.len > 0
             # Return an ArrayList from split
-            w.emit("blk_split: { var _sp = _zbr_new(_ZbrList([]const u8)); var _it = std.mem.splitSequence(u8, ")
+            w.emit("blk_split: { var _sp = _zbr_new(_ZbrList([]const u8)); var _it = _zbr_split(")
             genExpr(m.object)
             w.emit(", ")
             genExpr(args.at(0).value)

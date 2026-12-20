@@ -34,6 +34,7 @@ const _zebra_map_keys = _zbr_rt._zebra_map_keys;
 const _zbr_print = _zbr_rt._zbr_print;
 const _ZbrInitFrame = _zbr_rt._ZbrInitFrame;
 const _zbr_init_cycle = _zbr_rt._zbr_init_cycle;
+const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_list_join = _zbr_rt._zbr_list_join;
 const _zbr_show = _zbr_rt._zbr_show;
 
@@ -560,7 +561,7 @@ pub const _zbr_ty_ClassTypes = struct {
 // zbr:selfhost/TypeChecker.zbr:380
         const pipe: []const u8 = (self.method_param_types.get(method_name).?);
 // zbr:selfhost/TypeChecker.zbr:381
-        const types: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = std.mem.splitSequence(u8, pipe, "|"); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
+        const types: _ZbrList([]const u8) = blk092_1: { var _ll_1: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_1 = _zbr_split(pipe, "|"); while (_split_iter_1.next()) |_se_1| { _ll_1.append(_zbr_rt._allocator, _se_1) catch @panic("OOM"); } break :blk092_1 _ll_1; };
 // zbr:selfhost/TypeChecker.zbr:382
         if ((_zebra_lt(idx, 0) or _zebra_ge(idx, @as(i64, @intCast(types.items.len))))) {
 // zbr:selfhost/TypeChecker.zbr:383
@@ -866,7 +867,7 @@ pub const _zbr_ty_ModuleTypes = struct {
 // zbr:selfhost/TypeChecker.zbr:582
             if (std.mem.startsWith(u8, k, prefix)) {
 // zbr:selfhost/TypeChecker.zbr:583
-                const parts: _ZbrList([]const u8) = blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = std.mem.splitSequence(u8, k, "."); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; };
+                const parts: _ZbrList([]const u8) = blk092_2: { var _ll_2: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_2 = _zbr_split(k, "."); while (_split_iter_2.next()) |_se_2| { _ll_2.append(_zbr_rt._allocator, _se_2) catch @panic("OOM"); } break :blk092_2 _ll_2; };
 // zbr:selfhost/TypeChecker.zbr:584
                 if (_zebra_ge(@as(i64, @intCast(parts.items.len)), 2)) {
 // zbr:selfhost/TypeChecker.zbr:585
@@ -994,7 +995,7 @@ pub const _zbr_ty_ModuleTypes = struct {
         const ifaces_str: []const u8 = (self.class_interfaces.get(class_name).?);
 // zbr:selfhost/TypeChecker.zbr:637
         {
-            var _it_ifc = std.mem.splitSequence(u8, ifaces_str, "|");
+            var _it_ifc = _zbr_split(ifaces_str, "|");
             while (_it_ifc.next()) |ifc| {
 // zbr:selfhost/TypeChecker.zbr:638
                 if (std.mem.eql(u8, ifc, iface_name)) {
@@ -1068,7 +1069,7 @@ pub const _zbr_ty_ModuleTypes = struct {
 // zbr:selfhost/TypeChecker.zbr:672
             if (std.mem.startsWith(u8, k, prefix)) {
 // zbr:selfhost/TypeChecker.zbr:674
-                const parts: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = std.mem.splitSequence(u8, k, "."); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
+                const parts: _ZbrList([]const u8) = blk092_3: { var _ll_3: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_3 = _zbr_split(k, "."); while (_split_iter_3.next()) |_se_3| { _ll_3.append(_zbr_rt._allocator, _se_3) catch @panic("OOM"); } break :blk092_3 _ll_3; };
 // zbr:selfhost/TypeChecker.zbr:675
                 if (_zebra_ge(@as(i64, @intCast(parts.items.len)), 2)) {
 // zbr:selfhost/TypeChecker.zbr:676
@@ -1139,7 +1140,7 @@ pub const _zbr_ty_ModuleTypes = struct {
         var out = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/TypeChecker.zbr:704
         {
-            var _it_part = std.mem.splitSequence(u8, (self.generic_fn_tparams.get(fn_name).?), ",");
+            var _it_part = _zbr_split((self.generic_fn_tparams.get(fn_name).?), ",");
             while (_it_part.next()) |part| {
 // zbr:selfhost/TypeChecker.zbr:705
                 out.append(_zbr_rt._allocator, _intern(part)) catch @panic("OOM");
@@ -1226,7 +1227,7 @@ pub const _zbr_ty_ModuleTypes = struct {
         const parents: []const u8 = (self.class_interfaces.get(iname).?);
 // zbr:selfhost/TypeChecker.zbr:742
         {
-            var _it_pk = std.mem.splitSequence(u8, parents, "|");
+            var _it_pk = _zbr_split(parents, "|");
             while (_it_pk.next()) |pk| {
 // zbr:selfhost/TypeChecker.zbr:743
                 if ((std.mem.indexOf(u8, pk, "(") != null)) {
@@ -2597,7 +2598,7 @@ pub fn _zbr_fn_populateModuleTypes(mt: *_zbr_ty_ModuleTypes, m: _zbr_ty_Module) 
             .namespace_ => |_ptr_ns_decl| {
                 const ns_decl = _ptr_ns_decl.*;
 // zbr:selfhost/TypeChecker.zbr:1441
-                const ns_parts: _ZbrList([]const u8) = blk092_15: { var _ll_15: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_15 = std.mem.splitSequence(u8, ns_decl.name, "."); while (_split_iter_15.next()) |_se_15| { _ll_15.append(_zbr_rt._allocator, _se_15) catch @panic("OOM"); } break :blk092_15 _ll_15; };
+                const ns_parts: _ZbrList([]const u8) = blk092_15: { var _ll_15: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_15 = _zbr_split(ns_decl.name, "."); while (_split_iter_15.next()) |_se_15| { _ll_15.append(_zbr_rt._allocator, _se_15) catch @panic("OOM"); } break :blk092_15 _ll_15; };
 // zbr:selfhost/TypeChecker.zbr:1446
                 if ((mt.classOf(_str_concat("$ns:", _zbr_at(ns_parts.items, 0), _zbr_rt._allocator)) == null)) {
 // zbr:selfhost/TypeChecker.zbr:1447
@@ -3272,7 +3273,7 @@ pub const _zbr_ty_InferCtx = struct {
         var idx: i64 = 0;
 // zbr:selfhost/TypeChecker.zbr:1890
         {
-            var _it_ln = std.mem.splitSequence(u8, self.source, "\n");
+            var _it_ln = _zbr_split(self.source, "\n");
             while (_it_ln.next()) |ln| {
 // zbr:selfhost/TypeChecker.zbr:1891
                 if ((idx == li)) {
@@ -3930,7 +3931,7 @@ pub const _zbr_ty_InferCtx = struct {
         if (gp) |gpv| {
 // zbr:selfhost/TypeChecker.zbr:2207
             {
-                var _it_n = std.mem.splitSequence(u8, gpv, ",");
+                var _it_n = _zbr_split(gpv, ",");
                 while (_it_n.next()) |n| {
 // zbr:selfhost/TypeChecker.zbr:2208
                     out.append(_zbr_rt._allocator, _intern(n)) catch @panic("OOM");
@@ -4009,7 +4010,7 @@ pub fn _zbr_fn_stripModulePrefix(name: []const u8) []const u8 {
     var last: []const u8 = name;
 // zbr:selfhost/TypeChecker.zbr:2243
     {
-        var _it_p = std.mem.splitSequence(u8, name, ".");
+        var _it_p = _zbr_split(name, ".");
         while (_it_p.next()) |p| {
 // zbr:selfhost/TypeChecker.zbr:2244
             last = p;
@@ -4452,7 +4453,7 @@ pub fn _zbr_fn_zoneHint(name: []const u8) []const u8 {
     var best_d: i64 = 4;
 // zbr:selfhost/TypeChecker.zbr:2493
     {
-        var _it_z = std.mem.splitSequence(u8, _zbr_fn_ianaZones(), "|");
+        var _it_z = _zbr_split(_zbr_fn_ianaZones(), "|");
         while (_it_z.next()) |z| {
 // zbr:selfhost/TypeChecker.zbr:2494
             if (!std.mem.eql(u8, z, "")) {
@@ -5005,7 +5006,7 @@ pub fn _zbr_fn_semverParts(v: []const u8) _ZbrList(i64) {
     var out = _zbr_new(_ZbrList(i64));
 // zbr:selfhost/TypeChecker.zbr:2774
     {
-        var _it_p = std.mem.splitSequence(u8, core, ".");
+        var _it_p = _zbr_split(core, ".");
         while (_it_p.next()) |p| {
 // zbr:selfhost/TypeChecker.zbr:2775
             const n: ?i64 = (std.fmt.parseInt(i64, std.mem.trim(u8, p, " \t\n\r"), 10) catch null);
@@ -5263,7 +5264,7 @@ pub fn _zbr_fn_semverSpecOk(spec: []const u8) bool {
         return false;
     }
 // zbr:selfhost/TypeChecker.zbr:2893
-    const parts: _ZbrList([]const u8) = blk092_25: { var _ll_25: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_25 = std.mem.splitSequence(u8, sp, "."); while (_split_iter_25.next()) |_se_25| { _ll_25.append(_zbr_rt._allocator, _se_25) catch @panic("OOM"); } break :blk092_25 _ll_25; };
+    const parts: _ZbrList([]const u8) = blk092_25: { var _ll_25: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_25 = _zbr_split(sp, "."); while (_split_iter_25.next()) |_se_25| { _ll_25.append(_zbr_rt._allocator, _se_25) catch @panic("OOM"); } break :blk092_25 _ll_25; };
 // zbr:selfhost/TypeChecker.zbr:2894
     if (_zebra_gt(@as(i64, @intCast(parts.items.len)), 3)) {
 // zbr:selfhost/TypeChecker.zbr:2895
@@ -8258,7 +8259,7 @@ pub fn _zbr_fn_isSimdTypeName(name: []const u8) bool {
         return false;
     }
 // zbr:selfhost/TypeChecker.zbr:4442
-    const parts: _ZbrList([]const u8) = blk092_26: { var _ll_26: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_26 = std.mem.splitSequence(u8, name, "x"); while (_split_iter_26.next()) |_se_26| { _ll_26.append(_zbr_rt._allocator, _se_26) catch @panic("OOM"); } break :blk092_26 _ll_26; };
+    const parts: _ZbrList([]const u8) = blk092_26: { var _ll_26: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_26 = _zbr_split(name, "x"); while (_split_iter_26.next()) |_se_26| { _ll_26.append(_zbr_rt._allocator, _se_26) catch @panic("OOM"); } break :blk092_26 _ll_26; };
 // zbr:selfhost/TypeChecker.zbr:4443
     if ((@as(i64, @intCast(parts.items.len)) != 2)) {
 // zbr:selfhost/TypeChecker.zbr:4444
@@ -8330,7 +8331,7 @@ pub fn _zbr_fn_simdLaneScalar(tn: []const u8) _zbr_ty_Type_ {
         return _zbr_ty_Type_.bool_;
     }
 // zbr:selfhost/TypeChecker.zbr:4483
-    const lane: _zbr_ty_Type_ = _zbr_fn_typeFromName(_zbr_at(blk092_27: { var _ll_27: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_27 = std.mem.splitSequence(u8, tn, "x"); while (_split_iter_27.next()) |_se_27| { _ll_27.append(_zbr_rt._allocator, _se_27) catch @panic("OOM"); } break :blk092_27 _ll_27; }.items, 0));
+    const lane: _zbr_ty_Type_ = _zbr_fn_typeFromName(_zbr_at(blk092_27: { var _ll_27: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_27 = _zbr_split(tn, "x"); while (_split_iter_27.next()) |_se_27| { _ll_27.append(_zbr_rt._allocator, _se_27) catch @panic("OOM"); } break :blk092_27 _ll_27; }.items, 0));
 // zbr:selfhost/TypeChecker.zbr:4484
     if (((_zbr_val(lane) == .int_n) or (_zbr_val(lane) == .uint_n))) {
 // zbr:selfhost/TypeChecker.zbr:4485
@@ -8344,7 +8345,7 @@ pub fn _zbr_fn_simdLaneScalar(tn: []const u8) _zbr_ty_Type_ {
 pub fn _zbr_fn_simdMaskName(tn: []const u8) []const u8 {
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:4490
-    const parts: _ZbrList([]const u8) = blk092_28: { var _ll_28: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_28 = std.mem.splitSequence(u8, tn, "x"); while (_split_iter_28.next()) |_se_28| { _ll_28.append(_zbr_rt._allocator, _se_28) catch @panic("OOM"); } break :blk092_28 _ll_28; };
+    const parts: _ZbrList([]const u8) = blk092_28: { var _ll_28: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_28 = _zbr_split(tn, "x"); while (_split_iter_28.next()) |_se_28| { _ll_28.append(_zbr_rt._allocator, _se_28) catch @panic("OOM"); } break :blk092_28 _ll_28; };
 // zbr:selfhost/TypeChecker.zbr:4491
     return _str_concat("boolx", _zbr_at(parts.items, 1), _zbr_rt._allocator);
 }
@@ -8539,7 +8540,7 @@ pub fn _zbr_fn_inferExpr(e: _zbr_ty_Expr, ctx: *_zbr_ty_InferCtx) _zbr_ty_Type_ 
             }
 // zbr:selfhost/TypeChecker.zbr:4641
             {
-                var _it_nsk = std.mem.splitSequence(u8, ctx.ns_path, " ");
+                var _it_nsk = _zbr_split(ctx.ns_path, " ");
                 while (_it_nsk.next()) |nsk| {
 // zbr:selfhost/TypeChecker.zbr:4642
                     if (!std.mem.eql(u8, nsk, "")) {
@@ -8907,7 +8908,7 @@ pub fn _zbr_fn_inferExpr(e: _zbr_ty_Expr, ctx: *_zbr_ty_InferCtx) _zbr_ty_Type_ 
                     if ((!ctx.hasLocal(cname))) {
 // zbr:selfhost/TypeChecker.zbr:4887
                         {
-                            var _it_nsc = std.mem.splitSequence(u8, ctx.ns_path, " ");
+                            var _it_nsc = _zbr_split(ctx.ns_path, " ");
                             while (_it_nsc.next()) |nsc| {
 // zbr:selfhost/TypeChecker.zbr:4888
                                 if (!std.mem.eql(u8, nsc, "")) {
@@ -9763,7 +9764,7 @@ pub fn _zbr_fn_inferExpr(e: _zbr_ty_Expr, ctx: *_zbr_ty_InferCtx) _zbr_ty_Type_ 
                                         const rtn = rt_v.named;
 // zbr:selfhost/TypeChecker.zbr:5402
                                         {
-                                            var _it_gp = std.mem.splitSequence(u8, gparams, ",");
+                                            var _it_gp = _zbr_split(gparams, ",");
                                             while (_it_gp.next()) |gp| {
 // zbr:selfhost/TypeChecker.zbr:5403
                                                 if (std.mem.eql(u8, gp, rtn)) {
@@ -14744,7 +14745,7 @@ pub fn _zbr_fn_serveHostLiteralProblem(h: []const u8) []const u8 {
         return _str_concat(": IPv6 is not supported yet", advice, _zbr_rt._allocator);
     }
 // zbr:selfhost/TypeChecker.zbr:8180
-    const parts: _ZbrList([]const u8) = blk092_89: { var _ll_89: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_89 = std.mem.splitSequence(u8, h, "."); while (_split_iter_89.next()) |_se_89| { _ll_89.append(_zbr_rt._allocator, _se_89) catch @panic("OOM"); } break :blk092_89 _ll_89; };
+    const parts: _ZbrList([]const u8) = blk092_89: { var _ll_89: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_89 = _zbr_split(h, "."); while (_split_iter_89.next()) |_se_89| { _ll_89.append(_zbr_rt._allocator, _se_89) catch @panic("OOM"); } break :blk092_89 _ll_89; };
 // zbr:selfhost/TypeChecker.zbr:8181
     var ok: bool = (@as(i64, @intCast(parts.items.len)) == 4);
 // zbr:selfhost/TypeChecker.zbr:8182
@@ -18631,7 +18632,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10051
                 if (std.mem.startsWith(u8, st, "bin|")) {
 // zbr:selfhost/TypeChecker.zbr:10052
-                    const parts: _ZbrList([]const u8) = blk092_100: { var _ll_100: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_100 = std.mem.splitSequence(u8, st, "|"); while (_split_iter_100.next()) |_se_100| { _ll_100.append(_zbr_rt._allocator, _se_100) catch @panic("OOM"); } break :blk092_100 _ll_100; };
+                    const parts: _ZbrList([]const u8) = blk092_100: { var _ll_100: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_100 = _zbr_split(st, "|"); while (_split_iter_100.next()) |_se_100| { _ll_100.append(_zbr_rt._allocator, _se_100) catch @panic("OOM"); } break :blk092_100 _ll_100; };
 // zbr:selfhost/TypeChecker.zbr:10053
                     var args = _zbr_new(_ZbrList(_zbr_ty_Expr));
 // zbr:selfhost/TypeChecker.zbr:10054
@@ -18660,7 +18661,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10064
                     const u_noargs = _zbr_new(_ZbrList(_zbr_ty_Expr));
 // zbr:selfhost/TypeChecker.zbr:10065
-                    return self.callOn(u.span, no, _zbr_at(blk092_102: { var _ll_102: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_102 = std.mem.splitSequence(u8, ust, "|"); while (_split_iter_102.next()) |_se_102| { _ll_102.append(_zbr_rt._allocator, _se_102) catch @panic("OOM"); } break :blk092_102 _ll_102; }.items, 1), u_noargs);
+                    return self.callOn(u.span, no, _zbr_at(blk092_102: { var _ll_102: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_102 = _zbr_split(ust, "|"); while (_split_iter_102.next()) |_se_102| { _ll_102.append(_zbr_rt._allocator, _se_102) catch @panic("OOM"); } break :blk092_102 _ll_102; }.items, 1), u_noargs);
                 }
 // zbr:selfhost/TypeChecker.zbr:10066
                 return _zbr_ty_Expr{ .unary = blk_box_103: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "unary")) = _zbr_ty_ExprUnary.init(u.span, u.op, _bx0: { const _bv = no; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }, u.nid); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_103 _bp; } };
@@ -18676,7 +18677,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10071
                 if (std.mem.startsWith(u8, ist, "at|")) {
 // zbr:selfhost/TypeChecker.zbr:10072
-                    return self.callOn(ix.span, nobj, _zbr_at(blk092_104: { var _ll_104: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_104 = std.mem.splitSequence(u8, ist, "|"); while (_split_iter_104.next()) |_se_104| { _ll_104.append(_zbr_rt._allocator, _se_104) catch @panic("OOM"); } break :blk092_104 _ll_104; }.items, 1), _zbr_fn_cueIndexExprs(nidx));
+                    return self.callOn(ix.span, nobj, _zbr_at(blk092_104: { var _ll_104: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_104 = _zbr_split(ist, "|"); while (_split_iter_104.next()) |_se_104| { _ll_104.append(_zbr_rt._allocator, _se_104) catch @panic("OOM"); } break :blk092_104 _ll_104; }.items, 1), _zbr_fn_cueIndexExprs(nidx));
                 }
 // zbr:selfhost/TypeChecker.zbr:10073
                 return _zbr_ty_Expr{ .index = blk_box_105: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "index")) = _zbr_ty_ExprIndex.init(ix.span, _bx0: { const _bv = nobj; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }, _bx1: { const _bv = nidx; const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx1 _bp; }, ix.nid); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_105 _bp; } };
@@ -18696,7 +18697,7 @@ pub const _zbr_ty_CueLowerer = struct {
                         const rm_ptr = ncallee.member;
                         const rm = rm_ptr.*;
 // zbr:selfhost/TypeChecker.zbr:10080
-                        ncallee = _zbr_ty_Expr{ .member = blk_box_106: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "member")) = _zbr_ty_ExprMember.init(rm.span, _zbr_boxed(rm.object.*), _zbr_at(blk092_107: { var _ll_107: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_107 = std.mem.splitSequence(u8, cst, "|"); while (_split_iter_107.next()) |_se_107| { _ll_107.append(_zbr_rt._allocator, _se_107) catch @panic("OOM"); } break :blk092_107 _ll_107; }.items, 1)); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_106 _bp; } };
+                        ncallee = _zbr_ty_Expr{ .member = blk_box_106: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Expr, "member")) = _zbr_ty_ExprMember.init(rm.span, _zbr_boxed(rm.object.*), _zbr_at(blk092_107: { var _ll_107: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_107 = _zbr_split(cst, "|"); while (_split_iter_107.next()) |_se_107| { _ll_107.append(_zbr_rt._allocator, _se_107) catch @panic("OOM"); } break :blk092_107 _ll_107; }.items, 1)); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_106 _bp; } };
                     }
                 }
 // zbr:selfhost/TypeChecker.zbr:10081
@@ -18966,7 +18967,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10203
         var out = _zbr_new(_ZbrList(_zbr_ty_Stmt));
 // zbr:selfhost/TypeChecker.zbr:10204
-        const parts: _ZbrList([]const u8) = blk092_125: { var _ll_125: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_125 = std.mem.splitSequence(u8, enc, "|"); while (_split_iter_125.next()) |_se_125| { _ll_125.append(_zbr_rt._allocator, _se_125) catch @panic("OOM"); } break :blk092_125 _ll_125; };
+        const parts: _ZbrList([]const u8) = blk092_125: { var _ll_125: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_125 = _zbr_split(enc, "|"); while (_split_iter_125.next()) |_se_125| { _ll_125.append(_zbr_rt._allocator, _se_125) catch @panic("OOM"); } break :blk092_125 _ll_125; };
 // zbr:selfhost/TypeChecker.zbr:10205
         const at_m: []const u8 = _zbr_at(parts.items, 1);
 // zbr:selfhost/TypeChecker.zbr:10206
@@ -19148,7 +19149,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10283
                         sargs.append(_zbr_rt._allocator, self.lcExpr(rhs)) catch @panic("OOM");
 // zbr:selfhost/TypeChecker.zbr:10284
-                        return self.one(_zbr_ty_Stmt{ .expr = blk_box_133: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Stmt, "expr")) = self.callOn(sa.span, self.lcExpr(six.object.*), _zbr_at(blk092_134: { var _ll_134: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_134 = std.mem.splitSequence(u8, enc, "|"); while (_split_iter_134.next()) |_se_134| { _ll_134.append(_zbr_rt._allocator, _se_134) catch @panic("OOM"); } break :blk092_134 _ll_134; }.items, 1), sargs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_133 _bp; } });
+                        return self.one(_zbr_ty_Stmt{ .expr = blk_box_133: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Stmt, "expr")) = self.callOn(sa.span, self.lcExpr(six.object.*), _zbr_at(blk092_134: { var _ll_134: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_134 = _zbr_split(enc, "|"); while (_split_iter_134.next()) |_se_134| { _ll_134.append(_zbr_rt._allocator, _se_134) catch @panic("OOM"); } break :blk092_134 _ll_134; }.items, 1), sargs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_133 _bp; } });
                     }
                 }
 // zbr:selfhost/TypeChecker.zbr:10285
@@ -19158,7 +19159,7 @@ pub const _zbr_ty_CueLowerer = struct {
 // zbr:selfhost/TypeChecker.zbr:10287
                     aargs.append(_zbr_rt._allocator, self.lcExpr(rhs)) catch @panic("OOM");
 // zbr:selfhost/TypeChecker.zbr:10288
-                    return self.one(_zbr_ty_Stmt{ .expr = blk_box_135: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Stmt, "expr")) = self.callOn(sa.span, self.lcExpr(sa.target.*), _zbr_at(blk092_136: { var _ll_136: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_136 = std.mem.splitSequence(u8, enc, "|"); while (_split_iter_136.next()) |_se_136| { _ll_136.append(_zbr_rt._allocator, _se_136) catch @panic("OOM"); } break :blk092_136 _ll_136; }.items, 1), aargs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_135 _bp; } });
+                    return self.one(_zbr_ty_Stmt{ .expr = blk_box_135: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Stmt, "expr")) = self.callOn(sa.span, self.lcExpr(sa.target.*), _zbr_at(blk092_136: { var _ll_136: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _split_iter_136 = _zbr_split(enc, "|"); while (_split_iter_136.next()) |_se_136| { _ll_136.append(_zbr_rt._allocator, _se_136) catch @panic("OOM"); } break :blk092_136 _ll_136; }.items, 1), aargs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_135 _bp; } });
                 }
 // zbr:selfhost/TypeChecker.zbr:10289
                 const nsa = _zbr_ty_StmtAssign.init(sa.span, _bx0: { const _bv = self.lcExpr(sa.target.*); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx0 _bp; }, sa.op, _bx1: { const _bv = self.lcExpr(sa.value.*); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :_bx1 _bp; }, sa.nid, sa.orig_op);
@@ -24209,7 +24210,7 @@ pub fn _zbr_fn_checkGenericConstraints(ctx: *_zbr_ty_InferCtx, cls: []const u8, 
     const decl_params: _ZbrList([]const u8) = ctx.genericParamNames(cls);
 // zbr:selfhost/TypeChecker.zbr:12843
     {
-        var _it_entry = std.mem.splitSequence(u8, spec.?, "|");
+        var _it_entry = _zbr_split(spec.?, "|");
         while (_it_entry.next()) |entry| {
 // zbr:selfhost/TypeChecker.zbr:12844
             const eq: i64 = (if (std.mem.indexOf(u8, entry, "=")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
@@ -24287,7 +24288,7 @@ pub fn _zbr_fn_interfaceHasMethod(ctx: *_zbr_ty_InferCtx, iface: []const u8, met
     const parents: []const u8 = (ctx.module_types.class_interfaces.get(iface).?);
 // zbr:selfhost/TypeChecker.zbr:12879
     {
-        var _it_p = std.mem.splitSequence(u8, parents, "|");
+        var _it_p = _zbr_split(parents, "|");
         while (_it_p.next()) |p| {
 // zbr:selfhost/TypeChecker.zbr:12880
             if (_zbr_fn_interfaceHasMethod(ctx, _zbr_fn_ifaceKeyBase(p), method, (depth - 1))) {
@@ -26342,7 +26343,7 @@ pub fn _zbr_fn_opCueOfMangled(name: []const u8) []const u8 {
     }
 // zbr:selfhost/TypeChecker.zbr:13812
     {
-        var _it_c = std.mem.splitSequence(u8, "plus|minus|times|div|rem|negate|rplus|rminus|rtimes|rdiv|rrem|plusAssign|minusAssign|timesAssign|divAssign|remAssign|at|set", "|");
+        var _it_c = _zbr_split("plus|minus|times|div|rem|negate|rplus|rminus|rtimes|rdiv|rrem|plusAssign|minusAssign|timesAssign|divAssign|remAssign|at|set", "|");
         while (_it_c.next()) |c| {
 // zbr:selfhost/TypeChecker.zbr:13813
             if (std.mem.eql(u8, (std.ascii.allocLowerString(_zbr_rt._allocator, c) catch @panic("OOM")), low)) {
@@ -27068,7 +27069,7 @@ pub fn _zbr_fn_checkImplementsMembers(m: _zbr_ty_Module, file: []const u8, ctx: 
                 }
 // zbr:selfhost/TypeChecker.zbr:14109
                 {
-                    var _it_sk = std.mem.splitSequence(u8, _zbr_fn_implSuperKeys(ctx, ib), "|");
+                    var _it_sk = _zbr_split(_zbr_fn_implSuperKeys(ctx, ib), "|");
                     while (_it_sk.next()) |sk| {
 // zbr:selfhost/TypeChecker.zbr:14110
                         if (!std.mem.eql(u8, sk, "")) {
@@ -27154,14 +27155,14 @@ pub fn _zbr_fn_checkToStringChanges(m: _zbr_ty_Module, file: []const u8, ctx: *_
     @setRuntimeSafety(true);
 // zbr:selfhost/TypeChecker.zbr:14144
     {
-        var _it_tsl = std.mem.splitSequence(u8, _zbr_fn_toStringRefusals(m.decls, ctx.dep_types.dep_struct_recv, _zbr_fn_depNonAtomicNames(ctx)), "\n");
+        var _it_tsl = _zbr_split(_zbr_fn_toStringRefusals(m.decls, ctx.dep_types.dep_struct_recv, _zbr_fn_depNonAtomicNames(ctx)), "\n");
         while (_it_tsl.next()) |tsl| {
 // zbr:selfhost/TypeChecker.zbr:14145
             if (std.mem.eql(u8, tsl, "")) {
                 continue;
             }
 // zbr:selfhost/TypeChecker.zbr:14147
-            const tsp: _ZbrList([]const u8) = blk_sl_155: { var _ll_155: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _si_155 = std.mem.splitSequence(u8, tsl, "|"); while (_si_155.next()) |_se_155| { _ll_155.append(_zbr_rt._allocator, _se_155) catch @panic("OOM"); } break :blk_sl_155 _ll_155; };
+            const tsp: _ZbrList([]const u8) = blk_sl_155: { var _ll_155: _ZbrList([]const u8) = _zbr_new(_ZbrList([]const u8)); var _si_155 = _zbr_split(tsl, "|"); while (_si_155.next()) |_se_155| { _ll_155.append(_zbr_rt._allocator, _se_155) catch @panic("OOM"); } break :blk_sl_155 _ll_155; };
 // zbr:selfhost/TypeChecker.zbr:14148
             if (_zebra_lt(@as(i64, @intCast(tsp.items.len)), 4)) {
                 continue;
