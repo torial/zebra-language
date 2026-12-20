@@ -987,7 +987,11 @@ class ASTBuilder
                 var exprs = List(Expr)()
                 for pn2 in cond_list
                     exprs.add(.buildExpr(pn2)?)
-                return Stmt.contract(StmtContract(zspan(), ContractKind.postcond, exprs))
+                # GH-114: positioned like `require` (BUG-329), so a refusal can say where.
+                var ens_span: Span = zspan()
+                if exprs.len > 0
+                    ens_span = spanOf(exprs.at(0))
+                return Stmt.contract(StmtContract(ens_span, ContractKind.postcond, exprs))
 
             else
                 raise "buildStmt: unexpected PNode variant"

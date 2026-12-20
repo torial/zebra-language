@@ -1,0 +1,10 @@
+# GH-114: a `require` / `ensure` is taken from the top of a def's body only. One
+# inside a block was dropped without a word: run(7) printed 7.
+def run(n: int): int
+    if n > 0
+        require
+            n != 7
+    return n
+
+def main()
+    print(run(7))

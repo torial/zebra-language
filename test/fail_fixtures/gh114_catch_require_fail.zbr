@@ -1,0 +1,13 @@
+# GH-114: a def with a def-level `catch` clause checked none of its contract.
+# run(7) breaks the `require`; it printed 207 and exited 0.
+def run(n: int): int
+    require
+        n != 7
+    if n == 3
+        raise "three"
+    return n + 200
+catch |e|
+    return 500
+
+def main()
+    print(run(7))

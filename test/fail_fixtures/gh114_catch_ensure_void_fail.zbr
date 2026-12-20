@@ -1,0 +1,18 @@
+# GH-114: a def returning nothing, whose body raises and whose clause handles it,
+# returns normally, so its `ensure` applies. hits is 1, which breaks `hits > 5`.
+var hits = 0
+
+def fails(): int throws
+    raise "boom"
+
+def bump()
+    ensure
+        hits > 5
+    var x = fails()?
+    hits += x
+catch |e|
+    hits += 1
+
+def main()
+    bump()
+    print(hits)

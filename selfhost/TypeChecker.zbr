@@ -11,7 +11,7 @@
 #
 # Roadmap: see selfhost/TYPECHECKER_ROADMAP.md.
 
-use Ast exposing Span, ExprStringInterp, ExprUnary, ExprSlice, ExprIsNil, ExprTypeCheck, ExceptField, ExprOptChain, DictEntry, StmtAllocate, StmtCopyOut, Modifiers, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
+use Ast exposing Span, ExprStringInterp, ExprUnary, ExprSlice, ExprIsNil, ExprTypeCheck, ExceptField, ExprOptChain, DictEntry, StmtAllocate, StmtCopyOut, Modifiers, ExprIntLit, StmtYield, StringPart, ExprZigLit, Module, Decl, DeclClass, DeclStruct, DeclVar, DeclMethod, DeclInit, DeclUnion, UnionVariant, Param, TypeRef, NamedTypeRef, GenericTypeRef, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprIndex, ExprTry, ExprToNonNil, ExprOrelse, ExprCatch, ExprExcept, IntBase, ExprIf, ExprCast, Arg, BinaryOp, UnaryOp, Stmt, StmtIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, StmtReturn, StmtAssert, StmtAssign, StmtWith, StmtIn, StmtRaise, StmtTryCatch, StmtDestruct, StmtPrint, StmtContract, ContractKind, BranchOn, ElseIf, CatchClause, AssignOp, ExprOld, ExprLambda, LambdaBody
 use Parser exposing isOpCueName
 use AstWalk exposing isComptimeModuleInit, structRecvTable, toStringRefusals, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter
 
@@ -11781,6 +11781,15 @@ def noteCtorArgs(e: Expr, file: str, line: int, ctx: InferCtx)
 # stmt-walker: exhaustive
 def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
     noteContainerCopies(s, file, ctx)
+    # GH-114: a def's `require` / `ensure` clauses are taken from the TOP LEVEL of its body
+    # (AstBuilder.buildMethod / buildInit), so one that reaches a statement walk is inside a
+    # block -- an `if`, a loop, a lambda -- where nothing would ever check it. It was dropped
+    # silently (CodeGen's arm was a no-op).
+    if s is Stmt.contract as c_ct
+        var c_kw = "require"
+        if c_ct.kind == ContractKind.postcond
+            c_kw = "ensure"
+        ctx.addErr(file, c_ct.span.line, c_ct.span.col, "`" + c_kw + "` is checked only at the top level of a def's body; inside a block it would never run -- move it to the top of the def, or write `assert` for a check at this point")
     if s is Stmt.destruct as c_ds
         bindDestructNames(c_ds, ctx)                        # BUG-583: rebind, as a `var` does
     if true

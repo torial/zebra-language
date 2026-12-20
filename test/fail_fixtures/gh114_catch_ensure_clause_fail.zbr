@@ -1,0 +1,14 @@
+# GH-114: the `ensure` on a return from the def-level `catch` CLAUSE.
+# The body raises, the clause returns -1, which breaks `result > 0`; it printed -1.
+def fails(): int throws
+    raise "boom"
+
+def run(): int
+    ensure
+        result > 0
+    return fails()?
+catch |e|
+    return -1
+
+def main()
+    print(run())

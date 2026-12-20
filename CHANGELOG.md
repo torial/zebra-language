@@ -23,6 +23,16 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-114: a def with a def-level `catch` clause checks its `require` and `ensure`.** The
+  clauses were wrapped into the try with the body, where nothing looked for them, so such a
+  def checked none of its contract on any exit: `run(7)` against `require n != 7` returned
+  normally. They now stay at the top of the def, and `ensure` applies to a return from the
+  clause as well as from the body (a caller cannot tell the two apart). A `require` or
+  `ensure` anywhere else inside a def -- an `if`, a loop -- was dropped the same way; it is
+  now refused, naming the line, with the fix (move it to the top, or write `assert`). No
+  file among 3,540 in this repo, zebra-ide and the GameEngine was refused by it. On the V
+  route, which does not yet check contracts at all (its contract support is still open), such a def was refused and is
+  now emitted like any other def with a contract.
 - **GH-112: `Json.parse` no longer scans its whole input before parsing.** The 256-level
   depth limit (BUG-734) was checked by a pass over every byte of the text, which made
   json-serde 9-16% slower in 0.9.1 than 0.9.0 (measured on CI, interleaved runs). The parser

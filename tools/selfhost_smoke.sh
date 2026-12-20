@@ -3644,6 +3644,16 @@ smoke_tc_fail test/fail_fixtures/bug758_index_unknown_fail.zbr 'bug758_index_unk
 smoke_run_fail test/fail_fixtures/assert_msg_location_fail.zbr "assert failed at test/fail_fixtures/assert_msg_location_fail.zbr:4: x must be positive"
 smoke_run_fail test/fail_fixtures/require_location_fail.zbr "require failed at test/fail_fixtures/require_location_fail.zbr:4: in 'half'"
 smoke_run_fail test/fail_fixtures/raise_location_fail.zbr "Error at test/fail_fixtures/raise_location_fail.zbr:4: went wrong"
+# GH-114: a def with a def-level `catch` checks its contract on every exit, and a
+# contract clause inside a block is refused rather than dropped.
+smoke_run_fail test/fail_fixtures/gh114_catch_require_fail.zbr "require failed at test/fail_fixtures/gh114_catch_require_fail.zbr:5: in 'run'"
+smoke_run_fail test/fail_fixtures/gh114_catch_ensure_body_fail.zbr "ensure failed at test/fail_fixtures/gh114_catch_ensure_body_fail.zbr:7: in 'run'"
+smoke_run_fail test/fail_fixtures/gh114_catch_ensure_clause_fail.zbr "ensure failed at test/fail_fixtures/gh114_catch_ensure_clause_fail.zbr:8: in 'run'"
+smoke_run_fail test/fail_fixtures/gh114_catch_ensure_void_fail.zbr "ensure failed at test/fail_fixtures/gh114_catch_ensure_void_fail.zbr:10: in 'bump'"
+smoke_tc_fail test/fail_fixtures/gh114_contract_in_block_fail.zbr "gh114_contract_in_block_fail.zbr:6:13: error: \`require\` is checked only at the top level of a def's body"
+smoke_run test/gh114_catch_contract_test.zbr "body 105"
+smoke_run test/gh114_catch_contract_test.zbr "clause 1"
+smoke_run test/gh114_catch_contract_test.zbr "gh114: OK"
 # BUG-502: a module is generated with the classes it can NAME, not every class compiled before it
 smoke_run test/bug502_scope_test.zbr "bug502: 42 7"
 smoke_run test/bug548_module_const_list_test.zbr "bug548: 0.25 0.5 y 2 42"

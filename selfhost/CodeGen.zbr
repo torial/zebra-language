@@ -9624,7 +9624,9 @@ struct Generator
             on Stmt.continue_
                 line("continue;")
             on Stmt.contract
-                pass  # partitioned out in buildMethod; no-op if residual
+                # GH-114: the checker refuses a contract clause anywhere but the top of a def,
+                # where buildMethod takes it; reaching here means that refusal was skipped.
+                line("@compileError(\"internal: a contract clause reached codegen (GH-114)\");")
             on Stmt.yield_ as yl
                 # Only reachable inside genGeneratorFn's lowering, which handles yield
                 # itself; the checker refuses `yield` outside a generator.

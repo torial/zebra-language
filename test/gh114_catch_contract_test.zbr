@@ -1,0 +1,20 @@
+# GH-114, the control: a def with a def-level `catch` whose contract HOLDS runs as
+# before, on a return from the body and on one from the clause.
+def fails(n: int): int throws
+    if n < 0
+        raise "negative"
+    return n
+
+def run(n: int): int
+    require
+        n != 7
+    ensure
+        result > 0
+    return fails(n)? + 100
+catch |e|
+    return 1
+
+def main()
+    print("body ${run(5)}")
+    print("clause ${run(-2)}")
+    print("gh114: OK")

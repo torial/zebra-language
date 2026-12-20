@@ -1,0 +1,15 @@
+# GH-114: the `ensure` of a def with a def-level `catch`, on a return from the BODY.
+# run(5) returns 5, which breaks `result > 100`; it printed 5 and exited 0.
+def run(n: int): int
+    require
+        n != 7
+    ensure
+        result > 100
+    if n == 3
+        raise "three"
+    return n
+catch |e|
+    return -1
+
+def main()
+    print(run(5))

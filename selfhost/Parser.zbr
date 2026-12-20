@@ -2433,8 +2433,21 @@ class Parser
                     raise .errorAt("the catch binding goes between pipes: `catch |" + .peek().text + "|`")
                 .skipEol()
                 var catch_stmts = .parseBlock()?
+                # GH-114: the def's `require` / `ensure` clauses stay OUTSIDE the try it is
+                # wrapped in. AstBuilder takes the contract clauses from the def's top-level
+                # statements only, so wrapped with the body they were never found, and CodeGen
+                # dropped them: a def with a def-level catch checked none of its contract.
                 var wrapped = List(PNode)()
-                wrapped.add(PNode.stmt_try_catch(PTryCatch(stmts, catch_binding, catch_stmts, line, col, kw_line, kw_col)))
+                var guarded = List(PNode)()
+                for bpn in stmts
+                    branch bpn
+                        on PNode.stmt_require
+                            wrapped.add(bpn)
+                        on PNode.stmt_ensure
+                            wrapped.add(bpn)
+                        else
+                            guarded.add(bpn)
+                wrapped.add(PNode.stmt_try_catch(PTryCatch(guarded, catch_binding, catch_stmts, line, col, kw_line, kw_col)))
                 stmts = wrapped
         # BUG-270: `int` / `uint` are AMBIGUOUS across a C boundary, so refuse them in an
         # extern signature rather than guessing.
