@@ -42,9 +42,12 @@
 #
 # BUILDING vs CALLING: each case builds its arguments first, between `@edgegen k` and
 #   `@edgegen-call k`. A `require` that fails there (an init refusing a value) is the input
-#   being refused: counted as "refused while building arguments", never reported. Any other
-#   failure there is reported, prefixed "while building the arguments", since the bug is in
-#   the init rather than the function.
+#   being refused: counted as "refused while building arguments", never reported. So is an
+#   `invariant` failing there: the type has declared that value does not exist (a struct
+#   literal with lo > hi), and it is counted on its own, "refused by an invariant while
+#   building" -- for a class that also says its init accepted a value it cannot hold, i.e.
+#   lacks a matching `require`. Any other failure there is reported, prefixed "while building
+#   the arguments", since the bug is in the init rather than the function.
 #
 # SEVERAL FILES share one control run; a file that cannot be checked is named and skipped,
 #   and the run then exits 2, so a sweep cannot read "unchecked" as "clean".
@@ -900,6 +903,8 @@ def classify(fn: str, tail: str, rc: int, timedOut: bool, inCall: bool): Verdict
         return v
     if v.kind == "reject" or v.kind == "require-by-caller"
         return Verdict("build-reject", v.msg)
+    if v.kind == "invariant"
+        return Verdict("build-invariant", v.msg)
     return Verdict(v.kind, "while building the arguments: " + v.msg)
 
 class Outcome
@@ -1005,6 +1010,7 @@ class Report
     var helpers: List(str) = List(str)()
     var rejects: HashMap(str, int) = HashMap(str, int)()
     var buildRejects: HashMap(str, int) = HashMap(str, int)()
+    var buildInvariants: HashMap(str, int) = HashMap(str, int)()   # the type's invariant refused a built argument
     var findings: HashMap(str, Finding) = HashMap(str, Finding)()
 
     def rejectTotal(): int
@@ -1016,6 +1022,12 @@ class Report
     def buildRejectTotal(): int
         var t = 0
         for v in .buildRejects.values()
+            t = t + v
+        return t
+
+    def buildInvariantTotal(): int
+        var t = 0
+        for v in .buildInvariants.values()
             t = t + v
         return t
 
@@ -1142,6 +1154,12 @@ class Tool
                     hb = hbv
                 rep.buildRejects.set(c.fn, hb + 1)
                 continue
+            if o.kind == "build-invariant"
+                var hi = 0
+                if rep.buildInvariants.get(c.fn) as hiv
+                    hi = hiv
+                rep.buildInvariants.set(c.fn, hi + 1)
+                continue
             if o.kind == "harness"
                 rep.refused = o.msg
                 return rep
@@ -1154,7 +1172,7 @@ class Tool
 
 def printReport(rep: Report)
     var nf = rep.findings.len
-    print("edgegen: ${baseOf(rep.target)}: ${rep.sc.eligible.len} function(s), ${rep.cases} case(s), ${rep.rejectTotal()} refused by their own require, ${rep.buildRejectTotal()} refused while building arguments, ${nf} finding(s), ${rep.hangRetries} timeout(s) re-run")
+    print("edgegen: ${baseOf(rep.target)}: ${rep.sc.eligible.len} function(s), ${rep.cases} case(s), ${rep.rejectTotal()} refused by their own require, ${rep.buildRejectTotal()} refused while building arguments, ${rep.buildInvariantTotal()} refused by an invariant while building, ${nf} finding(s), ${rep.hangRetries} timeout(s) re-run")
     for f in rep.sortedFindings()
         var more = if(f.count > 1, "   [${f.count} inputs]", "")
         print("  ${f.kind.upper().padRight(18, " ")} ${f.shown}  -> ${f.msg}${more}")
@@ -1241,6 +1259,12 @@ def selftest(tool: Tool, fixture: str, timeout: float): Report
         bad.add("nextUp: no input was refused by its own require; the reject path is unseen")
     if rep.buildRejectTotal() == 0
         bad.add("Counter: no receiver was refused by its init's require; the build-reject path is unseen")
+    var spanRefused = 0
+    for nm in ["Span.isEmpty", "spanLo"]
+        if rep.buildInvariants.get(nm) as si
+            spanRefused = spanRefused + si
+    if spanRefused == 0
+        bad.add("Span: no argument was refused by its invariant while building; the build-invariant path is unseen")
     if bad.len > 0
         print("edgegen: CONTROL FAILED -- the tool cannot be trusted on this tree:")
         for b in bad

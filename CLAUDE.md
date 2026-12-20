@@ -1926,7 +1926,12 @@ bash tools/edgegen.sh FILE.zbr... [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR -
                                 #   by the target. The target's OWN `require` refusing an input
                                 #   is counted, never reported, and so is an init's `require`
                                 #   refusing while the ARGUMENTS are built (before the case's
-                                #   `@edgegen-call k` marker); any other failure there is
+                                #   `@edgegen-call k` marker), and since 2026-12-20 a type's
+                                #   `invariant` refusing a value built there (an AABB with
+                                #   min > max), counted on its own line -- for a class, the init
+                                #   lacks a matching `require`; the control's `Span` pins it,
+                                #   and its `flipped` (an invariant broken INSIDE the call) stays
+                                #   a finding. Any other failure there is
                                 #   reported "while building the arguments". Several files share
                                 #   one control; an unchecked one makes the run exit 2. `--tests` writes each finding as
                                 #   a `zebra test` case. Refuses a file naming File/Dir/sockets/

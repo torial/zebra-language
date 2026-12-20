@@ -153,6 +153,28 @@ class Tripled
 def tripledK(t: Tripled): int
     return t.k
 
+# A struct whose invariant refuses some field values: a Span built with lo > hi is the
+# INPUT being refused (counted as "refused by an invariant while building"), so isEmpty and
+# spanLo are clean; flipped breaks the invariant itself, inside the call, and stays a finding.
+struct Span
+    var lo: int
+    var hi: int
+
+    invariant
+        .lo <= .hi
+
+    # edgegen: expect clean
+    def isEmpty(): bool
+        return .lo == .hi
+
+    # edgegen: expect invariant
+    def flipped(): Span
+        return Span(lo: .hi, hi: .lo)
+
+# edgegen: expect clean
+def spanLo(s: Span): int
+    return s.lo
+
 class Maths
     # edgegen: expect trap "integer overflow"
     static def sq(n: int): int
