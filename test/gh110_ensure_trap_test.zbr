@@ -1,0 +1,15 @@
+class Account
+    var balance: int = 0
+
+    def deposit(amount: int): int
+        ensure
+            balance == old balance + amount
+            result == balance
+        .balance = .balance + amount + 1
+        return .balance
+
+def main()
+    print("before")
+    var a = Account()
+    print(a.deposit(5))
+    print("not reached")

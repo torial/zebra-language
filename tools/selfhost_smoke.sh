@@ -1715,6 +1715,17 @@ smoke_run test/v_timer_resolution_test.zbr "v_timer_resolution: OK"
 # GH-113: the sig-typed field fixture on the Zig route, whole output (tools/v_check.sh runs it
 # through --target v and diffs the two; this is the Zig half on its own).
 smoke_golden test/v_fn_field_test.zbr
+# GH-110: the contract fixtures on the Zig route (tools/v_check.sh runs each through --target v
+# and compares: the outputs of the one where every contract holds, the words of the six that
+# breach one). The interface-clause program is refused on the V route and runs here.
+smoke_golden test/v_contracts_test.zbr
+smoke_run_fail test/gh110_require_trap_test.zbr "require failed at test/gh110_require_trap_test.zbr:3: in 'clamp'"
+smoke_run_fail test/gh110_ensure_trap_test.zbr "ensure failed at test/gh110_ensure_trap_test.zbr:6: in 'deposit'"
+smoke_run_fail test/gh110_invariant_trap_test.zbr "invariant failed at test/gh110_invariant_trap_test.zbr:5: in 'Account'"
+smoke_run_fail test/gh110_ensure_void_trap_test.zbr "ensure failed at test/gh110_ensure_void_trap_test.zbr:5: in 'bump'"
+smoke_run_fail test/gh110_init_trap_test.zbr "invariant failed at test/gh110_init_trap_test.zbr:6: in 'Span2'"
+smoke_run_fail test/gh110_catch_trap_test.zbr "ensure failed at test/gh110_catch_trap_test.zbr:8: in 'guarded'"
+smoke_run test/gh110_iface_clause_refused.zbr "4.0"
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 # `struct S implements I`: the three programs v-check's struct-implements row compares the V
 # route against (the probe's V-reachable subset, the attacker, the types attacker).

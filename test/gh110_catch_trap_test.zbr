@@ -1,0 +1,17 @@
+def risky(n: int): int throws
+    if n > 5
+        raise "big"
+    return n
+
+def guarded(n: int): int
+    ensure
+        result > 0
+    return risky(n)?
+catch |e|
+    return 0
+
+def main()
+    print(guarded(3))
+    print("before")
+    print(guarded(9))
+    print("not reached")

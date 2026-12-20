@@ -1,0 +1,16 @@
+struct Span2
+    var lo: int
+    var hi: int
+
+    invariant
+        lo <= hi
+
+    cue init(lo: int, hi: int)
+        .lo = lo
+        .hi = hi
+
+def main()
+    print("before")
+    var s = Span2(9, 2)
+    print(s.hi - s.lo)
+    print("not reached")

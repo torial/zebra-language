@@ -1,0 +1,11 @@
+var tally: int = 0
+
+def bump(by: int)
+    ensure
+        tally == old tally + by
+    tally = tally + by + 1
+
+def main()
+    print("before")
+    bump(2)
+    print("not reached")

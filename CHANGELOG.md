@@ -125,6 +125,28 @@ confirmed via `tools/bootstrap_check.sh`.
   `test/fail_fixtures/init_param_type_line_fail.zbr`.
 - **A namespace's functions and vars appear in the editor's outline**, nested under it;
   documentSymbol listed the namespace with no children.
+- **GH-110 (V route): `require`, `ensure` and `invariant` are checked.** `--target v`
+  dropped every clause and reported "nothing refused", so a program a breached contract
+  stops on the Zig route ran on. The checks are emitted now: `require` as the def is
+  entered; `ensure` after every exit that is not an error, with `result` the value
+  returned and `old x` a snapshot taken at entry (a def with `ensure` clauses is emitted as
+  its body, `zr_b_<name>`, and a wrapper under its own name that calls the body and checks:
+  the body's `return` is typed by V as before, and a clause reads only what it was declared
+  against); the invariant as a method called when a constructor returns and deferred in
+  every public instance method. A failure stops the
+  program with the Zig route's words (`ensure failed at f.zbr:6: in 'deposit'`), and
+  `--turbo` strips the checks on this route too (the flag did not reach the V emitter).
+  A clause where the route writes no check (an interface's method, a def without a body) is
+  refused by name with nothing written: the emitter counts the clauses declared against the
+  clauses a body took. Fixtures `test/v_contracts_test.zbr` (every contract holds, outputs
+  compared), six `test/gh110_*_trap_test.zbr` (each stops on both routes with the same
+  words, and runs to its end under `--turbo`), `test/gh110_iface_clause_refused.zbr`; the
+  gh110 rows of `tools/v_check.sh`. GH-114's two cases hold here as on the Zig route: the
+  invariant is checked in a constructor nobody wrote, and a def with a def-level `catch`
+  checks its clauses whether its body returns or its catch clause does. A bare `return` in
+  a struct's `cue init` is `return self` on this route now (it was `return`, which V
+  refuses). Four programs GH-116 lists fail inside zig on the Zig route and run as the
+  contract reads on this one.
 
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 

@@ -1,0 +1,237 @@
+# GH-110: require / ensure / invariant on both routes. Every contract here HOLDS; the
+# programs whose contract fails are the gh110_*_trap_test.zbr beside this one.
+
+def clamp(x: int, lo: int, hi: int): int
+    require
+        lo <= hi
+    ensure
+        result >= lo
+        result <= hi
+    if x < lo
+        return lo
+    if x > hi
+        return hi
+    return x
+
+def half(x: float): float
+    ensure
+        result * 2.0 == x
+    return x / 2.0
+
+def firstOver(xs: List(int), floor: int): int?
+    require
+        floor >= 0
+    ensure
+        result == nil or result! > floor
+    for x in xs
+        if x > floor
+            return x
+    return nil
+
+def parsePositive(s: str): int throws
+    ensure
+        result > 0
+    var n = s.toInt()
+    if n <= 0
+        raise "not positive: ${s}"
+    return n
+
+var tally: int = 0
+
+def bump(by: int)
+    require
+        by > 0
+    ensure
+        tally == old tally + by
+    tally = tally + by
+
+def bumpTwice(by: int)
+    ensure
+        tally == old tally + 2 * by
+    if by == 0
+        return
+    bump(by)
+    bump(by)
+
+class Account
+    var balance: int = 0
+    var moves: int = 0
+
+    invariant
+        balance >= 0
+        moves >= 0
+
+    cue init(opening: int)
+        require
+            opening >= 0
+        ensure
+            balance == opening
+        .balance = opening
+
+    def deposit(amount: int): int
+        require
+            amount > 0
+        ensure
+            balance == old balance + amount
+            result == balance
+        .balance = .balance + amount
+        .moves = .moves + 1
+        return .balance
+
+    def withdraw(amount: int)
+        require
+            amount <= balance
+        ensure
+            balance == old balance - amount
+        .dip(amount)
+        .balance = .balance + amount - amount
+        .moves = .moves + 1
+
+    # a private helper may leave the invariant broken for a moment: nothing checks it here
+    private def dip(amount: int)
+        .balance = .balance - amount - 1000
+        .balance = .balance + 1000
+
+    static def opened(n: int): Account
+        require
+            n >= 0
+        ensure
+            result.balance == n
+        return Account(n)
+
+class Counter
+    var n: int = 0
+
+    invariant
+        n >= 0
+
+    def up()
+        .n = .n + 1
+
+struct Span2
+    var lo: int
+    var hi: int
+
+    invariant
+        lo <= hi
+
+    def width(): int
+        ensure
+            result >= 0
+        return .hi - .lo
+
+# a def-level catch round contracted defs (a def that has BOTH a catch clause and clauses
+# of its own waits for GH-114: the Zig route drops them, the V route refuses them by name)
+def safeParse(s: str): int
+    return parsePositive(s)?
+catch |e|
+    return 0
+
+var caught: int = 0
+
+def tryBump(s: str)
+    var n = parsePositive(s)?
+    bump(n)
+catch |e|
+    caught = caught + 1
+
+# three return shapes a binding of the value would get wrong on the V route (the review of
+# the first cut): the object itself, an optional held in a name, a tuple with a literal
+class Node
+    var v: int = 0
+
+    def setV(n: int): Node
+        ensure
+            result.v == n
+        .v = n
+        return this
+
+def passOpt(b: Node?): Node?
+    ensure
+        result == b
+    return b
+
+def pair(n: int): (int, str)
+    ensure
+        result.0 >= 0
+    if n > 0
+        return (n, "a")
+    return (0, "b")
+
+# a def with a def-level catch and clauses of its own (GH-114): the clauses are checked
+# whether the body returns or its catch clause does
+var calls: int = 0
+
+def mayFail(n: int): int throws
+    if n > 5
+        raise "big"
+    return n
+
+def guardedC(n: int): int
+    require
+        n >= 0
+    ensure
+        result >= 0
+        calls == old calls + 1
+    calls = calls + 1
+    return mayFail(n)?
+catch |e|
+    return 0
+
+class Tank
+    var level: int = 0
+    invariant
+        .level >= 0
+
+    def fill(n: int): int
+        require
+            n > 0
+        ensure
+            result == old .level + n
+        .level = .level + mayFail(n)?
+        return .level
+    catch |e|
+        .level = .level + n
+        return .level
+
+def main()
+    print(clamp(5, 0, 3))
+    print(clamp(-5, 0, 3))
+    print(clamp(2, 0, 3))
+    print(half(5.0))
+    var xs = [1, 5, 9]
+    var f = firstOver(xs, 4)
+    if f as fv
+        print("first over 4: ${fv}")
+    print(firstOver(xs, 40) == nil)
+    print(parsePositive("12")?)
+    print(safeParse("7"))
+    print(safeParse("-7"))
+    tryBump("3")
+    tryBump("-3")
+    print("${tally} ${caught}")
+    bump(3)
+    bumpTwice(2)
+    bumpTwice(0)
+    print(tally)
+    var a = Account(10)
+    print(a.deposit(5))
+    a.withdraw(15)
+    print("${a.balance} ${a.moves}")
+    print(Account.opened(4).balance)
+    var c = Counter()
+    c.up()
+    print(c.n)
+    var s = Span2(2, 9)
+    print(s.width())
+    var node = Node()
+    var same = node.setV(3)
+    same.v = 9
+    print(node.v)
+    print(passOpt(nil) == nil)
+    print(passOpt(node)!.v)
+    var pr = pair(4)
+    print("${pr.0} ${pr.1} ${pair(-1).1}")
+    var tank = Tank()
+    print("${guardedC(3)} ${guardedC(9)} ${tank.fill(2)} ${tank.fill(8)} ${calls}")
+    print("v_contracts: OK")

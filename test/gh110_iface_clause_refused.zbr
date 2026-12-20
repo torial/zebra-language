@@ -1,0 +1,13 @@
+interface Shape
+    def area(): float
+        ensure
+            result >= 0.0
+
+class Sq implements Shape
+    var s: float = 2.0
+    def area(): float
+        return .s * .s
+
+def main()
+    var q: Shape = Sq()
+    print(q.area())

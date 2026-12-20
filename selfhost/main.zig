@@ -3448,7 +3448,7 @@ pub fn _zbr_fn_vCheckModules(modules: _ZbrList(_zbr_ty_Module), module_path: []c
 }
 
 // zbr:selfhost/main.zbr:1971
-pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, gui_backend: []const u8, also: []const u8, strict_check: bool, warn_ne: bool, werror: bool, output_dir: []const u8, partial: bool, shared: bool) void {
+pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, gui_backend: []const u8, also: []const u8, strict_check: bool, warn_ne: bool, werror: bool, output_dir: []const u8, partial: bool, shared: bool, strip_contracts: bool) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/main.zbr:1971
     {
@@ -3535,7 +3535,7 @@ pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, g
                     }
                 }
 // zbr:selfhost/main.zbr:2018
-                var res: *_zbr_ty_VResult = _zbr_fn_generateV(modules, (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, rt_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error")), gui_section);
+                var res: *_zbr_ty_VResult = _zbr_fn_generateV(modules, (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, rt_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error")), gui_section, strip_contracts);
 // zbr:selfhost/main.zbr:2019
                 if ((_zebra_gt(@as(i64, @intCast(res.plugins.items.len)), 0) and (!gc_on))) {
 // zbr:selfhost/main.zbr:2023
@@ -10214,7 +10214,7 @@ pub fn main(_zinit: std.process.Init) void {
 // zbr:selfhost/main.zbr:5769
             if (mode_v) {
 // zbr:selfhost/main.zbr:5770
-                _zbr_fn_vTarget(path, (!args.contains("--no-gc")), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared);
+                _zbr_fn_vTarget(path, (!args.contains("--no-gc")), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo);
 // zbr:selfhost/main.zbr:5771
                 _zbr_exit(@as(i64, 0));
             }

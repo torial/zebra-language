@@ -19,8 +19,8 @@
 # a class is a struct with `mut:` fields, `cue init` is `fn new_<name>()
 # &Name`, a method is `fn (mut self Name) m()`.
 
-use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable
-use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName
+use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes
+use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts
 use CgHelpers exposing StrSet
 use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
@@ -336,6 +336,24 @@ class VGen
     var mut_structs: List(str)        # the structs whose methods are all `mut self` (a pass before emission)
     var in_cond: bool                 # emitting a loop's condition: no line may be hoisted before it
     var in_ctor: bool                 # emitting a constructor's body: a bare return is `return self`
+    # contracts (GH-110): a def's clauses are handed to the next body (setContracts), taken as
+    # the body opens (contractOpen), and its ensure clauses are checked at each of its exits
+    var strip_contracts: bool         # --turbo: no require / ensure / invariant is emitted
+    var ctr_require: List(Expr)       # the next body's require clauses
+    var ctr_ensure: List(Expr)        # the next body's ensure clauses
+    var ctr_context: str              # the name a failure says (`in 'clamp'`, `in 'init'`)
+    var ctr_inv_defer: bool           # the next body is a public instance method of a type with invariants
+    var ctr_inv_exit: bool            # the next body is a constructor of one: checked at its exits
+    var fn_ensure: List(Expr)         # the body being emitted: its ensure clauses
+    var fn_context: str
+    var fn_inv_exit: bool
+    var ctr_wrap_call: str            # the next body is an ensure wrapper: the call of the def's own body
+    var fn_wrap_call: str
+    var ctr_result: str               # while an ensure clause is rendered: what `result` reads ("" outside one)
+    var ctr_old: bool                 # while an ensure clause is rendered: `old x` reads its snapshot
+    var owner_invs: List(Expr)        # the enclosing class's or struct's invariants
+    var ctr_declared: int             # the clauses the modules declare, counted before anything is emitted
+    var ctr_emitted: int              # the clauses a body or an invariant check took
     var iface_target: bool            # rendering a value for an interface-typed place: a narrowed read is V's own unwrap there
     var narrowed_or_used: bool        # the last narrowed read was rendered in the `or` form (coerced binds it before an interface)
     var current_exposed: HashMap(str, str)   # a name the module's `use ... exposing` lines name -> the stem that exposes it
@@ -478,6 +496,22 @@ class VGen
         .mut_structs = List(str)()
         .in_cond = false
         .in_ctor = false
+        .strip_contracts = false
+        .ctr_require = List(Expr)()
+        .ctr_ensure = List(Expr)()
+        .ctr_context = ""
+        .ctr_inv_defer = false
+        .ctr_inv_exit = false
+        .fn_ensure = List(Expr)()
+        .fn_context = ""
+        .fn_inv_exit = false
+        .ctr_wrap_call = ""
+        .fn_wrap_call = ""
+        .ctr_result = ""
+        .ctr_old = false
+        .owner_invs = List(Expr)()
+        .ctr_declared = 0
+        .ctr_emitted = 0
         .iface_target = false
         .narrowed_or_used = false
         .current_exposed = HashMap(str, str)()
@@ -1086,7 +1120,9 @@ class VGen
         .capturing = true
         .captured = List(str)()
         .noteCells(stmts)   # BUG-841: before any of the body is written
+        .contractOpen()
         .genStmts(stmts)
+        .contractClose(stmts, .in_ctor)
         .capturing = false
         if .refused.count() > mark
             var reasons: str = ""
@@ -4043,6 +4079,14 @@ class VGen
         var head = "fn " + fname + "(" + .genParams(m.params) + ")"
         if ret != ""
             head = head + " " + .retSpelling(ret)
+        var wrapped: bool = .wrapsEnsure(m)
+        if wrapped
+            if m.name == "main"
+                .refuse("an ensure clause on main", m.span)
+            .genEnsureWrapper(head, "zr_b_" + fname, "", m, false)
+            head = "fn zr_b_" + fname + "(" + .genParams(m.params) + ")"
+            if ret != ""
+                head = head + " " + .retSpelling(ret)
         .line(head + " {")
         .depth = .depth + 1
         if m.name == "main" and .has_globals
@@ -4056,6 +4100,8 @@ class VGen
         .loop_region_base = 0
         .in_method = false
         .resetLocals(m.params)
+        if not wrapped
+            .setContracts(m.require_, m.ensure_, m.name, false, false)
         if m.stmts as body
             .genBody(body, vSafe(m.name))
         .depth = .depth - 1
@@ -4089,6 +4135,8 @@ class VGen
         .field_types = .fieldTypes(c.members)
         .current_methods = methodNames(c.members, false)
         .current_statics = methodNames(c.members, true)
+        .owner_invs = c.invariants
+        .genInvariantCheck(c.name, "mut self " + c.name)
         var had_init: bool = false
         for mem in c.members
             branch mem
@@ -4107,10 +4155,17 @@ class VGen
         if not had_init
             .line("fn " + ctorName(c.name) + "() &" + c.name + " {")
             .depth = .depth + 1
-            .line("return " + .structLit(c.name, c.members))
+            if .owner_invs.count() > 0 and not .strip_contracts
+                # the invariant holds of a fresh object too (GH-114: after any constructor)
+                .line("mut self := " + .structLit(c.name, c.members))
+                .line("self.zr_check_invariant()")
+                .line("return self")
+            else
+                .line("return " + .structLit(c.name, c.members))
             .depth = .depth - 1
             .line("}")
             .line("")
+        .owner_invs = List(Expr)()
         .current_class = ""
         .current_methods = List(str)()
         .current_statics = List(str)()
@@ -4204,6 +4259,11 @@ class VGen
         # a method that calls a mutating one needs the receiver mutable too,
         # and V refuses a mutation through an immutable receiver
         .struct_mut = .isMutStruct(st.name)
+        .owner_invs = st.invariants
+        var inv_recv: str = "self " + st.name
+        if .struct_mut
+            inv_recv = "mut self " + st.name
+        .genInvariantCheck(st.name, inv_recv)
         var had_init: bool = false
         for mem in st.members
             branch mem
@@ -4213,9 +4273,22 @@ class VGen
                     .depth = .depth + 1
                     .resetLocals(ini.params)
                     .line("mut self := " + .structLit(st.name, st.members, heap))
+                    .current_ret = ""
+                    if ini.ensure_.count() > 0 and not .strip_contracts
+                        .genCtorSplit(ini, st.name)
+                        continue
+                    .setContracts(ini.require_, ini.ensure_, "init", false, .owner_invs.count() > 0)
+                    var sbody = List(Stmt)()
                     if ini.stmts as body
-                        .noteCells(body)
-                        .genStmts(body)
+                        sbody = body
+                    # (in_ctor: a bare `return` in a struct's `cue init` is `return self` too;
+                    # it was written `return`, which V refuses in a def that returns the struct)
+                    .in_ctor = true
+                    .noteCells(sbody)
+                    .contractOpen()
+                    .genStmts(sbody)
+                    .contractClose(sbody, true)
+                    .in_ctor = false
                     .line("return self")
                     .depth = .depth - 1
                     .line("}")
@@ -4255,11 +4328,21 @@ class VGen
                 lit = "&" + lit
             .line("fn " + ctorName(st.name) + "(" + ps + ") " + ret_name + " {")
             .depth = .depth + 1
-            .line("return " + lit + "}")
+            if .owner_invs.count() > 0 and not .strip_contracts
+                # (GH-114: the invariant holds after any constructor, this one included)
+                if .struct_mut
+                    .line("mut self := " + lit + "}")
+                else
+                    .line("self := " + lit + "}")
+                .line("self.zr_check_invariant()")
+                .line("return self")
+            else
+                .line("return " + lit + "}")
             .depth = .depth - 1
             .line("}")
             .line("")
         .body_refusal = ""
+        .owner_invs = List(Expr)()
         .current_class = ""
         .current_methods = List(str)()
         .current_statics = List(str)()
@@ -4279,6 +4362,12 @@ class VGen
         var head = "fn (" + recv + ") " + mname + "(" + .genParams(m.params) + ")"
         if ret != ""
             head = head + " " + .retSpelling(ret)
+        var wrapped: bool = .wrapsEnsure(m)
+        if wrapped
+            .genEnsureWrapper(head, "zr_b_" + mname, "self.", m, .owner_invs.count() > 0 and not m.mods.is_private)
+            head = "fn (" + recv + ") zr_b_" + mname + "(" + .genParams(m.params) + ")"
+            if ret != ""
+                head = head + " " + .retSpelling(ret)
         .line(head + " {")
         .depth = .depth + 1
         .current_params = m.params
@@ -4288,6 +4377,10 @@ class VGen
         .loop_region_base = 0
         .in_method = true
         .resetLocals(m.params)
+        # the invariant is checked as a public instance method returns, as on the Zig route
+        # (a private helper may break it for a moment); a wrapped def's clauses are its wrapper's
+        if not wrapped
+            .setContracts(m.require_, m.ensure_, m.name, .owner_invs.count() > 0 and not m.mods.is_private, false)
         if m.stmts as body
             .genBody(body, vSafe(m.name))
         .depth = .depth - 1
@@ -4341,10 +4434,18 @@ class VGen
         .depth = .depth + 1
         .resetLocals(ini.params)
         .line("mut self := zr_o(" + .structLit(owner, members) + ")")   # the open allocate block's, if any
+        .current_ret = ""
+        if ini.ensure_.count() > 0 and not .strip_contracts
+            .genCtorSplit(ini, owner)   # the body as a method of its own, checked after it returns
+            return
+        # (a body-less `cue init` still has its clauses and its type's invariant: an empty body)
+        .setContracts(ini.require_, ini.ensure_, "init", false, .owner_invs.count() > 0)
+        .in_ctor = true
         if ini.stmts as body
-            .in_ctor = true
             .genBody(body, ctorName(owner))
-            .in_ctor = false
+        else
+            .genBody(List(Stmt)(), ctorName(owner))
+        .in_ctor = false
         .line("return self")
         .depth = .depth - 1
         .line("}")
@@ -4357,6 +4458,15 @@ class VGen
         var head = "fn " + snakeCase(owner) + "_" + vSafe(m.name) + "(" + .genParams(m.params) + ")"
         if ret != ""
             head = head + " " + .retSpelling(ret)
+        var wrapped: bool = .wrapsEnsure(m)
+        if wrapped
+            var saved_w = .current_fields
+            .current_fields = List(str)()   # no self in a static method's clauses either
+            .genEnsureWrapper(head, "zr_b_" + snakeCase(owner) + "_" + vSafe(m.name), "", m, false)
+            .current_fields = saved_w
+            head = "fn zr_b_" + snakeCase(owner) + "_" + vSafe(m.name) + "(" + .genParams(m.params) + ")"
+            if ret != ""
+                head = head + " " + .retSpelling(ret)
         .line(head + " {")
         .depth = .depth + 1
         .current_params = m.params
@@ -4368,9 +4478,221 @@ class VGen
         .resetLocals(m.params)
         var saved = .current_fields
         .current_fields = List(str)()   # no self in a static method
+        if not wrapped
+            .setContracts(m.require_, m.ensure_, m.name, false, false)
         if m.stmts as body
             .genBody(body, snakeCase(owner) + "_" + vSafe(m.name))
         .current_fields = saved
+        .depth = .depth - 1
+        .line("}")
+        .line("")
+
+    # ── contracts (GH-110) ────────────────────────────────────────────
+    # What the Zig route does, in V's words. `require`: checked as the def is entered.
+    # `ensure`: checked after every exit that is not an error, with `result` the value
+    # returned and `old x` a snapshot taken at entry. `invariant`: a method
+    # zr_check_invariant, called as a constructor returns and deferred in every public
+    # instance method. A failure stops the program through zbr_panic with the Zig route's
+    # words (`require failed at f.zbr:12: in 'clamp'`). --turbo emits none of it.
+    #
+    # A def with ensure clauses is TWO functions here: its body under the name zr_b_<name>,
+    # and a wrapper under its own name that checks require, takes the snapshots, calls the
+    # body, checks ensure and returns what the body returned. The Zig route's one `defer`
+    # with an armed flag has no V spelling that survives a def-level catch (the body is a
+    # closure then, and V's closures copy what they capture); and binding the value at each
+    # `return` instead (the first cut) met every way V types a bare binding differently from
+    # a return: `zr := self` is a copy of the object, a tuple literal's int is V's int, an
+    # optional cannot be cast. The body's own `return` is typed by V as it always was; the
+    # clauses are read in the wrapper, where only the parameters are in scope, as they are
+    # declared (a local of the body that shadows a field or a global cannot be read by one).
+    def setContracts(req: List(Expr), ens: List(Expr), context: str, inv_defer: bool, inv_exit: bool)
+        .ctr_require = req
+        .ctr_ensure = ens
+        .ctr_context = context
+        .ctr_inv_defer = inv_defer
+        .ctr_inv_exit = inv_exit
+
+    def wrapsEnsure(m: DeclMethod): bool
+        return m.ensure_.count() > 0 and not .strip_contracts and m.stmts != nil
+
+    # the arguments of a call that hands a def's own parameters on, as genParams declared them
+    def fwdArgs(params: List(Param)): str
+        var out: str = ""
+        for p in params
+            if out != ""
+                out = out + ", "
+            if .isRefType(p.type_)
+                out = out + "mut "
+            out = out + .localName(p.name)
+        return out
+
+    # the wrapper of a def with ensure clauses, under the def's own name (`head`); the body
+    # follows it as `callee`
+    def genEnsureWrapper(head: str, callee: str, recv: str, m: DeclMethod, inv_defer: bool)
+        .line(head + " {")
+        .depth = .depth + 1
+        .current_params = m.params
+        .current_ret = .retType(m)
+        .region_depth = 0
+        .fn_region_base = 0
+        .loop_region_base = 0
+        .in_method = recv != ""
+        .resetLocals(m.params)
+        .setContracts(m.require_, m.ensure_, m.name, inv_defer, false)
+        .ctr_wrap_call = recv + callee + "(" + .fwdArgs(m.params) + ")"
+        .genBody(List(Stmt)(), vSafe(m.name))
+        .depth = .depth - 1
+        .line("}")
+        .line("")
+
+    # a `cue init` with ensure clauses, after its `mut self := ...` line: the body is a
+    # method of the object (a bare `return` in it is a plain return), called, then the
+    # invariant and the ensure clauses, then the object
+    def genCtorSplit(ini: DeclInit, owner: str)
+        .setContracts(ini.require_, ini.ensure_, "init", false, .owner_invs.count() > 0)
+        .ctr_wrap_call = "self.zr_b_init(" + .fwdArgs(ini.params) + ")"
+        .in_method = true
+        .genBody(List(Stmt)(), ctorName(owner))
+        .line("return self")
+        .depth = .depth - 1
+        .line("}")
+        .line("")
+        .line("fn (mut self " + owner + ") zr_b_init(" + .genParams(ini.params) + ") {")
+        .depth = .depth + 1
+        .current_params = ini.params
+        .current_ret = ""
+        .region_depth = 0
+        .fn_region_base = 0
+        .loop_region_base = 0
+        .in_method = true
+        .resetLocals(ini.params)
+        if ini.stmts as body
+            .genBody(body, ctorName(owner))
+        .depth = .depth - 1
+        .line("}")
+        .line("")
+
+    def contractOpen()
+        var req = .ctr_require
+        var ens = .ctr_ensure
+        var inv_defer: bool = .ctr_inv_defer
+        .fn_context = .ctr_context
+        .fn_inv_exit = .ctr_inv_exit and not .strip_contracts
+        .fn_wrap_call = .ctr_wrap_call
+        .ctr_require = List(Expr)()
+        .ctr_ensure = List(Expr)()
+        .ctr_inv_defer = false
+        .ctr_inv_exit = false
+        .ctr_wrap_call = ""
+        .fn_ensure = List(Expr)()
+        .ctr_emitted = .ctr_emitted + req.count() + ens.count()
+        if .strip_contracts
+            return
+        if ens.count() > 0 and .fn_wrap_call == ""
+            # (every def with ensure clauses is wrapped: one that is not has no body)
+            .refused.add("an ensure clause on a def the V route does not wrap (" + .fn_context + " in " + .current_file + ")")
+            return
+        if inv_defer
+            .line("defer {")
+            .line("\tself.zr_check_invariant()")
+            .line("}")
+        for r in req
+            .contractCheck("require", r, .fn_context)
+        var seen = List(str)()
+        for e in ens
+            for o in collectOldNodes(e)
+                var osn: str = "zr_old_" + o.uid.toString()
+                if seen.contains(osn)
+                    continue
+                .line(osn + " := " + .exprStr(o.operand))
+                .line("_ = " + osn)
+                seen.add(osn)
+        .fn_ensure = ens
+
+    # a body's end. The wrapper of a def with ensure clauses: the body called, the clauses
+    # checked, its value returned. A constructor: its type's invariant.
+    def contractClose(stmts: List(Stmt), is_ctor: bool)
+        var call: str = .fn_wrap_call
+        if call != ""
+            var ret: str = .current_ret
+            var fails: bool = ret.startsWith("!")
+            if fails
+                ret = ret.substring(1, ret.len)
+                call = call + "!"   # an error leaves through the wrapper unchecked, as it left the body
+            if ret == ""
+                .line(call)
+                .exitChecks()
+                .ensureChecks("")
+            else if ret.startsWith("?") and fails
+                # a nilable-and-throws def returns its ZOpt (retSpelling): `result` reads the optional
+                .line("zr_w := " + call)
+                .line("mut zr_r := " + ret + "(none)")
+                .line("if zr_w.has {")
+                .line("\tzr_r = zr_w.val")
+                .line("}")
+                .ensureChecks("zr_r")
+                .line("return zr_w")
+            else if ret.startsWith("?")
+                .line("mut zr_r := " + ret + "(none)")
+                .line("zr_r = " + call)
+                .ensureChecks("zr_r")
+                .line("return zr_r")
+            else
+                .line("zr_r := " + call)
+                .ensureChecks("zr_r")
+                .line("return zr_r")
+        else if is_ctor and bodyFalls(stmts)
+            .exitChecks()
+        .fn_ensure = List(Expr)()
+        .fn_wrap_call = ""
+        .fn_context = ""
+        .fn_inv_exit = false
+
+    # a constructor's exit: its type's invariant (before the ensure clauses, the Zig route's order)
+    def exitChecks()
+        if .fn_inv_exit
+            .line("self.zr_check_invariant()")
+
+    def ensureChecks(result: str)
+        if .fn_ensure.count() == 0
+            return
+        var saved_r: str = .ctr_result
+        var saved_o: bool = .ctr_old
+        .ctr_result = result
+        .ctr_old = true
+        for e in .fn_ensure
+            .contractCheck("ensure", e, .fn_context)
+        .ctr_result = saved_r
+        .ctr_old = saved_o
+
+    def contractCheck(kind: str, e: Expr, context: str)
+        var at: str = ""
+        var ln: int = exprSpanLine(e)
+        if ln > 0
+            at = " at " + .current_file + ":" + ln.toString() + ":"
+        var cs: str = .exprStr(e)   # (rendered once: a render binds temporaries)
+        .line("if !(" + cs + ") {")
+        .line("\tzbr_panic(" + .vStringLit(kind + " failed" + at + " in '" + context + "'") + ")")
+        .line("}")
+
+    # the invariant of the class or struct being emitted, as a method of it
+    def genInvariantCheck(owner: str, recv: str)
+        if .owner_invs.count() == 0
+            return
+        .ctr_emitted = .ctr_emitted + .owner_invs.count()
+        if .strip_contracts
+            return
+        .line("fn (" + recv + ") zr_check_invariant() {")
+        .depth = .depth + 1
+        .current_params = List(Param)()
+        .current_ret = ""
+        .region_depth = 0
+        .fn_region_base = 0
+        .loop_region_base = 0
+        .in_method = true
+        .resetLocals(List(Param)())
+        for inv in .owner_invs
+            .contractCheck("invariant", inv, owner)
         .depth = .depth - 1
         .line("}")
         .line("")
@@ -4818,6 +5140,13 @@ class VGen
                         tparts = tparts + ", "
                     tparts = tparts + et
                 return "ZTuple" + tl.elems.count().toString() + "[" + tparts + "]"
+            on Expr.old_ as ol
+                return .vTypeOf(ol.operand)
+            on Expr.result_
+                # the def's declared return type (a throws def's value, without the `!`)
+                if .current_ret.startsWith("!")
+                    return .current_ret.substring(1, .current_ret.len)
+                return .current_ret
             else
                 return ""
 
@@ -5009,6 +5338,12 @@ class VGen
         var head = "fn (mut self " + owner + ") " + mname + "(" + .genParams(m.params) + ")"
         if ret != ""
             head = head + " " + .retSpelling(ret)
+        var wrapped: bool = .wrapsEnsure(m)
+        if wrapped
+            .genEnsureWrapper(head, "zr_b_" + mname, "self.", m, .owner_invs.count() > 0 and not m.mods.is_private)
+            head = "fn (mut self " + owner + ") zr_b_" + mname + "(" + .genParams(m.params) + ")"
+            if ret != ""
+                head = head + " " + .retSpelling(ret)
         .line(head + " {")
         .depth = .depth + 1
         .current_params = m.params
@@ -5018,6 +5353,10 @@ class VGen
         .loop_region_base = 0
         .in_method = true
         .resetLocals(m.params)
+        # the invariant is checked as a public instance method returns, as on the Zig route
+        # (a private helper may break it for a moment); a wrapped def's clauses are its wrapper's
+        if not wrapped
+            .setContracts(m.require_, m.ensure_, m.name, .owner_invs.count() > 0 and not m.mods.is_private, false)
         if m.stmts as body
             .genBody(body, vSafe(m.name))
         .depth = .depth - 1
@@ -5501,6 +5840,7 @@ class VGen
                         .line("return " + .asChar(rv, rvs, .current_ret))
                 else
                     .popRegions(.fn_region_base)
+                    .exitChecks()   # (a constructor's invariant, at this exit too)
                     if .in_ctor
                         .line("return self")   # a `cue init` returning early: the object
                     else
@@ -7016,12 +7356,16 @@ class VGen
                     .local_types.set(resn, rt)
                 return resn
             on Expr.old_ as ol
-                .refuse("an `old` expression (contracts)", ol.span)
+                if .ctr_old
+                    return "zr_old_" + ol.uid.toString()   # its snapshot, taken as the def was entered
+                .refuse("an `old` expression outside an ensure clause", ol.span)
                 return .exprStr(ol.operand)
             on Expr.except_ as ex
                 return .exceptStr(ex)
             on Expr.result_ as rs
-                .refuse("`result` (contracts)", rs)
+                if .ctr_result != ""
+                    return .ctr_result
+                .refuse("`result` outside an ensure clause of a def that returns a value", rs)
                 return "0"
             on Expr.catch_ as c
                 # `expr catch |e| fallback` -> `(expr or { e := err  fallback })`:
@@ -10188,11 +10532,53 @@ def pluginFnType(im: DeclMethod): str
         ret = " u8"
     return "fn (" + ps.join(", ") + ")" + ret
 
-def generateV(ms: List(Module), runtime: str, section: str): VResult
+# the require / ensure / invariant clauses a list of declarations carries, counted the way
+# the emitter meets them (GH-110's seam: what is declared against what a body took)
+def contractClauses(decls: List(Decl)): int
+    var n: int = 0
+    for d in decls
+        branch d
+            on Decl.method as m
+                n = n + m.require_.count() + m.ensure_.count()
+            on Decl.init as ini
+                n = n + ini.require_.count() + ini.ensure_.count()
+            on Decl.class_ as c
+                n = n + c.invariants.count() + contractClauses(c.members)
+            on Decl.struct_ as st
+                n = n + st.invariants.count() + contractClauses(st.members)
+            on Decl.interface_ as i
+                n = n + contractClauses(i.members)
+            on Decl.namespace_ as ns
+                n = n + contractClauses(ns.decls)
+            on Decl.extend_ as ex
+                n = n + contractClauses(ex.members)
+            on Decl.mixin_ as mx
+                n = n + contractClauses(mx.members)
+            else
+                pass
+    return n
+
+# a statement list whose end is reached: it does not finish on a return or a raise
+def bodyFalls(stmts: List(Stmt)): bool
+    if stmts.count() == 0
+        return true
+    var last: Stmt = stmts.at(stmts.count() - 1)
+    if last is Stmt.return_ or last is Stmt.raise_
+        return false
+    return true
+
+def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool): VResult
     var g = VGen()
     g.noteRuntime(runtime)
     g.noteSection(section)
-    var body = g.genModules(g.lowerStatics(g.lowerNamespaces(ms)))
+    g.strip_contracts = strip_contracts
+    var lowered = g.lowerStatics(g.lowerNamespaces(ms))
+    for lm in lowered
+        g.ctr_declared = g.ctr_declared + contractClauses(lm.decls)
+    var body = g.genModules(lowered)
+    if g.ctr_declared != g.ctr_emitted and not strip_contracts
+        # a clause no body took is a check the program would run without: said, never dropped
+        g.refused.add((g.ctr_declared - g.ctr_emitted).toString() + " of " + g.ctr_declared.toString() + " require / ensure / invariant clause(s) are declared where the V route emits no check (a def without a body, an interface's method, an extension)")
     var head: str = "// generated by zebra --target v (proof of concept, 2026-10-13); do not edit\n"
     # the runtime (inlined below) uses math, os and strconv: always imported
     # (an import the program itself never reaches is used by the runtime's

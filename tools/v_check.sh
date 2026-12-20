@@ -1,5 +1,6 @@
 #!/bin/bash
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
+# pins: GH-110 on the V route require / ensure / invariant are checked with the Zig route's words (they were dropped under "nothing refused"), --turbo strips them, and a clause the route writes no check for is refused (the gh110 rows)
 # pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= unsafe { nil }`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
 # pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
@@ -176,6 +177,54 @@ else
   if [ "$fnf_rc" = 0 ]; then echo "fn field -prod: ok -- the emitted file passes V's -prod check (a planted \`= none\` default does not)"
   else echo "fn field -prod: REFUSED (exit $fnf_rc)"; grep -m3 "error:" "$OUT/fn_field_prod.txt" | cut -c1-160; fail=1; fi
 fi
+echo "── require / ensure / invariant are checked on the V route (GH-110; 2026-12-19) ──"
+# Until GH-110 the clauses were dropped under "nothing refused": a program a breached
+# contract stops on the Zig route ran on. v_contracts_test holds every contract (the outputs
+# compared); five programs each breach one and must stop on BOTH routes after "before",
+# before "not reached", with the same words; --turbo must strip the checks on both; a clause
+# where no check is emitted (an interface's method) must be refused by name, nothing written.
+compare v_contracts_test "$WT" test/v_contracts_test.zbr "$OUT/control_v_contracts_test.txt" "$WT/test/v_contracts_test_prog.v"
+rows=$((rows + 1))
+g110_want() {
+  case $1 in
+    require)     printf "require failed at g110_require.zbr:3: in 'clamp'" ;;
+    ensure)      printf "ensure failed at g110_ensure.zbr:6: in 'deposit'" ;;
+    invariant)   printf "invariant failed at g110_invariant.zbr:5: in 'Account'" ;;
+    ensure_void) printf "ensure failed at g110_ensure_void.zbr:5: in 'bump'" ;;
+    init)        printf "invariant failed at g110_init.zbr:6: in 'Span2'" ;;
+    catch)       printf "ensure failed at g110_catch.zbr:8: in 'guarded'" ;;
+  esac
+}
+g110_bad=""; g110_n=0
+for t in require ensure invariant ensure_void init catch; do
+  g110_n=$((g110_n + 1))
+  cp "$WT/test/gh110_${t}_trap_test.zbr" "$OUT/g110_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" g110_$t.zbr > "$OUT/g110_${t}_zig_out.txt" 2> "$OUT/g110_${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/g110_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v g110_$t.zbr > "$OUT/g110_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/g110_$t.v" ]; then g110_bad="$g110_bad $t(nothing emitted: $(refusal_lines "$OUT/g110_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/g110_$t.v" > "$OUT/g110_${t}_v_out.txt" 2> "$OUT/g110_${t}_v_err.txt"); vrc=$?
+  zmsg=$(grep -o 'panic: .*' "$OUT/g110_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  vmsg=$(grep -o 'V panic: .*' "$OUT/g110_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$(g110_want $t)" ] || grep -q 'not reached' "$OUT/g110_${t}_zig_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/g110_${t}_zig_out.txt"); then g110_bad="$g110_bad $t(NO CONTROL: zig exit $zrc said '$zmsg')"
+  elif [ "$vrc" = 0 ] || grep -q 'not reached' "$OUT/g110_${t}_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/g110_${t}_v_out.txt") || [ "$vmsg" != "$zmsg" ]; then g110_bad="$g110_bad $t(v exit $vrc said '$vmsg', zig said '$zmsg')"; fi
+  # --turbo: the same program runs to its last line on both routes, and the emitted V has no check
+  (cd "$OUT" && "$ZEBRA" --turbo g110_$t.zbr > "$OUT/g110_${t}_zigt_out.txt" 2> "$OUT/g110_${t}_zigt_err.txt"); ztrc=$?
+  rm -f "$OUT/g110_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v --turbo g110_$t.zbr > "$OUT/g110_${t}_emit_t.txt" 2>&1)
+  if [ ! -f "$OUT/g110_$t.v" ]; then g110_bad="$g110_bad $t(--turbo: nothing emitted)"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/g110_$t.v" > "$OUT/g110_${t}_vt_out.txt" 2> "$OUT/g110_${t}_vt_err.txt"); vtrc=$?
+  if [ "$ztrc" != 0 ] || ! grep -qx 'not reached' <(tr -d '\r' < "$OUT/g110_${t}_zigt_out.txt"); then g110_bad="$g110_bad $t(--turbo NO CONTROL: zig exit $ztrc)"
+  elif [ "$vtrc" != 0 ] || ! grep -qx 'not reached' <(tr -d '\r' < "$OUT/g110_${t}_vt_out.txt") || grep -q "failed at g110_$t.zbr" "$OUT/g110_$t.v"; then g110_bad="$g110_bad $t(--turbo: v exit $vtrc, $(grep -c "failed at g110_$t.zbr" "$OUT/g110_$t.v") check(s) still in the file)"; fi
+done
+# a clause where the route writes no check is refused, and nothing is written
+cp "$WT/test/gh110_iface_clause_refused.zbr" "$OUT/g110_iface.zbr"; rm -f "$OUT/g110_iface.v"
+(cd "$OUT" && "$ZEBRA" --target v g110_iface.zbr > "$OUT/g110_iface_emit.txt" 2>&1); g110_irc=$?
+g110_n=$((g110_n + 1))
+if [ "$g110_irc" = 0 ] || [ -f "$OUT/g110_iface.v" ] || ! grep -q "1 of 1 require / ensure / invariant clause(s) are declared where the V route emits no check" "$OUT/g110_iface_emit.txt"; then g110_bad="$g110_bad iface(exit $g110_irc, $( [ -f "$OUT/g110_iface.v" ] && echo 'a file WRITTEN' || echo 'no file' ): $(refusal_lines "$OUT/g110_iface_emit.txt" | head -1 | cut -c1-90))"; fi
+rows=$((rows + g110_n))
+if [ -n "$g110_bad" ]; then echo "gh110: FAILED -- a contract is not held alike on both routes:$g110_bad"; fail=1
+else echo "gh110: ok -- 6 programs that breach a require, an ensure (a method's, a void def's, one a def-level catch clause returns through), an invariant (a method's, a cue init's) stop on both routes with the same words, each runs to its end under --turbo on both with no check in the emitted V, and a clause on an interface's method is refused with nothing written"; fi
 echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
 # The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
 # for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all

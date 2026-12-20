@@ -3302,6 +3302,14 @@ method returns.  A violation panics with the offending class name + condition.
 codegen, producing release-style binaries with no contract overhead.  Use
 during normal development without `--turbo` so contracts catch bugs early.
 
+### On the V route
+
+`zebra --target v` emits the same checks (GH-110): a breached `require`, `ensure` or
+`invariant` stops the program with the words the Zig route prints (`require failed at
+f.zbr:12: in 'clamp'`), and `--turbo` strips them there too. A clause in a place the route
+writes no check for (an interface's method, a def without a body) is refused by name and
+nothing is written; a clause is never dropped silently.
+
 ---
 
 ## 25. Reflection (`Reflect.*` and `@reflectable`)

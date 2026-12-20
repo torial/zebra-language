@@ -1,0 +1,14 @@
+class Account
+    var balance: int = 0
+
+    invariant
+        balance >= 0
+
+    def withdraw(amount: int)
+        .balance = .balance - amount
+
+def main()
+    print("before")
+    var a = Account()
+    a.withdraw(5)
+    print("not reached")
