@@ -1712,6 +1712,9 @@ smoke_tc_fail test/fail_fixtures/bug837_call_scalar_local_test.zbr 'bug837_call_
 smoke_run test/v_module_names_test.zbr "v_module_names: OK"
 smoke_run test/v_render_once_test.zbr "v_render_once: OK"
 smoke_run test/v_timer_resolution_test.zbr "v_timer_resolution: OK"
+# GH-113: the sig-typed field fixture on the Zig route, whole output (tools/v_check.sh runs it
+# through --target v and diffs the two; this is the Zig half on its own).
+smoke_golden test/v_fn_field_test.zbr
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 # `struct S implements I`: the three programs v-check's struct-implements row compares the V
 # route against (the probe's V-reachable subset, the attacker, the types attacker).
