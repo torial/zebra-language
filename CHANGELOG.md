@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Json.parse` keeps less memory.** The parser's scratch state (the scanner, and a string
+  it has to un-escape) now lives in an arena freed when the parse ends, and each array's or
+  object's children are gathered there and stored once at exact size. Both used to grow in
+  the program arena, where an outgrown buffer is never reused. json-serde on `canada 3`:
+  peak working set 106.4 MB -> 67.3 MB (release builds, three alternating runs each,
+  identical output); its program arena 100.6 MB -> 63.8 MB by `--census`.
 - **GH-114: a type with an `invariant` and no `cue init` checks it whenever a value is
   built.** Only an explicit `cue init` checked it, so `Span2(9, 2)` against `lo <= hi`
   built a broken value, and a class was first checked when a public method returned. Now a

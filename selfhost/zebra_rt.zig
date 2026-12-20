@@ -3187,43 +3187,70 @@ fn _json_new(a: std.mem.Allocator, d: _ZbrJsonData, own: bool) *_ZbrJsonNode {
 // first and copying it. BUG-556: built in `_allocator` -- the program arena, or the enclosing
 // `allocate` block's -- like every other value (the page allocator committed 13 GB for the
 // GameEngine's 13 MB of scenes).
-fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.Token, max: usize, depth: usize) anyerror!*_ZbrJsonNode {
+fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, sa: std.mem.Allocator, tok: std.json.Token, max: usize, depth: usize) anyerror!*_ZbrJsonNode {
     switch (tok) {
+        .string => |s| return _json_new(a, .{ .string = try a.dupe(u8, s) }, false),
+        .number => |s| return _json_new(a, switch (std.json.Value.parseFromNumberSlice(s)) {
+            .integer => |i| .{ .integer = i },
+            .float => |f| .{ .float = f },
+            else => .{ .number_string = try a.dupe(u8, s) },
+        }, false),
         .null => return _json_new(a, .null, false),
         .true => return _json_new(a, .{ .bool = true }, false),
         .false => return _json_new(a, .{ .bool = false }, false),
-        .allocated_string => |s| return _json_new(a, .{ .string = s }, false),
+        .allocated_string => |s| return _json_new(a, .{ .string = try a.dupe(u8, s) }, false),
         .allocated_number => |s| return _json_new(a, switch (std.json.Value.parseFromNumberSlice(s)) {
             .integer => |i| .{ .integer = i },
             .float => |f| .{ .float = f },
-            else => .{ .number_string = s },
+            else => .{ .number_string = try a.dupe(u8, s) },
         }, false),
         .array_begin => {
             if (depth >= _json_max_depth) return error.SyntaxError;
             const n = _json_new(a, .{ .array = .empty }, false);
+            // The children are gathered in the scratch arena and stored once, at exact size:
+            // grown by appending in `a`, each outgrown buffer stayed in the program arena
+            // (other nodes are allocated between the growths, so nothing is reused) -- 23 MB
+            // of json-serde's 86.
+            var kids: std.ArrayList(*_ZbrJsonNode) = .empty;
             while (true) {
-                const t = try sc.nextAllocMax(a, .alloc_always, max);
+                const t = try sc.nextAllocMax(sa, .alloc_if_needed, max);
                 if (t == .array_end) break;
-                const c = try _json_parse_node(sc, a, t, max, depth + 1);
+                const c = try _json_parse_node(sc, a, sa, t, max, depth + 1);
                 c.parent = n;
-                try n.data.array.append(a, c);
+                try kids.append(sa, c);
+            }
+            if (kids.items.len > 0) {
+                n.data.array = try .initCapacity(a, kids.items.len);
+                n.data.array.appendSliceAssumeCapacity(kids.items);
             }
             return n;
         },
         .object_begin => {
             if (depth >= _json_max_depth) return error.SyntaxError;
             const n = _json_new(a, .{ .object = .empty }, false);
+            // As for an array: the members are gathered in the scratch arena and the map is
+            // sized once, so no outgrown table is left in the program arena.
+            var keys: std.ArrayList([]const u8) = .empty;
+            var vals: std.ArrayList(*_ZbrJsonNode) = .empty;
             while (true) {
-                switch (try sc.nextAllocMax(a, .alloc_always, max)) {
+                switch (try sc.nextAllocMax(sa, .alloc_if_needed, max)) {
                     .object_end => break,
-                    .allocated_string => |key| {
-                        const c = try _json_parse_node(sc, a, try sc.nextAllocMax(a, .alloc_always, max), max, depth + 1);
+                    .string, .allocated_string => |k| {
+                        const key = try a.dupe(u8, k);
+                        const c = try _json_parse_node(sc, a, sa, try sc.nextAllocMax(sa, .alloc_if_needed, max), max, depth + 1);
                         c.parent = n;
-                        const gop = try n.data.object.getOrPut(a, key);
-                        if (gop.found_existing) return error.DuplicateField;
-                        gop.value_ptr.* = c;
+                        try keys.append(sa, key);
+                        try vals.append(sa, c);
                     },
                     else => return error.SyntaxError,
+                }
+            }
+            if (keys.items.len > 0) {
+                try n.data.object.ensureTotalCapacity(a, keys.items.len);
+                for (keys.items, vals.items) |key, c| {
+                    const gop = n.data.object.getOrPutAssumeCapacity(key);
+                    if (gop.found_existing) return error.DuplicateField;
+                    gop.value_ptr.* = c;
                 }
             }
             return n;
@@ -3233,10 +3260,17 @@ fn _json_parse_node(sc: *std.json.Scanner, a: std.mem.Allocator, tok: std.json.T
 }
 pub fn _json_parse(src: []const u8) ?JsonValue {
     const a = _allocator;
-    var sc = std.json.Scanner.initCompleteInput(a, src);
+    // The scanner's own state, and a string it has to un-escape, live in a scratch arena
+    // freed when the parse ends; the nodes keep exact-size copies in `a`. Reading straight
+    // into `a` left a grown-then-copied buffer per string or number that the program arena
+    // could not reuse -- 26 MB of 68 in json-serde.
+    var scratch = std.heap.ArenaAllocator.init(_zbr_scoped_backing());
+    defer scratch.deinit();
+    const sa = scratch.allocator();
+    var sc = std.json.Scanner.initCompleteInput(sa, src);
     defer sc.deinit();
-    const first = sc.nextAllocMax(a, .alloc_always, src.len) catch return null;
-    const n = _json_parse_node(&sc, a, first, src.len, 0) catch return null;
+    const first = sc.nextAllocMax(sa, .alloc_if_needed, src.len) catch return null;
+    const n = _json_parse_node(&sc, a, sa, first, src.len, 0) catch return null;
     const end = sc.next() catch return null;
     if (end != .end_of_document) return null;
     return n;
