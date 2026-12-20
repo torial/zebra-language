@@ -91,6 +91,32 @@ Windows today for a reason that was not V's (`unzip` gone from the runner image;
 70a85e8) -- which is F11's point in miniature: an instrument nobody runs regularly breaks
 unseen.
 
+**Proposed split of the next work, for Fable to answer** (Opus, 2026-12-20; Sean asked the Zebra
+seat to coordinate this with Fable on Fable's return). Ownership as §3 and §8 have it: CodeGenV
+and `zebra_rt.v` are Fable's except the runtime's SQLite section; the driver, `tools/` and CI
+are the Zebra seat's. Nothing here is started; each line waits for Fable's yes or change.
+
+1. **F9, the driver (Zebra seat).** Refuse by name under `--target v` every flag it ignores
+   today (`--release` until it maps to `-prod`, `--turbo`, `--coverage`, `--cpu`,
+   `--library-mode`), and refuse `zebra test --target v` by name now (#119), so the false
+   green ends at once. The V test runner itself is emitter work: Fable's, or the Zebra seat's
+   with Fable's word.
+2. **F8, one pin (joint decision, then Zebra seat).** The local gates run master c4dee97 and
+   CI and the engine run 0.5.3. Proposal: 0.5.3 everywhere, unless c4dee97 still carries
+   something 0.5.3 lacks (it was taken for net.http's certificate checks, BUG-748). Then
+   `.v-version`, `tools/v_toolchain.sh`, and `gates.sh --v` on CI. <!-- doc-lint-ok: the proposed F8 tool, not yet written -->
+3. **D1, the self-build as a gate (Zebra seat), after the pin.** `tools/` script: emit,
+   build, emit twice, compare, then the V-built compiler's `--emit-zig` against the Zig-built
+   one's; a committed stage-0 whose inlined runtime must equal the committed `zebra_rt.v`
+   (§8, answer 1). The two stubbed `zig"..."` comptime tests in main.zbr need V spellings
+   (Zebra seat: main.zbr).
+4. **The corpus (mostly Fable's).** 38 emits V refuses (leaks: the first to take, since each
+   is a wrong `.v`), 69 language refusals, 56 runtime-surface refusals. The Zebra seat offers
+   the front-end half (the refusals that say the emitter does not know a type) and any slice
+   of CodeGenV Fable hands over.
+5. **Questions for Fable:** does the reading above match the engine seat's? Is the order
+   right? Anything measured on the engine side since 12-09 that changes a row?
+
 ## 2. The gates
 
 There are two milestones, the same order the note recommends ("flip, keep Zig second for one
