@@ -1013,8 +1013,8 @@ chk "...a top-level fn with its line, params and return, an alias parameter as w
     "$(case "$SG_OUT" in *'{"name":"add","owner":"","kind":"fn","cue":false,"line":3,"type_params":[],"owner_type_params":[],"params":[{"name":"a","type":"int","variadic":false,"default":false},{"name":"b","type":"Age",'*'"returns":"int","throws":false'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:300}]"
 chk "...a signature split over two lines, with an optional spelled as Zebra spells it (int?)" \
     "$(case "$SG_OUT" in *'"name":"split2"'*'{"name":"b","type":"int?",'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:300}]"
-chk "...an init with line null (no recorded position: never 0), a static method with a function-typed param" \
-    "$(case "$SG_OUT" in *'{"name":"init","owner":"Box","kind":"init","cue":true,"line":null,'*'"name":"make","owner":"Box","kind":"static",'*'"type":"def(int): str"'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:400}]"
+chk "...an init with its own line (it was null until 2026-12-19: the parser never recorded one), a static method with a function-typed param" \
+    "$(case "$SG_OUT" in *'{"name":"init","owner":"Box","kind":"init","cue":true,"line":11,'*'"name":"make","owner":"Box","kind":"static",'*'"type":"def(int): str"'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:400}]"
 chk "...and the alias, with its base type" \
     "$(case "$SG_OUT" in *'"aliases":[{"name":"Age","line":null,"params":[],"base":"int","constrained":false}]'*) echo 0;; *) echo 1;; esac)" "stdout=[${SG_OUT:0:400}]"
 cat > "$W/sg2.zbr" <<'ZEOF'

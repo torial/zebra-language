@@ -90,7 +90,16 @@ confirmed via `tools/bootstrap_check.sh`.
   sent the compiler's 1-based column as LSP's 0-based `character`, so every diagnostic began
   one character late, and the range of a one-character token (`x`) missed it entirely. The
   column is converted now. `zebra diagnostics` JSON is unchanged (compiler-native, 1-based).
-  documentSymbol ranges still carry the same offset.
+  documentSymbol, definition and reference ranges were already right: a declaration's
+  position is stored 0-based, measured for every declaration kind against the source.
+- **A `cue init` has a position.** The parser never recorded one, so the editor's outline
+  put every `init` at line 0, character 0; an unknown parameter type in an init was
+  reported at `0:0` by `-c` and the editor; the V route's refusal of an `@export` class
+  whose init takes arguments named `file:0`; and `--print-signatures` gave an init
+  `"line": null`. All four now name the init's line. Fixture
+  `test/fail_fixtures/init_param_type_line_fail.zbr`.
+- **A namespace's functions and vars appear in the editor's outline**, nested under it;
+  documentSymbol listed the namespace with no children.
 
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 

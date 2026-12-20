@@ -2471,10 +2471,13 @@ def lspPublishDiagnostics(uri: str, src: str)
     sb.append("]}}")
     lspWriteMessage(sb.build())
 
-# LSP range JSON from a compiler Span (LSP wants 0-based both). NOTE: a Span's col is
-# 1-based like a diagnostic's (2026-12-19), and this passes it through, so a
-# documentSymbol range starts one character late too. Not yet converted: nothing here
-# pins what the clients do with it.
+# LSP range JSON from a Span (LSP wants 0-based both). Only the LINE is converted, and
+# that is right for every caller: a DECLARATION span's col is already 0-based (the
+# parser stores `col - 1` for a declaration's name -- AstBuilder.nameSpan), and so is
+# lspOccurrences' (a character index). A DIAGNOSTIC's col is 1-based, which is why
+# lspPublishDiagnostics converts it itself and does not come through here. Measured
+# 2026-12-19 for every declaration kind against the source text (lsp_server_smoke's
+# documentSymbol leg); an earlier note here guessed the opposite.
 def lspSpanRange(sp: Span): str
     var sl: int = sp.line - 1
     if sl < 0
@@ -2538,7 +2541,8 @@ def lspCollectDocSymbols(text: str, path: str): str
                 on Decl.sig_ as sg
                     sym = lspDocSymbol(sg.name, 12, sg.span, "")
                 on Decl.namespace_ as ns
-                    sym = lspDocSymbol(ns.name, 3, ns.span, "")
+                    # its functions and vars nest under it (they were left out entirely)
+                    sym = lspDocSymbol(ns.name, 3, ns.span, lspMemberSymbols(ns.decls))
                 else
                     pass
             if sym != ""

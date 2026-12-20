@@ -1438,7 +1438,7 @@ pub const _zbr_ty_ASTBuilder = struct {
 // zbr:selfhost/AstBuilder.zbr:673
         const stmts_list: ?_ZbrList(_zbr_ty_Stmt) = body_stmts;
 // zbr:selfhost/AstBuilder.zbr:674
-        return _zbr_ty_Decl{ .init = blk_box_19: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "init")) = _zbr_ty_DeclInit.init(_zbr_fn_zspan(), _zbr_fn_zmods(), params, stmts_list, req_exprs, ens_exprs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_19 _bp; } };
+        return _zbr_ty_Decl{ .init = blk_box_19: { const _bv: std.meta.Child(@FieldType(_zbr_ty_Decl, "init")) = _zbr_ty_DeclInit.init(_zbr_fn_nameSpan(pinit.line, pinit.col, "init"), _zbr_fn_zmods(), params, stmts_list, req_exprs, ens_exprs); const _bp = _zbr_rt._allocator.create(@TypeOf(_bv)) catch @panic("OOM"); _bp.* = _bv; break :blk_box_19 _bp; } };
     }
 
     // zbr:selfhost/AstBuilder.zbr:678

@@ -536,9 +536,16 @@ struct PMethod
 struct PInit
     var params: List(PParam)
     var stmts: List(PNode)
-    cue init(params: List(PParam), stmts: List(PNode))
+    # The `init` word's position (line 1-based, col 0-based, like every declaration's
+    # name). It was never captured, so an init's span was zspan(): the outline put
+    # `init` on line 0, and a refusal anchored on it said 0:0 (2026-12-19).
+    var line: int
+    var col: int
+    cue init(params: List(PParam), stmts: List(PNode), line: int, col: int)
         .params = params
         .stmts = stmts
+        .line = line
+        .col = col
 
 struct PReturn
     var value: List(PNode)
@@ -2288,6 +2295,8 @@ class Parser
         .expectText("cue")?
         if .peek().text != "init"
             raise .errorAt("expected 'init' after cue, got '" + .peek().text + "'")
+        const _dl = .peek().line
+        const _dc = .peek().col - 1
         var was_open_call = .isOpenCall()
         .advance()
         if not was_open_call
@@ -2315,7 +2324,7 @@ class Parser
         var stmts = List(PNode)()
         if .isIndent()
             stmts = .parseBlock()?
-        return PNode.init_(PInit(params, stmts))
+        return PNode.init_(PInit(params, stmts, _dl, _dc))
 
     # `@deprecated("use X instead")` -- the message is optional (`@deprecated` alone reads
     # as "deprecated"); the warning tier's first warning (2026-09-24).

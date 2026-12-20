@@ -671,7 +671,7 @@ class ASTBuilder
                 else
                     body_stmts.add(s)
         var stmts_list: List(Stmt)? = body_stmts
-        return Decl.init(DeclInit(zspan(), zmods(), params, stmts_list, req_exprs, ens_exprs))
+        return Decl.init(DeclInit(nameSpan(pinit.line, pinit.col, "init"), zmods(), params, stmts_list, req_exprs, ens_exprs))
 
     # ── Statements ────────────────────────────────────────────────────────────
 

@@ -100,6 +100,29 @@ def main():
         (10, 10, "cannot infer the type of `x`"),   # `x`
     ]
 
+    # DOCUMENTSYMBOL POSITIONS, EVERY DECLARATION KIND (2026-12-19). A note had claimed
+    # these ranges started one character late like diagnostics did; measured, they never
+    # did (the parser stores a declaration's name column 0-based) -- except `cue init`,
+    # whose span was never captured, so the outline put it at line 0, character 0. The
+    # expected positions are derived from the SOURCE TEXT, never from the server: each
+    # declaration keyword's following word, its 0-based index, on its 0-based line.
+    sym_src = ("struct Pt\n    var x: int\n\n"
+               "interface Shape\n    def area(): int\n\n"
+               "enum Color\n    red\n    green\n\n"
+               "union Tree\n    leaf\n    num: int\n\n"
+               "sig Namer(n: int): str\n\n"
+               "namespace Geo\n    def twice(n: int): int\n        return n * 2\n\n"
+               "class Box\n    var w: int\n    cue init(w: int)\n        .w = w\n"
+               "    def get(): int\n        return .w\n\n"
+               "def main()\n    print(Box(3).get())\n")
+    sym_uri = "file:///tmp/lsp_symbols.zbr"  # hazard-ok:H12 a URI sent to the server with the text inline; no file is written
+    import re
+    SYM_EXPECT = {}
+    for li, ltext in enumerate(sym_src.split("\n")):
+        mm = re.match(r"\s*(?:struct|interface|enum|union|sig|namespace|class|def|var|cue)\s+(\w+)", ltext)
+        if mm:
+            SYM_EXPECT[mm.group(1)] = (li, mm.start(1), mm.end(1))
+
     convo = [
         {"jsonrpc": "2.0", "id": 1, "method": "initialize", "params": {}},
         {"jsonrpc": "2.0", "method": "initialized", "params": {}},
@@ -112,6 +135,10 @@ def main():
          "params": {"textDocument": {"uri": refuse_uri, "text": refuse_src}}},
         {"jsonrpc": "2.0", "id": 3, "method": "textDocument/documentSymbol",
          "params": {"textDocument": {"uri": uri}}},
+        {"jsonrpc": "2.0", "method": "textDocument/didOpen",
+         "params": {"textDocument": {"uri": sym_uri, "text": sym_src}}},
+        {"jsonrpc": "2.0", "id": 11, "method": "textDocument/documentSymbol",
+         "params": {"textDocument": {"uri": sym_uri}}},
         {"jsonrpc": "2.0", "id": 4, "method": "textDocument/formatting",
          "params": {"textDocument": {"uri": uri}, "options": {"tabSize": 4, "insertSpaces": True}}},
         {"jsonrpc": "2.0", "id": 5, "method": "textDocument/hover",
@@ -234,6 +261,22 @@ def main():
     child_names = {c["name"] for c in point["children"]} if point else set()
     check(point and point["kind"] == 5 and "x" in child_names and "getX" in child_names,
           "class Point (kind 5) has field x + method getX as children")
+
+    sym_got = {}
+    def walk_syms(ss):
+        for sy in ss:
+            rg = sy["range"]
+            sym_got[sy["name"]] = (rg["start"]["line"], rg["start"]["character"], rg["end"]["character"])
+            walk_syms(sy.get("children", []))
+    symres = by_id.get(11)
+    walk_syms(symres.get("result") or [] if symres else [])
+    check(len(SYM_EXPECT) >= 12 and set(SYM_EXPECT) <= set(sym_got),
+          "documentSymbol lists all %d declarations of every kind (init included)" % len(SYM_EXPECT))
+    sym_bad = {k: (sym_got.get(k), v) for k, v in SYM_EXPECT.items() if sym_got.get(k) != v}
+    if sym_bad:
+        print("    (got, want) as (0-based line, start, end): %s" % sym_bad)
+    check(not sym_bad and len(SYM_EXPECT) >= 12,
+          "every documentSymbol range covers its name, 0-based, as the source text places it")
 
     fmt = by_id.get(4)
     fmt_edits = fmt.get("result", []) if fmt else []

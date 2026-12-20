@@ -1,0 +1,13 @@
+# An unknown type in a `cue init` parameter is reported AT THE INIT'S LINE.
+# A Param carries no span of its own, so the checker anchors the refusal on the
+# enclosing declaration -- and an init's span was never captured (zspan()), so
+# `-c` and the editor both said 0:0, and the outline put `init` on line 0
+# (2026-12-19). The expectation pins the line only: a declaration-anchored
+# refusal's column is the name's 0-based index (one early), a separate question.
+class Box
+    var w: int
+    cue init(w: Nosuch)
+        .w = 1
+
+def main()
+    print(1)
