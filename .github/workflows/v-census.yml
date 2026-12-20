@@ -56,7 +56,10 @@ jobs:
           curl -fsSL "${{ matrix.zig_url }}" -o zig.archive
           got=$(sha256sum zig.archive | cut -d' ' -f1)
           [ "$got" = "${{ matrix.zig_sha }}" ] || { echo "::error::Zig checksum mismatch: $got"; exit 1; }
-          case "${{ matrix.zig_url }}" in *.zip) unzip -q zig.archive ;; *) tar xf zig.archive ;; esac
+          # unzip is not on every Windows runner image (windows-2025-vs2026 dropped it; this
+          # census died on it 2026-12-20, as the 0.9.1 release job had on 12-19): 7z, then PowerShell.
+          unz() { if command -v unzip >/dev/null 2>&1; then unzip -q "$1"; elif command -v 7z >/dev/null 2>&1; then 7z x -y -bd "$1" > /dev/null; else powershell -NoProfile -Command "Expand-Archive -Path $1 -DestinationPath ."; fi; }
+          case "${{ matrix.zig_url }}" in *.zip) cp zig.archive zig.zip; unz zig.zip ;; *) tar xf zig.archive ;; esac
           mv "${{ matrix.zig_dir }}" zig-toolchain
           echo "$GITHUB_WORKSPACE/zig-toolchain" >> "$GITHUB_PATH"
 
@@ -69,7 +72,8 @@ jobs:
           curl -fsSL "https://github.com/vlang/v/releases/download/0.5.3/${{ matrix.v_asset }}" -o v.zip
           got=$(sha256sum v.zip | cut -d' ' -f1)
           [ "$got" = "${{ matrix.v_sha }}" ] || { echo "::error::V checksum mismatch: $got"; exit 1; }
-          unzip -q v.zip
+          # the same fallback as the Zig step (unzip is gone from windows-2025-vs2026)
+          if command -v unzip >/dev/null 2>&1; then unzip -q v.zip; elif command -v 7z >/dev/null 2>&1; then 7z x -y -bd v.zip > /dev/null; else powershell -NoProfile -Command "Expand-Archive -Path v.zip -DestinationPath ."; fi
           "$GITHUB_WORKSPACE/${{ matrix.v_exe }}" version
 
       - name: SQLite for V's db.sqlite (Linux)
