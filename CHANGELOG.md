@@ -52,6 +52,16 @@ confirmed via `tools/bootstrap_check.sh`.
   `List(DateTime)()`, `Set(DateTime)()`, `HashMap(DateTime, V)()`; only a list literal
   worked. All of them build now. A set member and a map key are the instant, as `==` is.
   Found while fixing GH-107; fixture `test/gh107_datetime_containers_test.zbr`.
+- **GH-113 (V route): a field whose type is a `sig` has a value.** `var get_name: Namer`
+  with no initializer was emitted as a bare V `fn` field. V 0.5.3 only notes it, later V
+  warns, and `-prod` turns the warning into an error, so an optimised build of such a
+  program did not compile under V master. The field is emitted `= unsafe { nil }`, the zero
+  a class-typed field already has; `cue init` assigns it as before. Found with it: an
+  optional field written `= nil` (`var later: Namer? = nil`) was emitted `= none`, which
+  `-prod` refuses under every V tried ("unnecessary default value of `none`"); the default
+  is now left out, none being the optional's zero (`test/v_fn_field_test.zbr`, three rows in
+  `tools/v_check.sh`: the outputs compared, V's own message about a bare `fn` field, and
+  `v -prod -check` of the emitted file).
 
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 

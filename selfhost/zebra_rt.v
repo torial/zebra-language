@@ -2081,8 +2081,9 @@ pub fn (mut zr_t ZTimer) reset() {
 // BUG-734: Json.parse answers nil past 256 levels of nesting, on both routes
 // (Sean, 2026-11-15). Each `[` or `{` outside a string opens a level; a
 // top-level scalar is level 0; 256 parse, 257 is nil. A scan of the text
-// before the parser sees it -- the Zig route's `_json_depth_ok` is the same
-// scan -- so the parser's own recursion is never deeper than that.
+// before the parser sees it, so the parser's own recursion is never deeper
+// than that. (The Zig route had the same scan until GH-112 and now refuses
+// the 257th level inside its parser; this route still scans.)
 pub const zjson_max_depth = 256
 pub const zjson_too_deep_msg = 'Json: put/append would nest a value deeper than 256 levels, the limit Json.parse holds to -- store a shallower value, or its text with stringify()'
 
