@@ -21,8 +21,6 @@
 # ~4 KB because it captured the child's stdout pipe instead of inheriting it
 # (now fixed). So colour would work too; ASCII is a style choice, not a fix.
 
-use math
-
 # ── canvas ────────────────────────────────────────────────────────────────
 struct Canvas
     var w: int

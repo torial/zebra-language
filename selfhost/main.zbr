@@ -2583,6 +2583,22 @@ catch |e|
     sys.errln("zebra test --list: " + path + ": " + e.message)
     sys.exit(1)
 
+# GH-120: true when `zebra test` would run no test at all, by the harness's own rule (the
+# one --list prints, which honours --only and --tag). False when the file does not get
+# through the front end: the pipeline then reports that error itself. With no test the
+# runner never assigns its fail counter, and zig refused the program about code the user
+# never wrote. A bool, not an `int?`: the V route cannot emit an optional-returning def
+# with a def-level catch (GH-123).
+def testRunSelectsNothing(path: str, tag_filter: str?): bool
+    var text: str = File.read(path)
+    var pm_node = Parser.Parser.parse(text, path)?
+    if pm_node is PNode.module_ as pm
+        var module = ASTBuilder.build(pm, path)?
+        return listTestEntries(module, lspStemOf(path), tag_filter).len == 0
+    return false
+catch |e|
+    return false
+
 # ── zebra --print-signatures FILE (2026-12-16) ───────────────────────────────
 # The root module's function signatures, as the front end has CHECKED them, for tools
 # that would otherwise scrape `def` lines (tools/edgegen.zbr was the first). Printed only
@@ -5473,6 +5489,23 @@ def main()
         runTestList(path, run_tag_filter)
         sys.exit(0)
 
+    # GH-120: refuse a run with nothing to run, before building. A "0 passed, 0 failed"
+    # with exit 0 would be a green from a check that saw nothing.
+    if run_test_mode
+        if testRunSelectsNothing(path, run_tag_filter)
+            var t_only: str = args.option("--only", "")
+            var t_tag: str = args.option("--tag", "")
+            if t_only != "" or t_tag != ""
+                var t_filter: str = "--tag " + t_tag
+                if t_only != "" and t_tag != ""
+                    t_filter = "--only " + t_only + " --tag " + t_tag
+                else if t_only != ""
+                    t_filter = "--only " + t_only
+                sys.errln("zebra test: no test in " + path + " matches " + t_filter + "; `zebra test --list " + path + "` prints the tests it has")
+            else
+                sys.errln("zebra test: " + path + " has no tests: a test is a top-level `def test_name()`, or a `static def test_name()` in a class or struct. To run the program itself, drop `test`.")
+            sys.exit(2)
+
     # -- Pipeline selection ------------------------------------------------
 
     var mode_c               = args.contains("-c")
@@ -5619,6 +5652,27 @@ def main()
     if args.contains("--partial") and not mode_v
         sys.errln("zebra: --partial only applies to --target v (it keeps the partial .v of an emit the V route refused); drop it")
         sys.exit(2)
+    # F9 (zig_sunset.md §1b, agreed with Fable 2026-12-21): under --target v these flags were
+    # accepted and IGNORED -- `--release --target v` wrote the same .v as no flag, and `zebra test
+    # --target v` emitted the program's main rather than its tests, so a failing test exited 0
+    # (#119). Each is refused by name until the V route implements it. `--turbo` is not here:
+    # GH-110 makes it reach the V emitter.
+    if mode_v
+        var v_unsupported: List(str) = []
+        if release
+            v_unsupported.add("--release (the V route does not build an optimised binary yet; build the .v with `v -prod` yourself, or drop --target v)")
+        if args.contains("--coverage")
+            v_unsupported.add("--coverage (coverage is part of the Zig runtime; drop --target v to measure coverage)")
+        if cpu_flag != ""
+            v_unsupported.add("--cpu (the V route builds nothing; pass the CPU to your C compiler through `v -cflags`, or drop --target v)")
+        if lib_mode
+            v_unsupported.add("--library-mode (the V route has no host-installed allocator yet; drop --target v to embed a library)")
+        if run_test_mode
+            v_unsupported.add("`zebra test` (the V route emits the program's main, not its tests, so a failing test would pass -- #119; drop --target v to run tests)")
+        if v_unsupported.len > 0
+            for u in v_unsupported
+                sys.errln("zebra: --target v does not support " + u)
+            sys.exit(2)
     if args.contains("--census") or census_host
         if mode_v
             sys.errln("zebra: --census is not available with --target v: the census is part of the Zig runtime. Drop --target v to measure allocations.")

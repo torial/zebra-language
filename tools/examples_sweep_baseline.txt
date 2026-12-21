@@ -17,6 +17,7 @@ kv_store
 lambda_calc
 life
 lisp
+lsystem
 menu_smoke
 npc_reactions
 npc_reactions_test

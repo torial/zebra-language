@@ -1,4 +1,6 @@
 #!/usr/bin/env bash
+# pins: GH-120 `zebra test` with no test to run (none in the file, or a filter selecting none) is refused before building, never a zig error
+# pins: GH-119 `zebra test --target v` is refused by name until the V test runner exists (it emitted main, so a failing test exited 0)
 # pins: BUG-724 a ZEBRA_ZIG that does not exist is refused naming the variable (and Git Bash's /c/... spelling on Windows)
 # pins: BUG-706 the run mode passes the program's exit code through (fast and LLVM paths); a zig refusal stays 1
 # pins: BUG-720 `zebra build` builds a SQLite program that runs alone, through --emit-exe (the run path's link step); --release reaches the targets
@@ -272,6 +274,49 @@ MSYS_NO_PATHCONV=1 run --target v "--also=C;C:\Program Files\Git\zz67\b.zbr" hel
 chk "\`--target v --also=\` an entry Windows cannot spell is refused naming it, with the Git Bash hint, and does not panic" \
     "$([ "$RC" = 1 ] && case "$ERR" in *"--also C;C:"*"no such file"*"looks like Git Bash rewrote the list"*) case "$ERR" in *panic*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | head -2 | tr '\n' ' ')]"
+# F9 (zig_sunset.md §1b, agreed with Fable 2026-12-21): under --target v these flags were
+# accepted and IGNORED -- the .v was the same as without them, exit 0. Each must be refused by
+# name, exit 2, with no .v written. --turbo is the control: GH-110 makes it reach the V
+# emitter, so it must still write the .v.
+for f9 in --release --coverage --cpu=baseline --library-mode; do
+    rm -rf "$W/f9_out"
+    run --target v "$f9" --output-dir f9_out hello.zbr
+    f9n=${f9%%=*}
+    chk "\`--target v $f9\` is refused by name, exit 2, and no .v is written" \
+        "$([ "$RC" = 2 ] && [ -z "$(ls "$W/f9_out"/*.v 2>/dev/null)" ] && case "$ERR" in *"--target v does not support $f9n"*) echo 0;; *) echo 1;; esac || echo 1)" \
+        "exit=$RC stderr=[$(echo "$ERR" | head -1)] v=[$(ls "$W/f9_out" 2>/dev/null | tr '\n' ' ')]"
+done
+rm -rf "$W/f9_out"
+run --target v --turbo --output-dir f9_out hello.zbr
+chk "...control: \`--target v --turbo\` still writes the .v (GH-110 handles --turbo on that route)" \
+    "$([ "$RC" = 0 ] && [ -n "$(ls "$W/f9_out"/*.v 2>/dev/null)" ] && echo 0 || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+# #119: `zebra test --target v` emitted the program's main, not its tests -- a failing test
+# exited 0. Refused by name until the V test runner exists (Fable's); the Zig route must still
+# fail the same test (control: the test really fails).
+printf 'def test_fails()\n    assert 1 == 2\n\ndef main()\n    print("hi")\n' > "$W/zz_f9test.zbr"
+run test --target v zz_f9test.zbr
+chk "\`zebra test --target v\` is refused by name, exit 2 (#119: a failing test used to exit 0)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *"--target v does not support \`zebra test\`"*"#119"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+run test zz_f9test.zbr
+chk "...control: the same failing test fails on the Zig route (exit non-zero)" \
+    "$([ "$RC" != 0 ] && echo 0 || echo 1)" "exit=$RC"
+# GH-120: `zebra test` on a file with no tests, or with a filter that selects none, failed
+# INSIDE ZIG (the runner's fail counter is never assigned). Refused before building, exit 2,
+# naming which case it is -- never "0 passed, 0 failed" with exit 0. zz_f9test.zbr has one test.
+run test hello.zbr
+chk "\`zebra test\` on a file with no tests is refused, exit 2, saying what a test is (GH-120)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *"has no tests: a test is a top-level"*) case "$ERR$OUT" in *".zig:"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep -v '^ ' | head -2 | tr '\n' ' ')]"
+run test --only test_nosuch zz_f9test.zbr
+chk "...\`--only\` that selects no test is refused naming the filter and --list (GH-120)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *"matches --only test_nosuch"*"zebra test --list"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep -v '^ ' | head -2 | tr '\n' ' ')]"
+run test --only test_fails zz_f9test.zbr
+chk "...control: \`--only\` naming the file's test still runs it (and it fails, exit 1)" \
+    "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \

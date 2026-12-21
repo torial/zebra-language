@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-120: `zebra test` with nothing to run is refused, not a Zig error.** A file with no
+  tests, or a `--only` / `--tag` that selects none of its tests, failed inside Zig ("local
+  variable is never mutated", in a runner the user never wrote). It now exits 2 before
+  building and says which case applies: what a test is, or which filter matched nothing and
+  that `zebra test --list FILE` prints the tests the file has.
+- **`--target v` refuses the flags it cannot honour, by name.** `--release`, `--coverage`,
+  `--cpu` and `--library-mode` were accepted and ignored: the `.v` was the same as without
+  them, with exit 0. Each now exits 2, says what the V route lacks and how to proceed, and
+  writes no `.v`. `zebra test --target v` is refused too (GH-119): it wrote the program's
+  `main` rather than its tests, so a file whose test fails exited 0. It is refused until the V
+  test runner exists. `--turbo` keeps working with `--target v`.
 - **GH-118: `s.split("")` splits into characters instead of reaching `unreachable`.** The
   Zig route emitted `std.mem.splitSequence`, which asserts a non-empty separator: any empty
   separator, literal or not, panicked, and under `--release` was undefined behaviour. An
@@ -145,8 +156,8 @@ confirmed via `tools/bootstrap_check.sh`.
   invariant is checked in a constructor nobody wrote, and a def with a def-level `catch`
   checks its clauses whether its body returns or its catch clause does. A bare `return` in
   a struct's `cue init` is `return self` on this route now (it was `return`, which V
-  refuses). Four programs GH-116 lists fail inside zig on the Zig route and run as the
-  contract reads on this one.
+  refuses). Four contract programs that still fail inside zig on the Zig route (an open
+  issue) run as the contract reads on this one.
 
 ## Release 0.9.1 — 2026-12-19 (everything since 0.9.0)
 
