@@ -1,0 +1,119 @@
+# `this` held under another name is the SAME object, on both routes.
+#
+# What it pins: on the V route `var me = this` in a method was written `mut me := self`,
+# and under V's `mut self T` receiver that is a COPY of the struct: every write through
+# the alias was lost, with no error (the lines below printed 0 where the Zig route prints
+# 1, 11, 12, 112). A local or a parameter aliased by name was already right.
+#
+# Each line is a way `this` leaves a method: an untyped local, a typed local, an alias
+# whose method is called, an alias of an alias, an optional local, an assignment to a local
+# declared earlier, a return (chained), a field of another object, a list, an argument, a
+# capture, and a struct's `this` beside them (a struct IS a value: its alias is a copy on
+# both routes).
+
+class Counter
+    var n: int
+    var peer: Counter?
+
+    cue init()
+        .n = 0
+        .peer = nil
+
+    def bump()
+        .n = .n + 1
+
+    def viaAlias()
+        var me = this
+        me.n = me.n + 1
+
+    def viaTypedAlias()
+        var me: Counter = this
+        me.n = me.n + 10
+
+    def viaAliasCall()
+        var me = this
+        me.bump()
+
+    def viaSecondAlias()
+        var a = this
+        var b = a
+        b.n = b.n + 100
+
+    def viaOptional()
+        var o: Counter? = this
+        if o as oc
+            oc.n = oc.n + 1000
+
+    def viaAssign(other: Counter)
+        var x = other
+        x = this
+        x.n = x.n + 10000
+
+    def self_(): Counter
+        return this
+
+    def linkTo(holder: Holder)
+        holder.held = this
+
+    def joinList(xs: List(Counter))
+        xs.add(this)
+
+    def handTo()
+        nudge(this)
+
+    def viaCapture(): int
+        var f = def(): int
+            capture
+                var me: Counter = this
+            me.n = me.n + 5
+            return me.n
+        return f()
+
+class Holder
+    var held: Counter?
+
+    cue init()
+        .held = nil
+
+def nudge(c: Counter)
+    c.n = c.n + 3
+
+struct Pair
+    var a: int
+
+    def twice(): int
+        var me = this
+        return me.a * 2
+
+def main()
+    var c = Counter()
+    c.viaAlias()
+    print("untyped alias: ${c.n}")
+    c.viaTypedAlias()
+    print("typed alias: ${c.n}")
+    c.viaAliasCall()
+    print("alias, a method called: ${c.n}")
+    c.viaSecondAlias()
+    print("alias of an alias: ${c.n}")
+    c.viaOptional()
+    print("optional alias: ${c.n}")
+    var other = Counter()
+    c.viaAssign(other)
+    print("assigned to an earlier local: ${c.n}, the other ${other.n}")
+    c.self_().self_().bump()
+    print("returned and chained: ${c.n}")
+    var h = Holder()
+    c.linkTo(h)
+    if h.held as hc
+        hc.bump()
+    print("held in a field: ${c.n}")
+    var xs = List(Counter)()
+    c.joinList(xs)
+    xs.at(0).bump()
+    print("held in a list: ${c.n}")
+    c.handTo()
+    print("handed to a def: ${c.n}")
+    var got: int = c.viaCapture()
+    print("captured: ${got} ${c.n}")
+    var p = Pair(a: 21)
+    print("a struct's alias is a copy, and reads the same: ${p.twice()}")

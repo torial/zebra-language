@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-132: a local alias of `this` was a copy on the V route (a silent wrong result).**
+  `var me = this` in a class method was written `mut me := self`, and under V's
+  `mut self T` receiver that copies the struct: `me.n = me.n + 1` and `me.bump()` changed
+  the copy, and the program went on with the object unchanged -- no error, "nothing
+  refused". The typed form (`var me: Counter = this`) and an alias of such an alias were
+  lost the same way. The declaration now goes through the pointer cast a named reference
+  already took (`mut me := &Counter(self)`). Right before and still: an optional local, an
+  assignment to an earlier local, `return this`, a field, a list, an argument, a capture.
+  `test/v_this_alias_test.zbr` prints the same 12 lines on both routes (the
+  `v_this_alias_test` row of `tools/v_check.sh`); on the emitter before the fix its first
+  four lines read 0 0 0 0. Found through `bug487_method_capture_closure_test`, identical
+  on both routes now.
 - **GH-131: a capture the lambda assigns, on the V route.** `capture var count: int = 0` with
   `count += 1` in the body was captured `[count]`, which V refuses ("the closure copy of
   `count` is immutable") under "nothing refused". Such a capture is now a cell of the

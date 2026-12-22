@@ -6586,10 +6586,13 @@ class VGen
                 rhs = .asChar(ie, rhs, tname)
             else if tname == "" and isIntLit(ie)
                 rhs = "i64(" + rhs + ")"
-            else if tname.startsWith("&") and not tname.startsWith("&Z") and isIdentExpr(ie)
+            else if tname.startsWith("&") and not tname.startsWith("&Z") and (isIdentExpr(ie) or isThisExpr(ie))
                 # a reference by name: through its pointer cast -- inside a
                 # closure capturing the name with [mut], a bare assignment
-                # copies the struct (vlang/v#30348)
+                # copies the struct (vlang/v#30348). `var me = this` the same, and in
+                # every method: V's `mut me := self` under a `mut self T` receiver is a
+                # COPY of the struct, so until 2026-12-22 every write through such an
+                # alias was lost on this route, silently (GH-132).
                 rhs = tname + "(" + rhs + ")"
             if v.type_ != nil
                 # `var s: Shape = r` / `var o: Shape? = Rect(6, 1)`: a struct into a DECLARED

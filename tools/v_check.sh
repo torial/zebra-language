@@ -12,6 +12,7 @@
 # pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
 # pins: GH-130 on the V route `raise "msg", details` carries the details apart (the catch capture is the message alone, `e.details` the rest), a def that raises or propagates without `throws` returns a result, and a main that can fail builds (the raise details row: test/v_raise_details_test.zbr)
 # pins: GH-131 on the V route a capture the lambda assigns is the closure's own state between calls: a cell, not V's `[mut x]`, which loses `x = x ^ 1` since V 0.5.3 (the capture state row: test/v_capture_state_test.zbr)
+# pins: GH-132 on the V route a local alias of `this` is the same object, never a copy: `var me = this` then a write through `me` reaches the object (the this alias row: test/v_this_alias_test.zbr)
 # pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
@@ -145,6 +146,12 @@ echo "── raise with details, an unmarked def that raises, a main that can fa
 # with a raise or a `?` in its body and no `throws` returns a result (the Zig route's
 # methodEmitsErrorUnion), and `def main() throws` is a body function V's main calls.
 compare v_raise_details_test "$WT" test/v_raise_details_test.zbr "$OUT/control_v_raise_details_test.txt" "$WT/test/v_raise_details_test_prog.v"
+echo "── a local alias of this is the same object (GH-132; 2026-12-22) ──"
+# v_this_alias: `var me = this` was written `mut me := self`, which under V's `mut self T`
+# receiver COPIES the struct: every write through the alias was lost, with no error (the
+# first four lines read 0 0 0 0 where the Zig route reads 1 11 12 112). Beside them the ways
+# `this` leaves a method that were right already, so that a fix of one cannot break another.
+compare v_this_alias_test "$WT" test/v_this_alias_test.zbr "$OUT/control_v_this_alias_test.txt" "$WT/test/v_this_alias_test_prog.v"
 echo "── a capture the lambda assigns keeps its value between calls (GH-131; 2026-12-22) ──"
 # v_capture_state: `capture var count: int = 0` / `count += 1` was captured `[count]`, which V
 # refuses (five corpus programs). The capture is a cell under a V name of its own. V's own
