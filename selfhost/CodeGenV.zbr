@@ -5886,6 +5886,8 @@ class VGen
                             else if aop != "=" and vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod
                                 .needs_math = true
                                 arhs = floatModStr(aobj + ".at(" + aidx + ")", arhs, tt)   # BUG-768: V has no `%` on a float
+                            else if (aop == "<<=" or aop == ">>=") and .shiftStr(aop == "<<=", tt, false, aobj + ".at(" + aidx + ")", a.value, arhs) != ""
+                                arhs = .shiftStr(aop == "<<=", tt, false, aobj + ".at(" + aidx + ")", a.value, arhs)
                             else if aop == "**="
                                 .needs_math = true
                                 arhs = powAssignStr(tt, aobj + ".at(" + aidx + ")", arhs)
@@ -6010,6 +6012,8 @@ class VGen
                         else if vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod and two
                             .needs_math = true
                             .line(tgt + " = " + floatModStr(tread, rhs, tt))   # BUG-768: V has no `%` on a float
+                        else if (a.op == AssignOp.double_lt_eq or a.op == AssignOp.double_gt_eq) and .shiftStr(a.op == AssignOp.double_lt_eq, tt, false, tread, a.value, rhs) != ""
+                            .line(tgt + " = " + .shiftStr(a.op == AssignOp.double_lt_eq, tt, false, tread, a.value, rhs))   # (total, as the binary shift)
                         else if a.op == AssignOp.starstar_eq
                             # `x **= e` was written `x = e`: the table had no entry for it and
                             # answered "=", so a local or a field took the EXPONENT (2 **= 10
@@ -9709,10 +9713,40 @@ class VGen
         # (a chain of or / and / + was returned above, before the operands were
         # rendered: flat, and past thirty terms in runs of thirty -- V's checker
         # gives up at forty nested levels: longChainStr)
+        if b.op == BinaryOp.shl or b.op == BinaryOp.shr
+            var sh: str = .shiftStr(b.op == BinaryOp.shl, .vTypeOf(b.left), isIntLit(b.left), l, b.right, r)
+            if sh != ""
+                return sh
         var mixed: str = .intMixedStr(b, l, r)
         if mixed != ""
             return mixed
         return "(" + l + " " + binaryOpV(b.op) + " " + r + ")"
+
+    # `a << n` / `a >> n` through the runtime's total shifts, or "" when V's own operator
+    # is already the answer: a literal count inside the operand's width. Anything else --
+    # a count that is a variable, or a literal at or past the width (V refuses that one:
+    # "shift count for type `i64` too large") -- can leave the width or be negative, where
+    # the language says what happens and C does not.
+    def shiftStr(left: bool, lt0: str, l_lit: bool, l: str, re: Expr, r: str): str
+        var lt: str = lt0
+        if l_lit and vIntKind(lt) == 0
+            lt = "i64"
+        if vIntKind(lt) == 0
+            return ""
+        if isIntLit(re)
+            var n: int = smallCount(r)
+            if n >= 0 and n < vIntBits(lt)
+                return ""
+        var fname: str = "zshr"
+        if left
+            fname = "zshl"
+        if lt == "i64"
+            return fname + "_i64(" + l + ", i64(" + r + "))"
+        if lt == "u64"
+            return fname + "_u64(" + l + ", i64(" + r + "))"
+        if vIntKind(lt) == 2
+            return lt + "(" + fname + "_u64(u64(" + l + "), i64(" + r + ")))"
+        return lt + "(" + fname + "_i64(i64(" + l + "), i64(" + r + ")))"
 
     # BUG-761: a comparison, a bitwise operator or a shift on two integers that are not
     # both `int`. V will not compare or combine every pair of widths as Zebra does, so the
@@ -10446,6 +10480,20 @@ def checkedFnFor(op: BinaryOp): str
     if op == BinaryOp.div or op == BinaryOp.int_div: return "zdiv"
     if op == BinaryOp.mod: return "zmod"
     return ""
+
+# a shift count written as one, two or three decimal digits: its value, else -1
+def smallCount(t: str): int
+    if t.len == 0 or t.len > 3
+        return -1
+    var n: int = 0
+    var i: int = 0
+    while i < t.len
+        var d: int = "0123456789".indexOf(t.substring(i, i + 1))
+        if d < 0
+            return -1
+        n = n * 10 + d
+        i = i + 1
+    return n
 
 # the arithmetic op a compound assignment applies (BinaryOp.eq, i.e. none, otherwise)
 def compoundBase(op: AssignOp): BinaryOp

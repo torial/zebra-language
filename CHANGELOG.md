@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-136: shifts are total on the V route.** A shift whose count is a variable at or past
+  the operand's width, or negative, answered 0 (`-8 >> 70` is -1 and `-8 << -1` is -4 on the
+  Zig route), under "nothing refused": the route wrote V's own `<<` / `>>`. With such a
+  count as a literal V refused the program (`shift count for type i64 too large`). The
+  runtime has the four total shifts (`zshl_i64`, `zshr_i64`, `zshl_u64`, `zshr_u64`:
+  std.math.shl / shr's answers) and every shift goes through them except a literal count
+  inside the operand's width; so do `<<=` and `>>=` on a local, a field and an element.
+  `test/v_shift_total_test.zbr` prints the same 8 lines on both routes;
+  `bitwise_semantics_test`, which V did not build, is identical on both.
 - **Five small forms the V route did not build**, each a V error under "nothing refused".
   `"ab" * 3` is the string three times over (the runtime's `zstr_repeat`; a negative count
   traps, as the Zig route's does, where V's own `repeat` answers `''`). A branch whose arms

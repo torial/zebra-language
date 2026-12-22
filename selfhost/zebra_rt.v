@@ -1423,6 +1423,57 @@ pub fn zunwrap_at[T](zr_x ?T, zr_at string) T {
 // The message is Zig's, so the two backends fail the same way.
 const zmin_i64 = i64(-9223372036854775807) - 1
 
+// Shifts are TOTAL (QUICKSTART; the Zig route's std.math.shl / shr): a count at or past the
+// width gives 0 for `<<` and the sign for an arithmetic `>>` (0 for an unsigned one), and a
+// negative count shifts the other way. V's own shift by such a count answered 0 for all of
+// them (-8 >> 70 is -1, -8 << -1 is -4). A sized operand goes through these as its 64-bit
+// value and is cut to its type by the caller: the same bits std.math gives at that width.
+pub fn zshl_i64(zr_a i64, zr_b i64) i64 {
+	if zr_b < 0 {
+		if zr_b <= -64 {
+			return if zr_a < 0 { i64(-1) } else { i64(0) }
+		}
+		return zr_a >> u64(-zr_b)
+	}
+	if zr_b >= 64 {
+		return 0
+	}
+	return i64(u64(zr_a) << u64(zr_b))
+}
+
+pub fn zshr_i64(zr_a i64, zr_b i64) i64 {
+	if zr_b < 0 {
+		if zr_b <= -64 {
+			return 0
+		}
+		return i64(u64(zr_a) << u64(-zr_b))
+	}
+	if zr_b >= 64 {
+		return if zr_a < 0 { i64(-1) } else { i64(0) }
+	}
+	return zr_a >> u64(zr_b)
+}
+
+pub fn zshl_u64(zr_a u64, zr_b i64) u64 {
+	if zr_b <= -64 || zr_b >= 64 {
+		return 0
+	}
+	if zr_b < 0 {
+		return zr_a >> u64(-zr_b)
+	}
+	return zr_a << u64(zr_b)
+}
+
+pub fn zshr_u64(zr_a u64, zr_b i64) u64 {
+	if zr_b <= -64 || zr_b >= 64 {
+		return 0
+	}
+	if zr_b < 0 {
+		return zr_a << u64(-zr_b)
+	}
+	return zr_a >> u64(zr_b)
+}
+
 @[inline]
 pub fn zadd(zr_a i64, zr_b i64) i64 {
 	zr_r := i64(u64(zr_a) + u64(zr_b))

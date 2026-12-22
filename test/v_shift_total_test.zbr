@@ -1,0 +1,45 @@
+# Shifts are total (QUICKSTART; the Zig route's std.math.shl / shr): a count at or past the
+# width gives 0 for `<<` and the sign for an arithmetic `>>` (0 for an unsigned one), and a
+# negative count shifts the other way. The V route wrote V's own operator, which answered 0
+# for every one of those when the count was a variable (-8 >> 70 is -1; -8 << -1 is -4),
+# under "nothing refused", and did not build when the count was such a literal.
+
+class Reg
+    var bits: int
+
+    cue init()
+        .bits = -8
+
+def main()
+    var neg: int = -8
+    var pos: uint = 18446744073709551608
+    var c = 70
+    var m = -1
+    var edge = 64
+    var last = 63
+    var far = -200
+    print("past the width: ${neg << c} ${neg >> c} ${pos << c} ${pos >> c}")
+    print("a negative count: ${neg << m} ${neg >> m} ${pos >> m}")
+    print("at the width and one short: ${1 << edge} ${1 << last} ${neg >> edge} ${neg >> last}")
+    print("far negative: ${neg << far} ${neg >> far} ${3 << far}")
+    print("literal counts past the width: ${neg << 70} ${neg >> 70} ${5 << 64}")
+
+    var small: int32 = 5
+    var byte: uint8 = 200
+    var sc = 33
+    var two = 2
+    print("sized: ${small << sc} ${small >> sc} ${small << two} ${byte << two} ${byte >> two} ${byte << sc}")
+
+    var x = 1
+    x <<= c
+    var y = -8
+    y >>= c
+    var z = 3
+    z <<= two
+    var r = Reg()
+    r.bits >>= c
+    var xs: List(int) = [-8, 1]
+    xs[0] >>= c
+    xs[1] <<= m
+    print("assigned: ${x} ${y} ${z} field ${r.bits} elements ${xs[0]} ${xs[1]}")
+    print("in range, as before: ${1 << 10} ${-8 >> 1} ${pos >> 1} ${1 << 1 << 1}")
