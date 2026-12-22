@@ -47,6 +47,7 @@
 # pins: BUG-751 on the V route a JsonValue is a shared handle -- assignment, a parameter and every value read out share, put / append store a snapshot, a replaced key detaches the old node, the 256 levels count from the root -- as on the Zig route (the json row's three test/bug751 fixtures against the Zig run)
 # pins: BUG-756 on the V route Json.parse reads an integer exactly, writes a float in plain digits, keeps a number that fits neither type as its text and refuses a duplicate key, as the Zig route does (the json row's json_edges, test/json_edges_test.zbr, 84 lines)
 # pins: BUG-748 the V route's net.http checks certificates by default (the certs row: every validate bool in vlib/net/http/http.v and request.v defaults to true)
+# pins: on the V route `for k, v in m.entries()` walks the map (the map entries row: test/v_map_entries_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -160,6 +161,10 @@ echo "── a capture the lambda assigns keeps its value between calls (GH-131;
 # literal: 1 1 1` (measured by undoing the cells in the emitted file by hand, 2026-12-22;
 # every other line of the fixture came out right that way, since checked + - * are calls).
 compare v_capture_state_test "$WT" test/v_capture_state_test.zbr "$OUT/control_v_capture_state_test.txt" "$WT/test/v_capture_state_test_prog.v"
+echo "── a two-name loop over m.entries() (2026-12-22) ──"
+# v_map_entries: `for k, v in m.entries()` was written `m.entries().m`, a method the runtime's
+# map does not have (four corpus programs did not build). It walks the map itself.
+compare v_map_entries_test "$WT" test/v_map_entries_test.zbr "$OUT/control_v_map_entries_test.txt" "$WT/test/v_map_entries_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

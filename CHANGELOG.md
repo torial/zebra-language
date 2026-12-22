@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`for k, v in m.entries()` on the V route.** It was written `m.entries().m`: V's "unknown
+  method or field: `ZMap[K, V].entries`" under "nothing refused". The two-name loop now
+  walks the map itself, as `for k, v in m` does. `test/v_map_entries_test.zbr` (a local
+  map, a parameter, a field, a filter) prints the same 5 lines on both routes;
+  `bug195_map_param_test`, `bug362_str_method_names_test`,
+  `bug365_untyped_str_chain_local_test` and `bug366_str_ternary_receiver_test`, which V
+  did not build, are identical on both routes.
 - **GH-132: a local alias of `this` was a copy on the V route (a silent wrong result).**
   `var me = this` in a class method was written `mut me := self`, and under V's
   `mut self T` receiver that copies the struct: `me.n = me.n + 1` and `me.bump()` changed

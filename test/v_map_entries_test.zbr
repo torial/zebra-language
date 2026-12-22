@@ -1,0 +1,48 @@
+# `for k, v in m.entries()` walks the map on both routes: a local map, a map handed in as a
+# parameter, a map in a field, and with a filter.
+#
+# What it pins: the V route wrote `m.entries().m`, a method its runtime map does not have
+# (V: "unknown method or field: `ZMap[K, V].entries`", four corpus programs under "nothing
+# refused"). One entry per map, or a sum over them, so the lines do not depend on a map's
+# order.
+
+class Shelf
+    var stock: HashMap(str, int)
+
+    cue init()
+        .stock = HashMap(str, int)()
+        .stock.set("ink", 3)
+        .stock.set("pens", 4)
+
+    def total(): int
+        var t: int = 0
+        for name, count in .stock.entries()
+            t = t + count + name.len
+        return t
+
+def sumOf(m: HashMap(str, int)): int
+    var t: int = 0
+    for k, v in m.entries()
+        t = t + v
+    return t
+
+def main()
+    var one = HashMap(str, int)()
+    one.set("a", 10)
+    for k, v in one.entries()
+        print("local: ${k}=${v}")
+    var many = HashMap(str, int)()
+    many.set("a", 1)
+    many.set("b", 20)
+    many.set("c", 300)
+    print("parameter: ${sumOf(many)}")
+    var big: int = 0
+    for k, v in many.entries() if v > 5
+        big = big + v
+    print("filtered: ${big}")
+    var s = Shelf()
+    print("field: ${s.total()}")
+    var plain: int = 0
+    for k, v in many
+        plain = plain + v
+    print("without entries(): ${plain}")

@@ -6829,14 +6829,30 @@ class VGen
             .uncell(kname)
             .local_names.add(vname)
             .uncell(vname)
-            var mt: str = .vTypeOf(fi.iter)
+            # `for k, v in m.entries()`: the map itself (the Zig route's entries() is the
+            # iterator the two-name loop walks). It was written `m.entries().m`, a method
+            # the runtime's map does not have: V's "unknown method or field" under
+            # "nothing refused" (four corpus programs).
+            var iter_e: Expr = fi.iter
+            branch fi.iter
+                on Expr.call as ic
+                    if ic.args.count() == 0
+                        branch ic.callee
+                            on Expr.member as icm
+                                if icm.member == "entries" and .vTypeOf(icm.object).startsWith("&ZMap[")
+                                    iter_e = icm.object
+                            else
+                                pass
+                else
+                    pass
+            var mt: str = .vTypeOf(iter_e)
             if mt.startsWith("&ZMap[")
                 var inner: str = mt.substring(6, mt.len - 1)
                 var cut: int = inner.indexOf(", ")
                 if cut > 0
                     .local_types.set(kname, inner.substring(0, cut))
                     .local_types.set(vname, inner.substring(cut + 2, inner.len))
-            .line("for " + vSafe(kname) + ", " + vSafe(vname) + " in " + .exprStr(fi.iter) + ".m {")
+            .line("for " + vSafe(kname) + ", " + vSafe(vname) + " in " + .exprStr(iter_e) + ".m {")
             .depth = .depth + 1
             if not mightUseName(kname, fi.stmts)
                 .line("_ = " + vSafe(kname))
