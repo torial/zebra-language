@@ -2547,6 +2547,7 @@ smoke_run test/v_capture_state_test.zbr "outer after both: 51 then 11 400"
 smoke_run test/v_this_alias_test.zbr "a struct's alias is a copy, and reads the same: 42"
 smoke_run test/v_map_entries_test.zbr "without entries(): 321"
 smoke_run test/v_loops_len_test.zbr "through a static's result: items 5 tags 3 sum 3"
+smoke_run test/v_shadow_pow_test.zbr "power assigned through a computed index: 125"
 smoke_test_verdicts test/v_test_runner_test.zbr "7 passed, 7 failed"
 # v_format_specs: the Zig side of v_check's format-spec row -- the padded-ints line is what
 # the V route used to drop (vlang/v#32420); the Zig route must keep printing it.
