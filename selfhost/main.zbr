@@ -1986,7 +1986,7 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
         sys.errln("error: " + warned.toString() + " warning(s) with --warnings-as-errors: nothing written")
         sys.exit(1)
 
-def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false, strip_contracts: bool = false)
+def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false, strip_contracts: bool = false, test_mode: bool = false, tag_filter: str? = nil)
     var modules = List(Module)()
     var visited = List(str)()
     # --also=a.zbr,b.zbr: modules a host calls that the root does not use
@@ -2033,7 +2033,7 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         else if gui_backend == "tui"
             sys.errln("zebra --target v: --gui-backend=tui has no V-target section yet (libui_ng has)")
             sys.exit(1)
-        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts)
+        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts, test_mode, tag_filter)
         if res.plugins.count() > 0 and not gc_on
             # each entry point registers the host's thread with this library's collector
             # (zp_enter in CodeGenV's genPluginTables); under -gc none there is no collector
@@ -5718,8 +5718,6 @@ def main()
             v_unsupported.add("--cpu (the V route builds nothing; pass the CPU to your C compiler through `v -cflags`, or drop --target v)")
         if lib_mode
             v_unsupported.add("--library-mode (the V route has no host-installed allocator yet; drop --target v to embed a library)")
-        if run_test_mode
-            v_unsupported.add("`zebra test` (the V route emits the program's main, not its tests, so a failing test would pass -- #119; drop --target v to run tests)")
         if v_unsupported.len > 0
             for u in v_unsupported
                 sys.errln("zebra: --target v does not support " + u)
@@ -5872,7 +5870,7 @@ def main()
     # emitter, the .v written beside the source; what the subset refused is
     # printed by name and line. No Zig, no runtime module, no build.
     if mode_v
-        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo)
+        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo, run_test_mode, run_tag_filter)
         sys.exit(0)
     var mc = MultiCompiler(preamble_path, output_dir)
     mc.strip_contracts = turbo

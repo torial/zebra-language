@@ -21,8 +21,8 @@
 
 use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
-use CodeGen exposing parseFmtSpec, boxInfoStmts
-use CgHelpers exposing StrSet
+use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
+use CgHelpers exposing StrSet, bodyHasAssert
 use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
 
 # a callee's parameters, for named arguments and defaults at the call
@@ -339,6 +339,10 @@ class VGen
     # contracts (GH-110): a def's clauses are handed to the next body (setContracts), taken as
     # the body opens (contractOpen), and its ensure clauses are checked at each of its exits
     var strip_contracts: bool         # --turbo: no require / ensure / invariant is emitted
+    var test_mode: bool               # #119: `zebra test` -- the emitted main is the test runner
+    var test_tag: str?                # #119: --tag X, the Zig runner's filter (CodeGen.testIncluded)
+    var test_active: bool             # #119: this emit runs tests (test_mode, or a root with tests and no main)
+    var in_test_fn: bool              # #119: inside a test_ def -- a failed assert fails the test, not the process
     var ctr_require: List(Expr)       # the next body's require clauses
     var ctr_ensure: List(Expr)        # the next body's ensure clauses
     var ctr_context: str              # the name a failure says (`in 'clamp'`, `in 'init'`)
@@ -497,6 +501,10 @@ class VGen
         .in_cond = false
         .in_ctor = false
         .strip_contracts = false
+        .test_mode = false
+        .test_tag = nil
+        .test_active = false
+        .in_test_fn = false
         .ctr_require = List(Expr)()
         .ctr_ensure = List(Expr)()
         .ctr_context = ""
@@ -2236,6 +2244,32 @@ class VGen
             if sh.type_ as sht
                 .global_types.set(.globalName(sh.name), .vType(sht))
         var last: int = ms.count() - 1
+        # the root's entry, decided before any def is written (#119: a test_ def's signature
+        # and its asserts depend on whether this emit runs tests)
+        var root_main: bool = false
+        var class_main: str = ""
+        var class_main_throws: bool = false
+        for d in ms.at(last).decls
+            branch d
+                on Decl.method as rm
+                    if rm.name == "main"
+                        root_main = true
+                on Decl.class_ as rc
+                    for mem in rc.members
+                        branch mem
+                            on Decl.method as cm
+                                if cm.mods.is_static and cm.name == "main" and cm.params.count() == 0 and class_main == ""
+                                    class_main = snakeCase(rc.name) + "_main"
+                                    class_main_throws = cm.throws_
+                            else
+                                pass
+                else
+                    pass
+        # `zebra test`, or a root with no entry whose defs are tests (the census's
+        # icons_test, 2026-10-15: V built an exe that ran nothing and exited 0)
+        .test_active = .test_mode
+        if not .test_mode and not root_main and class_main == "" and .hasTests(ms.at(last))
+            .test_active = true
         var mi: int = 0
         for m in ms
             .enterModule(m)
@@ -2253,6 +2287,16 @@ class VGen
                                 .line("// (" + m.file + "'s main is not emitted: the root's runs)")
                         else
                             pass
+                else if .test_active
+                    branch d
+                        on Decl.method as tmth
+                            # the Zig runner's rule (generateFullWithDepsTest): the root's own
+                            # `def main()` is not part of a test build
+                            if tmth.name == "main" and tmth.params.count() == 0 and not tmth.mods.is_static
+                                skip = true
+                                .line("// (" + m.file + "'s main is not emitted: this is a test build, the runner's main runs)")
+                        else
+                            pass
                 if not skip
                     .genDecl(d)
             mi = mi + 1
@@ -2263,39 +2307,13 @@ class VGen
                 .line("\t" + gi)
             .line("}")
             .line("")
-        # a root without main whose defs are tests (`zebra test` on the Zig
-        # backend): a main that runs them in order and reports as the Zig runner
-        # does, on stderr. A failing assert is a panic on V, so it ends the run
-        # where the Zig runner counts it and goes on -- said at the start.
-        # Without this V built an exe that ran nothing and exited 0 (icons_test,
-        # 2026-10-15): a green from a runner that never ran.
-        var root_main: bool = false
-        var root_tests: List(str) = List(str)()
-        var class_main: str = ""
-        var class_main_throws: bool = false
-        for d in ms.at(last).decls
-            branch d
-                on Decl.method as rm
-                    if rm.name == "main"
-                        root_main = true
-                    if rm.name.startsWith("test_")
-                        root_tests.add(rm.name)
-                on Decl.class_ as rc
-                    for mem in rc.members
-                        branch mem
-                            on Decl.method as cm
-                                if cm.mods.is_static and cm.name == "main" and cm.params.count() == 0 and class_main == ""
-                                    class_main = snakeCase(rc.name) + "_main"
-                                    class_main_throws = cm.throws_
-                            else
-                                pass
-                else
-                    pass
         # a root whose entry is a class `static def main` (the Zig backend's
         # BUG-539 entry): V's own main calls it. Without this V built an exe that
         # ran nothing and exited 0 -- 13 corpus programs printed nothing under
         # the V census of 2026-10-30, the icons_test shape again.
-        if not root_main and class_main != ""
+        if .test_active
+            .genTestMain(ms.at(last))
+        else if not root_main and class_main != ""
             .line("// the root's entry is a class static main")
             .line("fn main() {")
             if .has_globals
@@ -2304,19 +2322,6 @@ class VGen
                 .line("\t" + class_main + "() or { zbr_panic(err.msg()) }")
             else
                 .line("\t" + class_main + "()")
-            .line("}")
-            .line("")
-        if not root_main and class_main == "" and root_tests.count() > 0
-            .line("// no main: the test_ defs run in order (zebra test on the V target)")
-            .line("fn main() {")
-            if .has_globals
-                .line("\tzglobals_init()")
-            .line("\teprintln('zebra test (V target): " + root_tests.count().toString() + " test(s); a failing assert ends the run')")
-            for tn in root_tests
-                .line("\t" + .freeFnName(tn) + "()")
-                .line("\teprintln('PASS: " + tn + "')")
-            .line("\teprintln('')")
-            .line("\teprintln('" + root_tests.count().toString() + " passed, 0 failed')")
             .line("}")
             .line("")
         .genPluginTables()
@@ -4069,6 +4074,8 @@ class VGen
 
     def genFunction(m: DeclMethod)
         var ret = .retType(m)
+        if .testAutoThrows(m) and not ret.startsWith("!")
+            ret = "!" + ret
         var fname: str = .freeFnName(m.name)
         if m.name == "main" and m.params.count() > 0
             # a class main a host calls (the game's `main(script, run, uis, ...)`):
@@ -4102,8 +4109,10 @@ class VGen
         .resetLocals(m.params)
         if not wrapped
             .setContracts(m.require_, m.ensure_, m.name, false, false)
+        .in_test_fn = .testAutoThrows(m)
         if m.stmts as body
             .genBody(body, vSafe(m.name))
+        .in_test_fn = false
         .depth = .depth - 1
         .line("}")
         .line("")
@@ -4455,6 +4464,8 @@ class VGen
     # class's name reaches it
     def genStaticMethod(m: DeclMethod, owner: str)
         var ret = .retType(m)
+        if .testAutoThrows(m) and not ret.startsWith("!")
+            ret = "!" + ret
         var head = "fn " + snakeCase(owner) + "_" + vSafe(m.name) + "(" + .genParams(m.params) + ")"
         if ret != ""
             head = head + " " + .retSpelling(ret)
@@ -4480,8 +4491,10 @@ class VGen
         .current_fields = List(str)()   # no self in a static method
         if not wrapped
             .setContracts(m.require_, m.ensure_, m.name, false, false)
+        .in_test_fn = .testAutoThrows(m)
         if m.stmts as body
             .genBody(body, snakeCase(owner) + "_" + vSafe(m.name))
+        .in_test_fn = false
         .current_fields = saved
         .depth = .depth - 1
         .line("}")
@@ -5363,6 +5376,220 @@ class VGen
         .line("}")
         .line("")
 
+    # ── zebra test on the V route (#119) ───────────────────────────────────
+    # The Zig runner's contract, kept line for line so one fixture diffs across the routes
+    # (CodeGen.generateTestEntryPoint): the tests are the root's top-level `def test_*()`
+    # with no parameters, then each class's `static def test_*()` (a struct takes no static
+    # def: the parser refuses it before either route), filtered by --tag and
+    # --only through the SAME function the Zig runner asks (testIncluded: one rule, not two
+    # that must agree). On stderr `RUN: <label>` before each call, then `PASS: <label>` or
+    # `FAIL: <label>: <message>`, a blank line, `<n> passed, <m> failed`; exit 1 when any
+    # failed. A test_ def with a plain `assert` returns a result, so a failed assert FAILS
+    # THE TEST and the run goes on (the Zig route's BUG-386); a raise that leaves a
+    # `throws` test fails it too. A panic (a nil unwrap, an index out of range) still ends
+    # the process, after its RUN line, as on the Zig route.
+
+    # a test_ def whose asserts fail the test: the Zig route's is_test_fn and bodyHasAssert.
+    # Not a def with an `ensure` (its body is a wrapper's; its asserts stay panics).
+    def testAutoThrows(m: DeclMethod): bool
+        if not .test_active or not m.name.startsWith("test_") or m.params.count() != 0
+            return false
+        if .wrapsEnsure(m)
+            return false
+        if m.stmts as body
+            return bodyHasAssert(body)
+        return false
+
+    # the root's file stem, the Zig runner's auto tag: "path/to/foo_test.zbr" -> "foo_test"
+    def testStem(root: Module): str
+        var stem: str = root.file
+        for seg in root.file.replace("\\", "/").split("/")
+            stem = seg
+        if stem.endsWith(".zbr")
+            stem = stem.substring(0, stem.len - 4)
+        return stem
+
+    # the tests this emit runs, in run order: "label\tcall\tshape" each, the shape two
+    # letters -- v (a value comes back) or n, then f (it can fail: throws, or asserts) or n
+    def testEntries(root: Module): List(str)
+        var out = List(str)()
+        var stem: str = .testStem(root)
+        for d in root.decls
+            branch d
+                on Decl.method as mth
+                    if not mth.mods.is_static and testIncluded(mth, mth.name, "", stem, .test_tag)
+                        out.add(mth.name + "\t" + .freeFnName(mth.name) + "\t" + .testShape(mth))
+                else
+                    pass
+        for d in root.decls
+            branch d
+                on Decl.class_ as cls
+                    for mem in cls.members
+                        branch mem
+                            on Decl.method as sm
+                                var label: str = cls.name + "." + sm.name
+                                if sm.mods.is_static and testIncluded(sm, label, cls.name, stem, .test_tag)
+                                    out.add(label + "\t" + snakeCase(cls.name) + "_" + vSafe(sm.name) + "\t" + .testShape(sm))
+                            else
+                                pass
+                else
+                    pass
+        return out
+
+    # whether the root has a test at all: asked before any def is written, so by the
+    # declarations alone (no name of this emit is spelled)
+    def hasTests(root: Module): bool
+        var stem: str = .testStem(root)
+        for d in root.decls
+            branch d
+                on Decl.method as mth
+                    if not mth.mods.is_static and testIncluded(mth, mth.name, "", stem, .test_tag)
+                        return true
+                on Decl.class_ as cls
+                    for mem in cls.members
+                        branch mem
+                            on Decl.method as sm
+                                if sm.mods.is_static and testIncluded(sm, cls.name + "." + sm.name, cls.name, stem, .test_tag)
+                                    return true
+                            else
+                                pass
+                else
+                    pass
+        return false
+
+    def testShape(m: DeclMethod): str
+        var shape: str = "n"
+        if .vType(m.return_type) != ""
+            shape = "v"
+        if m.throws_ or .testAutoThrows(m)
+            return shape + "f"
+        return shape + "n"
+
+    def genTestMain(root: Module)
+        var entries = .testEntries(root)
+        .line("// zebra test: the tests the Zig runner runs, in its order, with its lines (#119)")
+        .line("// the message a test failed with; none when it passed")
+        .line("fn zt_run(zt_f fn () !) ?string {")
+        .line("\tzt_f() or { return err.msg() }")
+        .line("\treturn none")
+        .line("}")
+        .line("")
+        .line("fn main() {")
+        if .has_globals
+            .line("\tzglobals_init()")
+        .line("\tzr_stats_hook()")
+        if entries.count() == 0
+            .line("\teprintln('')")
+            .line("\teprintln('0 passed, 0 failed')")
+            .line("}")
+            .line("")
+            return
+        .line("\tmut zt_pass := 0")
+        .line("\tmut zt_fail := 0")
+        for en in entries
+            var parts = en.split("\t")
+            var label: str = .vStringLit(parts.at(0))
+            var call: str = parts.at(1) + "()"
+            var shape: str = parts.at(2)
+            if shape.endsWith("f")
+                call = call + "!"
+            if shape.startsWith("v")
+                call = "_ := " + call
+            .line("\teprintln('RUN: ' + " + label + ")")
+            .line("\tif zt_m := zt_run(fn () ! { " + call + " }) {")
+            .line("\t\tzt_fail++")
+            .line("\t\teprintln('FAIL: ' + " + label + " + ': ' + zt_m)")
+            .line("\t} else {")
+            .line("\t\tzt_pass++")
+            .line("\t\teprintln('PASS: ' + " + label + ")")
+            .line("\t}")
+        .line("\teprintln('')")
+        .line("\teprintln('\${zt_pass} passed, \${zt_fail} failed')")
+        .line("\tif zt_fail > 0 {")
+        .line("\t\texit(1)")
+        .line("\t}")
+        .line("}")
+        .line("")
+
+    # an assert in a test_ def: the Zig route's words (genAssert, genAssertCmpShow), as an
+    # error the runner reports. `assert a == b` on two operands of one primitive kind names
+    # both, each evaluated once: `assert failed at f.zbr:12: left == right -- left: 3,
+    # right: 4`; with a message, `assert failed at f.zbr:12: <message>`; else the place alone.
+    # (Where this emitter cannot name both kinds -- an untyped operand, a class, a container,
+    # an optional -- it gives the place alone; the Zig route names the operands of an == or
+    # != there too, in zig's own formatting.)
+    # an assert operand's V type: vTypeOf's, and `x.len` of a str or a container, which
+    # vTypeOf does not type (asked here alone: `assert xs.len == 3` is most of what a test
+    # asserts, and it named no operand)
+    def assertTypeV(e: Expr): str
+        var t: str = .vTypeOf(e)
+        if t != ""
+            return t
+        branch e
+            on Expr.member as m
+                if m.member == "len"
+                    var ot: str = .vTypeOf(m.object)
+                    if ot == "string" or ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet[")
+                        return "i64"
+            else
+                pass
+        return ""
+
+    def genTestAssert(asrt: StmtAssert)
+        var loc: str = .current_file + ":" + asrt.span.line.toString()
+        var cs: str = ""
+        var msg: str = ""
+        var msg_lines = List(str)()
+        if asrt.message == nil
+            branch asrt.cond
+                on Expr.binary as bin
+                    var op: str = assertCmpOpV(bin.op)
+                    var lt: str = .assertTypeV(bin.left)
+                    var rt: str = .assertTypeV(bin.right)
+                    var kind: str = assertKindV(lt)
+                    var shown: bool = op != "" and kind != "" and lt == rt
+                    if shown and (kind == "str" or kind == "bool") and op != "==" and op != "!="
+                        shown = false
+                    if shown
+                        .tmpN = .tmpN + 1
+                        var ln: str = "zal" + .tmpN.toString()
+                        var rn: str = "zar" + .tmpN.toString()
+                        # a number is bound AS its type: `zal := (2 + 2)` is V's int, not the i64
+                        # the operands are
+                        var ls: str = .exprStr(bin.left)
+                        if kind != "str" and kind != "bool"
+                            ls = lt + "(" + ls + ")"
+                        .line(ln + " := " + ls)
+                        var rs: str = .exprStr(bin.right)
+                        if kind != "str" and kind != "bool"
+                            rs = rt + "(" + rs + ")"
+                        .line(rn + " := " + rs)
+                        cs = ln + " " + op + " " + rn
+                        msg = .vStringLit("assert failed at " + loc + ": left " + op + " right -- left: ") + " + " + assertShowV(ln, kind) + " + ', right: ' + " + assertShowV(rn, kind)
+                else
+                    pass
+        if cs == ""
+            cs = .exprStr(asrt.cond)
+            if asrt.message as m
+                msg = .vStringLit("assert failed at " + loc + ": ") + " + " + .lazyStr(m)
+                msg_lines = .lazy_lines
+            else
+                msg = .vStringLit("assert failed at " + loc)
+        .line("if !(" + cs + ") {")
+        for wml in msg_lines
+            .lineRaw(wml)
+        .depth = .depth + 1
+        if .region_depth > .fn_region_base
+            # the message copied out before the pops free the block it was built in (genRaise)
+            .matchN = .matchN + 1
+            var et: str = "zre" + .matchN.toString()
+            .line(et + " := zr_co_str(" + msg + ")")
+            msg = et
+        .popRegions(.fn_region_base)
+        .line("return error(" + msg + ")")
+        .depth = .depth - 1
+        .line("}")
+
     # ── statements ─────────────────────────────────────────────────────────
     def genStmts(stmts: List(Stmt))
         var nmark: int = .narrowed.count()
@@ -5846,6 +6073,9 @@ class VGen
                     else
                         .line("return")
             on Stmt.assert_ as asrt
+                if .in_test_fn
+                    .genTestAssert(asrt)
+                    return
                 # never V's `assert`: -prod drops it, statement and all, and a
                 # Zebra assert is evaluated in every build (the act is often
                 # inside it: `assert h.damage(x) == "Dead"`). The Zig backend's
@@ -9569,6 +9799,32 @@ class VGen
         return cn
 
 # the terms of a chain of one operator, left to right
+# #119: the comparison an assert may name both operands of, "" for any other operator
+def assertCmpOpV(op: BinaryOp): str
+    branch op
+        on BinaryOp.eq return "=="
+        on BinaryOp.ne return "!="
+        on BinaryOp.lt return "<"
+        on BinaryOp.le return "<="
+        on BinaryOp.gt return ">"
+        on BinaryOp.ge return ">="
+        else
+            return ""
+
+# #119: the primitive kind of a V type an assert shows, "" for any other type
+def assertKindV(t: str): str
+    if t == "string": return "str"
+    if t == "bool": return "bool"
+    if t == "f64" or t == "f32": return "float"
+    if vIntKind(t) != 0 and t != "u8": return "int"
+    return ""
+
+# #119: a temp of that kind as the Zig route prints it in an assert (a str in quotes)
+def assertShowV(name: str, kind: str): str
+    if kind == "str": return "'\"' + " + name + " + '\"'"
+    if kind == "float": return "zshow_f(f64(" + name + "))"
+    return name + ".str()"
+
 def chainExprs(b: ExprBinary, out: List(Expr))
     branch b.left
         on Expr.binary as lb
@@ -10582,11 +10838,13 @@ def bodyFalls(stmts: List(Stmt)): bool
         return false
     return true
 
-def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool): VResult
+def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?): VResult
     var g = VGen()
     g.noteRuntime(runtime)
     g.noteSection(section)
     g.strip_contracts = strip_contracts
+    g.test_mode = test_mode   # #119: `zebra test --target v`
+    g.test_tag = tag_filter
     var lowered = g.lowerStatics(g.lowerNamespaces(ms))
     for lm in lowered
         g.ctr_declared = g.ctr_declared + contractClauses(lm.decls)

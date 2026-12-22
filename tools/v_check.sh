@@ -44,6 +44,7 @@
 # pins: BUG-751 on the V route a JsonValue is a shared handle -- assignment, a parameter and every value read out share, put / append store a snapshot, a replaced key detaches the old node, the 256 levels count from the root -- as on the Zig route (the json row's three test/bug751 fixtures against the Zig run)
 # pins: BUG-756 on the V route Json.parse reads an integer exactly, writes a float in plain digits, keeps a number that fits neither type as its text and refuses a duplicate key, as the Zig route does (the json row's json_edges, test/json_edges_test.zbr, 84 lines)
 # pins: BUG-748 the V route's net.http checks certificates by default (the certs row: every validate bool in vlib/net/http/http.v and request.v defaults to true)
+# pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
 # and the Zig suites are for the Zig side.
@@ -142,6 +143,48 @@ echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 
 for t in v_untyped_const_test v_hashes_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── zebra test on the V route: the Zig runner's lines and its exit code (#119; 2026-12-22) ──"
+# v_test_runner: `zebra test --target v` emitted the PROGRAM's main until 2026-12-22, so a
+# failing test exited 0 (then it was refused by name). One fixture under `zebra test` on both
+# routes, whole and under --only: the verdict lines (RUN / PASS / FAIL with its message, the
+# count) and the exit code must be the Zig runner's. Its own controls: the whole run must
+# FAIL on both routes with the count the fixture states (a runner that passes everything, or
+# runs nothing, is not this), the file's main must not have run, and the --only run must be
+# shorter than the whole one (a filter that selects everything is no filter).
+rows=$((rows + 1))
+tr_lines() { grep -E '^(RUN|PASS|FAIL): |^[0-9]+ passed, [0-9]+ failed$' "$1"; }
+tr_bad=""
+for tr_case in all only; do
+  tr_args=""; [ "$tr_case" = only ] && tr_args="--only test_passes,test_raises,Suite.test_last"
+  # shellcheck disable=SC2086
+  (cd "$WT" && "$ZEBRA" test $tr_args test/v_test_runner_test.zbr > "$OUT/tr_${tr_case}_zig_out.txt" 2> "$OUT/tr_${tr_case}_zig_err.txt"); tr_zrc=$?
+  rm -rf "$OUT/tr_$tr_case"; mkdir -p "$OUT/tr_$tr_case"
+  # shellcheck disable=SC2086
+  (cd "$WT" && "$ZEBRA" test --target v $tr_args --output-dir "$OUT/tr_$tr_case" test/v_test_runner_test.zbr > "$OUT/tr_${tr_case}_emit.txt" 2>&1)
+  tr_v=$(ls "$OUT/tr_$tr_case"/*.v 2>/dev/null | head -1)
+  if [ -z "$tr_v" ]; then tr_bad="$tr_bad [$tr_case: nothing emitted: $(grep -m1 -E 'zebra|error' "$OUT/tr_${tr_case}_emit.txt" | cut -c1-120)]"; continue; fi
+  if [ "$(refusal_lines "$OUT/tr_${tr_case}_emit.txt" | wc -l)" != 0 ]; then tr_bad="$tr_bad [$tr_case: refused: $(refusal_lines "$OUT/tr_${tr_case}_emit.txt" | head -1 | cut -c1-120)]"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -o "$OUT/tr_$tr_case/prog.exe" "$tr_v" > "$OUT/tr_${tr_case}_v_build.txt" 2>&1)
+  if [ ! -x "$OUT/tr_$tr_case/prog.exe" ]; then tr_bad="$tr_bad [$tr_case: V did not build it: $(grep -m1 'error' "$OUT/tr_${tr_case}_v_build.txt" | cut -c1-140)]"; continue; fi
+  "$OUT/tr_$tr_case/prog.exe" > "$OUT/tr_${tr_case}_v_out.txt" 2> "$OUT/tr_${tr_case}_v_err.txt"; tr_vrc=$?
+  tr_lines "$OUT/tr_${tr_case}_zig_err.txt" > "$OUT/tr_${tr_case}_zig_lines.txt"
+  tr_lines "$OUT/tr_${tr_case}_v_err.txt" > "$OUT/tr_${tr_case}_v_lines.txt"
+  [ -s "$OUT/tr_${tr_case}_zig_lines.txt" ] || { tr_bad="$tr_bad [$tr_case: NO CONTROL, the Zig runner printed no verdict line (exit $tr_zrc)]"; continue; }
+  diff -q "$OUT/tr_${tr_case}_zig_lines.txt" "$OUT/tr_${tr_case}_v_lines.txt" > /dev/null || tr_bad="$tr_bad [$tr_case: the lines differ: $(diff "$OUT/tr_${tr_case}_zig_lines.txt" "$OUT/tr_${tr_case}_v_lines.txt" | sed -n 2,3p | tr '\n' ' ' | cut -c1-200)]"
+  [ "$tr_zrc" = "$tr_vrc" ] || tr_bad="$tr_bad [$tr_case: exit $tr_vrc on V, $tr_zrc on Zig]"
+  grep -q "main ran" "$OUT/tr_${tr_case}_v_out.txt" "$OUT/tr_${tr_case}_zig_out.txt" && tr_bad="$tr_bad [$tr_case: the file's own main ran]"
+  if [ "$tr_case" = all ]; then
+    [ "$tr_vrc" = 1 ] || tr_bad="$tr_bad [all: the V runner exited $tr_vrc with tests failing (1 is the runner's)]"
+    grep -qx "7 passed, 7 failed" "$OUT/tr_all_v_lines.txt" || tr_bad="$tr_bad [all: the count line is not the fixture's 7 passed, 7 failed: $(tail -1 "$OUT/tr_all_v_lines.txt")]"
+    "$V" -gc boehm -enable-globals -prod -check "$tr_v" > "$OUT/tr_all_prod.txt" 2>&1 || tr_bad="$tr_bad [all: v -prod -check refuses the runner: $(grep -m1 'error' "$OUT/tr_all_prod.txt" | cut -c1-140)]"
+  fi
+done
+if [ -z "$tr_bad" ] && [ "$(wc -l < "$OUT/tr_only_v_lines.txt")" -ge "$(wc -l < "$OUT/tr_all_v_lines.txt")" ]; then tr_bad=" [--only ran as many lines as the whole run: no filter]"; fi
+if [ -z "$tr_bad" ]; then
+  echo "test runner: ok -- $(wc -l < "$OUT/tr_all_v_lines.txt") verdict lines whole (7 passed, 7 failed, exit 1) and $(wc -l < "$OUT/tr_only_v_lines.txt") under --only, each the Zig runner's with its exit code; the file's main not run; -prod -check accepts the runner"
+else
+  echo "test runner: FAILED --$tr_bad"; fail=1
+fi
 echo "── a sig-typed field has a value on the V route (GH-113; 2026-12-19) ──"
 # v_fn_field: a sig-typed field without an initializer was a bare `fn` struct field. V notes
 # it, later V warns, -prod refuses (the engine's optimised host, for one field). The second

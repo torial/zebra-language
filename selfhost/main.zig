@@ -3469,7 +3469,7 @@ pub fn _zbr_fn_vCheckModules(modules: _ZbrList(_zbr_ty_Module), module_path: []c
 }
 
 // zbr:selfhost/main.zbr:1989
-pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, gui_backend: []const u8, also: []const u8, strict_check: bool, warn_ne: bool, werror: bool, output_dir: []const u8, partial: bool, shared: bool, strip_contracts: bool) void {
+pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, gui_backend: []const u8, also: []const u8, strict_check: bool, warn_ne: bool, werror: bool, output_dir: []const u8, partial: bool, shared: bool, strip_contracts: bool, test_mode: bool, tag_filter: ?[]const u8) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/main.zbr:1989
     {
@@ -3556,7 +3556,7 @@ pub fn _zbr_fn_vTarget(path: []const u8, gc_on: bool, module_path: []const u8, g
                     }
                 }
 // zbr:selfhost/main.zbr:2036
-                var res: *_zbr_ty_VResult = _zbr_fn_generateV(modules, (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, rt_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error")), gui_section, strip_contracts);
+                var res: *_zbr_ty_VResult = _zbr_fn_generateV(modules, (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, rt_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error")), gui_section, strip_contracts, test_mode, tag_filter);
 // zbr:selfhost/main.zbr:2037
                 if ((_zebra_gt(@as(i64, @intCast(res.plugins.items.len)), 0) and (!gc_on))) {
 // zbr:selfhost/main.zbr:2041
@@ -10161,168 +10161,163 @@ pub fn main(_zinit: std.process.Init) void {
                     v_unsupported.append(_zbr_rt._allocator, _intern("--library-mode (the V route has no host-installed allocator yet; drop --target v to embed a library)")) catch @panic("OOM");
                 }
 // zbr:selfhost/main.zbr:5721
-                if (run_test_mode) {
-// zbr:selfhost/main.zbr:5722
-                    v_unsupported.append(_zbr_rt._allocator, _intern("`zebra test` (the V route emits the program's main, not its tests, so a failing test would pass -- #119; drop --target v to run tests)")) catch @panic("OOM");
-                }
-// zbr:selfhost/main.zbr:5723
                 if (_zebra_gt(@as(i64, @intCast(v_unsupported.items.len)), 0)) {
-// zbr:selfhost/main.zbr:5724
+// zbr:selfhost/main.zbr:5722
                     for (v_unsupported.items) |u| {
-// zbr:selfhost/main.zbr:5725
+// zbr:selfhost/main.zbr:5723
                         std.debug.print("{s}\n", .{_str_concat("zebra: --target v does not support ", u, _zbr_rt._allocator)});
                     }
-// zbr:selfhost/main.zbr:5726
+// zbr:selfhost/main.zbr:5724
                     _zbr_exit(@as(i64, 2));
                 }
             }
-// zbr:selfhost/main.zbr:5727
+// zbr:selfhost/main.zbr:5725
             if ((args.contains("--census") or census_host)) {
-// zbr:selfhost/main.zbr:5728
+// zbr:selfhost/main.zbr:5726
                 if (mode_v) {
-// zbr:selfhost/main.zbr:5729
+// zbr:selfhost/main.zbr:5727
                     std.debug.print("{s}\n", .{"zebra: --census is not available with --target v: the census is part of the Zig runtime. Drop --target v to measure allocations."});
-// zbr:selfhost/main.zbr:5730
+// zbr:selfhost/main.zbr:5728
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5731
+// zbr:selfhost/main.zbr:5729
                 if ((!runtime_module)) {
-// zbr:selfhost/main.zbr:5732
+// zbr:selfhost/main.zbr:5730
                     std.debug.print("{s}\n", .{"zebra: --census needs the runtime-module shape (the default); it is off here because of --no-runtime-module or --target node-addon, where each module carries its own runtime and allocations would be charged to the wrong lines. Drop that flag to measure allocations."});
-// zbr:selfhost/main.zbr:5733
+// zbr:selfhost/main.zbr:5731
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5734
+// zbr:selfhost/main.zbr:5732
                 _zbr_fn_setCensus(true);
-// zbr:selfhost/main.zbr:5735
+// zbr:selfhost/main.zbr:5733
                 _zbr_fn_setCensusHost(census_host);
             }
-// zbr:selfhost/main.zbr:5742
+// zbr:selfhost/main.zbr:5740
             const preamble_path: []const u8 = _zbr_fn_defaultPreamblePath();
-// zbr:selfhost/main.zbr:5746
+// zbr:selfhost/main.zbr:5744
             if (gui_selfhost) {
-// zbr:selfhost/main.zbr:5747
+// zbr:selfhost/main.zbr:5745
                 var sec_file: []const u8 = "gui_tui_section.zig";
-// zbr:selfhost/main.zbr:5748
+// zbr:selfhost/main.zbr:5746
                 if (std.mem.eql(u8, gui_backend, "libui_ng")) {
-// zbr:selfhost/main.zbr:5749
+// zbr:selfhost/main.zbr:5747
                     sec_file = "gui_libui_ng_section.zig";
                 }
-// zbr:selfhost/main.zbr:5750
+// zbr:selfhost/main.zbr:5748
                 const gui_sec_path: []const u8 = (std.mem.replaceOwned(u8, _zbr_rt._allocator, preamble_path, "stdlib_preamble.zig", sec_file) catch @panic("OOM"));
-// zbr:selfhost/main.zbr:5751
+// zbr:selfhost/main.zbr:5749
                 if ((!_zbr_file_exists(gui_sec_path))) {
-// zbr:selfhost/main.zbr:5752
+// zbr:selfhost/main.zbr:5750
                     std.debug.print("{s}\n", .{_str_concat(_str_concat(_str_concat(_str_concat("zebra: ", sec_file, _zbr_rt._allocator), " not found next to the preamble (", _zbr_rt._allocator), gui_sec_path, _zbr_rt._allocator), ")", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5753
+// zbr:selfhost/main.zbr:5751
                     _zbr_exit(@as(i64, 1));
                 }
-// zbr:selfhost/main.zbr:5754
+// zbr:selfhost/main.zbr:5752
                 _zbr_fn_setGuiSection((std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, gui_sec_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error")));
             }
-// zbr:selfhost/main.zbr:5756
+// zbr:selfhost/main.zbr:5754
             const output_dir: []const u8 = args.option("--output-dir", "");
-// zbr:selfhost/main.zbr:5773
+// zbr:selfhost/main.zbr:5771
             if ((!std.mem.eql(u8, output_dir, "") and (!(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, output_dir, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })))) {
-// zbr:selfhost/main.zbr:5774
+// zbr:selfhost/main.zbr:5772
                 (std.Io.Dir.cwd().createDirPath(_zbr_rt._io, output_dir) catch @panic("Dir.createAll error"));
-// zbr:selfhost/main.zbr:5775
+// zbr:selfhost/main.zbr:5773
                 if ((blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, output_dir, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })) {
-// zbr:selfhost/main.zbr:5776
+// zbr:selfhost/main.zbr:5774
                     std.debug.print("{s}\n", .{_str_concat("zebra: created output directory ", output_dir, _zbr_rt._allocator)});
                 } else {
-// zbr:selfhost/main.zbr:5778
+// zbr:selfhost/main.zbr:5776
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("zebra: --output-dir ", output_dir, _zbr_rt._allocator), " does not exist and could not be created — check the path and permissions", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5780
+// zbr:selfhost/main.zbr:5778
                     _zbr_exit(@as(i64, 1));
                 }
             }
-// zbr:selfhost/main.zbr:5784
+// zbr:selfhost/main.zbr:5782
             const module_path: []const u8 = args.option("--module-path", "");
-// zbr:selfhost/main.zbr:5788
+// zbr:selfhost/main.zbr:5786
             const source_root: []const u8 = args.option("--source-root", "");
-// zbr:selfhost/main.zbr:5789
+// zbr:selfhost/main.zbr:5787
             if ((args.contains("--source-root") and std.mem.eql(u8, source_root, ""))) {
-// zbr:selfhost/main.zbr:5790
+// zbr:selfhost/main.zbr:5788
                 std.debug.print("{s}\n", .{"zebra: --source-root needs a directory: --source-root DIR"});
-// zbr:selfhost/main.zbr:5791
+// zbr:selfhost/main.zbr:5789
                 _zbr_exit(@as(i64, 2));
             }
-// zbr:selfhost/main.zbr:5792
+// zbr:selfhost/main.zbr:5790
             if (!std.mem.eql(u8, source_root, "")) {
-// zbr:selfhost/main.zbr:5793
+// zbr:selfhost/main.zbr:5791
                 if ((!(_zbr_file_exists(source_root) and (blk_fid: { var _fd_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, source_root, .{}) catch break :blk_fid false; _fd_dir.close(_zbr_rt._io); break :blk_fid true; })))) {
-// zbr:selfhost/main.zbr:5794
+// zbr:selfhost/main.zbr:5792
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("zebra: --source-root ", source_root, _zbr_rt._allocator), ": no such directory -- give the directory the generated paths should be relative to", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5795
+// zbr:selfhost/main.zbr:5793
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5796
+// zbr:selfhost/main.zbr:5794
                 _zbr_fn_setSourceRoot(source_root);
             }
-// zbr:selfhost/main.zbr:5804
+// zbr:selfhost/main.zbr:5802
             var emit_exe: []const u8 = args.option("--emit-exe", "");
-// zbr:selfhost/main.zbr:5805
+// zbr:selfhost/main.zbr:5803
             if ((args.contains("--emit-exe") and std.mem.eql(u8, emit_exe, ""))) {
-// zbr:selfhost/main.zbr:5806
+// zbr:selfhost/main.zbr:5804
                 std.debug.print("{s}\n", .{"zebra: --emit-exe needs a path: --emit-exe=PATH <source.zbr>"});
-// zbr:selfhost/main.zbr:5807
+// zbr:selfhost/main.zbr:5805
                 _zbr_exit(@as(i64, 2));
             }
-// zbr:selfhost/main.zbr:5808
+// zbr:selfhost/main.zbr:5806
             if (!std.mem.eql(u8, emit_exe, "")) {
-// zbr:selfhost/main.zbr:5809
+// zbr:selfhost/main.zbr:5807
                 if (std.mem.endsWith(u8, emit_exe, ".zbr")) {
-// zbr:selfhost/main.zbr:5810
+// zbr:selfhost/main.zbr:5808
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("zebra: --emit-exe ", emit_exe, _zbr_rt._allocator), ": that is the source, not the output -- write --emit-exe=PATH <source.zbr>", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5811
+// zbr:selfhost/main.zbr:5809
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5812
+// zbr:selfhost/main.zbr:5810
                 var ee_bad: []const u8 = "";
-// zbr:selfhost/main.zbr:5813
+// zbr:selfhost/main.zbr:5811
                 if (mode_c) {
-// zbr:selfhost/main.zbr:5814
+// zbr:selfhost/main.zbr:5812
                     ee_bad = "-c / --check-full (a check builds nothing)";
                 } else {
-// zbr:selfhost/main.zbr:5815
+// zbr:selfhost/main.zbr:5813
                     if (mode_emit) {
-// zbr:selfhost/main.zbr:5816
+// zbr:selfhost/main.zbr:5814
                         ee_bad = "--emit-zig (it prints the Zig and builds nothing)";
                     } else {
-// zbr:selfhost/main.zbr:5817
+// zbr:selfhost/main.zbr:5815
                         if (mode_shared) {
-// zbr:selfhost/main.zbr:5818
+// zbr:selfhost/main.zbr:5816
                             ee_bad = "--shared (it writes a shared library beside the source)";
                         } else {
-// zbr:selfhost/main.zbr:5819
+// zbr:selfhost/main.zbr:5817
                             if ((mode_node or mode_v)) {
-// zbr:selfhost/main.zbr:5820
+// zbr:selfhost/main.zbr:5818
                                 ee_bad = _str_concat(_str_concat("--target ", target_opt, _zbr_rt._allocator), " (it writes its own outputs)", _zbr_rt._allocator);
                             } else {
-// zbr:selfhost/main.zbr:5821
+// zbr:selfhost/main.zbr:5819
                                 if (has_gui) {
-// zbr:selfhost/main.zbr:5822
+// zbr:selfhost/main.zbr:5820
                                     ee_bad = "--gui-backend (a GUI program is built by `zig build` in its scaffold)";
                                 } else {
-// zbr:selfhost/main.zbr:5823
+// zbr:selfhost/main.zbr:5821
                                     if (run_test_mode) {
-// zbr:selfhost/main.zbr:5824
+// zbr:selfhost/main.zbr:5822
                                         ee_bad = "`zebra test` (it builds and runs the tests)";
                                     } else {
-// zbr:selfhost/main.zbr:5825
+// zbr:selfhost/main.zbr:5823
                                         if (build_subcmd) {
-// zbr:selfhost/main.zbr:5826
+// zbr:selfhost/main.zbr:5824
                                             ee_bad = "`zebra build` (each target names its own output)";
                                         } else {
-// zbr:selfhost/main.zbr:5827
+// zbr:selfhost/main.zbr:5825
                                             if (lib_mode) {
-// zbr:selfhost/main.zbr:5828
+// zbr:selfhost/main.zbr:5826
                                                 ee_bad = "--library-mode (a host links it; there is no executable)";
                                             } else {
-// zbr:selfhost/main.zbr:5829
+// zbr:selfhost/main.zbr:5827
                                                 if (_zebra_gt(@as(i64, @intCast(prog_args.items.len)), 0)) {
-// zbr:selfhost/main.zbr:5830
+// zbr:selfhost/main.zbr:5828
                                                     ee_bad = "program arguments after `--` (nothing is run)";
                                                 }
                                             }
@@ -10333,365 +10328,365 @@ pub fn main(_zinit: std.process.Init) void {
                         }
                     }
                 }
-// zbr:selfhost/main.zbr:5831
+// zbr:selfhost/main.zbr:5829
                 if (!std.mem.eql(u8, ee_bad, "")) {
-// zbr:selfhost/main.zbr:5832
+// zbr:selfhost/main.zbr:5830
                     std.debug.print("{s}\n", .{_str_concat("zebra: --emit-exe does not apply to ", ee_bad, _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5833
+// zbr:selfhost/main.zbr:5831
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5834
+// zbr:selfhost/main.zbr:5832
                 if ((blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, emit_exe, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })) {
-// zbr:selfhost/main.zbr:5835
+// zbr:selfhost/main.zbr:5833
                     std.debug.print("{s}\n", .{_str_concat(_str_concat(_str_concat(_str_concat("zebra: --emit-exe ", emit_exe, _zbr_rt._allocator), " is a directory -- name the file to write, e.g. ", _zbr_rt._allocator), emit_exe, _zbr_rt._allocator), "/app", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5836
+// zbr:selfhost/main.zbr:5834
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5837
+// zbr:selfhost/main.zbr:5835
                 const ee_dir: []const u8 = (std.fs.path.dirname(emit_exe) orelse @as([]const u8, ""));
-// zbr:selfhost/main.zbr:5838
+// zbr:selfhost/main.zbr:5836
                 if ((!std.mem.eql(u8, ee_dir, "") and (!(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, ee_dir, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })))) {
-// zbr:selfhost/main.zbr:5839
+// zbr:selfhost/main.zbr:5837
                     std.debug.print("{s}\n", .{_str_concat(_str_concat(_str_concat(_str_concat("zebra: --emit-exe ", emit_exe, _zbr_rt._allocator), ": the directory ", _zbr_rt._allocator), ee_dir, _zbr_rt._allocator), " does not exist -- create it first", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5840
+// zbr:selfhost/main.zbr:5838
                     _zbr_exit(@as(i64, 2));
                 }
-// zbr:selfhost/main.zbr:5843
+// zbr:selfhost/main.zbr:5841
                 var ee_base: []const u8 = emit_exe;
-// zbr:selfhost/main.zbr:5844
+// zbr:selfhost/main.zbr:5842
                 const ee_slash: i64 = (if (std.mem.lastIndexOf(u8, _zbr_fn_dbgNormSep(emit_exe), "/")) |_li| @as(i64, @intCast(_li)) else @as(i64, -1));
-// zbr:selfhost/main.zbr:5845
+// zbr:selfhost/main.zbr:5843
                 if (_zebra_ge(ee_slash, 0)) {
-// zbr:selfhost/main.zbr:5846
+// zbr:selfhost/main.zbr:5844
                     ee_base = _zbr_str_slice(emit_exe, (ee_slash + 1), @as(i64, @intCast(emit_exe.len)));
                 }
-// zbr:selfhost/main.zbr:5847
+// zbr:selfhost/main.zbr:5845
                 if ((_zbr_fn_dbgIsWindows() and (!(std.mem.indexOf(u8, ee_base, ".") != null)))) {
-// zbr:selfhost/main.zbr:5848
+// zbr:selfhost/main.zbr:5846
                     emit_exe = _str_concat(emit_exe, ".exe", _zbr_rt._allocator);
                 }
             }
-// zbr:selfhost/main.zbr:5855
+// zbr:selfhost/main.zbr:5853
             if (build_subcmd) {
-// zbr:selfhost/main.zbr:5856
+// zbr:selfhost/main.zbr:5854
                 var bflags = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:5857
+// zbr:selfhost/main.zbr:5855
                 if (release) {
-// zbr:selfhost/main.zbr:5858
+// zbr:selfhost/main.zbr:5856
                     bflags.append(_zbr_rt._allocator, _intern("--release")) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:5859
+// zbr:selfhost/main.zbr:5857
                 if (turbo) {
-// zbr:selfhost/main.zbr:5860
+// zbr:selfhost/main.zbr:5858
                     bflags.append(_zbr_rt._allocator, _intern("--turbo")) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:5861
+// zbr:selfhost/main.zbr:5859
                 if (single_threaded) {
-// zbr:selfhost/main.zbr:5862
+// zbr:selfhost/main.zbr:5860
                     bflags.append(_zbr_rt._allocator, _intern("--single-threaded")) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:5863
+// zbr:selfhost/main.zbr:5861
                 if (!std.mem.eql(u8, cpu_flag, "")) {
-// zbr:selfhost/main.zbr:5864
+// zbr:selfhost/main.zbr:5862
                     bflags.append(_zbr_rt._allocator, _intern(_str_concat("--cpu=", cpu_flag, _zbr_rt._allocator))) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:5865
+// zbr:selfhost/main.zbr:5863
                 _sys_setenv("ZEBRA_BUILD_FLAGS", _zbr_list_join(" ", bflags.items));
             }
-// zbr:selfhost/main.zbr:5874
+// zbr:selfhost/main.zbr:5872
             if (mode_v) {
-// zbr:selfhost/main.zbr:5875
-                _zbr_fn_vTarget(path, (!args.contains("--no-gc")), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo);
-// zbr:selfhost/main.zbr:5876
+// zbr:selfhost/main.zbr:5873
+                _zbr_fn_vTarget(path, (!args.contains("--no-gc")), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo, run_test_mode, run_tag_filter);
+// zbr:selfhost/main.zbr:5874
                 _zbr_exit(@as(i64, 0));
             }
-// zbr:selfhost/main.zbr:5877
+// zbr:selfhost/main.zbr:5875
             var mc = _zbr_ty_MultiCompiler.init(preamble_path, output_dir);
-// zbr:selfhost/main.zbr:5878
+// zbr:selfhost/main.zbr:5876
             mc.strip_contracts = turbo;
-// zbr:selfhost/main.zbr:5879
+// zbr:selfhost/main.zbr:5877
             mc.library_mode = lib_mode;
-// zbr:selfhost/main.zbr:5880
+// zbr:selfhost/main.zbr:5878
             mc.test_mode = run_test_mode;
-// zbr:selfhost/main.zbr:5881
+// zbr:selfhost/main.zbr:5879
             mc.tag_filter = run_tag_filter;
-// zbr:selfhost/main.zbr:5882
+// zbr:selfhost/main.zbr:5880
             mc.warn_non_exhaustive = warn_ne;
-// zbr:selfhost/main.zbr:5883
+// zbr:selfhost/main.zbr:5881
             mc.warnings_as_errors = werror;
-// zbr:selfhost/main.zbr:5884
+// zbr:selfhost/main.zbr:5882
             mc.strict_check = strict_ck;
-// zbr:selfhost/main.zbr:5885
+// zbr:selfhost/main.zbr:5883
             mc.print_signatures = print_sigs;
-// zbr:selfhost/main.zbr:5886
+// zbr:selfhost/main.zbr:5884
             mc.allow_inference_guess = args.contains("--allow-inference-guess");
-// zbr:selfhost/main.zbr:5887
+// zbr:selfhost/main.zbr:5885
             mc.module_path = _intern(module_path);
-// zbr:selfhost/main.zbr:5888
+// zbr:selfhost/main.zbr:5886
             mc.node_addon = mode_node;
-// zbr:selfhost/main.zbr:5889
+// zbr:selfhost/main.zbr:5887
             mc.keep_temp = keep_temp;
-// zbr:selfhost/main.zbr:5890
+// zbr:selfhost/main.zbr:5888
             mc.scratch_stem = _intern((blk_ps: {
                 const _ps_base = std.fs.path.basename(path);
                 const _ps_ext = std.fs.path.extension(_ps_base);
                 break :blk_ps _ps_base[0 .. _ps_base.len - _ps_ext.len];
             }));
-// zbr:selfhost/main.zbr:5891
+// zbr:selfhost/main.zbr:5889
             mc.compileRoot(path);
-// zbr:selfhost/main.zbr:5893
+// zbr:selfhost/main.zbr:5891
             mc.reportSharedStatefulModules();
-// zbr:selfhost/main.zbr:5894
+// zbr:selfhost/main.zbr:5892
             mc.reportModulePathDeps();
-// zbr:selfhost/main.zbr:5902
+// zbr:selfhost/main.zbr:5900
             const itry_sites: _ZbrList([]const u8) = _zbr_fn_implicitTrySites();
-// zbr:selfhost/main.zbr:5903
+// zbr:selfhost/main.zbr:5901
             const oc_throw_lines: _ZbrList([]const u8) = _zbr_fn_optChainThrowLines();
-// zbr:selfhost/main.zbr:5904
+// zbr:selfhost/main.zbr:5902
             var itry_refused: bool = false;
-// zbr:selfhost/main.zbr:5905
+// zbr:selfhost/main.zbr:5903
             for (itry_sites.items) |itry_site| {
-// zbr:selfhost/main.zbr:5906
+// zbr:selfhost/main.zbr:5904
                 if ((!_zebra_in(itry_site, oc_throw_lines))) {
-// zbr:selfhost/main.zbr:5911
+// zbr:selfhost/main.zbr:5909
                     std.debug.print("{s}\n", .{_str_concat(itry_site, ": error: internal: the checker missed a throws call that needs '?' (BUG-778) -- add '?'", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5912
+// zbr:selfhost/main.zbr:5910
                     itry_refused = true;
                 }
             }
-// zbr:selfhost/main.zbr:5915
+// zbr:selfhost/main.zbr:5913
             const cf_sites: _ZbrList([]const u8) = _zbr_fn_cannotFailSites();
-// zbr:selfhost/main.zbr:5916
+// zbr:selfhost/main.zbr:5914
             if (_zebra_gt(@as(i64, @intCast(cf_sites.items.len)), 0)) {
-// zbr:selfhost/main.zbr:5917
+// zbr:selfhost/main.zbr:5915
                 var cf_seen = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:5918
+// zbr:selfhost/main.zbr:5916
                 for (cf_sites.items) |cf_site| {
-// zbr:selfhost/main.zbr:5919
+// zbr:selfhost/main.zbr:5917
                     if ((!_zebra_in(cf_site, cf_seen))) {
-// zbr:selfhost/main.zbr:5920
+// zbr:selfhost/main.zbr:5918
                         cf_seen.append(_zbr_rt._allocator, _intern(cf_site)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:5921
+// zbr:selfhost/main.zbr:5919
                         std.debug.print("{s}\n", .{cf_site});
                     }
                 }
+// zbr:selfhost/main.zbr:5920
+                mc.exitWith(1, false);
+            }
+// zbr:selfhost/main.zbr:5921
+            if (itry_refused) {
 // zbr:selfhost/main.zbr:5922
                 mc.exitWith(1, false);
             }
-// zbr:selfhost/main.zbr:5923
-            if (itry_refused) {
-// zbr:selfhost/main.zbr:5924
-                mc.exitWith(1, false);
-            }
-// zbr:selfhost/main.zbr:5936
+// zbr:selfhost/main.zbr:5934
             if (args.contains("--warn-container-copy")) {
-// zbr:selfhost/main.zbr:5937
+// zbr:selfhost/main.zbr:5935
                 var cc_seen = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:5938
+// zbr:selfhost/main.zbr:5936
                 for (_zbr_fn_containerCopySites().items) |cc_site| {
-// zbr:selfhost/main.zbr:5939
+// zbr:selfhost/main.zbr:5937
                     if ((!_zebra_in(cc_site, cc_seen))) {
-// zbr:selfhost/main.zbr:5940
+// zbr:selfhost/main.zbr:5938
                         cc_seen.append(_zbr_rt._allocator, _intern(cc_site)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:5941
+// zbr:selfhost/main.zbr:5939
                         std.debug.print("{s}\n", .{_str_concat("CONTAINER_COPY: ", cc_site, _zbr_rt._allocator)});
                     }
                 }
             }
-// zbr:selfhost/main.zbr:5943
+// zbr:selfhost/main.zbr:5941
             const ig_sites: _ZbrList([]const u8) = _zbr_fn_inferenceGuessSites();
-// zbr:selfhost/main.zbr:5944
+// zbr:selfhost/main.zbr:5942
             if (args.contains("--warn-inference-guess")) {
-// zbr:selfhost/main.zbr:5945
+// zbr:selfhost/main.zbr:5943
                 for (ig_sites.items) |ig_site| {
-// zbr:selfhost/main.zbr:5946
+// zbr:selfhost/main.zbr:5944
                     std.debug.print("{s}\n", .{_str_concat("INFER_GUESS: ", ig_site, _zbr_rt._allocator)});
                 }
             }
-// zbr:selfhost/main.zbr:5947
+// zbr:selfhost/main.zbr:5945
             if (_zebra_gt(@as(i64, @intCast(ig_sites.items.len)), 0)) {
-// zbr:selfhost/main.zbr:5948
+// zbr:selfhost/main.zbr:5946
                 var ig_seen = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:5949
+// zbr:selfhost/main.zbr:5947
                 for (_zbr_fn_inferenceGuessMessages().items) |ig_msg| {
-// zbr:selfhost/main.zbr:5950
+// zbr:selfhost/main.zbr:5948
                     if ((!_zebra_in(ig_msg, ig_seen))) {
-// zbr:selfhost/main.zbr:5951
+// zbr:selfhost/main.zbr:5949
                         ig_seen.append(_zbr_rt._allocator, _intern(ig_msg)) catch @panic("OOM");
                     }
                 }
-// zbr:selfhost/main.zbr:5952
+// zbr:selfhost/main.zbr:5950
                 if (args.contains("--allow-inference-guess")) {
-// zbr:selfhost/main.zbr:5953
+// zbr:selfhost/main.zbr:5951
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("warning: ", _zbr_show(@as(i64, @intCast(ig_seen.items.len))), _zbr_rt._allocator), " type(s) could not be inferred and were GUESSED (--allow-inference-guess); this flag is a one-release migration aid -- annotate them:", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:5954
+// zbr:selfhost/main.zbr:5952
                     for (ig_seen.items) |ig_w| {
-// zbr:selfhost/main.zbr:5955
+// zbr:selfhost/main.zbr:5953
                         std.debug.print("{s}\n", .{_str_concat("  ", (std.mem.replaceOwned(u8, _zbr_rt._allocator, ig_w, ": error: ", ": ") catch @panic("OOM")), _zbr_rt._allocator)});
                     }
                 } else {
-// zbr:selfhost/main.zbr:5957
+// zbr:selfhost/main.zbr:5955
                     for (ig_seen.items) |ig_e| {
-// zbr:selfhost/main.zbr:5958
+// zbr:selfhost/main.zbr:5956
                         std.debug.print("{s}\n", .{ig_e});
                     }
-// zbr:selfhost/main.zbr:5959
+// zbr:selfhost/main.zbr:5957
                     mc.exitWith(1, false);
                 }
             }
-// zbr:selfhost/main.zbr:5961
+// zbr:selfhost/main.zbr:5959
             if (mode_emit) {
-// zbr:selfhost/main.zbr:5963
+// zbr:selfhost/main.zbr:5961
                 const zig_path: []const u8 = mc.zbrToZig(path);
-// zbr:selfhost/main.zbr:5964
+// zbr:selfhost/main.zbr:5962
                 const zig_src: []const u8 = (std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, zig_path, _zbr_rt._allocator, .unlimited) catch @panic("File.read error"));
-// zbr:selfhost/main.zbr:5965
+// zbr:selfhost/main.zbr:5963
                 _zbr_print("{s}\n", .{zig_src});
-// zbr:selfhost/main.zbr:5971
+// zbr:selfhost/main.zbr:5969
                 var em_deps: i64 = 0;
-// zbr:selfhost/main.zbr:5972
+// zbr:selfhost/main.zbr:5970
                 for (mc.visited.items) |vm| {
-// zbr:selfhost/main.zbr:5973
+// zbr:selfhost/main.zbr:5971
                     if (!std.mem.eql(u8, vm, path)) {
-// zbr:selfhost/main.zbr:5974
+// zbr:selfhost/main.zbr:5972
                         em_deps += 1;
                     }
                 }
-// zbr:selfhost/main.zbr:5975
+// zbr:selfhost/main.zbr:5973
                 if (_zebra_gt(em_deps, 0)) {
-// zbr:selfhost/main.zbr:5976
+// zbr:selfhost/main.zbr:5974
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("note: ", _zbr_show(em_deps), _zbr_rt._allocator), " dependency module(s) were compiled with the root, and `--emit-zig` prints only the root -- use `--output-dir DIR` to get every .zig this program needs", _zbr_rt._allocator)});
                 }
-// zbr:selfhost/main.zbr:5977
+// zbr:selfhost/main.zbr:5975
                 mc.exitWith(0, false);
             }
-// zbr:selfhost/main.zbr:5979
+// zbr:selfhost/main.zbr:5977
             if (mode_shared) {
-// zbr:selfhost/main.zbr:5983
+// zbr:selfhost/main.zbr:5981
                 const sh_zig: []const u8 = mc.zbrToZig(path);
-// zbr:selfhost/main.zbr:5984
+// zbr:selfhost/main.zbr:5982
                 var sh_dir: []const u8 = (std.fs.path.dirname(path) orelse @as([]const u8, ""));
-// zbr:selfhost/main.zbr:5985
+// zbr:selfhost/main.zbr:5983
                 if (std.mem.eql(u8, sh_dir, "")) {
-// zbr:selfhost/main.zbr:5986
+// zbr:selfhost/main.zbr:5984
                     sh_dir = ".";
                 }
-// zbr:selfhost/main.zbr:5987
+// zbr:selfhost/main.zbr:5985
                 var sh_stem: []const u8 = (std.fs.path.basename(path));
-// zbr:selfhost/main.zbr:5988
+// zbr:selfhost/main.zbr:5986
                 if (std.mem.endsWith(u8, sh_stem, ".zbr")) {
-// zbr:selfhost/main.zbr:5989
+// zbr:selfhost/main.zbr:5987
                     sh_stem = _zbr_str_slice(sh_stem, 0, (@as(i64, @intCast(sh_stem.len)) - 4));
                 }
-// zbr:selfhost/main.zbr:5990
+// zbr:selfhost/main.zbr:5988
                 var sh_out: []const u8 = _str_concat(_str_concat(_str_concat(sh_dir, "/lib", _zbr_rt._allocator), sh_stem, _zbr_rt._allocator), ".so", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:5991
+// zbr:selfhost/main.zbr:5989
                 if (_zbr_fn_dbgIsWindows()) {
-// zbr:selfhost/main.zbr:5992
+// zbr:selfhost/main.zbr:5990
                     sh_out = _str_concat(_str_concat(_str_concat(sh_dir, "/", _zbr_rt._allocator), sh_stem, _zbr_rt._allocator), ".dll", _zbr_rt._allocator);
                 } else {
-// zbr:selfhost/main.zbr:5993
+// zbr:selfhost/main.zbr:5991
                     if (builtin.target.os.tag == .macos) {
-// zbr:selfhost/main.zbr:5994
+// zbr:selfhost/main.zbr:5992
                         sh_out = _str_concat(_str_concat(_str_concat(sh_dir, "/lib", _zbr_rt._allocator), sh_stem, _zbr_rt._allocator), ".dylib", _zbr_rt._allocator);
                     }
                 }
-// zbr:selfhost/main.zbr:5995
+// zbr:selfhost/main.zbr:5993
                 var sargv = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:5996
+// zbr:selfhost/main.zbr:5994
                 sargv.append(_zbr_rt._allocator, _intern(_zbr_fn_zigExe())) catch @panic("OOM");
-// zbr:selfhost/main.zbr:5997
+// zbr:selfhost/main.zbr:5995
                 sargv.append(_zbr_rt._allocator, _intern("build-lib")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:5998
+// zbr:selfhost/main.zbr:5996
                 sargv.append(_zbr_rt._allocator, _intern(sh_zig)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:5999
+// zbr:selfhost/main.zbr:5997
                 sargv.append(_zbr_rt._allocator, _intern("-dynamic")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6000
+// zbr:selfhost/main.zbr:5998
                 sargv.append(_zbr_rt._allocator, _intern("-lc")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6001
+// zbr:selfhost/main.zbr:5999
                 sargv.append(_zbr_rt._allocator, _intern("--name")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6002
+// zbr:selfhost/main.zbr:6000
                 sargv.append(_zbr_rt._allocator, _intern(sh_stem)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6003
+// zbr:selfhost/main.zbr:6001
                 sargv.append(_zbr_rt._allocator, _intern(_str_concat("-femit-bin=", sh_out, _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6004
+// zbr:selfhost/main.zbr:6002
                 if (release) {
-// zbr:selfhost/main.zbr:6005
+// zbr:selfhost/main.zbr:6003
                     sargv.append(_zbr_rt._allocator, _intern("-OReleaseFast")) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6006
+// zbr:selfhost/main.zbr:6004
                 if (!std.mem.eql(u8, cpu_flag, "")) {
-// zbr:selfhost/main.zbr:6007
+// zbr:selfhost/main.zbr:6005
                     sargv.append(_zbr_rt._allocator, _intern(_str_concat("-mcpu=", cpu_flag, _zbr_rt._allocator))) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6008
+// zbr:selfhost/main.zbr:6006
                 const sr = _sys_run(sargv);
-// zbr:selfhost/main.zbr:6009
+// zbr:selfhost/main.zbr:6007
                 if (!std.mem.eql(u8, sr.stdout, "")) {
-// zbr:selfhost/main.zbr:6010
+// zbr:selfhost/main.zbr:6008
                     _term_print(sr.stdout, "", false);
                 }
-// zbr:selfhost/main.zbr:6011
+// zbr:selfhost/main.zbr:6009
                 if (!std.mem.eql(u8, sr.stderr, "")) {
-// zbr:selfhost/main.zbr:6012
+// zbr:selfhost/main.zbr:6010
                     std.debug.print("{s}", .{_zbr_fn_remapZigErrors(sr.stderr, sh_zig)});
                 }
-// zbr:selfhost/main.zbr:6013
+// zbr:selfhost/main.zbr:6011
                 if ((sr.exit_code != 0)) {
-// zbr:selfhost/main.zbr:6014
+// zbr:selfhost/main.zbr:6012
                     mc.exitWith(1, true);
                 }
-// zbr:selfhost/main.zbr:6015
+// zbr:selfhost/main.zbr:6013
                 std.debug.print("{s}\n", .{_str_concat("wrote ", sh_out, _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:6016
+// zbr:selfhost/main.zbr:6014
                 mc.exitWith(0, false);
             }
-// zbr:selfhost/main.zbr:6018
+// zbr:selfhost/main.zbr:6016
             if (mode_node) {
-// zbr:selfhost/main.zbr:6021
+// zbr:selfhost/main.zbr:6019
                 const na_zig: []const u8 = mc.zbrToZig(path);
-// zbr:selfhost/main.zbr:6023
+// zbr:selfhost/main.zbr:6021
                 var na_stem: []const u8 = path;
-// zbr:selfhost/main.zbr:6024
+// zbr:selfhost/main.zbr:6022
                 if (std.mem.endsWith(u8, na_stem, ".zbr")) {
-// zbr:selfhost/main.zbr:6025
+// zbr:selfhost/main.zbr:6023
                     na_stem = _zbr_str_slice(path, 0, (@as(i64, @intCast(path.len)) - 4));
                 }
-// zbr:selfhost/main.zbr:6026
+// zbr:selfhost/main.zbr:6024
                 if (_zbr_fn_resolveNodeApi()) |api| {
-// zbr:selfhost/main.zbr:6028
+// zbr:selfhost/main.zbr:6026
                     var nt_argv = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6029
+// zbr:selfhost/main.zbr:6027
                     nt_argv.append(_zbr_rt._allocator, _intern(_zbr_fn_zigExe())) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6030
+// zbr:selfhost/main.zbr:6028
                     nt_argv.append(_zbr_rt._allocator, _intern("translate-c")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6031
+// zbr:selfhost/main.zbr:6029
                     nt_argv.append(_zbr_rt._allocator, _intern("-lc")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6032
+// zbr:selfhost/main.zbr:6030
                     nt_argv.append(_zbr_rt._allocator, _intern("-DNAPI_VERSION=6")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6033
+// zbr:selfhost/main.zbr:6031
                     nt_argv.append(_zbr_rt._allocator, _intern(_str_concat("-I", api.include, _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6034
+// zbr:selfhost/main.zbr:6032
                     nt_argv.append(_zbr_rt._allocator, _intern(_str_concat(api.include, "/node_api.h", _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6035
+// zbr:selfhost/main.zbr:6033
                     const nt = _sys_run(nt_argv);
-// zbr:selfhost/main.zbr:6036
+// zbr:selfhost/main.zbr:6034
                     if ((nt.exit_code != 0)) {
-// zbr:selfhost/main.zbr:6037
+// zbr:selfhost/main.zbr:6035
                         std.debug.print("{s}", .{nt.stderr});
-// zbr:selfhost/main.zbr:6038
+// zbr:selfhost/main.zbr:6036
                         mc.exitWith(1, true);
                     }
-// zbr:selfhost/main.zbr:6039
+// zbr:selfhost/main.zbr:6037
                     const nt_dir: []const u8 = mc.dirOf(na_zig);
-// zbr:selfhost/main.zbr:6040
+// zbr:selfhost/main.zbr:6038
                     var nt_out: []const u8 = "_zbr_c_napi.zig";
-// zbr:selfhost/main.zbr:6041
+// zbr:selfhost/main.zbr:6039
                     if (!std.mem.eql(u8, nt_dir, "")) {
-// zbr:selfhost/main.zbr:6042
+// zbr:selfhost/main.zbr:6040
                         nt_out = _str_concat(_str_concat(nt_dir, "/", _zbr_rt._allocator), nt_out, _zbr_rt._allocator);
                     }
-// zbr:selfhost/main.zbr:6043
+// zbr:selfhost/main.zbr:6041
                     (blk_fw: {
                         const _fw_path = nt_out;
                         const _fw_data: []const u8 = nt.stdout;
@@ -10700,402 +10695,402 @@ pub fn main(_zinit: std.process.Init) void {
                         _fw_f.writeStreamingAll(_zbr_rt._io, _fw_data) catch @panic("File.write error");
                         break :blk_fw {};
                     });
-// zbr:selfhost/main.zbr:6044
+// zbr:selfhost/main.zbr:6042
                     var nargv = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6045
+// zbr:selfhost/main.zbr:6043
                     nargv.append(_zbr_rt._allocator, _intern(_zbr_fn_zigExe())) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6046
+// zbr:selfhost/main.zbr:6044
                     nargv.append(_zbr_rt._allocator, _intern("build-lib")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6047
+// zbr:selfhost/main.zbr:6045
                     nargv.append(_zbr_rt._allocator, _intern(na_zig)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6048
+// zbr:selfhost/main.zbr:6046
                     nargv.append(_zbr_rt._allocator, _intern("-dynamic")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6049
+// zbr:selfhost/main.zbr:6047
                     nargv.append(_zbr_rt._allocator, _intern("-lc")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6050
+// zbr:selfhost/main.zbr:6048
                     nargv.append(_zbr_rt._allocator, _intern(_str_concat("-I", api.include, _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6051
+// zbr:selfhost/main.zbr:6049
                     if (!std.mem.eql(u8, api.lib, "")) {
-// zbr:selfhost/main.zbr:6052
+// zbr:selfhost/main.zbr:6050
                         nargv.append(_zbr_rt._allocator, _intern(api.lib)) catch @panic("OOM");
                     }
-// zbr:selfhost/main.zbr:6058
+// zbr:selfhost/main.zbr:6056
                     const na_is_macos: bool = builtin.target.os.tag == .macos;
-// zbr:selfhost/main.zbr:6059
+// zbr:selfhost/main.zbr:6057
                     if (na_is_macos) {
-// zbr:selfhost/main.zbr:6060
+// zbr:selfhost/main.zbr:6058
                         nargv.append(_zbr_rt._allocator, _intern("-Wl,-undefined,dynamic_lookup")) catch @panic("OOM");
                     }
-// zbr:selfhost/main.zbr:6061
+// zbr:selfhost/main.zbr:6059
                     nargv.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("-femit-bin=", na_stem, _zbr_rt._allocator), ".node", _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6062
+// zbr:selfhost/main.zbr:6060
                     if (release) {
-// zbr:selfhost/main.zbr:6063
+// zbr:selfhost/main.zbr:6061
                         nargv.append(_zbr_rt._allocator, _intern("-OReleaseFast")) catch @panic("OOM");
                     }
-// zbr:selfhost/main.zbr:6064
+// zbr:selfhost/main.zbr:6062
                     if (!std.mem.eql(u8, cpu_flag, "")) {
-// zbr:selfhost/main.zbr:6065
+// zbr:selfhost/main.zbr:6063
                         nargv.append(_zbr_rt._allocator, _intern(_str_concat("-mcpu=", cpu_flag, _zbr_rt._allocator))) catch @panic("OOM");
                     }
-// zbr:selfhost/main.zbr:6066
+// zbr:selfhost/main.zbr:6064
                     const nr = _sys_run(nargv);
-// zbr:selfhost/main.zbr:6067
+// zbr:selfhost/main.zbr:6065
                     if (!std.mem.eql(u8, nr.stdout, "")) {
-// zbr:selfhost/main.zbr:6068
+// zbr:selfhost/main.zbr:6066
                         _term_print(nr.stdout, "", false);
                     }
-// zbr:selfhost/main.zbr:6069
+// zbr:selfhost/main.zbr:6067
                     if (!std.mem.eql(u8, nr.stderr, "")) {
-// zbr:selfhost/main.zbr:6070
+// zbr:selfhost/main.zbr:6068
                         std.debug.print("{s}", .{_zbr_fn_remapZigErrors(nr.stderr, na_zig)});
                     }
-// zbr:selfhost/main.zbr:6071
+// zbr:selfhost/main.zbr:6069
                     if ((nr.exit_code != 0)) {
-// zbr:selfhost/main.zbr:6072
+// zbr:selfhost/main.zbr:6070
                         mc.exitWith(1, true);
                     }
-// zbr:selfhost/main.zbr:6073
+// zbr:selfhost/main.zbr:6071
                     std.debug.print("{s}\n", .{_str_concat(_str_concat("wrote ", na_stem, _zbr_rt._allocator), ".node", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:6074
+// zbr:selfhost/main.zbr:6072
                     mc.exitWith(0, false);
                 } else {
-// zbr:selfhost/main.zbr:6076
+// zbr:selfhost/main.zbr:6074
                     std.debug.print("{s}\n", .{"zebra: could not find the Node.js N-API headers."});
-// zbr:selfhost/main.zbr:6077
+// zbr:selfhost/main.zbr:6075
                     std.debug.print("{s}\n", .{"  Fetch them once with:   npx --yes node-gyp install"});
-// zbr:selfhost/main.zbr:6078
+// zbr:selfhost/main.zbr:6076
                     std.debug.print("{s}\n", .{"  Or set ZEBRA_NODE_INCLUDE=<path-to>/include/node (and, on Windows, ZEBRA_NODE_LIB=<path-to>/node.lib)"});
-// zbr:selfhost/main.zbr:6079
+// zbr:selfhost/main.zbr:6077
                     mc.exitWith(1, true);
                 }
             }
-// zbr:selfhost/main.zbr:6082
+// zbr:selfhost/main.zbr:6080
             const zig_path: []const u8 = mc.zbrToZig(path);
-// zbr:selfhost/main.zbr:6087
+// zbr:selfhost/main.zbr:6085
             if (single_threaded) {
-// zbr:selfhost/main.zbr:6088
+// zbr:selfhost/main.zbr:6086
                 const st_sites: _ZbrList([]const u8) = _zbr_fn_threadSpawnSites();
-// zbr:selfhost/main.zbr:6089
+// zbr:selfhost/main.zbr:6087
                 if (_zebra_gt(@as(i64, @intCast(st_sites.items.len)), 0)) {
-// zbr:selfhost/main.zbr:6090
+// zbr:selfhost/main.zbr:6088
                     for (st_sites.items) |st_site| {
-// zbr:selfhost/main.zbr:6091
+// zbr:selfhost/main.zbr:6089
                         std.debug.print("{s}\n", .{_str_concat(st_site, ": error: this starts a thread, and --single-threaded promises none -- drop the flag, or remove the thread", _zbr_rt._allocator)});
                     }
-// zbr:selfhost/main.zbr:6092
+// zbr:selfhost/main.zbr:6090
                     mc.exitWith(1, false);
                 }
             }
-// zbr:selfhost/main.zbr:6100
+// zbr:selfhost/main.zbr:6098
             if ((mode_c and (!check_full))) {
-// zbr:selfhost/main.zbr:6101
+// zbr:selfhost/main.zbr:6099
                 if (print_sigs) {
-// zbr:selfhost/main.zbr:6102
+// zbr:selfhost/main.zbr:6100
                     if (std.mem.eql(u8, mc.signatures_json, "")) {
-// zbr:selfhost/main.zbr:6103
+// zbr:selfhost/main.zbr:6101
                         std.debug.print("{s}\n", .{_str_concat(_str_concat("zebra --print-signatures: internal error: the check passed but no signatures were recorded for ", path, _zbr_rt._allocator), " -- please report this with the file", _zbr_rt._allocator)});
-// zbr:selfhost/main.zbr:6104
+// zbr:selfhost/main.zbr:6102
                         mc.exitWith(2, false);
                     }
-// zbr:selfhost/main.zbr:6105
+// zbr:selfhost/main.zbr:6103
                     _zbr_print("{s}\n", .{mc.signatures_json});
                 }
-// zbr:selfhost/main.zbr:6106
+// zbr:selfhost/main.zbr:6104
                 mc.exitWith(0, false);
             }
-// zbr:selfhost/main.zbr:6112
+// zbr:selfhost/main.zbr:6110
             if (gui_selfhost) {
-// zbr:selfhost/main.zbr:6113
+// zbr:selfhost/main.zbr:6111
                 const grc: i64 = _zbr_fn_compileGuiProject(zig_path, (!mode_c), gui_backend, scaffold_only, prog_args, release);
-// zbr:selfhost/main.zbr:6114
+// zbr:selfhost/main.zbr:6112
                 if ((grc != 0)) {
-// zbr:selfhost/main.zbr:6115
+// zbr:selfhost/main.zbr:6113
                     mc.exitWith(1, true);
                 }
-// zbr:selfhost/main.zbr:6116
+// zbr:selfhost/main.zbr:6114
                 mc.exitWith(0, false);
             }
-// zbr:selfhost/main.zbr:6154
+// zbr:selfhost/main.zbr:6152
             if (((((((((!release) and _zbr_fn_selfHostedBackendUsable()) and (@as(i64, @intCast(mc.c_sources.items.len)) == 0)) and (@as(i64, @intCast(mc.lib_sources.items.len)) == 0)) and (!mc.uses_sqlite)) and (!_zbr_fn_emittedExtern())) and (!_zbr_fn_emittedNeedsLibc())) and (!_zbr_fn_censusOn()))) {
-// zbr:selfhost/main.zbr:6155
+// zbr:selfhost/main.zbr:6153
                 var fast_exe: []const u8 = _str_concat(zig_path, ".fast.exe", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6156
+// zbr:selfhost/main.zbr:6154
                 if (!std.mem.eql(u8, emit_exe, "")) {
-// zbr:selfhost/main.zbr:6157
+// zbr:selfhost/main.zbr:6155
                     fast_exe = emit_exe;
                 }
-// zbr:selfhost/main.zbr:6158
+// zbr:selfhost/main.zbr:6156
                 var fargv = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6159
+// zbr:selfhost/main.zbr:6157
                 fargv.append(_zbr_rt._allocator, _intern(_zbr_fn_zigExe())) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6160
+// zbr:selfhost/main.zbr:6158
                 fargv.append(_zbr_rt._allocator, _intern("build-exe")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6161
+// zbr:selfhost/main.zbr:6159
                 fargv.append(_zbr_rt._allocator, _intern(zig_path)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6162
+// zbr:selfhost/main.zbr:6160
                 fargv.append(_zbr_rt._allocator, _intern("-fno-llvm")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6163
+// zbr:selfhost/main.zbr:6161
                 fargv.append(_zbr_rt._allocator, _intern("-fno-lld")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6169
+// zbr:selfhost/main.zbr:6167
                 fargv.append(_zbr_rt._allocator, _intern("-fno-emit-implib")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6170
+// zbr:selfhost/main.zbr:6168
                 if (mode_c) {
-// zbr:selfhost/main.zbr:6171
+// zbr:selfhost/main.zbr:6169
                     fargv.append(_zbr_rt._allocator, _intern("-fno-emit-bin")) catch @panic("OOM");
                 } else {
-// zbr:selfhost/main.zbr:6173
+// zbr:selfhost/main.zbr:6171
                     fargv.append(_zbr_rt._allocator, _intern(_str_concat("-femit-bin=", fast_exe, _zbr_rt._allocator))) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6174
+// zbr:selfhost/main.zbr:6172
                 if (single_threaded) {
-// zbr:selfhost/main.zbr:6175
+// zbr:selfhost/main.zbr:6173
                     fargv.append(_zbr_rt._allocator, _intern("-fsingle-threaded")) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6176
+// zbr:selfhost/main.zbr:6174
                 if (!std.mem.eql(u8, cpu_flag, "")) {
-// zbr:selfhost/main.zbr:6177
+// zbr:selfhost/main.zbr:6175
                     fargv.append(_zbr_rt._allocator, _intern(_str_concat("-mcpu=", cpu_flag, _zbr_rt._allocator))) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6178
+// zbr:selfhost/main.zbr:6176
                 const fr = _sys_run(fargv);
-// zbr:selfhost/main.zbr:6179
+// zbr:selfhost/main.zbr:6177
                 if ((fr.exit_code == 0)) {
-// zbr:selfhost/main.zbr:6181
+// zbr:selfhost/main.zbr:6179
                     if (mode_c) {
-// zbr:selfhost/main.zbr:6182
+// zbr:selfhost/main.zbr:6180
                         if (!std.mem.eql(u8, fr.stderr, "")) {
-// zbr:selfhost/main.zbr:6183
+// zbr:selfhost/main.zbr:6181
                             std.debug.print("{s}", .{_zbr_fn_remapZigErrors(fr.stderr, zig_path)});
                         }
-// zbr:selfhost/main.zbr:6184
+// zbr:selfhost/main.zbr:6182
                         mc.exitWith(0, false);
                     }
-// zbr:selfhost/main.zbr:6185
+// zbr:selfhost/main.zbr:6183
                     if (!std.mem.eql(u8, emit_exe, "")) {
-// zbr:selfhost/main.zbr:6186
+// zbr:selfhost/main.zbr:6184
                         _zbr_fn_emitExeDone(emit_exe);
-// zbr:selfhost/main.zbr:6187
+// zbr:selfhost/main.zbr:6185
                         mc.exitWith(0, false);
                     }
-// zbr:selfhost/main.zbr:6193
+// zbr:selfhost/main.zbr:6191
                     var rargv = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6194
+// zbr:selfhost/main.zbr:6192
                     rargv.append(_zbr_rt._allocator, _intern(fast_exe)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6195
+// zbr:selfhost/main.zbr:6193
                     for (prog_args.items) |pa| {
-// zbr:selfhost/main.zbr:6196
+// zbr:selfhost/main.zbr:6194
                         rargv.append(_zbr_rt._allocator, _intern(pa)) catch @panic("OOM");
                     }
-// zbr:selfhost/main.zbr:6201
+// zbr:selfhost/main.zbr:6199
                     if ((_sys_getenv("ZEBRA_COMPILER") == null)) {
-// zbr:selfhost/main.zbr:6202
+// zbr:selfhost/main.zbr:6200
                         _sys_setenv("ZEBRA_COMPILER", _sys_self_exe());
                     }
-// zbr:selfhost/main.zbr:6203
+// zbr:selfhost/main.zbr:6201
                     const rc: i64 = _sys_exec_inherit(rargv);
-// zbr:selfhost/main.zbr:6219
+// zbr:selfhost/main.zbr:6217
                     if (((!keep_temp) and std.mem.eql(u8, output_dir, ""))) {
-// zbr:selfhost/main.zbr:6220
+// zbr:selfhost/main.zbr:6218
                         _zbr_fn_deleteScratch(fast_exe);
-// zbr:selfhost/main.zbr:6226
+// zbr:selfhost/main.zbr:6224
                         _zbr_fn_deleteScratch(_str_concat(zig_path, ".fast.pdb", _zbr_rt._allocator));
-// zbr:selfhost/main.zbr:6229
+// zbr:selfhost/main.zbr:6227
                         if ((rc == 0)) {
-// zbr:selfhost/main.zbr:6230
+// zbr:selfhost/main.zbr:6228
                             _zbr_fn_deleteScratch(zig_path);
                         }
                     }
-// zbr:selfhost/main.zbr:6231
+// zbr:selfhost/main.zbr:6229
                     if ((rc != 0)) {
-// zbr:selfhost/main.zbr:6232
+// zbr:selfhost/main.zbr:6230
                         mc.exitProgram(rc);
                     }
-// zbr:selfhost/main.zbr:6233
+// zbr:selfhost/main.zbr:6231
                     mc.exitWith(0, false);
                 }
             }
-// zbr:selfhost/main.zbr:6235
+// zbr:selfhost/main.zbr:6233
             var argv2 = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6236
+// zbr:selfhost/main.zbr:6234
             argv2.append(_zbr_rt._allocator, _intern(_zbr_fn_zigExe())) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6241
+// zbr:selfhost/main.zbr:6239
             var llvm_exe: []const u8 = _str_concat(zig_path, ".run.exe", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6242
+// zbr:selfhost/main.zbr:6240
             if (!std.mem.eql(u8, emit_exe, "")) {
-// zbr:selfhost/main.zbr:6243
+// zbr:selfhost/main.zbr:6241
                 llvm_exe = emit_exe;
             }
-// zbr:selfhost/main.zbr:6244
+// zbr:selfhost/main.zbr:6242
             if (mode_c) {
-// zbr:selfhost/main.zbr:6245
+// zbr:selfhost/main.zbr:6243
                 argv2.append(_zbr_rt._allocator, _intern("build-exe")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6246
+// zbr:selfhost/main.zbr:6244
                 argv2.append(_zbr_rt._allocator, _intern(zig_path)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6250
+// zbr:selfhost/main.zbr:6248
                 argv2.append(_zbr_rt._allocator, _intern("-fno-emit-bin")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6251
+// zbr:selfhost/main.zbr:6249
                 if (release) {
-// zbr:selfhost/main.zbr:6252
+// zbr:selfhost/main.zbr:6250
                     argv2.append(_zbr_rt._allocator, _intern("-OReleaseFast")) catch @panic("OOM");
                 }
             } else {
-// zbr:selfhost/main.zbr:6254
+// zbr:selfhost/main.zbr:6252
                 argv2.append(_zbr_rt._allocator, _intern("build-exe")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6255
+// zbr:selfhost/main.zbr:6253
                 argv2.append(_zbr_rt._allocator, _intern(zig_path)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6256
+// zbr:selfhost/main.zbr:6254
                 argv2.append(_zbr_rt._allocator, _intern(_str_concat("-femit-bin=", llvm_exe, _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6276
+// zbr:selfhost/main.zbr:6274
                 if (release) {
-// zbr:selfhost/main.zbr:6277
+// zbr:selfhost/main.zbr:6275
                     argv2.append(_zbr_rt._allocator, _intern("-OReleaseFast")) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/main.zbr:6278
+// zbr:selfhost/main.zbr:6276
             if (single_threaded) {
-// zbr:selfhost/main.zbr:6279
+// zbr:selfhost/main.zbr:6277
                 argv2.append(_zbr_rt._allocator, _intern("-fsingle-threaded")) catch @panic("OOM");
             }
-// zbr:selfhost/main.zbr:6282
+// zbr:selfhost/main.zbr:6280
             var csi: i64 = 0;
-// zbr:selfhost/main.zbr:6283
+// zbr:selfhost/main.zbr:6281
             while (_zebra_lt(csi, @as(i64, @intCast(mc.c_sources.items.len)))) {
-// zbr:selfhost/main.zbr:6284
+// zbr:selfhost/main.zbr:6282
                 argv2.append(_zbr_rt._allocator, _intern(_zbr_at(mc.c_sources.items, csi))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6285
+// zbr:selfhost/main.zbr:6283
                 csi = (csi + 1);
             }
-// zbr:selfhost/main.zbr:6288
+// zbr:selfhost/main.zbr:6286
             var lsi: i64 = 0;
-// zbr:selfhost/main.zbr:6289
+// zbr:selfhost/main.zbr:6287
             while (_zebra_lt(lsi, @as(i64, @intCast(mc.lib_sources.items.len)))) {
-// zbr:selfhost/main.zbr:6290
+// zbr:selfhost/main.zbr:6288
                 argv2.append(_zbr_rt._allocator, _intern(_zbr_at(mc.lib_sources.items, lsi))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6291
+// zbr:selfhost/main.zbr:6289
                 lsi = (lsi + 1);
             }
-// zbr:selfhost/main.zbr:6293
+// zbr:selfhost/main.zbr:6291
             var idi: i64 = 0;
-// zbr:selfhost/main.zbr:6294
+// zbr:selfhost/main.zbr:6292
             while (_zebra_lt(idi, @as(i64, @intCast(mc.c_i_dirs.items.len)))) {
-// zbr:selfhost/main.zbr:6295
+// zbr:selfhost/main.zbr:6293
                 argv2.append(_zbr_rt._allocator, _intern(_str_concat("-I", _zbr_at(mc.c_i_dirs.items, idi), _zbr_rt._allocator))) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6296
+// zbr:selfhost/main.zbr:6294
                 idi = (idi + 1);
             }
-// zbr:selfhost/main.zbr:6298
+// zbr:selfhost/main.zbr:6296
             if (mc.uses_sqlite) {
-// zbr:selfhost/main.zbr:6299
+// zbr:selfhost/main.zbr:6297
                 const self_exe_path: []const u8 = _sys_self_exe();
-// zbr:selfhost/main.zbr:6300
+// zbr:selfhost/main.zbr:6298
                 var exe_dir: []const u8 = (std.fs.path.dirname(self_exe_path) orelse @as([]const u8, ""));
-// zbr:selfhost/main.zbr:6301
+// zbr:selfhost/main.zbr:6299
                 if (std.mem.eql(u8, exe_dir, "")) {
-// zbr:selfhost/main.zbr:6302
+// zbr:selfhost/main.zbr:6300
                     exe_dir = ".";
                 }
-// zbr:selfhost/main.zbr:6303
+// zbr:selfhost/main.zbr:6301
                 const sqlite_c: []const u8 = _str_concat(exe_dir, "/vendor/sqlite/sqlite3.c", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6304
+// zbr:selfhost/main.zbr:6302
                 if (_zbr_file_exists(sqlite_c)) {
-// zbr:selfhost/main.zbr:6309
+// zbr:selfhost/main.zbr:6307
                     argv2.append(_zbr_rt._allocator, _intern("-cflags")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6310
+// zbr:selfhost/main.zbr:6308
                     argv2.append(_zbr_rt._allocator, _intern("-DSQLITE_ENABLE_FTS5")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6311
+// zbr:selfhost/main.zbr:6309
                     argv2.append(_zbr_rt._allocator, _intern("-DSQLITE_ENABLE_RTREE")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6312
+// zbr:selfhost/main.zbr:6310
                     argv2.append(_zbr_rt._allocator, _intern("--")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6313
+// zbr:selfhost/main.zbr:6311
                     argv2.append(_zbr_rt._allocator, _intern(sqlite_c)) catch @panic("OOM");
                 }
             }
-// zbr:selfhost/main.zbr:6315
+// zbr:selfhost/main.zbr:6313
             if (!std.mem.eql(u8, cpu_flag, "")) {
-// zbr:selfhost/main.zbr:6316
+// zbr:selfhost/main.zbr:6314
                 argv2.append(_zbr_rt._allocator, _intern(_str_concat("-mcpu=", cpu_flag, _zbr_rt._allocator))) catch @panic("OOM");
             }
-// zbr:selfhost/main.zbr:6318
+// zbr:selfhost/main.zbr:6316
             argv2.append(_zbr_rt._allocator, _intern("-lc")) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6320
+// zbr:selfhost/main.zbr:6318
             const r2 = _sys_run(argv2);
-// zbr:selfhost/main.zbr:6321
+// zbr:selfhost/main.zbr:6319
             if (!std.mem.eql(u8, r2.stdout, "")) {
-// zbr:selfhost/main.zbr:6322
+// zbr:selfhost/main.zbr:6320
                 _term_print(r2.stdout, "", false);
             }
-// zbr:selfhost/main.zbr:6323
+// zbr:selfhost/main.zbr:6321
             if (!std.mem.eql(u8, r2.stderr, "")) {
-// zbr:selfhost/main.zbr:6324
+// zbr:selfhost/main.zbr:6322
                 const remapped: []const u8 = _zbr_fn_remapZigErrors(r2.stderr, zig_path);
-// zbr:selfhost/main.zbr:6325
+// zbr:selfhost/main.zbr:6323
                 std.debug.print("{s}", .{remapped});
             }
-// zbr:selfhost/main.zbr:6326
+// zbr:selfhost/main.zbr:6324
             if ((r2.exit_code != 0)) {
-// zbr:selfhost/main.zbr:6335
+// zbr:selfhost/main.zbr:6333
                 _zbr_fn_deleteScratch(_str_concat(zig_path, ".fast.exe", _zbr_rt._allocator));
-// zbr:selfhost/main.zbr:6336
+// zbr:selfhost/main.zbr:6334
                 _zbr_fn_deleteScratch(_str_concat(zig_path, ".fast.pdb", _zbr_rt._allocator));
-// zbr:selfhost/main.zbr:6337
+// zbr:selfhost/main.zbr:6335
                 _zbr_fn_deleteScratch(llvm_exe);
-// zbr:selfhost/main.zbr:6338
+// zbr:selfhost/main.zbr:6336
                 _zbr_fn_deleteScratch(_str_concat(zig_path, ".run.pdb", _zbr_rt._allocator));
-// zbr:selfhost/main.zbr:6339
+// zbr:selfhost/main.zbr:6337
                 mc.exitWith(1, true);
             }
-// zbr:selfhost/main.zbr:6340
+// zbr:selfhost/main.zbr:6338
             if ((!std.mem.eql(u8, emit_exe, "") and (!mode_c))) {
-// zbr:selfhost/main.zbr:6343
+// zbr:selfhost/main.zbr:6341
                 _zbr_fn_emitExeDone(emit_exe);
-// zbr:selfhost/main.zbr:6344
+// zbr:selfhost/main.zbr:6342
                 mc.exitWith(0, false);
             }
-// zbr:selfhost/main.zbr:6345
+// zbr:selfhost/main.zbr:6343
             if ((!mode_c)) {
-// zbr:selfhost/main.zbr:6348
+// zbr:selfhost/main.zbr:6346
                 var rargv2 = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6349
+// zbr:selfhost/main.zbr:6347
                 rargv2.append(_zbr_rt._allocator, _intern(llvm_exe)) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6350
+// zbr:selfhost/main.zbr:6348
                 for (prog_args.items) |pa2| {
-// zbr:selfhost/main.zbr:6351
+// zbr:selfhost/main.zbr:6349
                     rargv2.append(_zbr_rt._allocator, _intern(pa2)) catch @panic("OOM");
                 }
-// zbr:selfhost/main.zbr:6356
+// zbr:selfhost/main.zbr:6354
                 if ((_sys_getenv("ZEBRA_COMPILER") == null)) {
-// zbr:selfhost/main.zbr:6357
+// zbr:selfhost/main.zbr:6355
                     _sys_setenv("ZEBRA_COMPILER", _sys_self_exe());
                 }
-// zbr:selfhost/main.zbr:6358
+// zbr:selfhost/main.zbr:6356
                 const rc2: i64 = _sys_exec_inherit(rargv2);
-// zbr:selfhost/main.zbr:6362
+// zbr:selfhost/main.zbr:6360
                 if (((!keep_temp) and std.mem.eql(u8, output_dir, ""))) {
-// zbr:selfhost/main.zbr:6363
+// zbr:selfhost/main.zbr:6361
                     _zbr_fn_deleteScratch(llvm_exe);
-// zbr:selfhost/main.zbr:6366
+// zbr:selfhost/main.zbr:6364
                     _zbr_fn_deleteScratch(_str_concat(zig_path, ".run.pdb", _zbr_rt._allocator));
-// zbr:selfhost/main.zbr:6367
+// zbr:selfhost/main.zbr:6365
                     if ((rc2 == 0)) {
-// zbr:selfhost/main.zbr:6368
+// zbr:selfhost/main.zbr:6366
                         _zbr_fn_deleteScratch(zig_path);
                     }
                 }
-// zbr:selfhost/main.zbr:6369
+// zbr:selfhost/main.zbr:6367
                 if ((rc2 != 0)) {
-// zbr:selfhost/main.zbr:6370
+// zbr:selfhost/main.zbr:6368
                     mc.exitProgram(rc2);
                 }
             }
-// zbr:selfhost/main.zbr:6371
+// zbr:selfhost/main.zbr:6369
             mc.exitWith(0, false);
             break :_try_blk;
         }
         if (_try_err != null) {
-// zbr:selfhost/main.zbr:6374
+// zbr:selfhost/main.zbr:6372
             std.debug.print("{s}\n", .{_zbr_error_msg()});
-// zbr:selfhost/main.zbr:6375
+// zbr:selfhost/main.zbr:6373
             _zbr_exit(@as(i64, 1));
         }
     }
@@ -11107,62 +11102,62 @@ pub const _zbr_ty_NodeApiPaths = struct {
     pub fn init(include: []const u8, lib: []const u8) _zbr_ty_NodeApiPaths {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_NodeApiPaths = undefined;
-// zbr:selfhost/main.zbr:6383
+// zbr:selfhost/main.zbr:6381
             _self.include = _intern(include);
-// zbr:selfhost/main.zbr:6384
+// zbr:selfhost/main.zbr:6382
             _self.lib = _intern(lib);
         return _self;
     }
 
 };
 
-// zbr:selfhost/main.zbr:6388
+// zbr:selfhost/main.zbr:6386
 pub fn _zbr_fn_resolveNodeApi() ?_zbr_ty_NodeApiPaths {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6389
+// zbr:selfhost/main.zbr:6387
     var env_inc: []const u8 = "";
-// zbr:selfhost/main.zbr:6390
+// zbr:selfhost/main.zbr:6388
     if (_sys_getenv("ZEBRA_NODE_INCLUDE")) |ei| {
-// zbr:selfhost/main.zbr:6391
+// zbr:selfhost/main.zbr:6389
         env_inc = ei;
     }
-// zbr:selfhost/main.zbr:6392
+// zbr:selfhost/main.zbr:6390
     var env_lib: []const u8 = "";
-// zbr:selfhost/main.zbr:6393
+// zbr:selfhost/main.zbr:6391
     if (_sys_getenv("ZEBRA_NODE_LIB")) |el| {
-// zbr:selfhost/main.zbr:6394
+// zbr:selfhost/main.zbr:6392
         env_lib = el;
     }
-// zbr:selfhost/main.zbr:6395
+// zbr:selfhost/main.zbr:6393
     if (!std.mem.eql(u8, env_inc, "")) {
-// zbr:selfhost/main.zbr:6396
+// zbr:selfhost/main.zbr:6394
         return _zbr_ty_NodeApiPaths.init(env_inc, env_lib);
     }
-// zbr:selfhost/main.zbr:6398
+// zbr:selfhost/main.zbr:6396
     var base: []const u8 = "";
-// zbr:selfhost/main.zbr:6399
+// zbr:selfhost/main.zbr:6397
     if (_sys_getenv("LOCALAPPDATA")) |la| {
-// zbr:selfhost/main.zbr:6400
+// zbr:selfhost/main.zbr:6398
         const lad: []const u8 = la;
-// zbr:selfhost/main.zbr:6401
+// zbr:selfhost/main.zbr:6399
         base = _str_concat(lad, "/node-gyp/Cache", _zbr_rt._allocator);
     } else {
-// zbr:selfhost/main.zbr:6402
+// zbr:selfhost/main.zbr:6400
         if (_sys_getenv("HOME")) |ho| {
-// zbr:selfhost/main.zbr:6403
+// zbr:selfhost/main.zbr:6401
             const hod: []const u8 = ho;
-// zbr:selfhost/main.zbr:6404
+// zbr:selfhost/main.zbr:6402
             base = _str_concat(hod, "/.cache/node-gyp", _zbr_rt._allocator);
         }
     }
-// zbr:selfhost/main.zbr:6405
+// zbr:selfhost/main.zbr:6403
     if ((std.mem.eql(u8, base, "") or (!(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, base, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; })))) {
-// zbr:selfhost/main.zbr:6406
+// zbr:selfhost/main.zbr:6404
         return null;
     }
-// zbr:selfhost/main.zbr:6409
+// zbr:selfhost/main.zbr:6407
     var versions = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6410
+// zbr:selfhost/main.zbr:6408
     const entries = (blk_dl: {
         var _dl_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, base, .{ .iterate = true }) catch @panic("Dir.list error");
         defer _dl_dir.close(_zbr_rt._io);
@@ -11173,260 +11168,260 @@ pub fn _zbr_fn_resolveNodeApi() ?_zbr_ty_NodeApiPaths {
         }
         break :blk_dl _dl_list;
     });
-// zbr:selfhost/main.zbr:6411
+// zbr:selfhost/main.zbr:6409
     var ei: i64 = 0;
-// zbr:selfhost/main.zbr:6412
+// zbr:selfhost/main.zbr:6410
     while (_zebra_lt(ei, @as(i64, @intCast(entries.items.len)))) {
-// zbr:selfhost/main.zbr:6413
+// zbr:selfhost/main.zbr:6411
         const entry: []const u8 = _zbr_at(entries.items, ei);
-// zbr:selfhost/main.zbr:6414
+// zbr:selfhost/main.zbr:6412
         const hdr: []const u8 = _str_concat(_str_concat(_str_concat(base, "/", _zbr_rt._allocator), entry, _zbr_rt._allocator), "/include/node/node_api.h", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6415
+// zbr:selfhost/main.zbr:6413
         if (_zbr_file_exists(hdr)) {
-// zbr:selfhost/main.zbr:6416
+// zbr:selfhost/main.zbr:6414
             versions.append(_zbr_rt._allocator, _intern(entry)) catch @panic("OOM");
         }
-// zbr:selfhost/main.zbr:6417
+// zbr:selfhost/main.zbr:6415
         ei = (ei + 1);
     }
-// zbr:selfhost/main.zbr:6418
+// zbr:selfhost/main.zbr:6416
     if ((@as(i64, @intCast(versions.items.len)) == 0)) {
-// zbr:selfhost/main.zbr:6419
+// zbr:selfhost/main.zbr:6417
         return null;
     }
-// zbr:selfhost/main.zbr:6420
+// zbr:selfhost/main.zbr:6418
     _zebra_sort_natural(std.meta.Child(@TypeOf(versions.items)), versions.items);
-// zbr:selfhost/main.zbr:6421
+// zbr:selfhost/main.zbr:6419
     const best: []const u8 = _zbr_at(versions.items, (@as(i64, @intCast(versions.items.len)) - 1));
-// zbr:selfhost/main.zbr:6423
+// zbr:selfhost/main.zbr:6421
     const include: []const u8 = _str_concat(_str_concat(_str_concat(base, "/", _zbr_rt._allocator), best, _zbr_rt._allocator), "/include/node", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6424
+// zbr:selfhost/main.zbr:6422
     var lib: []const u8 = env_lib;
-// zbr:selfhost/main.zbr:6425
+// zbr:selfhost/main.zbr:6423
     if (std.mem.eql(u8, lib, "")) {
-// zbr:selfhost/main.zbr:6426
+// zbr:selfhost/main.zbr:6424
         const cand: []const u8 = _str_concat(_str_concat(_str_concat(base, "/", _zbr_rt._allocator), best, _zbr_rt._allocator), "/x64/node.lib", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6427
+// zbr:selfhost/main.zbr:6425
         if (_zbr_file_exists(cand)) {
-// zbr:selfhost/main.zbr:6428
+// zbr:selfhost/main.zbr:6426
             lib = cand;
         }
     }
-// zbr:selfhost/main.zbr:6429
+// zbr:selfhost/main.zbr:6427
     return _zbr_ty_NodeApiPaths.init(include, lib);
 }
 
-// zbr:selfhost/main.zbr:6433
+// zbr:selfhost/main.zbr:6431
 pub fn _zbr_fn_pathBasename(p: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6434
+// zbr:selfhost/main.zbr:6432
     var last: []const u8 = p;
-// zbr:selfhost/main.zbr:6435
+// zbr:selfhost/main.zbr:6433
     {
         var _it_part = _zbr_split(p, "/");
         while (_it_part.next()) |part| {
-// zbr:selfhost/main.zbr:6436
+// zbr:selfhost/main.zbr:6434
             last = part;
         }
     }
-// zbr:selfhost/main.zbr:6437
+// zbr:selfhost/main.zbr:6435
     return last;
 }
 
-// zbr:selfhost/main.zbr:6441
+// zbr:selfhost/main.zbr:6439
 pub fn _zbr_fn_findZbrComment(zig_lines: _ZbrList([]const u8), err_line: i64) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6442
+// zbr:selfhost/main.zbr:6440
     if ((_zebra_le(err_line, 0) or (@as(i64, @intCast(zig_lines.items.len)) == 0))) {
-// zbr:selfhost/main.zbr:6443
+// zbr:selfhost/main.zbr:6441
         return "";
     }
-// zbr:selfhost/main.zbr:6444
+// zbr:selfhost/main.zbr:6442
     var i: i64 = (err_line - 1);
-// zbr:selfhost/main.zbr:6445
+// zbr:selfhost/main.zbr:6443
     if (_zebra_ge(i, @as(i64, @intCast(zig_lines.items.len)))) {
-// zbr:selfhost/main.zbr:6446
+// zbr:selfhost/main.zbr:6444
         i = (@as(i64, @intCast(zig_lines.items.len)) - 1);
     }
-// zbr:selfhost/main.zbr:6447
+// zbr:selfhost/main.zbr:6445
     while (_zebra_ge(i, 0)) {
-// zbr:selfhost/main.zbr:6448
+// zbr:selfhost/main.zbr:6446
         const line: []const u8 = _zbr_at(zig_lines.items, i);
-// zbr:selfhost/main.zbr:6449
+// zbr:selfhost/main.zbr:6447
         const trimmed: []const u8 = std.mem.trimStart(u8, line, &std.ascii.whitespace);
-// zbr:selfhost/main.zbr:6450
+// zbr:selfhost/main.zbr:6448
         if (std.mem.startsWith(u8, trimmed, "// zbr:")) {
-// zbr:selfhost/main.zbr:6451
+// zbr:selfhost/main.zbr:6449
             var payload: []const u8 = "";
-// zbr:selfhost/main.zbr:6452
+// zbr:selfhost/main.zbr:6450
             var found_pfx: bool = false;
-// zbr:selfhost/main.zbr:6453
+// zbr:selfhost/main.zbr:6451
             {
                 var _it_seg = _zbr_split(trimmed, "// zbr:");
                 while (_it_seg.next()) |seg| {
-// zbr:selfhost/main.zbr:6454
+// zbr:selfhost/main.zbr:6452
                     if (found_pfx) {
-// zbr:selfhost/main.zbr:6455
+// zbr:selfhost/main.zbr:6453
                         payload = seg;
                         break;
                     }
-// zbr:selfhost/main.zbr:6457
+// zbr:selfhost/main.zbr:6455
                     found_pfx = true;
                 }
             }
-// zbr:selfhost/main.zbr:6458
+// zbr:selfhost/main.zbr:6456
             if (!std.mem.eql(u8, payload, "")) {
-// zbr:selfhost/main.zbr:6459
+// zbr:selfhost/main.zbr:6457
                 return payload;
             }
         }
-// zbr:selfhost/main.zbr:6460
+// zbr:selfhost/main.zbr:6458
         i = (i - 1);
     }
-// zbr:selfhost/main.zbr:6461
+// zbr:selfhost/main.zbr:6459
     return "";
 }
 
-// zbr:selfhost/main.zbr:6471
+// zbr:selfhost/main.zbr:6469
 pub fn _zbr_fn_humanizeZigTypes(msg: []const u8, mod_name: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6473
+// zbr:selfhost/main.zbr:6471
     if (((std.mem.indexOf(u8, msg, "implicitly returns") != null) and (std.mem.indexOf(u8, msg, "non-void return type") != null))) {
-// zbr:selfhost/main.zbr:6474
+// zbr:selfhost/main.zbr:6472
         var rt_name: []const u8 = msg;
-// zbr:selfhost/main.zbr:6475
+// zbr:selfhost/main.zbr:6473
         const q1: i64 = (if (std.mem.indexOf(u8, rt_name, "'")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
-// zbr:selfhost/main.zbr:6476
+// zbr:selfhost/main.zbr:6474
         if (_zebra_ge(q1, 0)) {
-// zbr:selfhost/main.zbr:6477
+// zbr:selfhost/main.zbr:6475
             rt_name = _zbr_str_slice(rt_name, (q1 + 1), @as(i64, @intCast(rt_name.len)));
-// zbr:selfhost/main.zbr:6478
+// zbr:selfhost/main.zbr:6476
             const q2: i64 = (if (std.mem.indexOf(u8, rt_name, "'")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
-// zbr:selfhost/main.zbr:6479
+// zbr:selfhost/main.zbr:6477
             if (_zebra_ge(q2, 0)) {
-// zbr:selfhost/main.zbr:6480
+// zbr:selfhost/main.zbr:6478
                 rt_name = _zbr_str_slice(rt_name, 0, q2);
             }
         }
-// zbr:selfhost/main.zbr:6481
+// zbr:selfhost/main.zbr:6479
         rt_name = _zbr_fn_humanizeZigTypes2(rt_name, mod_name);
-// zbr:selfhost/main.zbr:6483
+// zbr:selfhost/main.zbr:6481
         if (std.mem.eql(u8, rt_name, "i64")) {
-// zbr:selfhost/main.zbr:6484
+// zbr:selfhost/main.zbr:6482
             rt_name = "int";
         } else {
-// zbr:selfhost/main.zbr:6485
+// zbr:selfhost/main.zbr:6483
             if (std.mem.eql(u8, rt_name, "f64")) {
-// zbr:selfhost/main.zbr:6486
+// zbr:selfhost/main.zbr:6484
                 rt_name = "float";
             } else {
-// zbr:selfhost/main.zbr:6487
+// zbr:selfhost/main.zbr:6485
                 if (std.mem.eql(u8, rt_name, "?i64")) {
-// zbr:selfhost/main.zbr:6488
+// zbr:selfhost/main.zbr:6486
                     rt_name = "int?";
                 } else {
-// zbr:selfhost/main.zbr:6489
+// zbr:selfhost/main.zbr:6487
                     if (std.mem.eql(u8, rt_name, "?f64")) {
-// zbr:selfhost/main.zbr:6490
+// zbr:selfhost/main.zbr:6488
                         rt_name = "float?";
                     } else {
-// zbr:selfhost/main.zbr:6491
+// zbr:selfhost/main.zbr:6489
                         if (std.mem.eql(u8, rt_name, "?str")) {
-// zbr:selfhost/main.zbr:6492
+// zbr:selfhost/main.zbr:6490
                             rt_name = "str?";
                         }
                     }
                 }
             }
         }
-// zbr:selfhost/main.zbr:6493
+// zbr:selfhost/main.zbr:6491
         return _str_concat(_str_concat("error: this def is declared to return ", rt_name, _zbr_rt._allocator), " but can reach the end of its body without a `return` -- every path needs one", _zbr_rt._allocator);
     }
-// zbr:selfhost/main.zbr:6494
+// zbr:selfhost/main.zbr:6492
     return _zbr_fn_humanizeZigTypes2(msg, mod_name);
 }
 
-// zbr:selfhost/main.zbr:6496
+// zbr:selfhost/main.zbr:6494
 pub fn _zbr_fn_humanizeZigTypes2(msg: []const u8, mod_name: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6497
+// zbr:selfhost/main.zbr:6495
     var m: []const u8 = msg;
-// zbr:selfhost/main.zbr:6498
+// zbr:selfhost/main.zbr:6496
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "[]const u8", "str") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6499
+// zbr:selfhost/main.zbr:6497
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "[]u8", "str") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6501
+// zbr:selfhost/main.zbr:6499
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "*array_list.Aligned(", "List(") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6502
+// zbr:selfhost/main.zbr:6500
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "array_list.Aligned(", "List(") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6503
+// zbr:selfhost/main.zbr:6501
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, ",null)", ")") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6504
+// zbr:selfhost/main.zbr:6502
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "List(i64)", "List(int)") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6505
+// zbr:selfhost/main.zbr:6503
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "List(f64)", "List(float)") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6513
+// zbr:selfhost/main.zbr:6511
     m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, "_zbr_ty_", "") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6514
+// zbr:selfhost/main.zbr:6512
     if (!std.mem.eql(u8, mod_name, "")) {
-// zbr:selfhost/main.zbr:6515
+// zbr:selfhost/main.zbr:6513
         m = (std.mem.replaceOwned(u8, _zbr_rt._allocator, m, _str_concat(mod_name, ".", _zbr_rt._allocator), "") catch @panic("OOM"));
     }
-// zbr:selfhost/main.zbr:6516
+// zbr:selfhost/main.zbr:6514
     return m;
 }
 
-// zbr:selfhost/main.zbr:6519
+// zbr:selfhost/main.zbr:6517
 pub fn _zbr_fn_pathDirOf(p: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6520
+// zbr:selfhost/main.zbr:6518
     var cut: i64 = (-1);
-// zbr:selfhost/main.zbr:6521
+// zbr:selfhost/main.zbr:6519
     var i: i64 = 0;
-// zbr:selfhost/main.zbr:6522
+// zbr:selfhost/main.zbr:6520
     while (_zebra_lt(i, @as(i64, @intCast(p.len)))) {
-// zbr:selfhost/main.zbr:6523
+// zbr:selfhost/main.zbr:6521
         if (((_zbr_at(p, i) == '/') or (_zbr_at(p, i) == '\\'))) {
-// zbr:selfhost/main.zbr:6524
+// zbr:selfhost/main.zbr:6522
             cut = i;
         }
-// zbr:selfhost/main.zbr:6525
+// zbr:selfhost/main.zbr:6523
         i += 1;
     }
-// zbr:selfhost/main.zbr:6526
+// zbr:selfhost/main.zbr:6524
     if (_zebra_lt(cut, 0)) {
-// zbr:selfhost/main.zbr:6527
+// zbr:selfhost/main.zbr:6525
         return "";
     }
-// zbr:selfhost/main.zbr:6528
+// zbr:selfhost/main.zbr:6526
     return _zbr_str_slice(p, 0, cut);
 }
 
-// zbr:selfhost/main.zbr:6532
+// zbr:selfhost/main.zbr:6530
 pub fn _zbr_fn_zigFileOfLine(line: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6533
+// zbr:selfhost/main.zbr:6531
     const at: i64 = (if (std.mem.indexOf(u8, line, ".zig:")) |_i| @as(i64, @intCast(_i)) else @as(i64, -1));
-// zbr:selfhost/main.zbr:6534
+// zbr:selfhost/main.zbr:6532
     if (_zebra_lt(at, 0)) {
-// zbr:selfhost/main.zbr:6535
+// zbr:selfhost/main.zbr:6533
         return "";
     }
-// zbr:selfhost/main.zbr:6536
+// zbr:selfhost/main.zbr:6534
     var start: i64 = at;
-// zbr:selfhost/main.zbr:6537
+// zbr:selfhost/main.zbr:6535
     while ((((_zebra_gt(start, 0) and (_zbr_at(line, (start - 1)) != '/')) and (_zbr_at(line, (start - 1)) != '\\')) and (_zbr_at(line, (start - 1)) != ' '))) {
-// zbr:selfhost/main.zbr:6538
+// zbr:selfhost/main.zbr:6536
         start -= 1;
     }
-// zbr:selfhost/main.zbr:6539
+// zbr:selfhost/main.zbr:6537
     return _zbr_str_slice(line, start, (at + 4));
 }
 
-// zbr:selfhost/main.zbr:6541
+// zbr:selfhost/main.zbr:6539
 pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/main.zbr:6542
+// zbr:selfhost/main.zbr:6540
     const zig_lines: _ZbrList([]const u8) = (blk_frl: {
         const _fl_content = std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, zig_path, _zbr_rt._allocator, .unlimited) catch @panic("File.readLines error");
         var _fl_list = _zbr_new(_ZbrList([]const u8));
@@ -11434,87 +11429,87 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
         while (_fl_it.next()) |_fl_line| { _fl_list.append(_zbr_rt._allocator, _fl_line) catch @panic("OOM"); }
         break :blk_frl _fl_list;
     });
-// zbr:selfhost/main.zbr:6543
+// zbr:selfhost/main.zbr:6541
     const zig_base: []const u8 = _zbr_fn_pathBasename(zig_path);
-// zbr:selfhost/main.zbr:6544
+// zbr:selfhost/main.zbr:6542
     const mod_name: []const u8 = (std.mem.replaceOwned(u8, _zbr_rt._allocator, zig_base, ".zig", "") catch @panic("OOM"));
-// zbr:selfhost/main.zbr:6550
+// zbr:selfhost/main.zbr:6548
     const zig_dir: []const u8 = _zbr_fn_pathDirOf(zig_path);
-// zbr:selfhost/main.zbr:6551
+// zbr:selfhost/main.zbr:6549
     var dep_lines = _zbr_new(_ZbrMap(_ZbrList([]const u8)));
-// zbr:selfhost/main.zbr:6552
+// zbr:selfhost/main.zbr:6550
     var stderr_lines = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6553
+// zbr:selfhost/main.zbr:6551
     {
         var _it_sln = _zbr_split(stderr_text, "\n");
         while (_it_sln.next()) |sln| {
-// zbr:selfhost/main.zbr:6554
+// zbr:selfhost/main.zbr:6552
             stderr_lines.append(_zbr_rt._allocator, _intern(sln)) catch @panic("OOM");
         }
     }
-// zbr:selfhost/main.zbr:6555
+// zbr:selfhost/main.zbr:6553
     var out: []const u8 = "";
-// zbr:selfhost/main.zbr:6556
+// zbr:selfhost/main.zbr:6554
     var skip_context: bool = false;
-// zbr:selfhost/main.zbr:6557
+// zbr:selfhost/main.zbr:6555
     var li: i64 = 0;
-// zbr:selfhost/main.zbr:6558
+// zbr:selfhost/main.zbr:6556
     while (_zebra_lt(li, @as(i64, @intCast(stderr_lines.items.len)))) {
-// zbr:selfhost/main.zbr:6559
+// zbr:selfhost/main.zbr:6557
         const line: []const u8 = _zbr_at(stderr_lines.items, li);
-// zbr:selfhost/main.zbr:6560
+// zbr:selfhost/main.zbr:6558
         var emit_raw: bool = true;
-// zbr:selfhost/main.zbr:6561
+// zbr:selfhost/main.zbr:6559
         if (skip_context) {
-// zbr:selfhost/main.zbr:6565
+// zbr:selfhost/main.zbr:6563
             if (std.mem.eql(u8, line, "")) {
-// zbr:selfhost/main.zbr:6566
+// zbr:selfhost/main.zbr:6564
                 skip_context = false;
-// zbr:selfhost/main.zbr:6567
+// zbr:selfhost/main.zbr:6565
                 emit_raw = false;
             } else {
-// zbr:selfhost/main.zbr:6569
+// zbr:selfhost/main.zbr:6567
                 emit_raw = false;
             }
         }
-// zbr:selfhost/main.zbr:6572
+// zbr:selfhost/main.zbr:6570
         if ((emit_raw and std.mem.startsWith(u8, line, "referenced by:"))) {
-// zbr:selfhost/main.zbr:6573
+// zbr:selfhost/main.zbr:6571
             skip_context = true;
-// zbr:selfhost/main.zbr:6574
+// zbr:selfhost/main.zbr:6572
             emit_raw = false;
         }
-// zbr:selfhost/main.zbr:6575
+// zbr:selfhost/main.zbr:6573
         var cur_base: []const u8 = "";
-// zbr:selfhost/main.zbr:6576
+// zbr:selfhost/main.zbr:6574
         var cur_lines: _ZbrList([]const u8) = zig_lines;
-// zbr:selfhost/main.zbr:6577
+// zbr:selfhost/main.zbr:6575
         var cur_mod: []const u8 = mod_name;
-// zbr:selfhost/main.zbr:6578
+// zbr:selfhost/main.zbr:6576
         if (emit_raw) {
-// zbr:selfhost/main.zbr:6579
+// zbr:selfhost/main.zbr:6577
             if ((std.mem.indexOf(u8, line, zig_base) != null)) {
-// zbr:selfhost/main.zbr:6580
+// zbr:selfhost/main.zbr:6578
                 cur_base = zig_base;
             } else {
-// zbr:selfhost/main.zbr:6582
+// zbr:selfhost/main.zbr:6580
                 const dep_base: []const u8 = _zbr_fn_zigFileOfLine(line);
-// zbr:selfhost/main.zbr:6583
+// zbr:selfhost/main.zbr:6581
                 if (((!std.mem.eql(u8, dep_base, "") and !std.mem.eql(u8, dep_base, "zebra_rt.zig")) and !std.mem.eql(u8, zig_dir, ""))) {
-// zbr:selfhost/main.zbr:6584
+// zbr:selfhost/main.zbr:6582
                     const dep_path: []const u8 = _str_concat(_str_concat(zig_dir, "/", _zbr_rt._allocator), dep_base, _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6585
+// zbr:selfhost/main.zbr:6583
                     if (dep_lines.contains(dep_base)) {
-// zbr:selfhost/main.zbr:6586
+// zbr:selfhost/main.zbr:6584
                         cur_base = dep_base;
-// zbr:selfhost/main.zbr:6587
+// zbr:selfhost/main.zbr:6585
                         cur_lines = (dep_lines.get(dep_base) orelse zig_lines);
-// zbr:selfhost/main.zbr:6588
+// zbr:selfhost/main.zbr:6586
                         cur_mod = (std.mem.replaceOwned(u8, _zbr_rt._allocator, dep_base, ".zig", "") catch @panic("OOM"));
                     } else {
-// zbr:selfhost/main.zbr:6589
+// zbr:selfhost/main.zbr:6587
                         if (_zbr_file_exists(dep_path)) {
-// zbr:selfhost/main.zbr:6590
+// zbr:selfhost/main.zbr:6588
                             const dl: _ZbrList([]const u8) = (blk_frl: {
                                 const _fl_content = std.Io.Dir.cwd().readFileAlloc(_zbr_rt._io, dep_path, _zbr_rt._allocator, .unlimited) catch @panic("File.readLines error");
                                 var _fl_list = _zbr_new(_ZbrList([]const u8));
@@ -11522,99 +11517,99 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
                                 while (_fl_it.next()) |_fl_line| { _fl_list.append(_zbr_rt._allocator, _fl_line) catch @panic("OOM"); }
                                 break :blk_frl _fl_list;
                             });
-// zbr:selfhost/main.zbr:6591
+// zbr:selfhost/main.zbr:6589
                             dep_lines.put(_intern(dep_base), dl) catch @panic("OOM");
-// zbr:selfhost/main.zbr:6592
+// zbr:selfhost/main.zbr:6590
                             cur_base = dep_base;
-// zbr:selfhost/main.zbr:6593
+// zbr:selfhost/main.zbr:6591
                             cur_lines = dl;
-// zbr:selfhost/main.zbr:6594
+// zbr:selfhost/main.zbr:6592
                             cur_mod = (std.mem.replaceOwned(u8, _zbr_rt._allocator, dep_base, ".zig", "") catch @panic("OOM"));
                         }
                     }
                 }
             }
         }
-// zbr:selfhost/main.zbr:6595
+// zbr:selfhost/main.zbr:6593
         if (emit_raw) {
-// zbr:selfhost/main.zbr:6596
+// zbr:selfhost/main.zbr:6594
             if (!std.mem.eql(u8, cur_base, "")) {
-// zbr:selfhost/main.zbr:6597
+// zbr:selfhost/main.zbr:6595
                 const marker: []const u8 = _str_concat(cur_base, ":", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6598
+// zbr:selfhost/main.zbr:6596
                 var after: []const u8 = "";
-// zbr:selfhost/main.zbr:6599
+// zbr:selfhost/main.zbr:6597
                 var found_m: bool = false;
-// zbr:selfhost/main.zbr:6600
+// zbr:selfhost/main.zbr:6598
                 {
                     var _it_seg = _zbr_split(line, marker);
                     while (_it_seg.next()) |seg| {
-// zbr:selfhost/main.zbr:6601
+// zbr:selfhost/main.zbr:6599
                         if (found_m) {
-// zbr:selfhost/main.zbr:6602
+// zbr:selfhost/main.zbr:6600
                             after = seg;
                             break;
                         }
-// zbr:selfhost/main.zbr:6604
+// zbr:selfhost/main.zbr:6602
                         found_m = true;
                     }
                 }
-// zbr:selfhost/main.zbr:6605
+// zbr:selfhost/main.zbr:6603
                 if (!std.mem.eql(u8, after, "")) {
-// zbr:selfhost/main.zbr:6606
+// zbr:selfhost/main.zbr:6604
                     var colon_parts = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/main.zbr:6607
+// zbr:selfhost/main.zbr:6605
                     {
                         var _it_cp = _zbr_split(after, ":");
                         while (_it_cp.next()) |cp| {
-// zbr:selfhost/main.zbr:6608
+// zbr:selfhost/main.zbr:6606
                             colon_parts.append(_zbr_rt._allocator, _intern(cp)) catch @panic("OOM");
                         }
                     }
-// zbr:selfhost/main.zbr:6609
+// zbr:selfhost/main.zbr:6607
                     if (_zebra_ge(@as(i64, @intCast(colon_parts.items.len)), 4)) {
-// zbr:selfhost/main.zbr:6610
+// zbr:selfhost/main.zbr:6608
                         const line_num_str: []const u8 = _zbr_at(colon_parts.items, 0);
-// zbr:selfhost/main.zbr:6611
+// zbr:selfhost/main.zbr:6609
                         const zig_line: i64 = (std.fmt.parseInt(i64, line_num_str, 10) catch 0);
-// zbr:selfhost/main.zbr:6612
+// zbr:selfhost/main.zbr:6610
                         var sev_msg: []const u8 = "";
-// zbr:selfhost/main.zbr:6613
+// zbr:selfhost/main.zbr:6611
                         var ai: i64 = 2;
-// zbr:selfhost/main.zbr:6614
+// zbr:selfhost/main.zbr:6612
                         while (_zebra_lt(ai, @as(i64, @intCast(colon_parts.items.len)))) {
-// zbr:selfhost/main.zbr:6615
+// zbr:selfhost/main.zbr:6613
                             if (_zebra_gt(ai, 2)) {
-// zbr:selfhost/main.zbr:6616
+// zbr:selfhost/main.zbr:6614
                                 sev_msg = _str_concat(sev_msg, ":", _zbr_rt._allocator);
                             }
-// zbr:selfhost/main.zbr:6617
+// zbr:selfhost/main.zbr:6615
                             sev_msg = _str_concat(sev_msg, _zbr_at(colon_parts.items, ai), _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6618
+// zbr:selfhost/main.zbr:6616
                             ai = (ai + 1);
                         }
-// zbr:selfhost/main.zbr:6619
+// zbr:selfhost/main.zbr:6617
                         const sev_msg_t: []const u8 = std.mem.trimStart(u8, sev_msg, &std.ascii.whitespace);
-// zbr:selfhost/main.zbr:6620
+// zbr:selfhost/main.zbr:6618
                         const is_diag: bool = ((std.mem.startsWith(u8, sev_msg_t, "error:") or std.mem.startsWith(u8, sev_msg_t, "warning:")) or std.mem.startsWith(u8, sev_msg_t, "note:"));
-// zbr:selfhost/main.zbr:6621
+// zbr:selfhost/main.zbr:6619
                         if ((is_diag and _zebra_gt(zig_line, 0))) {
-// zbr:selfhost/main.zbr:6622
+// zbr:selfhost/main.zbr:6620
                             const zbr_loc: []const u8 = _zbr_fn_findZbrComment(cur_lines, zig_line);
-// zbr:selfhost/main.zbr:6623
+// zbr:selfhost/main.zbr:6621
                             if (!std.mem.eql(u8, zbr_loc, "")) {
-// zbr:selfhost/main.zbr:6624
+// zbr:selfhost/main.zbr:6622
                                 out = _str_concat(_str_concat(_str_concat(_str_concat(out, zbr_loc, _zbr_rt._allocator), ": ", _zbr_rt._allocator), _zbr_fn_humanizeZigTypes(sev_msg_t, cur_mod), _zbr_rt._allocator), "\n", _zbr_rt._allocator);
-// zbr:selfhost/main.zbr:6625
+// zbr:selfhost/main.zbr:6623
                                 skip_context = true;
-// zbr:selfhost/main.zbr:6626
+// zbr:selfhost/main.zbr:6624
                                 emit_raw = false;
                             } else {
-// zbr:selfhost/main.zbr:6627
+// zbr:selfhost/main.zbr:6625
                                 if (std.mem.startsWith(u8, sev_msg_t, "note:")) {
-// zbr:selfhost/main.zbr:6632
+// zbr:selfhost/main.zbr:6630
                                     skip_context = true;
-// zbr:selfhost/main.zbr:6633
+// zbr:selfhost/main.zbr:6631
                                     emit_raw = false;
                                 }
                             }
@@ -11623,15 +11618,15 @@ pub fn _zbr_fn_remapZigErrors(stderr_text: []const u8, zig_path: []const u8) []c
                 }
             }
         }
-// zbr:selfhost/main.zbr:6634
+// zbr:selfhost/main.zbr:6632
         if (emit_raw) {
-// zbr:selfhost/main.zbr:6635
+// zbr:selfhost/main.zbr:6633
             out = _str_concat(_str_concat(out, line, _zbr_rt._allocator), "\n", _zbr_rt._allocator);
         }
-// zbr:selfhost/main.zbr:6636
+// zbr:selfhost/main.zbr:6634
         li = (li + 1);
     }
-// zbr:selfhost/main.zbr:6637
+// zbr:selfhost/main.zbr:6635
     return out;
 }
 

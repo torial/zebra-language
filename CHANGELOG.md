@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **#119: `zebra test --target v` writes a test runner.** Until now the V route emitted the
+  program's `main`, so a failing test exited 0 (and since 2026-12-21 the command was refused
+  by name). The emitted `.v` now runs what the Zig runner runs, in its order and with its
+  words: the root's top-level `def test_*()` with no parameters, then each class's `static def
+  test_*()`, filtered by `--tag` and `--only` through the same function the Zig runner asks;
+  `RUN: <label>` before each test, `PASS: <label>` or `FAIL: <label>: <message>` after it,
+  the count line, exit 1 when any test failed. A failed `assert` in a test fails THAT test and
+  the run goes on (the Zig route's BUG-386), with the Zig route's text: `assert failed at
+  f.zbr:12: left == right -- left: 3, right: 4` for a comparison of two operands of one
+  primitive kind, the author's message after the place when there is one, the place alone
+  otherwise. The file's own `def main()` is not part of a test build. A root with tests and
+  no main, emitted without `zebra test`, gets the same runner (it printed PASS for each and
+  let a failed assert end the run). Known difference: where this emitter cannot name both
+  operands' kinds (an untyped operand, a class, a container) a failed `==` gives the place
+  alone, where the Zig route also prints the two operands in zig's formatting.
+  `test/v_test_runner_test.zbr` under `zebra test` gives the same verdict lines and exit code
+  on both routes, whole and under `--only` (the `test runner` row of `tools/v_check.sh`).
+  `generateV` takes the test mode and the tag; `vTarget` passes them.
 - **GH-123: on the V route a def that returns an optional and has a def-level `catch`
   builds.** The body of such a def is emitted as a closure whose errors the catch handles, and
   the closure was typed `!?T`, which V refuses ("the type must be Option or Result") while the

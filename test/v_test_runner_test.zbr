@@ -1,0 +1,112 @@
+# `zebra test` on both routes: one fixture whose verdict lines and exit code are the same
+# from the Zig runner and from the V runner (#119).
+#
+# What it pins: the tests are the top-level `def test_*()` with no parameters, then each
+# class's `static def test_*()`, in that order; `RUN: <label>` before each, then `PASS:` or
+# `FAIL: <label>: <message>`; a failed assert fails ITS test and the run goes on; a raise
+# that leaves a `throws` test fails it with its message; the file's own main is not run;
+# the module-level var is set before the first test; exit 1 when any test failed.
+#
+# Seven tests fail ON PURPOSE (their texts are what is pinned): 7 passed, 7 failed.
+
+var seen: List(str) = List(str)()
+
+def note(s: str)
+    seen.add(s)
+
+def half(n: int): int throws
+    if n % 2 != 0
+        raise "odd: ${n}"
+    return n / 2
+
+def test_passes()
+    note("a")
+    assert seen.len == 1
+    assert 2 + 2 == 4
+    assert "ab" + "c" == "abc"
+
+def test_int_operands_fail()
+    var a: int = 3
+    var b: int = 4
+    assert a == b
+
+def test_runs_after_a_failure()
+    note("b")
+    assert seen.len == 2
+
+def test_str_operands_fail()
+    var s: str = "horse"
+    assert s == "zebra"
+
+def test_message_fails()
+    var x: int = 3
+    assert x > 5, "x is ${x}, wanted more than 5"
+
+def test_plain_fails()
+    var ok: bool = seen.len > 100
+    assert ok
+
+def test_raises() throws
+    var h: int = half(8)?
+    assert h == 4
+    var g: int = half(7)?
+    assert g == 0
+
+def test_value(): int
+    return 7
+
+def test_float_and_bool()
+    var f: float = 2.5
+    var g: float = 1.5
+    assert f > g
+    var t: bool = true
+    assert t == true
+    assert f != g
+
+def test_float_operands_fail()
+    var f: float = 2.5
+    var g: float = 1.5
+    assert f < g
+
+def test_assert_in_a_loop()
+    var total: int = 0
+    for i in 0..5
+        total = total + i
+        assert total >= i
+    if total == 10
+        assert total < 11
+    else
+        assert total == -1
+
+# not tests: a parameter, and a name that only looks like one
+def test_with_param(n: int)
+    assert n == -1
+
+def helper_test_like()
+    assert 1 == 2
+
+class Suite
+    var n: int
+
+    cue init()
+        .n = 0
+
+    static def test_in_class()
+        var s = Suite()
+        assert s.n == 0
+
+    static def test_class_counts()
+        var s = Suite()
+        s.n = 2
+        assert s.n < 2
+
+    # not a test: not static
+    def test_instance()
+        assert .n == -1
+
+    static def test_last()
+        note("z")
+        assert seen.len == 3
+
+def main()
+    print("main ran: it must not, under `zebra test`")

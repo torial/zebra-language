@@ -2,7 +2,7 @@
 # pins: GH-122 a `use`d C source on --module-path compiles and links; the refusal names what was searched where
 # pins: GH-121 a space-form flag before the subcommand (`zebra --module-path DIR test F`) still selects the subcommand; its value is not positional
 # pins: GH-120 `zebra test` with no test to run (none in the file, or a filter selecting none) is refused before building, never a zig error
-# pins: GH-119 `zebra test --target v` is refused by name until the V test runner exists (it emitted main, so a failing test exited 0)
+# pins: GH-119 `zebra test --target v` writes the test runner, not the program's main (it emitted main, so a failing test exited 0; refused by name from 2026-12-21 until the runner existed)
 # pins: BUG-724 a ZEBRA_ZIG that does not exist is refused naming the variable (and Git Bash's /c/... spelling on Windows)
 # pins: BUG-706 the run mode passes the program's exit code through (fast and LLVM paths); a zig refusal stays 1
 # pins: BUG-720 `zebra build` builds a SQLite program that runs alone, through --emit-exe (the run path's link step); --release reaches the targets
@@ -294,13 +294,17 @@ chk "...control: \`--target v --turbo\` still writes the .v (GH-110 handles --tu
     "$([ "$RC" = 0 ] && [ -n "$(ls "$W/f9_out"/*.v 2>/dev/null)" ] && echo 0 || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
 # #119: `zebra test --target v` emitted the program's main, not its tests -- a failing test
-# exited 0. Refused by name until the V test runner exists (Fable's); the Zig route must still
-# fail the same test (control: the test really fails).
+# exited 0; then it was refused by name; since 2026-12-22 it writes the V test runner. Here:
+# the .v it writes runs the test and not the file's main (that it FAILS as the Zig runner
+# does, line for line, is tools/v_check.sh's test runner row, which builds it). The Zig route
+# must still fail the same test (control: the test really fails).
 printf 'def test_fails()\n    assert 1 == 2\n\ndef main()\n    print("hi")\n' > "$W/zz_f9test.zbr"
-run test --target v zz_f9test.zbr
-chk "\`zebra test --target v\` is refused by name, exit 2 (#119: a failing test used to exit 0)" \
-    "$([ "$RC" = 2 ] && case "$ERR" in *"--target v does not support \`zebra test\`"*"#119"*) echo 0;; *) echo 1;; esac || echo 1)" \
-    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+rm -rf "$W/f9_test_out"
+run test --target v --output-dir f9_test_out zz_f9test.zbr
+f9v=$(ls "$W/f9_test_out"/*.v 2>/dev/null | head -1)
+chk "\`zebra test --target v\` writes the test runner, not the program's main (#119: a failing test used to exit 0)" \
+    "$([ "$RC" = 0 ] && [ -n "$f9v" ] && grep -q "eprintln('RUN: ' + 'test_fails')" "$f9v" && grep -q "main is not emitted: this is a test build" "$f9v" && ! grep -q "'hi'" "$f9v" && echo 0 || echo 1)" \
+    "exit=$RC file=[$f9v] stderr=[$(echo "$ERR" | head -1)]"
 run test zz_f9test.zbr
 chk "...control: the same failing test fails on the Zig route (exit non-zero)" \
     "$([ "$RC" != 0 ] && echo 0 || echo 1)" "exit=$RC"
@@ -315,6 +319,13 @@ run test --only test_nosuch zz_f9test.zbr
 chk "...\`--only\` that selects no test is refused naming the filter and --list (GH-120)" \
     "$([ "$RC" = 2 ] && case "$ERR" in *"matches --only test_nosuch"*"zebra test --list"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | grep -v '^ ' | head -2 | tr '\n' ' ')]"
+# #119: the same refusal on the V route -- before anything is emitted, so no .v is left
+# that would run nothing and exit 0.
+rm -rf "$W/f9_none_out"
+run test --target v --only test_nosuch --output-dir f9_none_out zz_f9test.zbr
+chk "...and under \`--target v\`: refused the same way, exit 2, no .v written (#119, GH-120)" \
+    "$([ "$RC" = 2 ] && [ -z "$(ls "$W/f9_none_out"/*.v 2>/dev/null)" ] && case "$ERR" in *"matches --only test_nosuch"*"zebra test --list"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC wrote=[$(ls "$W/f9_none_out" 2>/dev/null | head -1)] stderr=[$(echo "$ERR" | grep -v '^ ' | head -2 | tr '\n' ' ')]"
 run test --only test_fails zz_f9test.zbr
 chk "...control: \`--only\` naming the file's test still runs it (and it fails, exit 1)" \
     "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
@@ -332,10 +343,12 @@ run --only test_fails test zz_f9test.zbr
 chk "...\`zebra --only T test F\` too: another value flag before the subcommand (GH-121)" \
     "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC out=[$(echo "$OUT" | head -1)]"
-run --target v test zz_f9test.zbr
-chk "...\`zebra --target v test F\` is refused naming #119, as the subcommand-first form is (GH-121)" \
-    "$([ "$RC" = 2 ] && case "$ERR" in *"#119"*) echo 0;; *) echo 1;; esac || echo 1)" \
-    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+rm -rf "$W/f9_first_out"
+run --target v --output-dir f9_first_out test zz_f9test.zbr
+f9first=$(ls "$W/f9_first_out"/*.v 2>/dev/null | head -1)
+chk "...\`zebra --target v test F\` writes the test runner, as the subcommand-first form does (GH-121, #119)" \
+    "$([ "$RC" = 0 ] && [ -n "$f9first" ] && grep -q "eprintln('RUN: ' + 'test_fails')" "$f9first" && echo 0 || echo 1)" \
+    "exit=$RC file=[$f9first] stderr=[$(echo "$ERR" | head -1)]"
 run diagnostics --module-path zz_libs zz_f9test.zbr
 chk "...\`zebra diagnostics --module-path DIR F\` checks F, not DIR (it panicked reading DIR, GH-121)" \
     "$([ "$RC" = 0 ] && case "$OUT" in "[]"*) echo 0;; *) echo 1;; esac || echo 1)" \
