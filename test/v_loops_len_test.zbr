@@ -1,0 +1,72 @@
+# Loops and lengths the V route wrote in another container's form, each under "nothing
+# refused": `for i, x in list` (written as a map's walk), `for x in set` (written as a
+# list's field), and `.len` of a list or a set whose type the emitter did not know (a
+# class's static's result, a set literal) -- written as V's field `len`, which the
+# runtime's containers do not have.
+#
+# The set's lines are sums and counts, so they do not depend on a set's order.
+
+class Box
+    var items: List(str)
+    var tags: Set(int)
+
+    cue init()
+        .items = List(str)()
+        .tags = Set(int)()
+
+class Maker
+    static
+        def make(n: int): Box
+            var b = Box()
+            for i in 0..n
+                b.items.add("item${i}")
+                b.tags.add(i % 3)
+            return b
+
+class Pt
+    var x: int
+
+    cue init(x: int)
+        .x = x
+
+def main()
+    var words: List(str) = List()
+    words.add("zero")
+    words.add("one")
+    words.add("two")
+    var joined = ""
+    var idx_sum = 0
+    for i, w in words
+        idx_sum = idx_sum + i * 10
+        joined = joined + "${i}:${w} "
+    print("indexed: ${joined}sum ${idx_sum}")
+
+    var picked = ""
+    for i, w in words if i % 2 == 0
+        picked = picked + w
+    print("indexed, filtered on the index: ${picked}")
+
+    var pts = List(Pt)()
+    pts.add(Pt(1))
+    pts.add(Pt(2))
+    for i, p in pts
+        p.x = p.x + i + 100
+    print("indexed, the element written through: ${pts.at(0).x} ${pts.at(1).x}")
+
+    var s = {1, 2, 3, 2}
+    var total = 0
+    for x in s
+        total = total + x
+    print("set literal: len ${s.len} sum ${total}")
+
+    var names = {"ann", "bo", "ann"}
+    var chars = 0
+    for n in names
+        chars = chars + n.len
+    print("set of str: len ${names.len} chars ${chars}")
+
+    var b = Maker.make(5)
+    var tag_sum = 0
+    for t in b.tags
+        tag_sum = tag_sum + t
+    print("through a static's result: items ${b.items.len} tags ${b.tags.len} sum ${tag_sum}")

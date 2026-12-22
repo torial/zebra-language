@@ -4862,6 +4862,13 @@ class VGen
                         if rown != ""
                             if .rets.get(rown + "." + cm.member) as orr
                                 return orr   # the receiver's own method's type
+                        # `Builder.build(x)`: a class's static, by its owner. Untyped, the
+                        # local it initialised had no type, and `c.items.len` was written
+                        # as V's field `len` of the runtime's list.
+                        var sown: str = .staticOwner(cm.object)
+                        if sown != "" and (.isClassName(sown) or .isStructName(sown))
+                            if .rets.get(sown + "." + cm.member) as srr
+                                return srr
                         if isStringReturningMethod(cm.member)
                             return "string"
                         # a builtin receiver's predicate is a bool (untyped, the option of one
@@ -5116,6 +5123,22 @@ class VGen
                 if lt == ""
                     return ""
                 return "&ZList[" + lt + "]"
+            on Expr.set_lit as stl
+                # `{1, 2, 3}`: the element type exprStr writes it with. Untyped, `s.len` of
+                # the local was V's field `len` of the runtime's set.
+                var stt: str = ""
+                if stl.elem_type as sett
+                    stt = .vType(sett)
+                if stt == "" and stl.elems.count() > 0
+                    var sfirst = stl.elems.at(0)
+                    stt = .vTypeOf(sfirst)
+                    if stt == "" and isStringLit(sfirst)
+                        stt = "string"
+                    if stt == "" and isIntLit(sfirst)
+                        stt = "i64"
+                if stt == ""
+                    return ""
+                return "&ZSet[" + stt + "]"
             on Expr.unary as u
                 # `-x`, `not x`: the operand's type (bool for not)
                 if u.op == UnaryOp.not_
@@ -6846,6 +6869,36 @@ class VGen
                 else
                     pass
             var mt: str = .vTypeOf(iter_e)
+            if mt.startsWith("&ZList[")
+                # `for i, w in xs`: a list's index and element. It was written `xs.m`, the
+                # map's form (V: "type `ZList[string]` has no field named `m`" under
+                # "nothing refused"). The list is bound first, as the one-name loop binds
+                # it; V's index is its own int, so the Zebra name is declared an i64.
+                .local_types.set(kname, "i64")
+                .local_types.set(vname, mt.substring(7, mt.len - 1))
+                .tmpN = .tmpN + 1
+                var li: str = "zit" + .tmpN.toString()
+                var lx: str = "zix" + .tmpN.toString()
+                .line(li + " := " + .exprStr(iter_e))
+                if .needsMut(mt.substring(7, mt.len - 1))
+                    # a reference element is written through: by index into a mutable
+                    # local, the one-name loop's form
+                    .line("for " + lx + " := 0; " + lx + " < " + li + ".count(); " + lx + "++ {")
+                    .depth = .depth + 1
+                    .line("mut " + vSafe(vname) + " := unsafe { " + li + ".at(" + lx + ") }")
+                else
+                    .line("for " + lx + ", " + vSafe(vname) + " in " + li + ".items {")
+                    .depth = .depth + 1
+                .line(vSafe(kname) + " := i64(" + lx + ")")
+                .line("_ = " + vSafe(kname))
+                if not mightUseName(vname, fi.stmts)
+                    .line("_ = " + vSafe(vname))
+                .genFilteredBody(fi)
+                .depth = .depth - 1
+                .line("}")
+                .popLocal(kname)
+                .popLocal(vname)
+                return
             if mt.startsWith("&ZMap[")
                 var inner: str = mt.substring(6, mt.len - 1)
                 var cut: int = inner.indexOf(", ")
@@ -6929,7 +6982,20 @@ class VGen
         if .vTypeOf(fi.iter) == "&ZJson"
             iter_s = "zjson_list(" + iter_s + ")"   # a Json array iterated
             .local_types.set(fi.vars.at(0), "&ZJson")
-        if not .isLocalIdent(fi.iter)
+        var set_it: str = .vTypeOf(fi.iter)
+        if set_it.startsWith("&ZSet[")
+            # `for x in s`: a set's elements, as the list the runtime's set hands out. It
+            # was written `s.items`, the METHOD's name where a list has a field (V: "for
+            # in: cannot index `fn() &ZList[i64]`" under "nothing refused").
+            # Bound first, always: with two element types of set in one program, V 0.5.3
+            # typed the loop variable of `for n in names.items().items` by the OTHER
+            # instantiation (an int where the set is of strings: the C did not compile).
+            .tmpN = .tmpN + 1
+            var zs: str = "zit" + .tmpN.toString()
+            .line(zs + " := " + iter_s + ".items()")
+            iter_s = zs
+            .local_types.set(fi.vars.at(0), set_it.substring(6, set_it.len - 1))
+        else if not .isLocalIdent(fi.iter)
             # an expression iterated (a call, an unwrap, an orelse): bound first --
             # V's C for `(expr or { ... }).items` in a for header did not compile.
             # A MODULE VAR or a FIELD is bound too (BUG-681, 2026-11-07): V's C re-reads a

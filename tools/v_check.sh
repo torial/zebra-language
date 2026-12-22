@@ -48,6 +48,7 @@
 # pins: BUG-756 on the V route Json.parse reads an integer exactly, writes a float in plain digits, keeps a number that fits neither type as its text and refuses a duplicate key, as the Zig route does (the json row's json_edges, test/json_edges_test.zbr, 84 lines)
 # pins: BUG-748 the V route's net.http checks certificates by default (the certs row: every validate bool in vlib/net/http/http.v and request.v defaults to true)
 # pins: on the V route `for k, v in m.entries()` walks the map (the map entries row: test/v_map_entries_test.zbr)
+# pins: on the V route `for i, x in list`, `for x in set`, and `.len` through a static call or of a set literal build and answer as the Zig route does (the loops and lengths row: test/v_loops_len_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -165,6 +166,13 @@ echo "── a two-name loop over m.entries() (2026-12-22) ──"
 # v_map_entries: `for k, v in m.entries()` was written `m.entries().m`, a method the runtime's
 # map does not have (four corpus programs did not build). It walks the map itself.
 compare v_map_entries_test "$WT" test/v_map_entries_test.zbr "$OUT/control_v_map_entries_test.txt" "$WT/test/v_map_entries_test_prog.v"
+echo "── an indexed list loop, a set loop, a length the emitter had no type for (2026-12-22) ──"
+# v_loops_len: `for i, x in list` was written as a map's walk (`xs.m`), `for x in set` as a
+# list's field (`s.items`, the set's METHOD), and `.len` of a list or set the emitter could not
+# type (a class's static's result, a set literal) as V's field `len`: four corpus programs did
+# not build. The set of strings beside the set of ints is the pair V 0.5.3 mistyped when the
+# set's element list was not bound before the loop.
+compare v_loops_len_test "$WT" test/v_loops_len_test.zbr "$OUT/control_v_loops_len_test.txt" "$WT/test/v_loops_len_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

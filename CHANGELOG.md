@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Loops and lengths the V route wrote in another container's form.** `for i, x in list`
+  was written as a map's walk (`xs.m`); it is the list's index (an i64) and element, by
+  index into a mutable local when the element is a reference that is written through.
+  `for x in set` was written `s.items`, the set's method where a list has a field; it
+  walks the set's elements, bound before the loop (with two element types of set in one
+  program V 0.5.3 typed the loop variable by the other one). `.len` of a list or a set
+  whose type the emitter did not know was V's field `len`: a class's static's result
+  (`Maker.make(5).items.len`) and a set literal (`{1, 2, 3}`) are typed now. Each was a V
+  build error under "nothing refused". `test/v_loops_len_test.zbr` prints the same 6 lines
+  on both routes; `for_indexed_test`, `set_literal_test`, `set_advanced_test` and
+  `escape_field_test`, which V did not build, are identical on both routes.
 - **`for k, v in m.entries()` on the V route.** It was written `m.entries().m`: V's "unknown
   method or field: `ZMap[K, V].entries`" under "nothing refused". The two-name loop now
   walks the map itself, as `for k, v in m` does. `test/v_map_entries_test.zbr` (a local
