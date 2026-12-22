@@ -2537,6 +2537,17 @@ smoke_run_bounded test/v_crypto_test.zbr "v_crypto: OK" 120
 smoke_run test/v_import_names_test.zbr "v_import_names: OK"
 smoke_run test/v_hashes_test.zbr "hashes ok"
 smoke_run test/v_untyped_const_test.zbr "untyped consts ok"
+# The V-route fixtures of 2026-12-22 (GH-123, #119, GH-130, GH-131, GH-132, the map and
+# loop rows): the Zig side of each tools/v_check.sh row, by its LAST line, which is printed
+# only when everything before it ran. v_test_runner is a `zebra test` fixture with seven
+# tests that fail on purpose: its count is the verdict.
+smoke_run test/v_opt_catch_test.zbr "firstEven: nil"
+smoke_run test/v_raise_details_test.zbr "main propagates: 42"
+smoke_run test/v_capture_state_test.zbr "outer after both: 51 then 11 400"
+smoke_run test/v_this_alias_test.zbr "a struct's alias is a copy, and reads the same: 42"
+smoke_run test/v_map_entries_test.zbr "without entries(): 321"
+smoke_run test/v_loops_len_test.zbr "through a static's result: items 5 tags 3 sum 3"
+smoke_test_verdicts test/v_test_runner_test.zbr "7 passed, 7 failed"
 # v_format_specs: the Zig side of v_check's format-spec row -- the padded-ints line is what
 # the V route used to drop (vlang/v#32420); the Zig route must keep printing it.
 smoke_run test/v_format_specs_test.zbr "i >3    [  1] [ -1] [  0] [1234567]"
