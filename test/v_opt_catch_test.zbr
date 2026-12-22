@@ -1,0 +1,191 @@
+# A def that returns an optional AND has a def-level catch, on BOTH routes (tools/v_check.sh
+# runs this through the Zig backend and through --target v and diffs the output).
+#
+# What it pins (GH-123): on the V route the body of such a def is a closure whose errors the
+# catch handles. The closure was typed `!?T`, which is no V type ("the type must be Option or
+# Result"), so V refused the emitted file while the emitter said "nothing refused". The
+# closure returns the runtime's ZOpt[T] now, as a nilable-and-throws def does, and the def
+# unwraps it.
+#
+# Each shape of return the body can hold: a plain value, nil, a value that is already an
+# optional, a raise of its own, a propagated raise; a str, an int and a class behind the `?`;
+# a catch that answers nil, a catch that answers a value made from the capture; a method;
+# a return from inside an allocate block (copied out before the block is freed) and from
+# inside a loop; and the nilable-and-throws def beside them, whose catch raises again.
+
+def lengthOrRaise(s: str): int throws
+    if s == ""
+        raise "empty"
+    return s.len
+
+# the issue's program: a propagated raise, a value, nil
+def count(s: str): int?
+    var n = lengthOrRaise(s)?
+    if n > 3
+        return n
+    return nil
+catch |e|
+    return nil
+
+def firstLong(words: List(str)): str?
+    for w in words
+        if w.len > 4
+            return w
+    return nil
+
+# the body returns a value that is already an optional, and raises by itself
+def pick(words: List(str), need: bool): str?
+    if need and words.count() == 0
+        raise "no words"
+    return firstLong(words)
+catch |e|
+    return "caught: ${e}"
+
+class Node
+    var name: str
+    var weight: int
+
+    cue init(name: str, weight: int)
+        .name = name
+        .weight = weight
+
+# a class behind the `?`
+def heavier(a: Node, b: Node): Node?
+    if a.weight == b.weight
+        raise "a tie"
+    if a.weight < 0 or b.weight < 0
+        return nil
+    if a.weight > b.weight
+        return a
+    return b
+catch |e|
+    return nil
+
+class Shelf
+    var items: List(str)
+    var asked: int = 0
+
+    cue init()
+        .items = List(str)()
+
+    def put(s: str)
+        .items.add(s)
+
+    # a method: the closure takes the receiver, and a change it makes is seen after
+    def find(prefix: str): str?
+        .asked += 1
+        if prefix == ""
+            raise "no prefix"
+        for it in .items
+            if it.startsWith(prefix)
+                return it
+        return nil
+    catch |e|
+        return nil
+
+def parse(s: str): int throws
+    if s == "bad"
+        raise "bad digit"
+    return s.len * 10
+
+# nilable AND throws (the shape that already built), its catch raising again under its own words
+def strict(s: str): int? throws
+    if s == ""
+        return nil
+    return parse(s)?
+catch |e|
+    raise "strict: ${e}"
+
+# an allocate block in the body: the string is copied out before the block is freed
+def joined(n: int): str?
+    if n < 0
+        raise "negative"
+    if n == 0
+        return nil
+    allocate Arena()
+        var parts = List(str)()
+        for i in 0..n
+            parts.add("p${i}")
+        return parts.join("-")
+    return nil
+catch |e|
+    return "none (${e})"
+
+# an early return inside a loop, and a nested optional read
+def firstEven(xs: List(int)): int?
+    for x in xs
+        if x < 0
+            raise "negative element"
+        if x % 2 == 0
+            return x
+    return nil
+catch |e|
+    return -1
+
+def show(label: str, v: str?)
+    if v as s
+        print("${label}: ${s}")
+    else
+        print("${label}: nil")
+
+def main()
+    for s in ["hello", "ab", ""]
+        if count(s) as n
+            print("count(${s}): ${n}")
+        else
+            print("count(${s}): nil")
+    var none_long = List(str)()
+    none_long.add("a")
+    none_long.add("bc")
+    var some_long = List(str)()
+    some_long.add("to")
+    some_long.add("zebra")
+    show("pick some", pick(some_long, true))
+    show("pick none", pick(none_long, true))
+    show("pick raise", pick(List(str)(), true))
+    show("pick empty, not needed", pick(List(str)(), false))
+    var big = Node("big", 9)
+    var small = Node("small", 2)
+    if heavier(big, small) as h
+        print("heavier: ${h.name}")
+    if heavier(small, big) as h2
+        print("heavier, turned: ${h2.name}")
+    if heavier(big, Node("twin", 9)) as h3
+        print("a tie answered ${h3.name}")
+    else
+        print("a tie: nil")
+    if heavier(big, Node("odd", -1)) as h4
+        print("a negative answered ${h4.name}")
+    else
+        print("a negative: nil")
+    var shelf = Shelf()
+    shelf.put("apple")
+    shelf.put("banana")
+    show("find b", shelf.find("b"))
+    show("find z", shelf.find("z"))
+    show("find empty", shelf.find(""))
+    print("asked ${shelf.asked} times")
+    for s in ["abc", "", "bad"]
+        var r = strict(s) catch -7
+        if r as v
+            print("strict(${s}): ${v}")
+        else
+            print("strict(${s}): nil")
+    for n in [3, 0, -1]
+        if joined(n) as l
+            print("joined(${n}): ${l}")
+        else
+            print("joined(${n}): nil")
+    var a = List(int)()
+    a.add(3)
+    a.add(8)
+    var b = List(int)()
+    b.add(1)
+    b.add(-2)
+    var c = List(int)()
+    c.add(5)
+    for xs in [a, b, c]
+        if firstEven(xs) as fe
+            print("firstEven: ${fe}")
+        else
+            print("firstEven: nil")

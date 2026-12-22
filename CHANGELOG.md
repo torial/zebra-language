@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-123: on the V route a def that returns an optional and has a def-level `catch`
+  builds.** The body of such a def is emitted as a closure whose errors the catch handles, and
+  the closure was typed `!?T`, which V refuses ("the type must be Option or Result") while the
+  emitter reported nothing refused. It returns the runtime's `ZOpt[T]` now, as the body of a
+  nilable-and-throws def does, and the def unwraps it; the catch clause's own `return nil` is
+  the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
+  value already optional, a raise of its own, a propagated one; an int, a str and a class
+  behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
 - **GH-116: four contract faults on the Zig route are fixed.** A `require` or `ensure`
   clause, and an `old` snapshot, now read the parameter or field they name even when the body
   declares a local of the same name later (the clause sits above the body, and used to read

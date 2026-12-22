@@ -1,4 +1,5 @@
 #!/bin/bash
+# pins: GH-123 on the V route a def that returns an optional and has a def-level catch builds and answers as the Zig route does: its body's closure returns the runtime's ZOpt[T] (it was typed `!?T`, no V type, refused by V under "nothing refused") (the opt catch row: test/v_opt_catch_test.zbr)
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
 # pins: GH-110 on the V route require / ensure / invariant are checked with the Zig route's words (they were dropped under "nothing refused"), --turbo strips them, and a clause the route writes no check for is refused (the gh110 rows)
 # pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= unsafe { nil }`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
@@ -177,6 +178,11 @@ else
   if [ "$fnf_rc" = 0 ]; then echo "fn field -prod: ok -- the emitted file passes V's -prod check (a planted \`= none\` default does not)"
   else echo "fn field -prod: REFUSED (exit $fnf_rc)"; grep -m3 "error:" "$OUT/fn_field_prod.txt" | cut -c1-160; fail=1; fi
 fi
+echo "── an optional-returning def with a def-level catch builds on the V route (GH-123; 2026-12-22) ──"
+# v_opt_catch: the body of such a def is a closure whose errors the catch handles; typed `!?T` it was
+# V's "the type must be Option or Result" on a file the emitter called whole. A plain value, nil, a
+# value already optional, a raise of its own and a propagated one; int, str and a class; a method.
+compare v_opt_catch_test "$WT" test/v_opt_catch_test.zbr "$OUT/control_v_opt_catch_test.txt" "$WT/test/v_opt_catch_test_prog.v"
 echo "── require / ensure / invariant are checked on the V route (GH-110; 2026-12-19) ──"
 # Until GH-110 the clauses were dropped under "nothing refused": a program a breached
 # contract stops on the Zig route ran on. v_contracts_test holds every contract (the outputs

@@ -6049,6 +6049,18 @@ class VGen
         var lead: str = ""
         if .current_ret != "" and not (.current_ret == "!")
             lead = "return "
+        # GH-123: a def that returns an optional. `!?T` is no V type ("the type must be Option
+        # or Result"), so the body's closure returns the runtime's ZOpt[T], as a nilable-and-
+        # throws def does (retSpelling), its returns wrap themselves because the body is
+        # generated under that return type, and the def unwraps the closure's value. The catch
+        # clause is the def's own code again: its `return nil` is the def's `return none`.
+        var def_ret: str = .current_ret
+        var opt_body: bool = def_ret.startsWith("?")
+        var tail: str = "}"
+        if opt_body
+            inner = .retSpelling("!" + def_ret)
+            lead = "return zopt_of("
+            tail = "})"
         # the regions open as the try is entered, a runtime count: a raise inside
         # a block in the body leaves the body's blocks open, and the catch
         # closes them (an error is a return from the closure, past their pops)
@@ -6061,7 +6073,10 @@ class VGen
         var tlb: int = .loop_region_base
         .fn_region_base = .region_depth
         .loop_region_base = .region_depth
+        if opt_body
+            .current_ret = "!" + def_ret
         .genStmts(tc.stmts)
+        .current_ret = def_ret
         .fn_region_base = tfb
         .loop_region_base = tlb
         .depth = .depth - 1
@@ -6082,7 +6097,7 @@ class VGen
                 .catch_bindings = dropLast(.catch_bindings)
                 .captureClose(b2, cb_had)
         .depth = .depth - 1
-        .line("}")
+        .line(tail)
 
     # `branch x` as V's `match` on a bound temporary (V smart-casts an
     # identifier, not an expression); a union arm's binding reads the
