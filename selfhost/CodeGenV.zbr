@@ -19,7 +19,7 @@
 # a class is a struct with `mut:` fields, `cue init` is `fn new_<name>()
 # &Name`, a method is `fn (mut self Name) m()`.
 
-use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes
+use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes, bodyHasRaise
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
 use CgHelpers exposing StrSet, bodyHasAssert
@@ -4020,10 +4020,18 @@ class VGen
             return "!ZOpt[" + ret.substring(2, ret.len) + "]"
         return ret
 
+    # a def's return type, with its `!` when it can fail: declared `throws`, or -- the Zig
+    # route's rule, CodeGen.methodEmitsErrorUnion -- a body that raises or propagates with
+    # `?` outside a def-level catch. Such a def was written as returning its plain type, with
+    # a `return error(...)` or an `f()!` inside: V's "cannot use `IError` as type `i64`"
+    # under "nothing refused" (the corpus's raise_auto).
     def retType(m: DeclMethod): str
         var ret = .vType(m.return_type)
         if m.throws_
             return "!" + ret
+        if m.stmts as body
+            if bodyHasRaise(body)
+                return "!" + ret
         return ret
 
     # a field's declared default, as V's own field default (`activated i64 = -1`):
@@ -4077,6 +4085,13 @@ class VGen
         if .testAutoThrows(m) and not ret.startsWith("!")
             ret = "!" + ret
         var fname: str = .freeFnName(m.name)
+        # a main that can fail: V's `fn main` returns nothing ("function `main` cannot return
+        # values", for `def main() throws` under "nothing refused"), so the body is a function
+        # of its own and V's main ends the program on what leaves it, as a class's static main
+        # is called
+        var main_fails: bool = m.name == "main" and m.params.count() == 0 and ret.startsWith("!")
+        if main_fails
+            fname = "zr_user_main"
         if m.name == "main" and m.params.count() > 0
             # a class main a host calls (the game's `main(script, run, uis, ...)`):
             # V refuses a program entry with parameters, so the host provides
@@ -4116,6 +4131,11 @@ class VGen
         .depth = .depth - 1
         .line("}")
         .line("")
+        if main_fails
+            .line("fn main() {")
+            .line("\tzr_user_main() or { zbr_panic(err.msg()) }")
+            .line("}")
+            .line("")
 
     # ── classes ────────────────────────────────────────────────────────────
     def genClass(c: DeclClass)
@@ -4777,11 +4797,11 @@ class VGen
                         return gt
                 return ""
             on Expr.member as m
-                if m.member == "message"
+                if m.member == "message" or m.member == "details"
                     branch m.object
                         on Expr.ident as mid
                             if .isCatchBinding(vSafe(mid.name))
-                                return "string"   # BUG-883: a capture's message
+                                return "string"   # BUG-883: a capture's message; its details are text too
                         else
                             pass
                 if isThisExpr(m.object)
@@ -6160,22 +6180,35 @@ class VGen
             est = est + "!"   # a throwing call as a statement stands in a try body or a throwing def: propagated
         .line(est)
 
-    # `raise msg` -> `return error(msg)`; the details, when given, appended to
-    # the message (V's error carries one string; nothing dropped)
+    # `raise msg` -> `return error(msg)`. `raise msg, details` -> `return zr_raise(msg,
+    # <the details as text>)`: the runtime's ZRaised carries the two apart, so the capture of
+    # a catch is the message alone and `e.details` reads the rest, as on the Zig route. (The
+    # details were appended to the message until 2026-12-22: `msg + ': ' + x` did not build
+    # for an x that is no str, and changed what `catch |e|` read for one that is.) The text
+    # is what `"${x}"` writes: charText's spelling, then V's own str() of it.
     def genRaise(r: StmtRaise)
         var msg: str = "'raised'"
         if r.message as m
             msg = .exprStr(m)
+        var det: str = ""
         if r.details as d
-            msg = "(" + msg + " + ': ' + " + .exprStr(d) + ")"
+            det = .exprStr(d)
+            if .vTypeOf(d) != "string"
+                det = "(" + .charText(d, det) + ").str()"
         if .region_depth > .fn_region_base
             # the message copied out before the pops free the block it was built in
             .matchN = .matchN + 1
             var et: str = "zre" + .matchN.toString()
             .line(et + " := zr_co_str(" + msg + ")")
             msg = et
+            if det != ""
+                .line(et + "d := zr_co_str(" + det + ")")
+                det = et + "d"
         .popRegions(.fn_region_base)
-        .line("return error(" + msg + ")")
+        if det != ""
+            .line("return zr_raise(" + msg + ", " + det + ")")
+        else
+            .line("return error(" + msg + ")")
 
     # the def-level `catch |e|`: the body as a result-returning closure over
     # the def's parameters, the catch as its `or` block (V has no try
@@ -6321,6 +6354,8 @@ class VGen
                 .line(vSafe(b) + " := err.msg()")   # BUG-883: the capture reads as the raised message
                 .catch_bindings.add(vSafe(b))
                 .line("_ = " + vSafe(b))   # (always: a clause that never reads it would be V's unused variable)
+                .line(vSafe(b) + "_zd := zr_err_details(err)")   # `e.details`: the raise's second operand, as text
+                .line("_ = " + vSafe(b) + "_zd")
                 cb_had = .captureOpen(b)
             .genStmts(cl.stmts)
             if cl.binding as b2
@@ -7626,7 +7661,7 @@ class VGen
                     var cw_had: str? = nil
                     if c.err_var as ev2
                         .catch_bindings.add(vSafe(ev2))
-                        bind = vSafe(ev2) + " := err.msg()\n_ = " + vSafe(ev2) + "\n"
+                        bind = vSafe(ev2) + " := err.msg()\n_ = " + vSafe(ev2) + "\n" + vSafe(ev2) + "_zd := zr_err_details(err)\n_ = " + vSafe(ev2) + "_zd\n"
                         bound = true
                         cw_had = .captureOpen(ev2)
                     var cw_f: str = .lazyStr(c.fallback)   # BUG-869: the fallback's lines inside the or block, after the binding
@@ -7640,7 +7675,7 @@ class VGen
                     .catch_bindings.add(vSafe(ev))
                     var ce_had: str? = .captureOpen(ev)
                     var ce_f: str = .lazyStr(c.fallback)
-                    var out = "(" + ce_x + " or {\n" + vSafe(ev) + " := err.msg()\n_ = " + vSafe(ev) + "\n" + joinCaught(.lazy_lines) + ce_f + "\n})"
+                    var out = "(" + ce_x + " or {\n" + vSafe(ev) + " := err.msg()\n_ = " + vSafe(ev) + "\n" + vSafe(ev) + "_zd := zr_err_details(err)\n_ = " + vSafe(ev) + "_zd\n" + joinCaught(.lazy_lines) + ce_f + "\n})"
                     .catch_bindings = dropLast(.catch_bindings)
                     .captureClose(ev, ce_had)
                     return out
@@ -8302,6 +8337,8 @@ class VGen
             return obj + ".len"
         if m.member == "message" and .isCatchBinding(obj)
             return obj   # BUG-883: the capture IS the message
+        if m.member == "details" and .isCatchBinding(obj)
+            return obj + "_zd"   # the raise's details, bound beside the capture
         var plain: str = obj + "." + vSafe(m.member)
         if exprRootIsThis(m.object) and .isNarrowed(plain)
             if .field_types.get(m.member) as nft

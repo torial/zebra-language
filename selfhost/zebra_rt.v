@@ -4390,6 +4390,35 @@ pub fn zpath_join(zr_a string, zr_b string) string {
 	return os.join_path(zr_a, zr_b)
 }
 
+// `raise "msg", details`: the error carries the two apart. err.msg() is the MESSAGE alone --
+// what `catch |e|` binds, as on the Zig route -- and the details, already as the text
+// `e.details` prints, are read back by zr_err_details. Until 2026-12-22 the emitter wrote
+// `error(msg + ': ' + details)`: a detail that is no string did not build, and a string one
+// changed what the capture read. An error raised without details, or V's own, has none.
+struct ZRaised {
+	Error
+	zr_message string
+	zr_details string
+}
+
+fn (zr_e ZRaised) msg() string {
+	return zr_e.zr_message
+}
+
+fn zr_raise(zr_message string, zr_details string) IError {
+	return IError(ZRaised{
+		zr_message: zr_message
+		zr_details: zr_details
+	})
+}
+
+fn zr_err_details(zr_e IError) string {
+	if zr_e is ZRaised {
+		return zr_e.zr_details
+	}
+	return ''
+}
+
 // Every panic the runtime or an emitted program raises (an assert, a raise nothing catches,
 // a nil unwrapped, a map fetch of a missing key, a sqlite failure) comes through here. A host
 // built with `-d zbr_panic_hook` defines `zbr_host_panic(msg string)` in module main and hears

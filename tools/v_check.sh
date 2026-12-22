@@ -10,6 +10,7 @@
 # pins: GH-78 a module-level var named like a C library function (`var trunc = 5`) builds on the V route: V writes a __global into its C under its bare name, and the emitter moves such a name aside (the gh78 row: test/gh78_module_var_c_name_test.zbr, with the name written back bare as its control)
 # pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt and `s[i]` out of range (charAt refused there until now, `s[i]` V's own text), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
 # pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
+# pins: GH-130 on the V route `raise "msg", details` carries the details apart (the catch capture is the message alone, `e.details` the rest), a def that raises or propagates without `throws` returns a result, and a main that can fail builds (the raise details row: test/v_raise_details_test.zbr)
 # pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
@@ -136,6 +137,13 @@ echo "── import names a program may use, and Crypto / Hash.hmac256, on both 
 for t in v_import_names_test v_crypto_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── raise with details, an unmarked def that raises, a main that can fail (GH-130; 2026-12-22) ──"
+# v_raise_details: `raise "msg", x` was written `error(msg + ': ' + x)`: no build for an x
+# that is no str (five corpus programs), and for a str the catch capture read "msg: x" where
+# the Zig route reads "msg". The runtime's ZRaised carries the two apart. Beside it: a def
+# with a raise or a `?` in its body and no `throws` returns a result (the Zig route's
+# methodEmitsErrorUnion), and `def main() throws` is a body function V's main calls.
+compare v_raise_details_test "$WT" test/v_raise_details_test.zbr "$OUT/control_v_raise_details_test.txt" "$WT/test/v_raise_details_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

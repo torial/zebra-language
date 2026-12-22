@@ -23,6 +23,21 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-130: `raise` on the V route -- details apart, an unmarked raising def, a main that
+  can fail.** Three faults, each emitted under "nothing refused". (1) `raise "msg", x` was
+  written `error(msg + ': ' + x)`: it did not build for an `x` that is no str (five corpus
+  programs), and for a str the catch capture read `msg: x` where the Zig route reads `msg`.
+  The runtime's error now carries the two apart (`ZRaised`): the capture is the message
+  alone and `e.details` reads the rest, as text. (2) A def with a `raise` or a `?` in its
+  body and no `throws` returns a result, by the Zig route's own rule (`bodyHasRaise`); it
+  was written with its plain type around a `return error(...)`. (3) `def main() throws` was
+  written `fn main() !`, which V refuses; a main that can fail is a body function that V's
+  `main` calls, ending the program with the message when an error leaves it.
+  `test/v_raise_details_test.zbr` prints the same 15 lines on both routes (the
+  `v_raise_details_test` row of `tools/v_check.sh`); `raise_auto`, `throws_raise`,
+  `try_catch_err`, `try_catch_full`, `try_outer_vars` and `bug275_try_in_container_test`,
+  which V did not build, are identical on both routes. Not changed: the words of an error
+  that leaves main uncaught (`Error at f.zbr:3: msg` on Zig, `V panic: msg` on V; #128).
 - **#119: `zebra test --target v` writes a test runner.** Until now the V route emitted the
   program's `main`, so a failing test exited 0 (and since 2026-12-21 the command was refused
   by name). The emitted `.v` now runs what the Zig runner runs, in its order and with its

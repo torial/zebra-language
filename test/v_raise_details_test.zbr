@@ -1,0 +1,122 @@
+# `raise "msg", details` on both routes: the catch's capture is the MESSAGE, and the details
+# are read apart as `e.details`.
+#
+# What it pins: on the V route the details were appended to the message (`msg + ': ' + x`),
+# so a detail that is no str did not build under V ("cannot use `i64` as `string`", five
+# corpus programs under "nothing refused"), and a str detail changed what `catch |e|` reads:
+# "bad name: zed" where the Zig route reads "bad name". The error now carries both, apart.
+#
+# A detail of each printable kind (int, str, float, bool, a class with toString), a raise
+# without details beside them, the capture interpolated, `.message` and `.details`, a raise
+# that crosses two calls before it is caught, and a fallback `catch` that ignores it.
+#
+# Two more that V refused under "nothing refused": a def that raises WITHOUT `throws` (the
+# Zig route infers it: CodeGen.methodEmitsErrorUnion), and a `def main() throws`, which was
+# written `fn main() !` ("function `main` cannot return values").
+
+class Info
+    var code: int
+
+    cue init(code: int)
+        .code = code
+
+    cue toString(): str
+        return "Info(" + .code.toString() + ")"
+
+def withInt(x: int): int throws
+    if x < 0
+        raise "negative value", x
+    return x * 2
+
+def withStr(s: str): int throws
+    raise "bad name", s
+
+def withFloat(f: float): int throws
+    raise "not whole", f
+
+def withBool(b: bool): int throws
+    raise "flag", b
+
+def withObj(): int throws
+    raise "obj", Info(404)
+
+def plain(): int throws
+    raise "plain"
+
+# no `throws`: inferred from the raise in its body
+def unmarked(x: int): int
+    if x > 100
+        raise "too large", x
+    return x + 1
+
+# no `throws`: inferred from the `?` in its body
+def unmarkedVia(x: int): int
+    var u: int = unmarked(x)?
+    return u * 10
+
+def through(x: int): int throws
+    var a: int = withInt(x)?
+    return a + 1
+
+def showInt(x: int)
+    var r: int = through(x)?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e}")
+    print("message: ${e.message}")
+    print("details: ${e.details}")
+
+def showStr()
+    var r: int = withStr("zed")?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e} / ${e.message} / ${e.details}")
+
+def showFloat()
+    var r: int = withFloat(2.5)?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e} / ${e.details}")
+
+def showBool()
+    var r: int = withBool(true)?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e} / ${e.details}")
+
+def showObj()
+    var r: int = withObj()?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e} / ${e.details}")
+
+def showPlain()
+    var r: int = plain()?
+    print("ok ${r}")
+catch |e|
+    print("caught: ${e} / ${e.message}")
+
+def showUnmarked(x: int)
+    var r: int = unmarkedVia(x)?
+    print("unmarked ok ${r}")
+catch |e|
+    print("unmarked caught: ${e} / ${e.details}")
+
+def main() throws
+    showInt(4)
+    showInt(-3)
+    showStr()
+    showFloat()
+    showBool()
+    showObj()
+    showPlain()
+    var f: int = withInt(-9) catch -1
+    print("fallback ${f}")
+    var g: int = withStr("x") catch |e| e.len
+    print("fallback by the message's length ${g}")
+    showUnmarked(1)
+    showUnmarked(101)
+    var h: int = unmarked(500) catch 0
+    print("unmarked fallback ${h}")
+    var last: int = withInt(21)?
+    print("main propagates: ${last}")
