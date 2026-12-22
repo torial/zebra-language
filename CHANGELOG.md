@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-121: a flag placed before the subcommand no longer hides it.** A flag that takes a
+  value in its space form (`--module-path DIR`, `--only T`, `--target v`, `--tag`, ...) put
+  before the subcommand made its value the first positional, so the subcommand was never
+  seen. `zebra --module-path DIR test F` ran the program's `main` instead of its tests and
+  exited 0 on a file whose tests fail; `zebra --target v test F` wrote a `.v` of `main`
+  instead of being refused; `zebra diagnostics --module-path DIR F` read DIR as the file and
+  panicked. Each now behaves as the subcommand-first form does. The `--also a.zbr`
+  space form also works now, where it used to take `a.zbr` for the source.
 - **GH-120: `zebra test` with nothing to run is refused, not a Zig error.** A file with no
   tests, or a `--only` / `--tag` that selects none of its tests, failed inside Zig ("local
   variable is never mutated", in a runner the user never wrote). It now exits 2 before

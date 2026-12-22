@@ -1972,7 +1972,7 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
     var modules = List(Module)()
     var visited = List(str)()
     # --also=a.zbr,b.zbr: modules a host calls that the root does not use
-    # (the = form: positional() takes the first non-flag argument, so a space-separated value would read as the source),
+    # (both forms since GH-121: cliPositional skips a space-separated value, so it is no longer read as the source),
     # collected first so the root stays last (the last module's main is the one emitted)
     if also != ""
         for extra in also.split(",")
@@ -5151,8 +5151,41 @@ def versionBanner(): str
     var zv: str = zig"builtin.zig_version_string"
     return "zebra " + v + " (zig " + zv + ")"
 
+# GH-121: the command line's positionals, for the subcommand and its file. The runtime's
+# ArgResult.positional counts every token not starting with `-`, so the VALUE of a
+# space-form flag counted too: `zebra --module-path libs test f.zbr` saw `libs` as the
+# subcommand, ran the program's main instead of its tests, and exited 0 on a failing test.
+# The value flags are the ones main() reads with args.option(), which takes the next token
+# in that form. `--census` is not one: main() reads its value only in the = form
+# (`--census=host`), so a bare `--census` is a flag. `--emit-exe` is not one either: its form
+# is `--emit-exe=PATH`, and `--emit-exe f.zbr` must still reach the refusal that names the
+# source rather than lose the file. Nothing after `--` is the compiler's.
+def cliValueFlag(a: str): bool
+    for vf in ["--also", "--build-file", "--cpu", "--dump-map", "--dump-transform", "--gui-backend", "--module-path", "--only", "--out", "--output-dir", "--source-root", "--tag", "--target", "--to"]
+        if a == vf
+            return true
+    return false
+
+def cliPositional(raw: List(str), idx: int): str?
+    var pos: int = 0
+    var i: int = 1    # raw[0] is the compiler itself
+    while i < raw.len
+        var a: str = raw[i]
+        if a == "--"
+            return nil
+        if a.startsWith("-")
+            if cliValueFlag(a)
+                i = i + 1
+        else
+            if pos == idx
+                return a
+            pos = pos + 1
+        i = i + 1
+    return nil
+
 def main()
     var args = Arg.parse()
+    var cli_raw: List(str) = sys.args()
 
     # BUG-323: an unrecognised flag used to be SILENTLY IGNORED, so a typo'd --turbo
     # handed you the opposite build with a successful-looking run. The repo already
@@ -5187,7 +5220,7 @@ def main()
             if ps_bad == "" and (args.contains(ps_flag) or args.option(ps_flag, "") != "")
                 ps_bad = ps_flag
         if ps_bad == ""
-            if args.positional(0) as ps_sub
+            if cliPositional(cli_raw, 0) as ps_sub
                 for ps_word in ["test", "build", "debug", "repl", "lsp", "diagnostics", "fmt", "check", "types", "typecheck-merge", "up"]
                     if ps_bad == "" and ps_sub == ps_word
                         ps_bad = "`zebra " + ps_word + "`"
@@ -5207,9 +5240,9 @@ def main()
 
     # -- typecheck-merge subcommand ----------------------------------------
 
-    if args.positional(0) as first_pos
+    if cliPositional(cli_raw, 0) as first_pos
         if first_pos == "typecheck-merge"
-            if args.positional(1) as merge_file
+            if cliPositional(cli_raw, 1) as merge_file
                 runTypecheckMerge(merge_file)?
                 sys.exit(0)
             else
@@ -5220,9 +5253,9 @@ def main()
     # `zebra types <file.zbr>` — print inferred types for all local variable
     # declarations. Shows what the selfhost TC knows at each var/const site.
 
-    if args.positional(0) as types_pos
+    if cliPositional(cli_raw, 0) as types_pos
         if types_pos == "types"
-            if args.positional(1) as types_file
+            if cliPositional(cli_raw, 1) as types_file
                 runTypes(types_file)?
                 sys.exit(0)
             else
@@ -5236,14 +5269,14 @@ def main()
     # (it is in known_flags) and ignored, which reads as "it wrote my output somewhere".
     if args.option("--out", "") != ""
         var out_is_diag: bool = false
-        if args.positional(0) as od_pos
+        if cliPositional(cli_raw, 0) as od_pos
             out_is_diag = od_pos == "diagnostics"
         if not out_is_diag
             sys.errln("zebra: --out only applies to `zebra diagnostics <file.zbr> --out F`; for generated files use --output-dir DIR")
             sys.exit(2)
-    if args.positional(0) as diag_pos
+    if cliPositional(cli_raw, 0) as diag_pos
         if diag_pos == "diagnostics"
-            if args.positional(1) as diag_file
+            if cliPositional(cli_raw, 1) as diag_file
                 var diag_out: str = args.option("--out", "")
                 runDiagnostics(diag_file, diag_out, args.option("--module-path", ""))?
                 sys.exit(0)
@@ -5254,7 +5287,7 @@ def main()
     # -- lsp subcommand ----------------------------------------------------
     # `zebra lsp` — run the Language Server over stdio (JSON-RPC).
 
-    if args.positional(0) as lsp_pos
+    if cliPositional(cli_raw, 0) as lsp_pos
         if lsp_pos == "lsp"
             runLsp()
             sys.exit(0)
@@ -5264,11 +5297,11 @@ def main()
     # `zebra fmt --check <file.zbr>` — check without writing (CI).
     # `zebra fmt --print <file.zbr>` — print normalized output to stdout.
 
-    if args.positional(0) as fmt_pos
+    if cliPositional(cli_raw, 0) as fmt_pos
         if fmt_pos == "fmt"
             var fmt_check: bool = args.contains("--check")
             var fmt_print: bool = args.contains("--print")
-            if args.positional(1) as fmt_file
+            if cliPositional(cli_raw, 1) as fmt_file
                 runFmt(fmt_file, fmt_check, fmt_print)?
                 sys.exit(0)
             else
@@ -5278,7 +5311,7 @@ def main()
     # -- up subcommand -----------------------------------------------------
     # `zebra up [--check] [--to VER]` — update the installed release.
 
-    if args.positional(0) as up_pos
+    if cliPositional(cli_raw, 0) as up_pos
         if up_pos == "up"
             var up_check: bool = args.contains("--check")
             var up_to: str = args.option("--to", "")
@@ -5289,9 +5322,9 @@ def main()
     # `zebra check <file.zbr>` — dead code detection across all dep modules.
     # Reports dead union arms, phantom variants, and unreachable module-level fns.
 
-    if args.positional(0) as chk_pos
+    if cliPositional(cli_raw, 0) as chk_pos
         if chk_pos == "check"
-            if args.positional(1) as chk_file
+            if cliPositional(cli_raw, 1) as chk_file
                 var had_issues: bool = runCheck(chk_file)?
                 if had_issues
                     sys.exit(1)
@@ -5304,7 +5337,7 @@ def main()
     # `zebra repl` — interactive REPL, delegated to bootstrap binary which
     # contains src/Repl.zig.
 
-    if args.positional(0) as repl_pos
+    if cliPositional(cli_raw, 0) as repl_pos
         if repl_pos == "repl"
             # PORTED 2026-09-02. This used to delegate to zebra-bootstrap.exe; the REPL is now
             # native (replRun, further up this file). One of the three runtime jobs that kept
@@ -5321,7 +5354,7 @@ def main()
     # `zebra debug <file.zbr>` — the native DAP relay (dbgRunSession, ported off
     # src/Debugger.zig 2026-09-08), stdio only.
 
-    if args.positional(0) as debug_pos
+    if cliPositional(cli_raw, 0) as debug_pos
         if debug_pos == "debug"
             # --dump-map: print the .zbr <-> .zig provenance map and exit. Handled
             # before the relay so it needs neither lldb-dap nor a built binary.
@@ -5332,7 +5365,7 @@ def main()
                 if dm_target == ""
                     var dmi: int = 1
                     while dmi < 10
-                        var dp2 = args.positional(dmi)
+                        var dp2 = cliPositional(cli_raw, dmi)
                         if dp2 == nil
                             dmi = 10
                         else
@@ -5352,7 +5385,7 @@ def main()
             var dbg_file: str? = nil
             var dpi: int = 1
             while dpi < 10
-                var dp = args.positional(dpi)
+                var dp = cliPositional(cli_raw, dpi)
                 if dp == nil
                     break
                 var dpv: str = dp!
@@ -5374,7 +5407,7 @@ def main()
     # `zebra build` compiles build.zbr (or --build-file=FILE) and runs it. Native
     # since 2026-09-04; it used to delegate to the bootstrap binary.
 
-    if args.positional(0) as bld_pos
+    if cliPositional(cli_raw, 0) as bld_pos
         if bld_pos == "build"
             # PORTED off the bootstrap 2026-09-04. `zebra build` was never a separate
             # pipeline: the bootstrap's whole implementation is "set the source path to
@@ -5411,7 +5444,7 @@ def main()
     # `zebra test <file.zbr>` discovers def test_*() and runs them.
 
     var run_test_mode: bool = false
-    if args.positional(0) as test_pos
+    if cliPositional(cli_raw, 0) as test_pos
         if test_pos == "test"
             run_test_mode = true
 
@@ -5448,7 +5481,7 @@ def main()
     var src_path: str? = nil
     var pi: int = 0
     while pi < 10
-        var candidate = args.positional(pi)
+        var candidate = cliPositional(cli_raw, pi)
         if candidate == nil
             break
         var cval: str = candidate!

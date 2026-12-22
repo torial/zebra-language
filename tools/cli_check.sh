@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# pins: GH-121 a space-form flag before the subcommand (`zebra --module-path DIR test F`) still selects the subcommand; its value is not positional
 # pins: GH-120 `zebra test` with no test to run (none in the file, or a filter selecting none) is refused before building, never a zig error
 # pins: GH-119 `zebra test --target v` is refused by name until the V test runner exists (it emitted main, so a failing test exited 0)
 # pins: BUG-724 a ZEBRA_ZIG that does not exist is refused naming the variable (and Git Bash's /c/... spelling on Windows)
@@ -317,6 +318,31 @@ run test --only test_fails zz_f9test.zbr
 chk "...control: \`--only\` naming the file's test still runs it (and it fails, exit 1)" \
     "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC"
+# GH-121: a space-form flag placed BEFORE the subcommand (`zebra --module-path DIR test F`)
+# made its value positional 0, so the subcommand was never seen: `test` ran the program's
+# main and exited 0 on a failing test, `--target v test` wrote a .v of main past #119's
+# refusal, and `diagnostics --module-path DIR F` read DIR as the file and panicked.
+mkdir -p "$W/zz_libs"
+run --module-path zz_libs test zz_f9test.zbr
+chk "\`zebra --module-path DIR test F\` runs the tests, not main (exit 1 on a failing test, GH-121)" \
+    "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | head -1)]"
+run --only test_fails test zz_f9test.zbr
+chk "...\`zebra --only T test F\` too: another value flag before the subcommand (GH-121)" \
+    "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | head -1)]"
+run --target v test zz_f9test.zbr
+chk "...\`zebra --target v test F\` is refused naming #119, as the subcommand-first form is (GH-121)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *"#119"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | head -1)]"
+run diagnostics --module-path zz_libs zz_f9test.zbr
+chk "...\`zebra diagnostics --module-path DIR F\` checks F, not DIR (it panicked reading DIR, GH-121)" \
+    "$([ "$RC" = 0 ] && case "$OUT" in "[]"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | head -1)] stderr=[$(echo "$ERR" | head -1)]"
+run --census test zz_f9test.zbr
+chk "...control: \`--census\` is a bare flag in its space form, so \`test\` after it is still the subcommand" \
+    "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | head -1)]"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \
