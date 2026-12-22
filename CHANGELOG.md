@@ -23,6 +23,14 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **An untyped comparator, and an unreadable binding, on the V route.**
+  `xs.sort(def(a, b) = a > b)` was written `fn (a , b ) bool`, which the C compiler refused
+  under "nothing refused": a comparator's untyped parameters take the list's element type,
+  and one with a block body and no declared return type returns bool. `if x as _` after a
+  `var _ = e` in the same def was V's "redefinition of `u_`": the binding takes a V name of
+  its own. `test/v_untyped_cmp_test.zbr` prints the same 5 lines on both routes;
+  `list_sort_comparator_test` and `fuzz_f6_unused_capture_test`, which V did not build, are
+  identical on both.
 - **GH-136: shifts are total on the V route.** A shift whose count is a variable at or past
   the operand's width, or negative, answered 0 (`-8 >> 70` is -1 and `-8 << -1` is -4 on the
   Zig route), under "nothing refused": the route wrote V's own `<<` / `>>`. With such a

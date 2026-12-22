@@ -380,6 +380,8 @@ class VGen
     var narrowed: List(str)           # the nilable locals Zebra narrows in the current block: read as zunwrap(?T(x))
     var aliases: HashMap(str, TypeRef)   # `type Alias = Base`: resolved to the base wherever named
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
+    var lam_param_hint: str           # the V type an untyped parameter of the NEXT lambda takes ("" = none): `xs.sort(def(a, b) = a > b)`
+    var lam_ret_hint: str             # and the V type it returns when it declares none and its body is a block
     var bound_rn: List(str)           # the names boundName renamed: each rename ends where its binding does (popLocal)
     var captured: List(str)           # the body's lines while capturing
     var lazy_lines: List(str)         # BUG-869: the lines the last lazyStr() caught (read before the next render)
@@ -550,6 +552,8 @@ class VGen
         .aliases = HashMap(str, TypeRef)()
         .renames = HashMap(str, str)()
         .bound_rn = List(str)()
+        .lam_param_hint = ""
+        .lam_ret_hint = ""
         .all_field_types = HashMap(str, str)()
         .local_names = List(str)()
         .fn_locals = List(str)()
@@ -4007,7 +4011,7 @@ class VGen
             return false   # a JsonValue is a handle the runtime changes through as it is: `j &ZJson`, no `mut` at the call
         return vt.startsWith("&") or .isIfaceName(vt)   # (an interface value is a pointer; a method on it needs mut)
 
-    def genParams(params: List(Param)): str
+    def genParams(params: List(Param), hint: str = ""): str
         var out: str = ""
         var first: bool = true
         for p in params
@@ -4023,6 +4027,12 @@ class VGen
                 mut_ = "mut "
                 if pt.startsWith("&")
                     pt = pt.substring(1, pt.len)   # (an interface's value is passed plain)
+            if pt == "" and hint != ""
+                # an untyped lambda parameter whose type the call gives (a comparator's)
+                pt = hint
+                if pt.startsWith("&")
+                    mut_ = "mut "
+                    pt = pt.substring(1, pt.len)
             var pn: str = vSafe(p.name)
             if .isEmittedGlobal(pn) or .prefixed_fns.contains(pn)
                 pn = pn + "_v"   # a param shadowing a module-level var / const: V master refuses it (or named as a prefixed def is: V's "ambiguous call")
@@ -6852,7 +6862,15 @@ class VGen
                         lead = "mut "   # V refuses `mut y.field` through an immutable binding
                 .local_names.add(cap)
                 .uncell(cap)
-                .line("if " + lead + .boundName(cap) + " := " + .exprStr(cond) + " {")
+                var capv: str = .boundName(cap)
+                if cap == "_"
+                    # `if x as _`: a binding nobody can read. Its V name is its own: `u_`,
+                    # vSafe's spelling, is also what an earlier `var _ = e` in the def was
+                    # written as (V: "redefinition of `u_`" under "nothing refused").
+                    .tmpN = .tmpN + 1
+                    capv = "zun" + .tmpN.toString()
+                    .renames.set(cap, capv)
+                .line("if " + lead + capv + " := " + .exprStr(cond) + " {")
                 return ""
 
     # a block-scoped name (a loop variable, an `if x as y` binding) leaves the
@@ -8037,6 +8055,10 @@ class VGen
             if own_types.at(oi) != ""
                 .local_types.set(own, own_types.at(oi))
             oi = oi + 1
+        var phint: str = .lam_param_hint   # this lambda's alone: one written inside it starts with none
+        var rhint: str = .lam_ret_hint
+        .lam_param_hint = ""
+        .lam_ret_hint = ""
         for p in lam.params
             .uncell(p.name)
             var fpn: str = vSafe(p.name)
@@ -8047,6 +8069,8 @@ class VGen
             var lpt: str = .vType(p.type_)
             if lpt != ""
                 .local_types.set(p.name, lpt)
+            else if phint != ""
+                .local_types.set(p.name, phint)
             else
                 .local_types.remove(p.name)   # untyped: not the outer local of that name
         if ret == ""
@@ -8058,7 +8082,9 @@ class VGen
                     ret = .vTypeOf(rex)
                 else
                     pass
-        var head = "fn " + capList + "(" + .genParams(lam.params) + ")"
+        if ret == ""
+            ret = rhint   # a block-bodied comparator: what its caller takes
+        var head = "fn " + capList + "(" + .genParams(lam.params, phint) + ")"
         if ret != ""
             head = head + " " + ret
         var body: str = ""
@@ -9269,7 +9295,14 @@ class VGen
             if name == "toString" and args.count() == 0: return .showContainer(rtype, obj)
             if name == "sort" and args.count() == 1 and isLambdaExpr(args.at(0).value)
                 # a comparator: the runtime's stable sort (std.mem.sort is stable on the Zig backend)
-                return "zlist_sort_with(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
+                # (its untyped parameters are the list's elements: `def(a, b) = a > b` was
+                # written `fn (a , b ) bool`, which no C compiler takes)
+                .lam_param_hint = .elemOf(.vTypeOf(m.object))
+                .lam_ret_hint = "bool"
+                var cmp_s: str = .exprStr(args.at(0).value)
+                .lam_param_hint = ""
+                .lam_ret_hint = ""
+                return "zlist_sort_with(mut " + obj + ", " + cmp_s + ")"
             if name == "sortBy" and args.count() == 1 and isLambdaExpr(args.at(0).value)
                 var kt: str = .lambdaRet(args.at(0).value)
                 if kt == "i64": return "zlist_sort_by_i64(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"

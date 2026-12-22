@@ -52,6 +52,7 @@
 # pins: GH-133 on the V route `x **= e` is the power on a local, a field and an element, and a loop variable, an `as` binding or a local named like a global builds (the shadow and power row: test/v_shadow_pow_test.zbr)
 # pins: on the V route string repetition, a covered branch over a module-qualified union, a sibling method named like a class, a bare function name and Math of an int build and answer as the Zig route does (the small forms row: test/v_small_forms_test.zbr)
 # pins: GH-136 on the V route a shift past the width or by a negative count answers as the Zig route does, signed, unsigned and sized, binary and assigned (the total shifts row: test/v_shift_total_test.zbr)
+# pins: on the V route a comparator with untyped parameters and `if x as _` after `var _ = e` build and answer as the Zig route does (the untyped comparator row: test/v_untyped_cmp_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -192,6 +193,11 @@ echo "── shifts are total (GH-136; 2026-12-22) ──"
 # count, answered 0 on the V route (-8 >> 70 is -1; -8 << -1 is -4), under "nothing refused";
 # a literal such count did not build. Shifts are total, as on the Zig route.
 compare v_shift_total_test "$WT" test/v_shift_total_test.zbr "$OUT/control_v_shift_total_test.txt" "$WT/test/v_shift_total_test_prog.v"
+echo "── an untyped comparator; an unreadable binding (2026-12-22) ──"
+# v_untyped_cmp: `xs.sort(def(a, b) = a > b)` was written `fn (a , b ) bool` (the C compiler
+# refused it), and `if x as _` after a `var _ = e` in the same def was V's "redefinition of
+# `u_`": both under "nothing refused".
+compare v_untyped_cmp_test "$WT" test/v_untyped_cmp_test.zbr "$OUT/control_v_untyped_cmp_test.txt" "$WT/test/v_untyped_cmp_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its
