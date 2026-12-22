@@ -2,6 +2,7 @@
 # edgegen.sh -- run tools/edgegen.zbr (find the inputs that make a Zebra function fail).
 #
 #   bash tools/edgegen.sh FILE.zbr [--only FN] [--cap N] [--timeout S] [--tests OUT.zbr]
+#   bash tools/edgegen.sh FILE.zbr --vs-v /c/Projects/v-c4dee97/v.exe [--vs-v-cc CLANG]   (V-vs-Zig)
 #   bash tools/edgegen.sh --selftest
 #
 # The tool is a Zebra program; this wrapper exists for two things it cannot do itself:

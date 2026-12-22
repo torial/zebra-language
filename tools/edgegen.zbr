@@ -58,6 +58,24 @@
 #
 # --tests writes each finding as a `zebra test` case that fails until the bug is fixed.
 #
+# --vs-v V.exe: THE SAME CASES ON THE V ROUTE (2026-12-22, agreed with Fable). The harness is
+#   also emitted with `--target v`, built with that V (`-cc` from --vs-v-cc, tcc by default;
+#   on Windows a clang must target MinGW, e.g. /c/Projects/llvm-mingw/bin/clang.exe) and run
+#   through the same loop. Each case's outcome -- the value it returned (`@ret k v` on
+#   stdout), the kind of failure and its message, or a plain return -- is compared with the
+#   Zig run's. DIFFERS: another kind or another value; a finding (exit 1). WORDING: the same
+#   kind told in other words (V's `./f.zbr:9` against `f.zbr:9`); counted, not a finding.
+#   This is the one oracle here for a wrong result that does not trap.
+#   Controls before any file, each seen red: the Zig harness run twice must agree with itself
+#   (a lost second run -> refused), and a value planted wrong in the V source must come back
+#   as DIFFERS (a values-blind comparator -> refused). A function that hung on either route
+#   is not compared (its later cases were skipped); a file whose V side did not emit, build
+#   or run is NOT COMPARED, never "same", and the run exits 2. Every line names the V and the
+#   C compiler: evaluation order belongs to the C compiler (BUG-881), so a difference found
+#   under tcc is re-run under clang or gcc before either route is called wrong.
+#   CANNOT SEE: a value the harness does not print (a struct, a list -- only value-type
+#   returns are compared), side effects, and output a function prints itself.
+#
 # CANNOT SEE: interfaces (which implementation?), unions, maps and sets, generic types,
 #   tuples, function-typed parameters, `throws` functions, mixin/extend/namespace functions;
 #   wrong-but-not-panicking results (no oracle for those without an ensure); behaviour that
@@ -922,7 +940,7 @@ class Outcome
 # times out on whichever case it had reached, and that case reads as a hang. A hang verdict
 # is therefore re-run once from that case with a fresh budget: a real hang times out on the
 # same case again, a slow batch moves on. `retries` counts the re-runs and the summary says it.
-def runCases(exe: str, work: str, table: List(Case), timeout: float, rep: Report): List(Outcome)
+def runCases(exe: str, work: str, table: List(Case), timeout: float, rep: Report, rets: HashMap(str, str)): List(Outcome)
     var outs: List(Outcome) = List(Outcome)()
     var start = 0
     var n = table.len
@@ -932,6 +950,15 @@ def runCases(exe: str, work: str, table: List(Case), timeout: float, rep: Report
         argv.add(exe)
         argv.add(start.toString())
         var r = runFor(argv, work, timeout)
+        # `@ret k VALUE` on stdout: what case k returned (what --vs-v compares)
+        for ol in r.out.lines()
+            if ol.startsWith("@ret ")
+                var rest = ol.substring(5, ol.len).trimRight()
+                var sp = rest.indexOf(" ")
+                if sp > 0
+                    rets.set(rest.substring(0, sp), rest.substring(sp + 1, rest.len))
+                else
+                    rets.set(rest, "")
         var last = -1
         var done = false
         for line in r.err.lines()
@@ -1012,6 +1039,12 @@ class Report
     var buildRejects: HashMap(str, int) = HashMap(str, int)()
     var buildInvariants: HashMap(str, int) = HashMap(str, int)()   # the type's invariant refused a built argument
     var findings: HashMap(str, Finding) = HashMap(str, Finding)()
+    # kept for --vs-v: the Zig harness, its cases, and what each case did
+    var exe: str = ""
+    var table: List(Case) = List(Case)()
+    var zOuts: List(Outcome) = List(Outcome)()
+    var zRets: HashMap(str, str) = HashMap(str, str)()
+    var vs: VsResult = VsResult()
 
     def rejectTotal(): int
         var t = 0
@@ -1045,10 +1078,218 @@ def fail2(msg: str)
     print("edgegen: ${msg}")
     sys.exit(2)
 
+# ── --vs-v: the same cases on the V route ──────────────────────────────────────────────
+
+class VsDiff
+    var k: int = 0
+    var shown: str = ""
+    var zig: str = ""
+    var v: str = ""
+    var wording: bool = false     # the same outcome, told in different words
+    cue init(k: int, shown: str, zig: str, v: str)
+        .k = k
+        .shown = shown
+        .zig = zig
+        .v = v
+        .wording = sameKind(zig, v)
+
+class VsResult
+    var notCompared: str = ""     # why the two routes were not compared ("" = they were)
+    var compared: int = 0
+    var skipped: int = 0          # cases a hang on either side left unjudged
+    var values: int = 0           # compared cases where the Zig run returned a value (the rest compare a trap or a void return)
+    var planted: int = -1
+    var diffs: List(VsDiff) = List(VsDiff)()
+
+    def differCount(): int
+        var n = 0
+        for d in .diffs
+            if not d.wording
+                n = n + 1
+        return n
+
+    def wordingCount(): int
+        return .diffs.len - .differCount()
+
+# Two outcomes of the same kind (both a trap, both a require refusing...) whose messages
+# differ: a wording gap between the runtimes, not a different result. A returned value is
+# never "wording": "= 1" against "= 2" is a different answer.
+def sameKind(a: str, b: str): bool
+    if a.startsWith("=") or b.startsWith("=") or a == "returned" or b == "returned"
+        return false
+    var ai = a.indexOf(": ")
+    var bi = b.indexOf(": ")
+    if ai < 0 or bi < 0
+        return false
+    return a.substring(0, ai) == b.substring(0, bi)
+
+def outsByCase(outs: List(Outcome)): HashMap(str, Outcome)
+    var m: HashMap(str, Outcome) = HashMap(str, Outcome)()
+    for o in outs
+        m.set(o.k.toString(), o)
+    return m
+
+# What case k did: trapped (kind and message), returned a value, or returned.
+def outcomeOf(k: int, outs: HashMap(str, Outcome), rets: HashMap(str, str)): str
+    if outs.get(k.toString()) as o
+        return o.kind + ": " + o.msg
+    if rets.get(k.toString()) as r
+        return "= " + r
+    return "returned"
+
+# The shape of a difference, numbers replaced by N, so one gap counts once.
+def diffShape(s: str): str
+    var out = ""
+    var inNum = false
+    for i in 0..s.len
+        var c = s.charAt(i)
+        if c >= 48 and c <= 57
+            if not inNum
+                out = out + "N"
+            inNum = true
+        else
+            out = out + s.substring(i, i + 1)
+            inNum = false
+    return out
+
+# The lines of a failed build that say why: its error lines, or the first lines when none
+# says "error" (V prints notices first, so the first lines are rarely the reason).
+def errorLines(text: str, n: int): str
+    var keep: List(str) = List(str)()
+    for ln in text.trim().lines()
+        if keep.len < n and (ln.contains("error") or ln.contains("cannot build"))
+            keep.add(ln.trim())
+    if keep.len == 0
+        return firstLines(text, n)
+    return keep.join(" | ")
+
+def firstLines(text: str, n: int): str
+    var all = text.trim().lines()
+    var keep: List(str) = List(str)()
+    for ln in all
+        if keep.len < n
+            keep.add(ln)
+    return keep.join(" | ")
+
+# The Zig harness run a second time must agree with the first: the comparison's null control.
+def zigAgainstItself(rep: Report, timeout: float): int
+    var rets: HashMap(str, str) = HashMap(str, str)()
+    var r2 = Report()
+    var outs = runCases(rep.exe, rep.work, rep.table, timeout, r2, rets)
+    var a = outsByCase(rep.zOuts)
+    var b = outsByCase(outs)
+    var differ = 0
+    for k in 0..rep.table.len
+        var x = outcomeOf(k, a, rep.zRets)
+        var y = outcomeOf(k, b, rets)
+        if x != y and not x.startsWith("hang") and not y.startsWith("hang")
+            differ = differ + 1
+    return differ
+
+def printVs(tool: Tool, rep: Report)
+    printVsResult(tool, rep.vs)
+
+def printVsResult(tool: Tool, r: VsResult)
+    if r.notCompared != ""
+        print("  V-vs-Zig: NOT COMPARED -- ${r.notCompared}")
+        return
+    print("  V-vs-Zig (${tool.vVersion}, -cc ${tool.vsCc}): ${r.compared} case(s) compared (${r.values} by returned value), ${r.skipped} not compared (a hang on either side), ${r.differCount()} differ, ${r.wordingCount()} same outcome in other words")
+    var groups: HashMap(str, List(VsDiff)) = HashMap(str, List(VsDiff))()
+    for d in r.diffs
+        var key = if(d.wording, "WORDING", "DIFFERS") + "  " + diffShape(d.zig) + "  |  " + diffShape(d.v)
+        if not groups.contains(key)
+            groups.set(key, List(VsDiff)())
+        if groups.get(key) as g
+            g.add(d)
+    var keys: List(str) = groups.keys()
+    keys.sort()
+    for key in keys
+        if groups.get(key) as g
+            var d = g.at(0)
+            print("    ${if(d.wording, "WORDING", "DIFFERS")} x${g.len}  ${d.shown}")
+            print("        zig: ${d.zig}")
+            print("        v:   ${d.v}")
+
 class Tool
     var zebra: str = ""
     var tmpRoot: str = ""
     var runId: str = ""
+    var vsV: str = ""            # --vs-v: the V compiler the harness is also built with
+    var vsCc: str = "tcc"        # --vs-v-cc: V's C compiler (evaluation order is ITS, BUG-881)
+    var vVersion: str = ""
+
+    # Build the same harness on the V route, run it through the same loop, and compare
+    # each case's outcome with the Zig run's. `plant` >= 0 changes that case's printed value
+    # in the V source first: the control a comparison must find.
+    def compareV(rep: Report, plant: int, timeout: float): VsResult
+        var res = VsResult()
+        var work = rep.work
+        if rep.table.len == 0
+            res.notCompared = "no cases (nothing on the file edgegen can call)"
+            return res
+        var ev: List(str) = List(str)()
+        ev.add(.zebra)
+        ev.add("--target")
+        ev.add("v")
+        ev.add("zz_edgegen_harness.zbr")
+        var e = runFor(ev, work, 300.0)
+        var vsrc = joinPath(work, "zz_edgegen_harness.v")
+        if e.timedOut or e.rc != 0 or not File.exists(vsrc)
+            res.notCompared = "the V route did not emit the harness (rc=${e.rc}): " + firstLines(e.out + e.err, 6)
+            return res
+        if plant >= 0
+            var text = File.read(vsrc)
+            var needle = "@ret ${plant} "
+            if not text.contains(needle)
+                res.notCompared = "no `${needle}` in the V source to plant a difference in"
+                return res
+            File.write(vsrc, text.replace(needle, needle + "planted:"))
+            res.planted = plant
+        var hv = joinPath(work, if(sys.targetOs() == "windows", "hv.exe", "hv"))
+        var bv: List(str) = List(str)()
+        bv.add(.vsV)
+        bv.add("-cc")
+        bv.add(.vsCc)
+        bv.add("-gc")
+        bv.add("boehm")
+        bv.add("-enable-globals")
+        bv.add("-o")
+        bv.add(hv)
+        bv.add("zz_edgegen_harness.v")
+        var b = runFor(bv, work, 900.0)
+        if b.timedOut or b.rc != 0 or not File.exists(hv)
+            res.notCompared = "V (-cc ${.vsCc}) did not build the harness (rc=${b.rc}): " + errorLines(b.out + b.err, 4)
+            return res
+        var vrets: HashMap(str, str) = HashMap(str, str)()
+        var vrep = Report()
+        var vouts = runCases(hv, work, rep.table, timeout, vrep, vrets)
+        for o in vouts
+            if o.kind == "harness"
+                res.notCompared = "the V harness: " + o.msg
+                return res
+        var zm = outsByCase(rep.zOuts)
+        var vm = outsByCase(vouts)
+        # after a hang the runner skips the rest of that function's cases, so on that side
+        # they read as "returned": a function that hung on either route is not compared
+        var hung = Set(str)()
+        for o in rep.zOuts
+            if o.kind == "hang"
+                hung.add(rep.table.at(o.k).fn)
+        for o in vouts
+            if o.kind == "hang"
+                hung.add(rep.table.at(o.k).fn)
+        for k in 0..rep.table.len
+            var zs = outcomeOf(k, zm, rep.zRets)
+            var vs = outcomeOf(k, vm, vrets)
+            if hung.contains(rep.table.at(k).fn)
+                res.skipped = res.skipped + 1
+                continue
+            res.compared = res.compared + 1
+            if zs.startsWith("= ")
+                res.values = res.values + 1
+            if zs != vs
+                res.diffs.add(VsDiff(k, rep.table.at(k).shown, zs, vs))
+        return res
 
     def explore(targetPath: str, only: List(str), cap: int, timeout: float, allowEffects: bool): Report
         var target = slashes(targetPath)
@@ -1140,7 +1381,11 @@ class Tool
             var why = if(b.timedOut, "timed out after 900 s", "rc=${b.rc}")
             rep.refused = "the harness for ${baseOf(target)} did not build (${why}); log kept at ${log}\n${lastLines.join("\n")}"
             return rep
-        for o in runCases(exe, work, table, timeout, rep)
+        var zouts = runCases(exe, work, table, timeout, rep, rep.zRets)
+        rep.exe = exe
+        rep.table = table
+        rep.zOuts = zouts
+        for o in zouts
             var c = table.at(o.k)
             if o.kind == "reject"
                 var have = 0
@@ -1273,7 +1518,7 @@ def selftest(tool: Tool, fixture: str, timeout: float): Report
     return rep
 
 def usage(): str
-    return "usage: edgegen FILE.zbr... [--only FN]... [--cap N] [--timeout S] [--tests OUT.zbr] [--allow-effects] [--keep]\n       edgegen --selftest"
+    return "usage: edgegen FILE.zbr... [--only FN]... [--cap N] [--timeout S] [--tests OUT.zbr] [--allow-effects] [--keep] [--vs-v V.exe [--vs-v-cc tcc|clang|gcc]]\n       edgegen --selftest"
 
 def main()
     var args = sys.args()
@@ -1285,10 +1530,12 @@ def main()
     var allowEffects = false
     var selftestOnly = false
     var keep = false
+    var vsV = ""
+    var vsCc = "tcc"
     var i = 1
     while i < args.len
         var a = args.at(i)
-        var needsValue = a == "--only" or a == "--cap" or a == "--timeout" or a == "--tests"
+        var needsValue = a == "--only" or a == "--cap" or a == "--timeout" or a == "--tests" or a == "--vs-v" or a == "--vs-v-cc"
         if needsValue and i + 1 >= args.len
             fail2("${a} needs a value\n${usage()}")
         if a == "--only"
@@ -1315,6 +1562,12 @@ def main()
             i = i + 1
         else if a == "--allow-effects"
             allowEffects = true
+        else if a == "--vs-v"
+            vsV = slashes(args.at(i + 1))
+            i = i + 1
+        else if a == "--vs-v-cc"
+            vsCc = args.at(i + 1)
+            i = i + 1
         else if a == "--selftest"
             selftestOnly = true
         else if a == "--keep"
@@ -1334,6 +1587,8 @@ def main()
     if testsOut != "" and files.len > 1
         fail2("--tests writes one file of tests, so it takes one FILE.zbr (got ${files.len})")
     var tool = Tool()
+    tool.vsV = vsV
+    tool.vsCc = vsCc
     if sys.getenv("ZEBRA_COMPILER") as z
         tool.zebra = slashes(z)
     else
@@ -1358,6 +1613,36 @@ def main()
     var ctlTimeout = 12.0
     var srep = selftest(tool, fixture, ctlTimeout)
     print("edgegen: control passed (${srep.sc.expects.len} planted verdicts, ${srep.cases} cases, ${srep.findings.len} findings as expected)")
+    if tool.vsV != ""
+        if not File.exists(tool.vsV)
+            fail2("--vs-v: no V compiler at ${tool.vsV}")
+        var va: List(str) = List(str)()
+        va.add(tool.vsV)
+        va.add("version")
+        tool.vVersion = runFor(va, repo, 60.0).out.trim()
+        if tool.vVersion == ""
+            fail2("--vs-v: `${tool.vsV} version` printed nothing; is it a V compiler?")
+        var nullDiffs = zigAgainstItself(srep, ctlTimeout)
+        if nullDiffs != 0
+            fail2("V-vs-Zig CONTROL FAILED -- the Zig harness run twice disagrees with itself on ${nullDiffs} case(s), so a difference between routes would mean nothing")
+        var plantK = -1
+        for rk in srep.zRets.keys()
+            if rk.tryInt() as kn
+                if plantK < 0 or kn < plantK
+                    plantK = kn
+        if plantK < 0
+            fail2("V-vs-Zig CONTROL FAILED -- no case of the control returned a value to plant a difference in")
+        var pr = tool.compareV(srep, plantK, ctlTimeout)
+        if pr.notCompared != ""
+            fail2("V-vs-Zig CONTROL FAILED -- the control's V side was not compared: ${pr.notCompared}")
+        var found = false
+        for d in pr.diffs
+            if d.k == plantK and not d.wording
+                found = true
+        if not found
+            fail2("V-vs-Zig CONTROL FAILED -- a value planted wrong in the V build (case ${plantK}) was not reported")
+        printVsResult(tool, pr)
+        print("edgegen: V-vs-Zig control passed (${tool.vVersion}, -cc ${tool.vsCc}): the Zig harness agrees with itself, and a value planted wrong on the V side (case ${plantK}) is reported -- ${pr.differCount()} differing and ${pr.wordingCount()} worded differently on the control, ${pr.compared} case(s) compared")
     if not keep
         Dir.tryDeleteAll(srep.work)
     if selftestOnly
@@ -1368,6 +1653,10 @@ def main()
     # skipped, and the run exits 2 -- never 0 -- so a sweep cannot read "unchecked" as "clean".
     var withFindings = 0
     var unchecked: List(str) = List(str)()
+    var vsCompared = 0
+    var vsDiffs = 0
+    var vsNot = 0
+    var vsWording = 0
     for file in files
         var rep = tool.explore(file, only, cap, timeout, allowEffects)
         if rep.refused != ""
@@ -1377,6 +1666,17 @@ def main()
             printReport(rep)
             if rep.findings.len > 0
                 withFindings = withFindings + 1
+            if tool.vsV != "" and rep.cases > 0
+                rep.vs = tool.compareV(rep, -1, timeout)
+                printVs(tool, rep)
+                if rep.vs.notCompared != ""
+                    vsNot = vsNot + 1
+                else
+                    vsCompared = vsCompared + rep.vs.compared
+                    vsDiffs = vsDiffs + rep.vs.differCount()
+                    vsWording = vsWording + rep.vs.wordingCount()
+                    if rep.vs.differCount() > 0
+                        withFindings = withFindings + 1
             if testsOut != "" and rep.findings.len > 0
                 writeTests(rep, testsOut)
         # a file that could not be checked keeps its scratch: the refusal may name a log in it
@@ -1384,6 +1684,17 @@ def main()
             Dir.tryDeleteAll(rep.work)
     if files.len > 1
         print("edgegen: ${files.len} files: ${files.len - unchecked.len} checked, ${withFindings} with findings, ${unchecked.len} not checked${if(unchecked.len > 0, " (" + unchecked.join(", ") + ")", "")}")
+    if tool.vsV != ""
+        print("edgegen: V-vs-Zig: ${vsCompared} case(s) compared, ${vsDiffs} differ, ${vsWording} same outcome in other words, ${vsNot} file(s) NOT COMPARED (V: ${tool.vVersion}, C compiler: ${tool.vsCc})")
+        if vsDiffs > 0 and tool.vsCc == "tcc"
+            print("  note: under tcc V evaluates a call's arguments left to right and gcc right to left (BUG-881); before calling a route wrong, re-run with --vs-v-cc clang or gcc")
+        if vsCompared == 0
+            print("edgegen: V-vs-Zig REFUSED -- no case was compared on both routes")
+            sys.exit(2)
+        # a file compared on one route only is not "same": like an unchecked file, it
+        # keeps a sweep from exiting 0
+        if vsNot > 0
+            sys.exit(2)
     if unchecked.len > 0
         sys.exit(2)
     sys.exit(if(withFindings > 0, 1, 0))

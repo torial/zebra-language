@@ -1957,7 +1957,20 @@ bash tools/edgegen.sh FILE.zbr... [--tests OUT.zbr]  # THE EDGE-CASE GENERATOR -
                                 #   RUN of cases, so it is re-run once from the case it hit before
                                 #   it is a hang (a loaded host made a clean planted fn "hang");
                                 #   the control's budget is a fixed 12 s and `slowEach` (3 x 5 s
-                                #   sleeps) pins it. CANNOT SEE: interfaces, unions, maps/sets, generics,
+                                #   sleeps) pins it.
+                                #   `--vs-v <v.exe> [--vs-v-cc <clang>]` (2026-12-22, agreed with
+                                #   Fable) builds the same harness on the V route and compares each
+                                #   case's returned value / failure kind with the Zig run: DIFFERS is
+                                #   a finding, the same failure in other words is counted as WORDING.
+                                #   The one oracle for a wrong result that does not trap. Controls
+                                #   seen red: the Zig harness against itself (a lost run -> exit 2)
+                                #   and a value planted wrong in the V source (a values-blind
+                                #   comparator -> exit 2). A file compared on one route only is NOT
+                                #   COMPARED and exits 2. First run, V c4dee97 under tcc and llvm-mingw
+                                #   clang: 886 cases over five examples, 0 differ; the planted control's
+                                #   203 WORDING cases are V's `./f.zbr:9` contract paths and trap texts;
+                                #   lsystem's harness did not build on V (`c: u21`, #127).
+                                #   CANNOT SEE: interfaces, unions, maps/sets, generics,
                                 #   tuples, fn-typed params, throws fns; wrong results that do not
                                 #   trap, a value no edge list holds (no solver), a dep found on a
                                 #   search path; and a panic names a method bare ('grow'), so
