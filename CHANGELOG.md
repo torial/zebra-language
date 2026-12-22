@@ -23,6 +23,12 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-122: a `.c` file on `--module-path` is found by `use`.** It is compiled and linked as
+  one beside the source is, and the editor's view (`zebra diagnostics`, `zebra lsp`) accepts
+  it too. Before, it was never looked for, while the refusal said `.c` had been searched on
+  the module path. A file beside the source still wins, and within each place a C source
+  wins over a library of the same name. The refusal for a `use` found nowhere now lists what
+  was searched in each place (a `.zig` is looked for beside the source only).
 - **GH-121: a flag placed before the subcommand no longer hides it.** A flag that takes a
   value in its space form (`--module-path DIR`, `--only T`, `--target v`, `--tag`, ...) put
   before the subcommand made its value the first positional, so the subcommand was never

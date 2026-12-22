@@ -3108,9 +3108,10 @@ definition comes from a C file you link in.
 extern def zebra_probe_add3(a: int32, b: int32, c: int32): int32
 ```
 
-To supply the definition, put a `.c` file beside your source and `use` it by
-name.  The compiler discovers it, hands it to `zig`, and links the result — one
-command, no build script:
+To supply the definition, put a `.c` file beside your source (or in a directory
+given as `--module-path`) and `use` it by name.  The compiler discovers it, hands
+it to `zig`, and links the result — one command, no build script. A file beside
+the source is found first:
 
 ```zebra
 use cprobe_add3

@@ -682,8 +682,12 @@ class MultiCompiler
     # the `use` lines a compile refuses (BUG-428, BUG-450) and accept a C or library dep a
     # compile accepts. Pure: it reads the filesystem and changes nothing. Kinds, in order:
     #   zbr  a .zbr beside the source       mp   a .zbr on --module-path (types only)
-    #   c    a C source beside the source   lib  a prebuilt library (beside, or on --module-path)
+    #   c    a C source (beside, or on --module-path)
+    #   lib  a prebuilt library (beside, or on --module-path)
     #   zig  a native .zig beside the source
+    # Beside the source is searched before --module-path, and within each place a C source
+    # before a library (GH-122: a .c on --module-path was never looked for, while the
+    # refusal said it had been).
     def useTarget(u: PUse, parent_path: str): str
         # Resolve dep path: same directory: parent. Try .zbr first, then .c.
         var src_dir: str = .dirOf(parent_path)
@@ -759,15 +763,26 @@ class MultiCompiler
             lx = lx + 1
         var ln: int = 0
         while ln < lib_names.len
-            var lib_name: str = lib_names.at(ln)
-            var lib_path: str = lib_name
+            var lib_path: str = lib_names.at(ln)
             if src_dir != ""
-                lib_path = src_dir + "/" + lib_name
-            if not File.exists(lib_path) and module_path != ""
-                lib_path = module_path + "/" + lib_name
+                lib_path = src_dir + "/" + lib_path
             if fileExistsExact(lib_path)
                 return "lib\t" + lib_path
             ln = ln + 1
+        if module_path != ""
+            # GH-122: a C source on --module-path compiles as one beside the source does
+            # (zig takes it as an argument from anywhere); checked before the libraries
+            # there, so a `foo.c` beside a stale `foo.lib` keeps compiling the source in
+            # this place too.
+            var mp_c: str = module_path + "/" + dep_name + ".c"
+            if fileExistsExact(mp_c)
+                return "c\t" + mp_c
+            var mln: int = 0
+            while mln < lib_names.len
+                var mp_lib: str = module_path + "/" + lib_names.at(mln)
+                if fileExistsExact(mp_lib)
+                    return "lib\t" + mp_lib
+                mln = mln + 1
         # BUG-262: a native `.zig` dep, and it is LAST on purpose.
         #
         # It differs from the `.c` case in HOW zig consumes it: a `.c` is passed to
@@ -810,8 +825,6 @@ class MultiCompiler
         var looked: str = "beside " + parent_path
         if src_dir == ""
             looked = "in the current directory"
-        if module_path != ""
-            looked = looked + " or on --module-path " + module_path
         # BUG-450: a file that matches in everything but case is not this module -- but it
         # is almost certainly what was meant, so say so rather than leave "not found".
         var near: str = caseOnlyMatch(dep_path)
@@ -820,7 +833,12 @@ class MultiCompiler
             return at + "`use " + u.path + "`: module not found -- module names are case-sensitive, and the file here is " + near + "; did you mean `use " + near_stem + "`?"
         # Worded "module not found" so tools/doc_example_check.py files a doc fragment
         # whose `use` target is not beside it as an ARTIFACT, not a broken example.
-        return at + "`use " + u.path + "`: module not found -- no " + dep_name + ".zbr (or .c / .lib / .a / .so / .dylib, lib" + dep_name + ".a/.so/.dylib, .zig) " + looked
+        # GH-122: say what was searched where. A .zig is looked for beside the source only.
+        var libs: str = "a library (" + dep_name + ".lib/.a/.so/.dylib, lib" + dep_name + ".a/.so/.dylib)"
+        var msg: str = at + "`use " + u.path + "`: module not found -- no " + dep_name + ".zbr, " + dep_name + ".c, " + libs + " or " + dep_name + ".zig " + looked
+        if module_path != ""
+            msg = msg + ", and no " + dep_name + ".zbr, " + dep_name + ".c or library on --module-path " + module_path
+        return msg
 
     # A module is known by its file's stem -- the `use` binding, the emitted <stem>.zig --
     # so a second file with the same stem would silently take the first one's place.

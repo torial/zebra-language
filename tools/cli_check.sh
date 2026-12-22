@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# pins: GH-122 a `use`d C source on --module-path compiles and links; the refusal names what was searched where
 # pins: GH-121 a space-form flag before the subcommand (`zebra --module-path DIR test F`) still selects the subcommand; its value is not positional
 # pins: GH-120 `zebra test` with no test to run (none in the file, or a filter selecting none) is refused before building, never a zig error
 # pins: GH-119 `zebra test --target v` is refused by name until the V test runner exists (it emitted main, so a failing test exited 0)
@@ -343,6 +344,30 @@ run --census test zz_f9test.zbr
 chk "...control: \`--census\` is a bare flag in its space form, so \`test\` after it is still the subcommand" \
     "$([ "$RC" = 1 ] && case "$OUT$ERR" in *"RUN: test_fails"*) echo 0;; *) echo 1;; esac || echo 1)" \
     "exit=$RC out=[$(echo "$OUT" | head -1)]"
+# GH-122: a C source on --module-path was never looked for, while the refusal said it had
+# been (".c / .lib ... or on --module-path"). It compiles now as one beside the source does,
+# and the refusal names what was searched where (a .zig only beside the source).
+mkdir -p "$W/zz_c122/ws" "$W/zz_c122/mods" "$W/zz_c122/beside"
+printf 'int modpath_add3(int a, int b, int c) { return a + b + c; }\n' > "$W/zz_c122/mods/cadd.c"
+printf 'use cadd\n\nextern def modpath_add3(a: int32, b: int32, c: int32): int32\n\ndef main()\n    print(modpath_add3(20, 20, 2))\n' > "$W/zz_c122/ws/crun.zbr"
+cp "$W/zz_c122/mods/cadd.c" "$W/zz_c122/ws/crun.zbr" "$W/zz_c122/beside/"
+run --module-path zz_c122/mods zz_c122/ws/crun.zbr
+chk "a \`use\`d C source on --module-path is compiled and linked: the program prints 42 (GH-122)" \
+    "$([ "$RC" = 0 ] && case "$OUT" in *42*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | tail -1)] stderr=[$(echo "$ERR" | grep error | head -1)]"
+run diagnostics --module-path zz_c122/mods zz_c122/ws/crun.zbr
+chk "...and the editor's view accepts it too: \`zebra diagnostics --module-path\` reports [] (GH-122)" \
+    "$([ "$RC" = 0 ] && case "$OUT" in "[]"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | head -c 200)]"
+run zz_c122/beside/crun.zbr
+chk "...control: the same C source BESIDE the program still builds and prints 42" \
+    "$([ "$RC" = 0 ] && case "$OUT" in *42*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC out=[$(echo "$OUT" | tail -1)]"
+printf 'use nosuch122\n\ndef main()\n    print(1)\n' > "$W/zz_c122/ws/none.zbr"
+run -c --module-path zz_c122/mods zz_c122/ws/none.zbr
+chk "...a \`use\` found nowhere names the beside search (with .zig) and the --module-path one (without) (GH-122)" \
+    "$([ "$RC" != 0 ] && case "$ERR" in *"module not found -- no nosuch122.zbr, nosuch122.c, "*"or nosuch122.zig beside "*", and no nosuch122.zbr, nosuch122.c or library on --module-path zz_c122/mods"*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep error | head -1)]"
 run --zig-backend hello.zbr
 chk "\`--zig-backend\` is refused by name (retired with the bootstrap), nothing compiled" \
     "$([ "$RC" != 0 ] && case "$ERR" in *"unrecognized flag: --zig-backend"*) echo 0;; *) echo 1;; esac || echo 1)" \
