@@ -1,0 +1,80 @@
+# Names and powers the V route got wrong, each under "nothing refused".
+#
+# A loop's variable or an `as` binding named like a module-level var was V's "variable
+# shadows a global variable"; so was a local named like a global of V's own builtin module
+# (`total_m`: V counts allocations in one). Each def reads only its binding: the module's
+# name read again after the loop, in the same def, is torial/zebra-language's own open
+# question on the Zig route and in the type checker (reported 2026-12-22), not this row's.
+#
+# `x **= e` on a local or a field assigned the EXPONENT (the operator table had no entry and
+# answered `=`): 2 **= 10 was 10. On a list's element it was V's f64 power and did not build.
+
+var item = 100
+var idx = 50
+var slot = 7
+
+class Box
+    var n: int
+
+    cue init()
+        .n = 3
+
+def getOpt(): int?
+    return 9
+
+def loopSum(): int
+    var t = 0
+    for item in [1, 2, 3]
+        t = t + item
+    return t
+
+def numLoop(): int
+    var acc = 0
+    for idx in 1:4
+        acc = acc + idx
+    return acc
+
+def indexedLoop(): int
+    var words: List(str) = List()
+    words.add("a")
+    words.add("b")
+    var n = 0
+    for idx, item in words
+        n = n + idx + item.len
+    return n                   # 0 + 1 + 1 + 1
+
+def captured(): int
+    var got = 0
+    if getOpt() as slot
+        got = slot
+    return got
+
+# never called: the Zig route does not build Math.sqrt of an int (it builds a def only when
+# something reaches it), and V builds every def -- so the V route must at least build this
+def unreachedRoot(n: int): float
+    return Math.sqrt(n)
+
+def main()
+    print("for-in: ${loopSum()}")
+    print("numeric: ${numLoop()}")
+    print("indexed: ${indexedLoop()}")
+    print("as binding: ${captured()}")
+    print("module vars after: ${item} ${idx} ${slot}")
+
+    var total_m = 4
+    total_m = total_m + 1
+    var v_memory_panic = "mine"
+    print("locals named like V's own globals: ${total_m} ${v_memory_panic}")
+
+    var pw = 2
+    pw **= 10
+    var b = Box()
+    b.n **= 3
+    var xs: List(int) = [3, 4]
+    xs[1] **= 2
+    print("power assigned: local ${pw} field ${b.n} element ${xs[1]}")
+
+    var grid: List(int) = [2, 5]
+    var k = 0
+    grid[k + 1] **= 3
+    print("power assigned through a computed index: ${grid[1]}")

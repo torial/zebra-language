@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-133: `x **= e` on the V route.** On a local or a field it assigned the EXPONENT
+  (`pw = 10` for `pw **= 10`; 1024 on the Zig route), under "nothing refused": the
+  assignment-operator table had no entry for it and answered `=`. On a list's element it
+  was V's f64 `math.pow` over ints, which V does not build. All three are
+  `x = math.powi(x, e)` in x's own type.
+- **Names V will not let a local share.** A loop's variable (`for item in xs`,
+  `for idx in 1:4`, `for i, item in xs`) or an `if f() as slot` binding named like a
+  module-level var was V's "variable shadows a global variable"; so was a local named like
+  a global of V's own builtin module (`total_m`, which V counts allocations in). Such a
+  binding takes a V name of its own for as long as it lasts, as a `var` and a parameter
+  already did. `Math.sqrt` of an int is the root of the int as a float (V's `math.sqrt` has
+  no conversion; the Zig route does not build that call, but only when the def is reached).
+  `test/v_shadow_pow_test.zbr` prints the same 8 lines on both routes; `fuzzy_match`,
+  `fuzzy_selfhost`, `module_var_shadow_test`, `bug320_compound_index_assign_test` and
+  `crossmod_types_test`, which V did not build, are identical on both routes. Reading the
+  module var again after such a loop, in the same def, is GH-134 (the Zig route and the
+  type checker; not this change).
 - **Loops and lengths the V route wrote in another container's form.** `for i, x in list`
   was written as a map's walk (`xs.m`); it is the list's index (an i64) and element, by
   index into a mutable local when the element is a reference that is written through.

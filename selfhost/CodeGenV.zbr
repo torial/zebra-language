@@ -380,6 +380,7 @@ class VGen
     var narrowed: List(str)           # the nilable locals Zebra narrows in the current block: read as zunwrap(?T(x))
     var aliases: HashMap(str, TypeRef)   # `type Alias = Base`: resolved to the base wherever named
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
+    var bound_rn: List(str)           # the names boundName renamed: each rename ends where its binding does (popLocal)
     var captured: List(str)           # the body's lines while capturing
     var lazy_lines: List(str)         # BUG-869: the lines the last lazyStr() caught (read before the next render)
     var seq_texts: List(str)          # BUG-881: the operands rendered and not yet used, in the order they are evaluated
@@ -548,6 +549,7 @@ class VGen
         .narrowed = List(str)()
         .aliases = HashMap(str, TypeRef)()
         .renames = HashMap(str, str)()
+        .bound_rn = List(str)()
         .all_field_types = HashMap(str, str)()
         .local_names = List(str)()
         .fn_locals = List(str)()
@@ -2903,11 +2905,27 @@ class VGen
             return gs + "_"
         return gs
 
+    # a V global a local may not share a name with: the program's own, and the ones V's
+    # builtin module declares in every program (a local `total_m` -- Zebra's `total_m` or
+    # `totalM` -- was V's "variable `total_m` shadows a global variable" under "nothing
+    # refused": V counts allocations in a global of that name)
     def isEmittedGlobal(name: str): bool
         for g in .emitted_globals
             if g == name
                 return true
-        return false
+        return isVBuiltinGlobal(name)
+
+    # the V name a binding that is no `var` takes -- a loop's variable, an `as` binding: its
+    # own, or one moved off a global, as a `var` and a parameter are moved (genLocal,
+    # genParams). Reads go through `.renames` while the name is a local.
+    def boundName(zname: str): str
+        var n: str = vSafe(zname)
+        if .isEmittedGlobal(n)
+            n = n + "_v"
+            if not .renames.contains(zname)
+                .bound_rn.add(zname)   # ours to take back: after the binding the name is the global again
+            .renames.set(zname, n)
+        return n
 
     def sigShape(params: List(Param), ret: TypeRef?): str
         var out: str = ""
@@ -5864,6 +5882,9 @@ class VGen
                             else if aop != "=" and vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod
                                 .needs_math = true
                                 arhs = floatModStr(aobj + ".at(" + aidx + ")", arhs, tt)   # BUG-768: V has no `%` on a float
+                            else if aop == "**="
+                                .needs_math = true
+                                arhs = powAssignStr(tt, aobj + ".at(" + aidx + ")", arhs)
                             else if aop != "="
                                 if acfn != "" and (tt == "" or vIntKind(tt) != 0)
                                     .arith_unchecked = .arith_unchecked + 1
@@ -5985,6 +6006,12 @@ class VGen
                         else if vIsFloat(tt) and compoundBase(a.op) == BinaryOp.mod and two
                             .needs_math = true
                             .line(tgt + " = " + floatModStr(tread, rhs, tt))   # BUG-768: V has no `%` on a float
+                        else if a.op == AssignOp.starstar_eq
+                            # `x **= e` was written `x = e`: the table had no entry for it and
+                            # answered "=", so a local or a field took the EXPONENT (2 **= 10
+                            # was 10; 1024 on the Zig route), under "nothing refused"
+                            .needs_math = true
+                            .line(tgt + " = " + powAssignStr(tt, tread, rhs))
                         else
                             if cfn != "" and (tt == "" or vIntKind(tt) != 0)
                                 .arith_unchecked = .arith_unchecked + 1
@@ -6061,6 +6088,7 @@ class VGen
                         .line("zfp" + .tmpN.toString() + " := " + step_s)
                         step_s = "zfp" + .tmpN.toString()
                     step = " += " + step_s
+                v = .boundName(fnum.var_)   # moved off a global of the name; after the bounds, which may read that global
                 .line("for " + v + " := " + start_s + "; " + v + " < " + stop_s + "; " + v + step + " {")
                 .depth = .depth + 1
                 var nlb: int = .loop_region_base
@@ -6691,7 +6719,7 @@ class VGen
             .line(captured)
         if i.is_capture as cap2
             if not readsName(cap2, i.then_stmts)
-                .line("_ = " + vSafe(cap2))   # a binding nothing reads (V's unused variable, an error under -prod)
+                .line("_ = " + .localName(cap2))   # a binding nothing reads (V's unused variable, an error under -prod)
         .genStmts(i.then_stmts)
         if ne_name != ""
             .unnarrow(ne_name)
@@ -6808,7 +6836,7 @@ class VGen
                         lead = "mut "   # V refuses `mut y.field` through an immutable binding
                 .local_names.add(cap)
                 .uncell(cap)
-                .line("if " + lead + vSafe(cap) + " := " + .exprStr(cond) + " {")
+                .line("if " + lead + .boundName(cap) + " := " + .exprStr(cond) + " {")
                 return ""
 
     # a block-scoped name (a loop variable, an `if x as y` binding) leaves the
@@ -6831,6 +6859,15 @@ class VGen
                 kept.add(.local_names.at(i))
             i = i + 1
         .local_names = kept
+        # a rename boundName made for this binding ends with it: after `for item in xs`,
+        # `item` is the module's again
+        if .bound_rn.contains(name) and not kept.contains(name)
+            .renames.remove(name)
+            var br = List(str)()
+            for b in .bound_rn
+                if b != name
+                    br.add(b)
+            .bound_rn = br
 
     # a loop's body, behind its filter when the loop has one (`for x in xs if
     # cond`: a continue at the head, V's own form)
@@ -6852,6 +6889,8 @@ class VGen
             .uncell(kname)
             .local_names.add(vname)
             .uncell(vname)
+            var kv: str = .boundName(kname)   # their V names: moved off a global of the name
+            var vv: str = .boundName(vname)
             # `for k, v in m.entries()`: the map itself (the Zig route's entries() is the
             # iterator the two-name loop walks). It was written `m.entries().m`, a method
             # the runtime's map does not have: V's "unknown method or field" under
@@ -6885,14 +6924,14 @@ class VGen
                     # local, the one-name loop's form
                     .line("for " + lx + " := 0; " + lx + " < " + li + ".count(); " + lx + "++ {")
                     .depth = .depth + 1
-                    .line("mut " + vSafe(vname) + " := unsafe { " + li + ".at(" + lx + ") }")
+                    .line("mut " + vv + " := unsafe { " + li + ".at(" + lx + ") }")
                 else
-                    .line("for " + lx + ", " + vSafe(vname) + " in " + li + ".items {")
+                    .line("for " + lx + ", " + vv + " in " + li + ".items {")
                     .depth = .depth + 1
-                .line(vSafe(kname) + " := i64(" + lx + ")")
-                .line("_ = " + vSafe(kname))
+                .line(kv + " := i64(" + lx + ")")
+                .line("_ = " + kv)
                 if not mightUseName(vname, fi.stmts)
-                    .line("_ = " + vSafe(vname))
+                    .line("_ = " + vv)
                 .genFilteredBody(fi)
                 .depth = .depth - 1
                 .line("}")
@@ -6905,12 +6944,12 @@ class VGen
                 if cut > 0
                     .local_types.set(kname, inner.substring(0, cut))
                     .local_types.set(vname, inner.substring(cut + 2, inner.len))
-            .line("for " + vSafe(kname) + ", " + vSafe(vname) + " in " + .exprStr(iter_e) + ".m {")
+            .line("for " + kv + ", " + vv + " in " + .exprStr(iter_e) + ".m {")
             .depth = .depth + 1
             if not mightUseName(kname, fi.stmts)
-                .line("_ = " + vSafe(kname))
+                .line("_ = " + kv)
             if not mightUseName(vname, fi.stmts)
-                .line("_ = " + vSafe(vname))
+                .line("_ = " + vv)
             .genFilteredBody(fi)
             .depth = .depth - 1
             .line("}")
@@ -6920,8 +6959,8 @@ class VGen
         if fi.vars.count() != 1
             .refuse("for with " + fi.vars.count().toString() + " loop variables", fi.span)
             return
-        var v = vSafe(fi.vars.at(0))
         .local_names.add(fi.vars.at(0))
+        var v = .boundName(fi.vars.at(0))   # (moved off a global of the name: BUG-137's loop variable)
         .uncell(fi.vars.at(0))
         # `for i in a..b`: a numeric range
         branch fi.iter
@@ -8937,6 +8976,12 @@ class VGen
                 if vIntKind(abs_t) == 2
                     return "(" + .argsStr(args) + ")"   # GH-79: an unsigned value (a byte among them) is its own absolute value
             if name == "sqrt" or name == "abs" or name == "floor" or name == "ceil" or name == "sin" or name == "cos" or name == "tan" or name == "pow" or name == "min" or name == "max" or name == "atan2"
+                if name == "sqrt" and args.count() == 1 and vIntKind(.vTypeOf(args.at(0).value)) != 0
+                    # Math.sqrt of an int: V's math.sqrt is f64's and refuses an i64 argument
+                    # (it has no conversion). The root of the int as a float. (The Zig route
+                    # does not build this call either -- std.math.sqrt of a signed int -- but
+                    # only when the def is reached; V builds every def.)
+                    return "math.sqrt(f64(" + .argsStr(args) + "))"
                 return "math." + name + "(" + .argsStr(args) + ")"
             if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)
             if name == "exp" or name == "log": return "math." + name + "(" + .argsStr(args) + ")"
@@ -9566,6 +9611,13 @@ class VGen
             l = .pair_l
         if b.op == BinaryOp.pow
             .needs_math = true
+            # `**` of two ints is an int (the Zig route's std.math.pow(i64, ...)): V's
+            # math.pow takes and gives f64, so `xs[0] **= 2` was "cannot use `i64` as
+            # `f64`" under "nothing refused". A float on either side stays math.pow.
+            var pwl: str = .vTypeOf(b.left)
+            var pwr: str = .vTypeOf(b.right)
+            if pwl != "f64" and pwr != "f64" and (pwl == "i64" or isIntLit(b.left)) and (pwr == "i64" or isIntLit(b.right))
+                return "math.powi(" + l + ", " + r + ")"
             return "math.pow(" + l + ", " + r + ")"
         if b.op == BinaryOp.in_
             var in_ct: str = .vTypeOf(b.right)
@@ -10428,7 +10480,16 @@ def assignOpV(op: AssignOp): str
     if op == AssignOp.caret_eq: return "^="
     if op == AssignOp.double_lt_eq: return "<<="
     if op == AssignOp.double_gt_eq: return ">>="
+    if op == AssignOp.starstar_eq: return "**="   # no V operator: its two writers go through powAssignStr
     return "="
+
+# `x **= e`: the int power (the Zig route's std.math.pow(i64, x, e)), in x's own type
+def powAssignStr(tt: str, x: str, e: str): str
+    if vIsFloat(tt)
+        return "math.pow(" + x + ", " + e + ")"
+    if tt == "i64" or tt == ""
+        return "math.powi(" + x + ", " + e + ")"
+    return tt + "(math.powi(i64(" + x + "), i64(" + e + ")))"
 
 # "selfhost/CodeGen.zbr" -> "CodeGen"
 # the name a declaration gives a TYPE ("" for a def, a var and the rest)
@@ -10750,6 +10811,11 @@ def isLambdaExpr(e: Expr): bool
             return true
         else
             return false
+
+# the globals V's builtin module declares (vlib/builtin, V 0.5.3: `__global` lines), by the
+# names a Zebra identifier can come out as
+def isVBuiltinGlobal(n: str): bool
+    return n == "total_m" or n == "v_memory_panic" or n == "as_cast_type_indexes" or n == "g_main_argc" or n == "g_main_argv" or n == "g_live_reload_info" or n == "gc_boehm_default_abort_func" or n == "g_autostr_type_stack" or n == "g_autostr_type_stack_len" or n == "g_autostr_addr_state"
 
 def isIdentExpr(e: Expr): bool
     branch e
