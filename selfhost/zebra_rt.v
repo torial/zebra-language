@@ -4149,6 +4149,15 @@ pub fn zchar_escaped_byte(zr_c rune) ?i64 {
 	return none
 }
 
+// `"ab" * n`: the string n times over (the Zig route's _str_repeat). A negative count is a
+// trap there (an @intCast to usize), so it is one here: V's own repeat() answers '' for it.
+pub fn zstr_repeat(zr_s string, zr_n i64) string {
+	if zr_n < 0 {
+		zbr_panic('a string repeated a negative number of times: ${zr_n}')
+	}
+	return zr_s.repeat(int(zr_n))
+}
+
 // `s.codePointCount()`: the number of items chars() yields.
 pub fn zstr_cp_count(zr_s string) i64 {
 	mut zr_count := i64(0)

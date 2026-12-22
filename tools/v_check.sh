@@ -50,6 +50,7 @@
 # pins: on the V route `for k, v in m.entries()` walks the map (the map entries row: test/v_map_entries_test.zbr)
 # pins: on the V route `for i, x in list`, `for x in set`, and `.len` through a static call or of a set literal build and answer as the Zig route does (the loops and lengths row: test/v_loops_len_test.zbr)
 # pins: GH-133 on the V route `x **= e` is the power on a local, a field and an element, and a loop variable, an `as` binding or a local named like a global builds (the shadow and power row: test/v_shadow_pow_test.zbr)
+# pins: on the V route string repetition, a covered branch over a module-qualified union, a sibling method named like a class, a bare function name and Math of an int build and answer as the Zig route does (the small forms row: test/v_small_forms_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -180,6 +181,11 @@ echo "── names a local may not share with a global; x **= e (GH-133; 2026-12
 # variable"; `x **= e` on a local or a field assigned the exponent (GH-133: 2 **= 10 was 10)
 # and on a list's element was V's f64 power, which did not build.
 compare v_shadow_pow_test "$WT" test/v_shadow_pow_test.zbr "$OUT/control_v_shadow_pow_test.txt" "$WT/test/v_shadow_pow_test_prog.v"
+echo "── five small forms V did not build (2026-12-22) ──"
+# v_small_forms: `"ab" * 3`, a branch over a module-qualified union whose arms cover it, a
+# method named like a class called bare from a sibling (BUG-287's rule), a function named and
+# not called, Math.sqrt / exp / log of an int: each was a V build error under "nothing refused".
+compare v_small_forms_test "$WT" test/v_small_forms_test.zbr "$OUT/control_v_small_forms_test.txt" "$WT/test/v_small_forms_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

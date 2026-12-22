@@ -5354,6 +5354,10 @@ class VGen
             else
                 return ""
 
+    # an argument that is an int: a literal, or a value of an integer type
+    def isIntArg(e: Expr): bool
+        return isIntLit(e) or vIntKind(.vTypeOf(e)) != 0
+
     def isMethodName(name: str): bool
         for n in .current_methods
             if n == name
@@ -6210,6 +6214,13 @@ class VGen
                 if zl.text == "_zbr_sweep()"
                     .line("zsweep()")
                     return
+            on Expr.ident as bid
+                if not .isLocalName(bid.name) and .isFnName(.freeFnName(bid.name))
+                    # `greet` alone: a function named and not called. Nothing runs, as on the
+                    # Zig route (the front end warns); V refuses the bare name ("evaluated
+                    # but not used").
+                    .line("// (" + bid.name + " alone: a function named and not called; nothing runs)")
+                    return
             on Expr.call as c
                 branch c.callee
                     on Expr.member as m
@@ -6502,19 +6513,20 @@ class VGen
             for v in arm.values
                 branch v
                     on Expr.member as m
-                        branch m.object
-                            on Expr.ident as id
-                                if .isUnionName(id.name) or .isEnumName(id.name)
-                                    subject = id.name
-                                    var key = m.member
-                                    var had: bool = false
-                                    for sn in seen
-                                        if sn == key
-                                            had = true
-                                    if not had
-                                        seen.add(key)
-                            else
-                                pass
+                        # the arm's owner as armValueStr reads it: `Color.red`, and
+                        # `lib.Color.red` (counted by the bare name only, a branch over an
+                        # enum of an exposed module kept its else and V refused it:
+                        # "match expression is exhaustive, `else` is unnecessary")
+                        var aown: str = .staticOwner(m.object)
+                        if aown != "" and (.isUnionName(aown) or .isEnumName(aown))
+                            subject = aown
+                            var key = m.member
+                            var had: bool = false
+                            for sn in seen
+                                if sn == key
+                                    had = true
+                            if not had
+                                seen.add(key)
                     else
                         pass
         if subject == ""
@@ -8845,7 +8857,11 @@ class VGen
         .seqCall()
         if .in_default and not .isLocalName(name) and strIn(.default_params, name)
             .saw_param = name   # (`def f(h: F, n: int = h(1))`: the module's `h` was called, or V's "unknown function")
-        if .isClassName(name) or .isStructName(name)
+        # BUG-287: a method of the enclosing class named like a class is the nearer binding
+        # (the Zig route's rule); it was written as the constructor, and `Widget() + 100`
+        # was V's "cannot use `&Widget` as type `i64`"
+        var sibling: bool = .in_method and .isMethodName(name) and not .isLocalName(name)
+        if not sibling and (.isClassName(name) or .isStructName(name))
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
             return "new_zstring_builder()"
@@ -8976,15 +8992,18 @@ class VGen
                 if vIntKind(abs_t) == 2
                     return "(" + .argsStr(args) + ")"   # GH-79: an unsigned value (a byte among them) is its own absolute value
             if name == "sqrt" or name == "abs" or name == "floor" or name == "ceil" or name == "sin" or name == "cos" or name == "tan" or name == "pow" or name == "min" or name == "max" or name == "atan2"
-                if name == "sqrt" and args.count() == 1 and vIntKind(.vTypeOf(args.at(0).value)) != 0
+                if name == "sqrt" and args.count() == 1 and .isIntArg(args.at(0).value)
                     # Math.sqrt of an int: V's math.sqrt is f64's and refuses an i64 argument
-                    # (it has no conversion). The root of the int as a float. (The Zig route
-                    # does not build this call either -- std.math.sqrt of a signed int -- but
-                    # only when the def is reached; V builds every def.)
+                    # (it has no conversion). The root of the int as a float, as QUICKSTART's
+                    # Math table says. (The Zig route does not build this call -- GH-135 --
+                    # but only when the def is reached; V builds every def.)
                     return "math.sqrt(f64(" + .argsStr(args) + "))"
                 return "math." + name + "(" + .argsStr(args) + ")"
             if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)
-            if name == "exp" or name == "log": return "math." + name + "(" + .argsStr(args) + ")"
+            if name == "exp" or name == "log"
+                if args.count() == 1 and .isIntArg(args.at(0).value)
+                    return "math." + name + "(f64(" + .argsStr(args) + "))"   # (GH-135, as sqrt)
+                return "math." + name + "(" + .argsStr(args) + ")"
             if name == "clamp"
                 # Math.clamp of three ints is an int, as Math.min / max of two are. zmath_clamp
                 # is f64's: an int variable does not go into its parameters (`cannot use i64 as
@@ -9609,6 +9628,10 @@ class VGen
         else
             r = .pairStr(b.left, b.right)
             l = .pair_l
+        if b.op == BinaryOp.mul and (isStringLit(b.left) or .vTypeOf(b.left) == "string")
+            # `"ab" * 3`: the string three times over. V has no `*` on a string ("mismatched
+            # types `string` and `int literal`" under "nothing refused").
+            return .rtFree("zstr_repeat(" + l + ", " + r + ")", b.span)
         if b.op == BinaryOp.pow
             .needs_math = true
             # `**` of two ints is an int (the Zig route's std.math.pow(i64, ...)): V's

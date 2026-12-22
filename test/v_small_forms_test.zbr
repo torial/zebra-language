@@ -1,0 +1,57 @@
+# Five small forms the V route did not build, each under "nothing refused":
+# `"ab" * 3` (V has no `*` on a string), a branch over a module-qualified union whose arms
+# cover it (its else was kept, and V refuses an else it cannot reach), a method named like
+# a class called bare from a sibling (it was written as the constructor: BUG-287's rule on
+# the Zig route), a function named and not called, and Math's float functions of an int.
+
+use expose_lib exposing Color
+
+class Widget
+    var n: int = 42
+
+    def get(): int
+        return .n
+
+class User
+    var base: int = 3
+
+    def Widget(): int
+        return .base + 10
+
+    def callsIt(): int
+        return Widget() + 100
+
+class Plain
+    def build(): int
+        return Widget().get()
+
+def nameOf(c: Color): str
+    branch c
+        on expose_lib.Color.red
+            return "red"
+        on expose_lib.Color.green
+            return "green"
+        on expose_lib.Color.blue
+            return "blue"
+
+def greet()
+    print("never printed")
+
+# never called: the Zig route does not build these (GH-135), and builds a def only when
+# something reaches it; V builds every def
+def unreachedFloats(n: int): float
+    var a: float = Math.sqrt(n)
+    var b: float = Math.exp(n)
+    var c: float = Math.log(n)
+    return a + b + c
+
+def main()
+    var bar = "=" * 5
+    var word = "ab"
+    var n = 3
+    print("repeat: ${bar} ${word * n} ${"-" * 2}|${word * 0}|")
+    print("module-qualified arms: ${nameOf(Color.green())} ${nameOf(Color.blue())}")
+    print("sibling method named like a class: ${User().callsIt()}")
+    print("the constructor where no sibling has the name: ${Plain().build()}")
+    greet
+    print("a bare function name ran nothing")

@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Five small forms the V route did not build**, each a V error under "nothing refused".
+  `"ab" * 3` is the string three times over (the runtime's `zstr_repeat`; a negative count
+  traps, as the Zig route's does, where V's own `repeat` answers `''`). A branch whose arms
+  are written `lib.Color.red` is counted against the union like `Color.red`, so an arm set
+  that covers it no longer keeps an else V refuses. A bare call to a method of the
+  enclosing class named like a class is the method (BUG-287's rule on the Zig route); it
+  was written as the constructor. A function named and not called (`greet` alone) runs
+  nothing, as on the Zig route. `Math.sqrt`, `Math.exp` and `Math.log` of an int take it as
+  a float (GH-135 is the same on the Zig route). `test/v_small_forms_test.zbr` prints the
+  same 5 lines on both routes; `bug253_frontend_diagnostics_test`, `expressiveness_test`,
+  `forgot_parens_test`, `exposing_test` and `bug287_sibling_method_shadow_test`, which V
+  did not build, are identical on both routes.
 - **GH-133: `x **= e` on the V route.** On a local or a field it assigned the EXPONENT
   (`pw = 10` for `pw **= 10`; 1024 on the Zig route), under "nothing refused": the
   assignment-operator table had no entry for it and answered `=`. On a list's element it
