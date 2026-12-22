@@ -4682,6 +4682,8 @@ struct Generator
     var throws_methods       : StrSet   # "ClassName.methodName" entries for throws methods
     var module_decls         : List(Decl)   # module-level decls for named/default param lookup
     var in_ensure_emit       : bool     # true while generating the ensure defer block
+    var contract_scope       : bool     # #116: emitting a require / ensure clause or an `old` snapshot
+    var ret_capture          : bool     # #116: genReturnValue writes into `_result` (an ensure reads it)
     var strip_contracts      : bool     # true when --turbo: suppress require/ensure/invariant emit
     var ensure_armed_active  : bool     # true while emitting a fn body whose ensure emits _ensure_armed
     var ensure_uses_result   : bool     # true while emitting a fn body whose ensure references `result`
@@ -4822,6 +4824,8 @@ struct Generator
         .throws_methods        = StrSet()
         .module_decls          = module_decls
         .in_ensure_emit        = false
+        .contract_scope        = false
+        .ret_capture           = false
         .strip_contracts       = false
         .ensure_armed_active   = false
         .ensure_uses_result    = false
@@ -5237,6 +5241,8 @@ struct Generator
         w.emit(")")
 
     def fnBoxedHas(name: str): bool
+        if contract_scope   # #116: a boxed body local is not what a clause names
+            return false
         if fn_boxed as fb
             return fb.contains_(name)
         return false
@@ -8598,7 +8604,8 @@ struct Generator
                         # BUG-418: a bare `HashMap()` / `List()` default takes the field's
                         # declared type (genFieldPrefill passes it as the hint).
                         bg.genFieldPrefill("_self.", fld)     # BUG-501 1c
-            bg.genStmts(istmts)
+            # #116: armed, so a bare `return` in the body arms the ensure as falling off does
+            bg.withEnsureCtx(ec_i1.armed, false).genStmts(istmts)
             if ec_i1.armed and not endsInReturn(istmts)
                 ig.writeIndent()
                 ig.w.emit("_ensure_armed = true;\n")
@@ -12304,6 +12311,9 @@ struct Generator
             if owner_invariants.len > 0 and not strip_contracts
                 writeIndent()
                 w.emit("_self._check_invariant();\n")
+            if ensure_armed_active   # #116: as falling off the end does
+                writeIndent()
+                w.emit("_ensure_armed = true;\n")
             writeIndent()
             w.emit("return _self;\n")
             return
@@ -12311,19 +12321,40 @@ struct Generator
             armJsonWant(r.value!, typeFromRef(method_return_type!))
         # Contract `result` capture: when the current function has an ensure
         # referencing `result`, capture the value and arm the flag before returning.
+        # #116: through the same lowerings as a plain return (an interface coercion, a
+        # split collect, a typed list literal...), written into `_result` rather than
+        # returned. It used to take its own path and skip them: `return Sq()` from a
+        # `def f(): Shape` with an ensure on `result` reached zig as a `*Sq`.
         if ensure_armed_active and ensure_uses_result and r.value != nil
+            var cg = this except
+                ret_capture = true
             writeIndent()
-            w.emit("{ _result = ")
-            if method_return_type != nil
-                genCallWithTypeHint(r.value!, method_return_type!)
-            else
-                genExpr(r.value!)
-            w.emit("; _ensure_armed = true; return _result; }\n")
+            w.emit("{\n")
+            cg.indented().genReturnValue(r)
+            writeIndent()
+            w.emit("}\n")
             return
         # Plain ensure-armed path (no result capture): arm before existing return logic.
         if ensure_armed_active
             writeIndent()
             w.emit("_ensure_armed = true;\n")
+        genReturnValue(r)
+
+    # The statement start of a return: `return ` -- or, under ret_capture, `_result = `.
+    def retLead(): str
+        if ret_capture
+            return "_result = "
+        return "return "
+
+    # After a return's `;`: under ret_capture the value is in `_result`, so arm and return it.
+    def retEnd()
+        if ret_capture
+            writeIndent()
+            w.emit("_ensure_armed = true;\n")
+            writeIndent()
+            w.emit("return _result;\n")
+
+    def genReturnValue(r: StmtReturn)
         # BUG-388: `return Circle(2.0)` from a `def f(): Shape` -- a plain interface
         # return type takes the fat pointer for a concrete value (the `^Shape` case
         # below heap-allocates; a plain one is a value).
@@ -12332,9 +12363,10 @@ struct Generator
         if r.value != nil and method_return_type != nil
             if ifaceCoerces(r.value!, method_return_type!)
                 writeIndent()
-                w.emit("return ")
+                w.emit(retLead())
                 genInterfaceArgCoercion(r.value!, method_return_type!)
                 w.emit(";\n")
+                .retEnd()
                 return
         # BUG-350: `return s.split(sep)` from a `List(str)` function emitted the raw
         # SplitIterator ("expected 'array_list...', found 'mem.SplitIterator'"); only
@@ -12343,18 +12375,20 @@ struct Generator
             if (method_return_type!) is TypeRef.generic as rgt350
                 if rgt350.name == "List" and isSplitIter(r.value!) and not isNamedRecvCall(r.value!)
                     writeIndent()
-                    w.emit("return ")
+                    w.emit(retLead())
                     genSplitCollect(r.value!, method_return_type!)
                     w.emit(";\n")
+                    .retEnd()
                     return
         # BUG-809: `return [a, B()]` from a `List(Namer)` function -- the declared return
         # type types the literal, as a parameter's does (BUG-632).
         if r.value != nil and method_return_type != nil
             if listLitTakesHint(r.value!, method_return_type!)
                 writeIndent()
-                w.emit("return ")
+                w.emit(retLead())
                 emitListLitForParam(r.value!, method_return_type!)
                 w.emit(";\n")
+                .retEnd()
                 return
         # BUG-079: auto-hoist method chain on struct temporary in return position.
         # Only applies to named class types — string/list/hashmap stdlib chains must
@@ -12374,9 +12408,10 @@ struct Generator
                 if should_hoist
                     var mc_recv = hoistCallChain(chain.recv)
                     writeIndent()
-                    w.emit("return ${mc_recv}.${chain.method}(")
+                    w.emit(retLead() + "${mc_recv}.${chain.method}(")
                     genArgListForMethod(chain.recv, chain.method, chain.args)
                     w.emit(");\n")
+                    .retEnd()
                     return
         # Interface pointer coercion: `return ClassCtor()` when ret type is `^IFace`
         if r.value != nil
@@ -12396,7 +12431,8 @@ struct Generator
                                     genFatPtr(rv, rvid.name, rtn_ir)
                                     w.emit(";\n")
                                     writeIndent()
-                                    w.emit("return _iface_" + ruid.toString() + ";\n")
+                                    w.emit(retLead() + "_iface_" + ruid.toString() + ";\n")
+                                    .retEnd()
                                     return
         # Closure factory: `return <capture lambda>` constructs the hoisted named
         # type `_ZbrClosure_<fn>{ .field = init, ... }` (its struct def was emitted
@@ -12406,15 +12442,16 @@ struct Generator
                 on Expr.lambda as retlam
                     if retlam.captures.len > 0
                         writeIndent()
-                        w.emit("return ")
+                        w.emit(retLead())
                         genLambdaEx(retlam, false, true, current_closure_ret)
                         w.emit(";\n")
+                        .retEnd()
                         return
                 else
                     pass
         writeIndent()
         if r.value != nil
-            w.emit("return ")
+            w.emit(retLead())
             if method_return_type != nil and returnWidensToFloat(r.value!, method_return_type!)
                 # BUG-471: an int expression returned from a `float` function widens, as
                 # a float argument does (BUG-445's rule) and, since BUG-785, a
@@ -12425,6 +12462,7 @@ struct Generator
             else
                 genExpr(r.value!)
             w.emit(";\n")
+            .retEnd()
         else
             w.emit("return;\n")
 
@@ -15307,10 +15345,12 @@ struct Generator
     def genRequireChecks(req_list: List(Expr), context: str)
         if strip_contracts
             return
+        var rq = this except
+            contract_scope = true
         for req_expr in req_list
             writeIndent()
             w.emit("if (!(")
-            genExpr(req_expr)
+            rq.genExpr(req_expr)
             w.emit(")) std.debug.panic(\"require failed" + failAt(req_expr) + " in '")
             w.emit(context)
             w.emit("'\\n\", .{});\n")
@@ -15517,14 +15557,19 @@ struct Generator
             print("selfhost codegen: ensure in '${context}' references 'result' but function has no return type")
             uses_result = false
         # Single pass: emit const _old_N snapshots for every old() in each ensure expr
+        var og = this except
+            contract_scope = true
         for ens in ensure_list
-            collectAndEmitOldSnapshots(ens)
+            og.collectAndEmitOldSnapshots(ens)
         # Capture variable for `result` references.
         if uses_result
             writeIndent()
             w.emit("var _result: ")
             genType(return_type!)
             w.emit(" = undefined;\n")
+            # #116: a body that only raises never assigns it (zig: "never mutated").
+            writeIndent()
+            w.emit("_ = &_result;\n")
         # Success-armed flag.
         writeIndent()
         w.emit("var _ensure_armed: bool = false;\n")
@@ -15533,6 +15578,7 @@ struct Generator
         w.emit("defer {\n")
         var ig = indented()
         ig.in_ensure_emit = true
+        ig.contract_scope = true
         for ens_expr in ensure_list
             ig.writeIndent()
             ig.w.emit("if (_ensure_armed and !(")
@@ -17471,6 +17517,10 @@ struct Generator
                 return true
         if decl_pending.contains_(name)   # BUG-834: declared later in this block, not yet
             return false
+        # #116: a contract clause is written above the body, so a body local of the same
+        # name (bound in infer_ctx for the whole function) is not what it reads.
+        if contract_scope
+            return false
         if .infer_ctx as ic
             if ic.hasLocal(name)
                 return true
@@ -17518,7 +17568,7 @@ struct Generator
         # the local was left unused -- zig refused with `unused local variable`. The
         # assignment/HashMap/List call sites already checked hasLocal first; the bare
         # ident read (BUG-281 F) did not.
-        if .infer_ctx != nil
+        if .infer_ctx != nil and not contract_scope   # #116: a clause reads the field
             if (.infer_ctx!).hasLocal(name)
                 return false
         for d in owner_members

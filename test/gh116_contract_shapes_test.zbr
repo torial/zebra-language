@@ -1,0 +1,62 @@
+# #116: three contract programs that passed `-c` and failed inside zig on the Zig route.
+# Each prints a value only a working contract path reaches; the last line is the marker.
+
+# (2) a def with `ensure` on `result` that returns a class instance as an interface
+interface Shape
+    def area(): int
+
+class Sq implements Shape
+    var side: int = 2
+    def area(): int
+        return .side * .side
+
+def mkShape(): Shape
+    ensure
+        result.area() == 4
+    return Sq()
+
+# (3) a `throws` def with `ensure` whose body only raises (no return assigns `_result`)
+var g: int = 0
+
+def nope(n: int): int throws
+    ensure
+        result > old g
+    raise "never"
+
+# (4) a body local that shadows the global the `ensure` reads ...
+var tally: int = 7
+
+def bump(by: int): int
+    ensure
+        tally == old tally
+        result == 50 + by
+    var tally = 50
+    tally = tally + by
+    return tally
+
+# ... and one that shadows the field a method's `ensure` reads
+class Counter
+    var n: int = 1
+
+    def add(by: int): int
+        require
+            n >= 1
+        ensure
+            n == old n + by
+        var n = 100
+        .n = .n + by
+        return n + .n
+
+def main()
+    var a = mkShape().area()
+    var b = nope(3) catch -1
+    var d = bump(2)
+    var c = Counter()
+    var e = c.add(5)
+    print(a)                         # 4
+    print(b)                         # -1
+    print(d)                         # 52
+    print(tally)                     # 7
+    print(e)                         # 106
+    assert a == 4 and b == -1 and d == 52 and tally == 7 and e == 106
+    print("gh116_contract_shapes: OK")

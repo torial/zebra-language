@@ -1726,6 +1726,8 @@ smoke_run_fail test/gh110_ensure_void_trap_test.zbr "ensure failed at test/gh110
 smoke_run_fail test/gh110_init_trap_test.zbr "invariant failed at test/gh110_init_trap_test.zbr:6: in 'Span2'"
 smoke_run_fail test/gh110_catch_trap_test.zbr "ensure failed at test/gh110_catch_trap_test.zbr:8: in 'guarded'"
 smoke_run test/gh110_iface_clause_refused.zbr "4.0"
+smoke_run test/gh116_contract_shapes_test.zbr "gh116_contract_shapes: OK"
+smoke_run_fail test/gh116_init_return_ensure_trap_test.zbr "ensure failed at test/gh116_init_return_ensure_trap_test.zbr:9: in 'init'"
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 # `struct S implements I`: the three programs v-check's struct-implements row compares the V
 # route against (the probe's V-reachable subset, the attacker, the types attacker).

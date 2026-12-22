@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-116: four contract faults on the Zig route are fixed.** A `require` or `ensure`
+  clause, and an `old` snapshot, now read the parameter or field they name even when the body
+  declares a local of the same name later (the clause sits above the body, and used to read
+  that local: an undeclared name in zig, or the wrong value). A `return` from a function whose
+  `ensure` reads `result` now goes through the same lowerings as any other return, so
+  `return Sq()` from a `def f(): Shape` is coerced to the interface rather than reaching zig as
+  the class. A function whose body only raises no longer fails in zig with "local variable is
+  never mutated" on `_result`. And an early bare `return` in `cue init` now checks the init's
+  `ensure` clauses, as falling off the end does: before, it skipped them.
 - **GH-122: a `.c` file on `--module-path` is found by `use`.** It is compiled and linked as
   one beside the source is, and the editor's view (`zebra diagnostics`, `zebra lsp`) accepts
   it too. Before, it was never looked for, while the refusal said `.c` had been searched on

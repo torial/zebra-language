@@ -1,0 +1,18 @@
+# #116 (1): an early bare `return` in `cue init` skipped the `ensure` clauses; falling off
+# the end checked them. Gauge(-1) takes the early return with .n still 0, so the clause
+# must fail here, naming the line it is on.
+class Gauge
+    var n: int = 0
+
+    cue init(k: int)
+        ensure
+            .n > 0
+        if k < 0
+            return
+        .n = k
+
+def main()
+    var ok = Gauge(3)
+    print(ok.n)
+    var g = Gauge(-1)
+    print("SURVIVED: ${g.n}")
