@@ -42,9 +42,9 @@ confirmed via `tools/bootstrap_check.sh`.
   `[mut zc1_count]`, read and written as `zc1_count.v`): BUG-841's machinery. A capture's
   numeric initial value is cast to its declared type. Why not V's own `[mut count]`: an
   assigned `capture var k = k` needs a second variable beside the def's `k`; and since late
-  October 2026 (0.5.2 right; c4dee97, 0.5.3 and master 13dc6af wrong) V loses `x = <integer
-  operator with a literal operand>` on such a capture (`x + 1`, `x * 2`, `x ^ 5`,
-  `-x`; kept: `x += 1`, a call, a float, a string). Most of what this emitter writes is
+  October 2026 (0.5.2 right; c4dee97, 0.5.3 and master 13dc6af wrong) V loses `x = x + n`
+  on such a capture, for + - * / ^ with any operand but x itself, and `-x` (kept: `x += 1`,
+  `x << 1`, `x + x`, a call, a float, a string). Most of what this emitter writes is
   kept (checked + - * are calls); `tog = tog ^ 1` is not, and the fixture has that line.
   `test/v_capture_state_test.zbr` prints the same 19 lines on
   both routes (the `v_capture_state_test` row of `tools/v_check.sh`); `mutating_capture_test`,

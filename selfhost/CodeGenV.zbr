@@ -7770,11 +7770,12 @@ class VGen
     # assigns needs a second variable beside the enclosing def's `k`, which may be a
     # parameter V holds immutable; (2) V loses some assignments to a `[mut x]` capture
     # since late October 2026 (0.5.2 right; c4dee97, 0.5.3 and master 13dc6af wrong):
-    # `x = <its own integer operator with a literal operand, or a unary minus or
-    # complement>` is written to a temporary (`i64 __addr_0 = *x + 1; x = &__addr_0;`) and
-    # every call reads the first value again. Measured lost: `x + 1`, `x - 1`, `x * 2`,
-    # `x / 2`, `x ^ 5`, `-x`, `~x`; kept: `x += 1`, `x++`, `x << 1`, `x + x`, a call, a
-    # float, a bool, a string, a struct. This emitter writes checked + - * / and a negation
+    # `x = x <+ - * / ^> <anything but x itself>`, or a unary minus or complement of x, is
+    # written to a temporary (`i64 __addr_0 = *x + 1; x = &__addr_0;`) and every call reads
+    # the first value again. Measured lost: `x + 1`, `1 + x`, `x + n` (n a local, a
+    # parameter or another capture), `x - 1`, `x * 2`, `x / 2`, `x ^ 5`, `-x`, `~x`; kept:
+    # `x += 1`, `x++`, `x << 1`, `x >> 1`, `x + x`, `x = n + 1`, a call, a float, a bool, a
+    # string, a struct (vlang/v, reported 2026-12-22). This emitter writes checked + - * / and a negation
     # as calls, which V keeps, and `^` as V's own operator: under a plain `[mut tog]` the
     # fixture's `tog = tog ^ 1` reads 1 1 1 (measured; every other line of it came out
     # right). A cell is written through a field, which none of that touches.

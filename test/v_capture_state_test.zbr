@@ -3,9 +3,9 @@
 #
 # What it pins: the V route captured such a value `[count]` (V: "the closure copy of `count`
 # is immutable", five corpus programs under "nothing refused"). The capture is a cell of
-# the closure's own. V's own `[mut count]` is not used: since late October 2026 it loses an
-# assignment whose right side is one of V's integer operators with a literal operand
-# (0.5.2 was right). Checked + - * are calls on this route and are kept either way; the
+# the closure's own. V's own `[mut count]` is not used: since late October 2026 it loses
+# `x = x + n` on such a capture, for + - * / ^ with any operand but x itself (0.5.2 was
+# right). Checked + - * are calls on this route and are kept either way; the
 # "xor with a literal" line below is the one a plain `[mut tog]` gets wrong (1 1 1).
 #
 # Each line below is a way that goes wrong: the same closure called three times in one

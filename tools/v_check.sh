@@ -155,8 +155,8 @@ compare v_this_alias_test "$WT" test/v_this_alias_test.zbr "$OUT/control_v_this_
 echo "── a capture the lambda assigns keeps its value between calls (GH-131; 2026-12-22) ──"
 # v_capture_state: `capture var count: int = 0` / `count += 1` was captured `[count]`, which V
 # refuses (five corpus programs). The capture is a cell under a V name of its own. V's own
-# `[mut count]` builds, and since V 0.5.3 loses an assignment whose right side is one of its
-# integer operators with a literal operand: an emitter gone back to it prints `xor with a
+# `[mut count]` builds, and since V 0.5.3 loses `x = x ^ 1` and its like (an integer + - * /
+# ^ of the capture and anything else): an emitter gone back to it prints `xor with a
 # literal: 1 1 1` (measured by undoing the cells in the emitted file by hand, 2026-12-22;
 # every other line of the fixture came out right that way, since checked + - * are calls).
 compare v_capture_state_test "$WT" test/v_capture_state_test.zbr "$OUT/control_v_capture_state_test.txt" "$WT/test/v_capture_state_test_prog.v"
