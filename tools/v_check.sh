@@ -11,6 +11,7 @@
 # pins: GH-75 on the V route six runtime traps say the Zig route's words: a str slice and substring out of range, charAt and `s[i]` out of range (charAt refused there until now, `s[i]` V's own text), a float's toInt() out of range and of a NaN, Math.abs of int min (which answered int min and carried on) and appendChar of a value that is no byte (which kept the low eight bits and carried on) (the gh75 row: the eight test/gh75_* fixtures on both routes; the float32 row's nine conversions)
 # pins: GH-75 a def named like a C library function (`def trunc`, `sin`, `bind`) builds on the V route: V writes a main-module function into its C under its bare name, and the emitter moves such a name aside (the clib names row: test/v_clib_names_test.zbr, 61 defs)
 # pins: GH-130 on the V route `raise "msg", details` carries the details apart (the catch capture is the message alone, `e.details` the rest), a def that raises or propagates without `throws` returns a result, and a main that can fail builds (the raise details row: test/v_raise_details_test.zbr)
+# pins: GH-131 on the V route a capture the lambda assigns is the closure's own state between calls: a cell, not V's `[mut x]`, which loses `x = x ^ 1` since V 0.5.3 (the capture state row: test/v_capture_state_test.zbr)
 # pins: BUG-832 on the V route a class's own method named like a List method (`at`, `last`) has the class's return type: its result prints as the Zig route prints it, not as V's `&...` (the own methods row: test/v_own_method_names_test.zbr)
 # pins: BUG-810 `==` / `!=` on interface values on the V route is the Zig route's rule (BUG-788): the same concrete type, then that type's own rule; two different concrete types unequal; contains() over a List of them, an interface against a class value and an optional interface follow it (the eq_rule row: eq_iface held on both routes, test/bug788_iface_eq_test.zbr compared)
 # pins: BUG-829 on the V route a name reached through a module (`lib.solve(n)`, `lib.level`) is the module's own, whatever the root, the enclosing class or a local declares under that name (the module names row: test/v_module_names_test.zbr, and the emitted text names v_module_names_lib_twice)
@@ -144,6 +145,14 @@ echo "── raise with details, an unmarked def that raises, a main that can fa
 # with a raise or a `?` in its body and no `throws` returns a result (the Zig route's
 # methodEmitsErrorUnion), and `def main() throws` is a body function V's main calls.
 compare v_raise_details_test "$WT" test/v_raise_details_test.zbr "$OUT/control_v_raise_details_test.txt" "$WT/test/v_raise_details_test_prog.v"
+echo "── a capture the lambda assigns keeps its value between calls (GH-131; 2026-12-22) ──"
+# v_capture_state: `capture var count: int = 0` / `count += 1` was captured `[count]`, which V
+# refuses (five corpus programs). The capture is a cell under a V name of its own. V's own
+# `[mut count]` builds, and since V 0.5.3 loses an assignment whose right side is one of its
+# integer operators with a literal operand: an emitter gone back to it prints `xor with a
+# literal: 1 1 1` (measured by undoing the cells in the emitted file by hand, 2026-12-22;
+# every other line of the fixture came out right that way, since checked + - * are calls).
+compare v_capture_state_test "$WT" test/v_capture_state_test.zbr "$OUT/control_v_capture_state_test.txt" "$WT/test/v_capture_state_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

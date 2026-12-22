@@ -7754,8 +7754,42 @@ class VGen
 
     # a lambda as V's anonymous function, its captures listed (V captures by
     # value unless `mut`; a captured container or class is a reference anyway)
+    #
+    # A capture the lambda ASSIGNS (`capture var count: int = 0` / `count += 1`) is state of
+    # the closure's own, kept between its calls. Until 2026-12-22 it was captured `[count]`:
+    # V's "the closure copy of `count` is immutable" under "nothing refused" (five corpus
+    # programs). It is a cell under a V name of its own (`mut zc1_count := zcell(i64(0))`,
+    # made where the lambda is written: each closure its own), captured `[mut zc1_count]`
+    # -- a copy of the POINTER -- and read and written as `zc1_count.v` while the body is
+    # written, like a local a lambda shares (BUG-841).
+    #
+    # Why a cell and not V's own `[mut count]`: (1) `capture var k = k` that the body
+    # assigns needs a second variable beside the enclosing def's `k`, which may be a
+    # parameter V holds immutable; (2) V loses some assignments to a `[mut x]` capture
+    # since late October 2026 (0.5.2 right; c4dee97, 0.5.3 and master 13dc6af wrong):
+    # `x = <its own integer operator with a literal operand, or a unary minus or
+    # complement>` is written to a temporary (`i64 __addr_0 = *x + 1; x = &__addr_0;`) and
+    # every call reads the first value again. Measured lost: `x + 1`, `x - 1`, `x * 2`,
+    # `x / 2`, `x ^ 5`, `-x`, `~x`; kept: `x += 1`, `x++`, `x << 1`, `x + x`, a call, a
+    # float, a bool, a string, a struct. This emitter writes checked + - * / and a negation
+    # as calls, which V keeps, and `^` as V's own operator: under a plain `[mut tog]` the
+    # fixture's `tog = tog ^ 1` reads 1 1 1 (measured; every other line of it came out
+    # right). A cell is written through a field, which none of that touches.
     def lambdaStr(lam: ExprLambda): str
         var caps: str = ""
+        var lam_caps = StrSet()
+        var lam_writes = StrSet()
+        var lam_decls = StrSet()
+        var lam_rebound = StrSet()
+        branch lam.body_
+            on LambdaBody.stmts as lam_sts
+                boxInfoStmts(lam_sts, lam_caps, lam_writes, lam_decls, lam_rebound, nil)
+            else
+                pass
+        var own_cells = List(str)()   # this lambda's assigned captures: their Zebra names,
+        var own_names = List(str)()   # their V names,
+        var own_types = List(str)()   # their V types ("" when undeclared),
+        var own_prev = List(str)()    # and what each name was renamed to before ("" = nothing)
         for cv in lam.captures
             # `capture var rc: T = this`: V captures a variable of the enclosing
             # scope, so the capture is declared there first (a line before the
@@ -7772,6 +7806,24 @@ class VGen
                     caps = caps + ", "
                 caps = caps + "mut self"
                 continue
+            if lam_rebound.contains_(cv.name) and not lam_decls.contains_(cv.name) and not cv.mods.is_implicit_capture and not .isCell(cv.name) and not .isRefType(cv.type_)
+                if cv.init_expr as oie
+                    var oinit: str = .exprStr(oie)   # (the capture's own name here is still the enclosing def's)
+                    var ovt: str = .vType(cv.type_)
+                    if ovt == "i64" or vIntKind(ovt) != 0 or vIsFloat(ovt)
+                        oinit = ovt + "(" + oinit + ")"   # `capture var n: int = 0`: V's `0` alone is its 32-bit int
+                    else if ovt == "" and isIntLit(oie)
+                        oinit = "i64(" + oinit + ")"
+                    .tmpN = .tmpN + 1
+                    var oname: str = "zc" + .tmpN.toString() + "_" + vSafe(cv.name)   # (the number first: `bits` is V's `bits_`, and `bits__c1` is refused as a module's prefix)
+                    .line("mut " + oname + " := zcell(" + oinit + ")")
+                    own_cells.add(cv.name)
+                    own_names.add(oname)
+                    own_types.add(ovt)
+                    if caps != ""
+                        caps = caps + ", "
+                    caps = caps + "mut " + oname
+                    continue
             var cname: str = vSafe(cv.name)   # the captured variable's V name
             if cv.init_expr as cie
                 var same: bool = false
@@ -7830,6 +7882,20 @@ class VGen
         .frozen = outer_frozen.copy()
         var outer_cells = .cells                 # BUG-841: a parameter of a cell's name is the parameter; a cell
         .cells = outer_cells.copy()              # declared in the body is the body's
+        var oi: int = 0
+        while oi < own_cells.count()
+            # this lambda's assigned captures, while its body is written: cells under their V names
+            var own: str = own_cells.at(oi)
+            .cells.add(own)
+            .local_names.add(own)
+            if .renames.get(own) as oprev
+                own_prev.add(oprev)
+            else
+                own_prev.add("")
+            .renames.set(own, own_names.at(oi))
+            if own_types.at(oi) != ""
+                .local_types.set(own, own_types.at(oi))
+            oi = oi + 1
         for p in lam.params
             .uncell(p.name)
             var fpn: str = vSafe(p.name)
@@ -7873,6 +7939,13 @@ class VGen
         .local_types = outer_types
         .frozen = outer_frozen
         .cells = outer_cells
+        oi = 0
+        while oi < own_cells.count()
+            if own_prev.at(oi) != ""
+                .renames.set(own_cells.at(oi), own_prev.at(oi))
+            else
+                .renames.remove(own_cells.at(oi))
+            oi = oi + 1
         return head + " {" + body + "}"
 
     # "text" -> 'text' with V's escapes: a $ or a ' inside is escaped

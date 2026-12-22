@@ -23,6 +23,21 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-131: a capture the lambda assigns, on the V route.** `capture var count: int = 0` with
+  `count += 1` in the body was captured `[count]`, which V refuses ("the closure copy of
+  `count` is immutable") under "nothing refused". Such a capture is now a cell of the
+  closure's own under a V name of its own (`mut zc1_count := zcell(i64(0))`, captured
+  `[mut zc1_count]`, read and written as `zc1_count.v`): BUG-841's machinery. A capture's
+  numeric initial value is cast to its declared type. Why not V's own `[mut count]`: an
+  assigned `capture var k = k` needs a second variable beside the def's `k`; and since late
+  October 2026 (0.5.2 right; c4dee97, 0.5.3 and master 13dc6af wrong) V loses `x = <integer
+  operator with a literal operand>` on such a capture (`x + 1`, `x * 2`, `x ^ 5`,
+  `-x`; kept: `x += 1`, a call, a float, a string). Most of what this emitter writes is
+  kept (checked + - * are calls); `tog = tog ^ 1` is not, and the fixture has that line.
+  `test/v_capture_state_test.zbr` prints the same 19 lines on
+  both routes (the `v_capture_state_test` row of `tools/v_check.sh`); `mutating_capture_test`,
+  `closure_factory_test`, `bug370_returning_sig_closure_test` and the two `bug371_*` slot
+  tests, which V did not build, are identical on both routes.
 - **GH-130: `raise` on the V route -- details apart, an unmarked raising def, a main that
   can fail.** Three faults, each emitted under "nothing refused". (1) `raise "msg", x` was
   written `error(msg + ': ' + x)`: it did not build for an `x` that is no str (five corpus

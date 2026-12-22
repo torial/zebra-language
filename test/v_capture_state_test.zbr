@@ -1,0 +1,158 @@
+# A capture the lambda ASSIGNS is the closure's own state, kept between its calls, on both
+# routes.
+#
+# What it pins: the V route captured such a value `[count]` (V: "the closure copy of `count`
+# is immutable", five corpus programs under "nothing refused"). The capture is a cell of
+# the closure's own. V's own `[mut count]` is not used: since late October 2026 it loses an
+# assignment whose right side is one of V's integer operators with a literal operand
+# (0.5.2 was right). Checked + - * are calls on this route and are kept either way; the
+# "xor with a literal" line below is the one a plain `[mut tog]` gets wrong (1 1 1).
+#
+# Each line below is a way that goes wrong: the same closure called three times in one
+# expression and in three statements; two closures from one factory; an int, a float, a
+# str and a bool; an assignment under an if and in a loop; two lambdas of one def whose
+# captures share a name, one read-only and one assigned; `capture var k = k` assigned, the
+# outer `k` unchanged; a closure handed to a def through a sig and called there.
+
+sig IntFn(): int
+sig StrFn(s: str): str
+sig Step(by: int): int
+
+def makeCounter(start: int): IntFn
+    return def(): int
+        capture
+            var count: int = start
+        count += 1
+        return count
+
+def callTwice(f: IntFn): int
+    var a: int = f()
+    var b: int = f()
+    return a * 100 + b
+
+def main()
+    var c = makeCounter(10)
+    var d = makeCounter(100)
+    print("one expression: ${c()} ${c()} ${c()}")
+    var x1: int = c()
+    var x2: int = c()
+    print("statements: ${x1} ${x2}")
+    print("independent: ${d()} ${d()} then ${c()}")
+    print("through a sig: ${callTwice(c)} then ${c()}")
+
+    var plain = def(): int
+        capture
+            var n: int = 0
+        n = n + 1
+        return n
+    print("plain assignment: ${plain()} ${plain()} ${plain()}")
+
+    var grow = def(): float
+        capture
+            var f: float = 0.5
+        f = f * 2.0
+        return f
+    print("float: ${grow()} ${grow()} ${grow()}")
+
+    var join = def(s: str): str
+        capture
+            var acc: str = ""
+        acc = acc + s
+        return acc
+    join("a")
+    join("b")
+    print("str: ${join("c")}")
+
+    var flip = def(): bool
+        capture
+            var lit: bool = false
+        lit = not lit
+        return lit
+    print("bool: ${flip()} ${flip()} ${flip()}")
+
+    var evens = def(v: int): int
+        capture
+            var seen: int = 0
+        if v % 2 == 0
+            seen = seen + 1
+        return seen
+    evens(1)
+    evens(2)
+    evens(3)
+    print("under an if: ${evens(4)}")
+
+    var total = def(upto: int): int
+        capture
+            var sum: int = 0
+        for i in 0..upto
+            sum += i
+        return sum
+    total(3)
+    print("in a loop: ${total(4)}")
+
+    var mask = def(v: int): int
+        capture
+            var bits: int = 0
+        bits = bits | v
+        return bits
+    mask(1)
+    mask(4)
+    print("bit or: ${mask(8)}")
+
+    var sign = def(): int
+        capture
+            var sg: int = 1
+        sg = -sg
+        return sg
+    print("negate: ${sign()} ${sign()} ${sign()}")
+
+    var shift = def(): int
+        capture
+            var sh: int = 1
+        sh = sh << 1
+        return sh
+    print("shift: ${shift()} ${shift()} ${shift()}")
+
+    # V 0.5.3 loses exactly this one under a plain `[mut tog]`: an integer operation with a
+    # literal operand that this emitter writes as V's own operator
+    var toggle = def(): int
+        capture
+            var tog: int = 0
+        tog = tog ^ 1
+        return tog
+    print("xor with a literal: ${toggle()} ${toggle()} ${toggle()}")
+
+    # two lambdas of one def, both capturing a `k`: the first reads it, the second assigns it
+    var readK = def(v: int): int
+        capture
+            var k: int = 10
+        return v + k
+    var bumpK = def(v: int): int
+        capture
+            var k: int = 100
+        k = k + 1
+        return v + k
+    print("same name: ${readK(1)} ${bumpK(1)} ${bumpK(1)} ${readK(1)}")
+
+    # a capture of a local under its own name, assigned: a copy of the closure's own
+    var k: int = 7
+    var own = def(): int
+        capture
+            var k: int = k
+        k = k + 1
+        return k
+    print("own copy: ${own()} ${own()} outer ${k}")
+    k = 50
+    print("after the outer changed: ${own()} outer ${k}")
+
+    # a second lambda capturing the same local after the first; the def's own `k` read and
+    # written between and after them (the capture's name is the lambda's only while its
+    # body is written)
+    var own2 = def(): int
+        capture
+            var k: int = k
+        k = k * 2
+        return k
+    print("second own copy: ${own2()} ${own2()} outer ${k}")
+    k = k + 1
+    print("outer after both: ${k} then ${own()} ${own2()}")
