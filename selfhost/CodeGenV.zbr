@@ -282,7 +282,8 @@ class GxWalk
     var owners: List(str)            # beside each use: the generic declaration it stands in, "" for none
     var unspelled: List(str)         # a use whose arguments could not be spelled: the head's name
     var owner: str
-    var loose: List(str)             # type parameters of the def being walked (a generic def's)
+    var loose: List(str)             # type parameters of the def being walked (a generic member def's)
+    var nest: int                    # how deep inside a type's members the walk stands (0: a module's own declarations)
     var open: List(str)              # uses that name one of those: nothing here can bind them
 
     cue init(gen: HashMap(str, bool))
@@ -293,6 +294,7 @@ class GxWalk
         .owner = ""
         .loose = List(str)()
         .open = List(str)()
+        .nest = 0
 
     def note(canon: str, head: str)
         if canon == ""
@@ -580,8 +582,21 @@ class GxWalk
                 .expr(y.value)
 
     def method(m: DeclMethod)
-        # a def with type parameters of its own: what it names by them cannot be resolved
-        # from here (generic defs are another group); said as unspelled, by the head
+        if m.type_params.count() > 0 and .nest == 0 and .gen.get(m.name) != nil
+            # a module's own generic def: a declaration with instances, as a generic class
+            # is. What its body names by its type parameters is an instance once per
+            # instance of the def (`wrap(T)` holding a `Stack(T)`).
+            var osaved: str = .owner
+            .owner = m.name
+            .params(m.params)
+            .typeOpt(m.return_type)
+            .stmtsOpt(m.stmts)
+            .exprs(m.require_)
+            .exprs(m.ensure_)
+            .owner = osaved
+            return
+        # a MEMBER def with type parameters of its own: what it names by them cannot be
+        # resolved from here; said as unspelled, by the head
         var saved: List(str) = .loose
         if m.type_params.count() > 0
             .loose = m.type_params
@@ -593,15 +608,18 @@ class GxWalk
         .loose = saved
 
     def members(ms: List(Decl))
+        .nest = .nest + 1
         for d in ms
             .decl(d)
+        .nest = .nest - 1
 
     def decl(d: Decl)
         branch d
             on Decl.use_
                 pass
             on Decl.namespace_ as ns
-                .members(ns.decls)
+                for nd in ns.decls
+                    .decl(nd)   # (a namespace's members are a module's own: no nesting)
             on Decl.class_ as c
                 var saved: str = .owner
                 if c.type_params.count() > 0
@@ -838,6 +856,7 @@ class GxLower
     var bare: List(str)              # a generic head named with no arguments
     var said: List(str)              # what the rewrite leaves as written, each a refusal's text
     var dropped: List(str)           # generic declarations with no instance: written nowhere
+    var nest: int                    # how deep inside a type's members the rewrite stands
 
     cue init(gen: HashMap(str, bool), mangled: HashMap(str, str), order: List(str))
         .gen = gen
@@ -848,6 +867,7 @@ class GxLower
         .bare = List(str)()
         .said = List(str)()
         .dropped = List(str)()
+        .nest = 0
 
     # what a type parameter's name stands for here; "" for a name that is not one
     def bound(name: str): str
@@ -867,7 +887,7 @@ class GxLower
     def noteBare(head: str)
         if not .bare.contains(head)
             .bare.add(head)
-            .said.add(head + ", which has type parameters, named with no type arguments (the V route writes one class per instance: write the arguments, as in " + head + "(int))")
+            .said.add(head + ", which has type parameters, named with no type arguments (the V route writes one declaration per instance: write the arguments, as in " + head + "(int))")
 
     # a name, `this`, or a member of one: a value that can be read once per instance asked
     def plainPlace(e: Expr): bool
@@ -1203,13 +1223,20 @@ class GxLower
             on Stmt.yield_ as y
                 return Stmt.yield_(StmtYield(y.span, .expr(y.value)))
 
+    # a generic def as one of its instances: the name the instance is written under, no
+    # type parameters left (the caller has set the binding)
+    def methodAs(m: DeclMethod, name: str): DeclMethod
+        return DeclMethod(m.span, m.mods, name, List(str)(), .params(m.params), .typeOpt(m.return_type), .stmtsOpt(m.stmts), m.is_test, m.throws_, .exprs(m.require_), .exprs(m.ensure_), m.tags, m.deprecated)
+
     def method(m: DeclMethod): DeclMethod
         return DeclMethod(m.span, m.mods, m.name, m.type_params, .params(m.params), .typeOpt(m.return_type), .stmtsOpt(m.stmts), m.is_test, m.throws_, .exprs(m.require_), .exprs(m.ensure_), m.tags, m.deprecated)
 
     def members(ms: List(Decl)): List(Decl)
         var out = List(Decl)()
+        .nest = .nest + 1
         for d in ms
             .decl(d, out)
+        .nest = .nest - 1
         return out
 
     def typeList(ts: List(TypeRef)): List(TypeRef)
@@ -1225,7 +1252,10 @@ class GxLower
             on Decl.use_
                 out.add(d)
             on Decl.namespace_ as ns
-                out.add(Decl.namespace_(DeclNamespace(ns.span, ns.name, .members(ns.decls))))
+                var nds = List(Decl)()
+                for nd in ns.decls
+                    .decl(nd, nds)
+                out.add(Decl.namespace_(DeclNamespace(ns.span, ns.name, nds)))
             on Decl.class_ as c
                 if c.type_params.count() == 0
                     out.add(Decl.class_(DeclClass(c.span, c.mods, c.name, c.type_params, .typeList(c.ifaces), .typeList(c.mixins), .members(c.members), .exprs(c.invariants), c.export_sym)))
@@ -1283,7 +1313,28 @@ class GxLower
             on Decl.enum_
                 out.add(d)   # (an enum's base is an integer type: no instance in it)
             on Decl.method as m
-                out.add(Decl.method(.method(m)))
+                if m.type_params.count() == 0 or .nest > 0 or .gen.get(m.name) == nil
+                    out.add(Decl.method(.method(m)))
+                    return
+                # a module's own generic def: one plain def per instance the program names
+                # (`identity(int)(42)` calls identity_int), none when it names none
+                var mmade: int = 0
+                var msaved_n: List(str) = .names
+                var msaved_b: List(str) = .binds
+                for minst in .order
+                    if gxHead(minst) != m.name
+                        continue
+                    var mia: List(str) = gxArgs(minst)
+                    if mia.count() != m.type_params.count()
+                        continue   # (said as a clash by gxResolve: the wrong number of arguments)
+                    .names = m.type_params
+                    .binds = mia
+                    out.add(Decl.method(.methodAs(m, .mangled.get(minst) orelse gxMangle(minst))))
+                    mmade = mmade + 1
+                .names = msaved_n
+                .binds = msaved_b
+                if mmade == 0
+                    .dropped.add("def " + m.name)
             on Decl.var_ as v
                 out.add(Decl.var_(.local(v)))
             on Decl.init as ini
@@ -3680,6 +3731,10 @@ class VGen
                         taken.set(sg.name, true)
                     on Decl.type_alias_ as ta
                         taken.set(ta.name, true)
+                    on Decl.method as gm
+                        if gm.type_params.count() > 0
+                            gen.set(gm.name, true)   # a module's own generic def: instances as a class has
+                            tparams.set(gm.name, gm.type_params)
                     else
                         pass
         var w = GxWalk(gen)

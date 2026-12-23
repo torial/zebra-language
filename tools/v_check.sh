@@ -68,6 +68,7 @@
 # pins: on the V route Path (dirname, basename, ext, stem, isAbsolute, absolute), File.size / isFile / writeLines, Hash.crc32 / xxHash64 and Base64 answer as the Zig route does (the path / hash / base64 row: test/v_path_hash_b64_test.zbr)
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
+# pins: on the V route a module's generic def is one plain def per instance the program names and a call `name(T)(args)` names the instance; one no call names is written nowhere (the generic defs row: test/v_generic_defs_test.zbr)
 # pins: on the V route an inline function type `def(P): R` is V's anonymous function type wherever a type stands, a call through a function value or a sig has its result's type, and a call on a call's result is written (the fn type row: test/v_fn_type_test.zbr)
 # pins: on the V route Math.log2, log10, asin, acos, atan and trunc answer as the Zig route does, an int argument converted first (the math row: test/v_math_more_test.zbr)
 # pins: on the V route enum values compare and sort by declared position, a backed enum too (its values kept, never compared); a backed enum reaches an extern def as its declared value; an extern with an unbacked enum and a chain of enum comparisons are refused by name (the enum-order row: test/v_enum_order_test.zbr)
@@ -385,6 +386,23 @@ echo "── File, Dir and sys calls that were mapped and never compared (2026-1
 # fixtures of this script and the census's identical programs). All nine agree; this
 # keeps them so.
 compare v_fs_more_test "$WT" test/v_fs_more_test.zbr "$OUT/control_v_fs_more_test.txt" "$WT/test/v_fs_more_test_prog.v"
+echo "── generic defs: one plain def per instance the program names (2026-12-23) ──"
+# v_generic_defs: `def name(T)(x: T): T` called `name(int)(42)` is one plain def per instance
+# (identity_int, identity_str, ...), by the rewrite that makes a generic class one plain
+# class per instance; a def no call names is written nowhere. The declaration was written
+# `fn identity(x T) T`, which V does not take (a build failure for any program that only
+# DECLARED one), and the call was refused.
+compare v_generic_defs_test "$WT" test/v_generic_defs_test.zbr "$OUT/control_v_generic_defs_test.txt" "$WT/test/v_generic_defs_test_prog.v"
+gd_bad=""
+gd_v="$WT/test/v_generic_defs_test_prog.v"
+grep -q "^fn identity_int(" "$gd_v" || gd_bad="$gd_bad no-identity_int"
+grep -q "^fn pair_up_int_str(" "$gd_v" || gd_bad="$gd_bad no-two-parameter-instance"
+grep -q "^fn unused" "$gd_v" && gd_bad="$gd_bad an-unnamed-generic-def-was-written"
+grep -q "(def unused has type parameters and the program names no instance of it" "$gd_v" || gd_bad="$gd_bad the-dropped-def-is-not-said"
+grep -q "^fn [a-z_]*(x T) T" "$gd_v" && gd_bad="$gd_bad a-type-parameter-reached-V"
+if [ -n "$gd_bad" ]; then echo "generic-defs: FAILED --$gd_bad"; fail=1
+else echo "generic-defs: ok -- one def per instance, the unnamed one written nowhere and said"; fi
+rows=$((rows + 1))
 echo "── an inline function type, and a call through a function value (2026-12-23) ──"
 # v_fn_type: `def(P): R` written where a type stands (a parameter, a result, a typed local, a
 # field, a List's element, a HashMap's value, nested, with no result) is V's own anonymous
@@ -538,12 +556,14 @@ class Stack(T)
     def size(): int
         return .items.count()
 
-def none(U)(x: U): Stack(U)?
-    return nil
+class Maker
+    def none(U)(x: U): Stack(U)?
+        return nil
 
 def main()
     var s = Stack(int)()
-    print(s.size(), none(int)(3) == nil)
+    var m = Maker()
+    print(s.size(), m.none(int)(3) == nil)
 ZBR
 cat > "$OUT/gi_bare.zbr" <<'ZBR'
 class Stack(T)
@@ -570,7 +590,7 @@ class Box(T)
     cue init(v: T)
         .value = v
     def plus(n: int): int
-        return same(int)(n) + 1
+        return Reflect.className(this).len + n
 
 def main()
     var a = Box(int)(1)
@@ -594,7 +614,7 @@ else gi_bad="$gi_bad the-statics-and-printing-program-is-refused($(refusal_lines
 { [ "$gi_clash_rc" != 0 ] && [ ! -f "$OUT/gi_clash.v" ]; } || gi_bad="$gi_bad the-clash-program-was-emitted"
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Stack(int) flattens to Stack_int, a name the program declares' || gi_bad="$gi_bad a-declared-name-taken-by-an-instance-is-not-refused-by-name"
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Pair(Tag_Tag,Tag) and Pair(Tag,Tag_Tag) both flatten to the V name Pair_Tag_Tag_Tag' || gi_bad="$gi_bad two-spellings-under-one-V-name-are-not-refused-by-name"
-{ [ "$gi_open_rc" != 0 ] && [ ! -f "$OUT/gi_open.v" ] && [ "$(refusal_lines "$OUT/gi_open_emit.txt" | grep -cF 'the instance Stack(U) names a type parameter nothing here binds')" = 1 ]; } || gi_bad="$gi_bad an-instance-named-by-a-def's-own-type-parameter-is-not-refused-once-by-name"
+{ [ "$gi_open_rc" != 0 ] && [ ! -f "$OUT/gi_open.v" ] && [ "$(refusal_lines "$OUT/gi_open_emit.txt" | grep -cF 'the instance Stack(U) names a type parameter nothing here binds')" = 1 ]; } || gi_bad="$gi_bad an-instance-named-by-a-member-def's-own-type-parameter-is-not-refused-once-by-name"
 { [ "$gi_bare_rc" != 0 ] && [ ! -f "$OUT/gi_bare.v" ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF 'Stack, which has type parameters, named with no type arguments')" = 1 ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF '`is Stack` on a value that is not a name, where Stack has type parameters')" = 1 ]; } || gi_bad="$gi_bad a-generic-class-named-with-no-arguments-is-not-refused-once-by-name"
 # (the refused construct is a call on a call's result, which this route refuses with its line: line 9 of the program above)
 { [ "$gi_pos_rc" != 0 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | wc -l | tr -d ' ')" = 2 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | grep -cF '(gi_pos.zbr:9)')" = 2 ]; } || gi_bad="$gi_bad a-refusal-inside-a-generic-body-does-not-name-the-declaration's-line-once-an-instance($(refusal_lines "$OUT/gi_pos_emit.txt" | head -1 | cut -c1-70 | tr ' ' '_'))"

@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Generic defs on the V route.** `def identity(T)(x: T): T`, called `identity(int)(42)`,
+  is now one plain def per instance the program names (`identity_int`, `identity_str`,
+  `pair_up_int_str`), by the rewrite that makes a generic class one plain class per
+  instance: a def that calls another by its own parameter (`identity(T)(x)`), builds a
+  `List(T)` or names `Box(T)` brings those instances with each of its own. A generic def
+  no call names is written nowhere and said in a comment, as the Zig route's comptime
+  function nobody calls. Until now the DECLARATION was written `fn identity(x T) T`,
+  which V does not take, so a program that only declared a generic def failed to build
+  under "nothing refused", and a call was refused ("a call on a call's result"). A
+  generic def that is a class's member is still refused by name where it names an
+  instance by its own parameter. Held in `test/v_generic_defs_test.zbr` (identical on
+  both routes under V 0.5.3 and c4dee97; the row red with the instances not written;
+  `-prod -check` under both collectors; optimised clang); `generic_fn_test` leaves the
+  refused list: 54 to 53. Two checks of the generic classes row used a generic def as
+  their refused thing and were moved to things still refused (a member generic def, an
+  unmapped Reflect call).
+
 - **Inline function types on the V route, and a call through a function value.** `def(P): R`
   written where a type stands (a parameter, a result, a typed local, a field, a List's
   element, a HashMap's value, nested inside another, with no result) is now V's own

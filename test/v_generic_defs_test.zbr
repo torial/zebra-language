@@ -1,0 +1,68 @@
+# Generic defs, `def name(T)(x: T): T`, called `name(int)(42)`. On the V route each is
+# written as one plain def per instance the program names (as a generic class is one plain
+# class per instance), and a call names the instance. Until 2026-12-23 the declaration was
+# written `fn identity(x T) T`, which V does not take, and the call was refused ("a call on
+# a call's result").
+
+class Pt
+    var x: int = 0
+    cue init(x: int)
+        .x = x
+
+class Box(T)
+    var item: T
+    cue init(item: T)
+        .item = item
+    def get(): T
+        return .item
+
+def identity(T)(x: T): T
+    return x
+
+def pairUp(A, B)(a: A, b: B): str
+    return a.toString() + ":" + b.toString()
+
+def larger(T)(a: T, b: T): T
+    if a > b
+        return a
+    return b
+
+# a generic def that calls another by its own parameter
+def twice(T)(x: T): List(T)
+    var out = List(T)()
+    out.add(identity(T)(x))
+    out.add(x)
+    return out
+
+# one that names an instance of a generic class by its parameter
+def boxed(T)(x: T): Box(T)
+    return Box(T)(x)
+
+# an optional instance of a generic class, by the parameter
+def none(T)(x: T): Box(T)?
+    return nil
+
+def countDown(T)(x: T, n: int): int
+    if n <= 0
+        return 0
+    return 1 + countDown(T)(x, n - 1)
+
+# named by nothing: written nowhere (the Zig route's comptime function nobody calls)
+def unused(T)(x: T): T
+    return x
+
+def main()
+    print("one parameter:", identity(int)(42), identity(str)("hi"), identity(float)(1.5), identity(bool)(true))
+    print("two:", pairUp(int, str)(1, "a"), pairUp(str, float)("b", 2.5), pairUp(int, int)(3, 4))
+    print("compared:", larger(int)(3, 9), larger(float)(2.5, 1.5), larger(str)("pear", "apple"))
+    var p: Pt = identity(Pt)(Pt(7))
+    print("a class:", p.x, identity(Pt)(Pt(8)).x)
+    var xs: List(int) = identity(List(int))([1, 2, 3])
+    var tz: List(str) = twice(str)("z")
+    print("a list:", xs, xs.count(), twice(int)(5), tz.count())
+    var b: Box(int) = boxed(int)(6)
+    var bs: Box(str) = boxed(str)("s")
+    print("a generic class by the parameter:", b.get(), bs.get(), boxed(float)(0.5).get())
+    print("itself:", countDown(int)(0, 3), countDown(str)("", 2), none(int)(3) == nil, none(Pt)(Pt(1)) == nil)
+    var n: int = identity(int)(1) + identity(int)(2)
+    print("the same instance twice:", n)
