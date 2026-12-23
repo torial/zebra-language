@@ -5207,6 +5207,25 @@ r.close()
 | `Terminal.write(s)` / `.writeln(s)` | void       | Write to the terminal                        |
 | `Timer.start()`                   | `Timer`      | `t.elapsed()` ms as float; `t.elapsedMicros()` int; `t.reset()` |
 
+**What `Uri.parse` takes apart, and what it refuses.** The scheme is what stands before the
+first `:` (an ASCII letter, then letters, digits, `+`, `-`, `.`); a text with no `:` or with
+another scheme is nil. After `//` comes the authority, up to the first `/`, `?` or `#`. In
+it the **last** `@` ends the user's part, so `http://a@b@c:9/` has the host `c`; a host in
+brackets runs to the last `]` (`[::1]`, brackets kept); the last `:` after the user's part
+and outside the brackets begins the port, so `http://h:80:90/` has the host `h:80` and the
+port 90. A host is **1 to 254 bytes**: 255 is nil, and so is no host before a port
+(`http://:80/`). An authority of nothing is allowed only before a path (`file:///etc/hosts`
+has the host `""`; `http://` is nil). The port is a number of at most 65535, read as the
+runtime's integer parser reads one: `+80` and `8_0` are 80, `-0` is 0, and no digits, a
+letter, `_80`, `80_`, `-1` or 65536 make the whole text nil. The path runs to the first `?`
+or `#`, the query from that `?` to the first `#`; the user's part and the fragment are not
+kept. Nothing is decoded and no letter's case is changed.
+`test/v_uri_test.zbr` is the contract, on both routes: it holds every answer above. On the
+Zig route the parser is the building toolchain's `std.Uri.parse`, so a toolchain move can
+move an answer (0.16 to 0.17 moved two: the `@` and the host's limit); when the fixture
+moves, that is a CHANGELOG entry, not a silent change. The V route's parser is the
+runtime's own.
+
 ### `Compress` — gzip compression
 
 | Call                    | Returns      | Notes                              |

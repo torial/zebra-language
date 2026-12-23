@@ -41,6 +41,16 @@ confirmed via `tools/bootstrap_check.sh`.
   host of 255 bytes parses), which the row's control checks for by name. The census's
   refused list by an emit sweep: 52 to 51.
 
+- **`Uri.parse` answered two texts differently before the Zig 0.17 toolchain, and no entry
+  said so.** On the Zig route `Uri.parse` is the toolchain's `std.Uri.parse`. When the pin
+  moved from Zig 0.16 to 0.17.0 (2026-10-04, 0079ced) two answers moved with it: the user's
+  part of an authority now ends at the **last** `@`, where it ended at the first
+  (`http://a@b@c:9/`: the host was `b@c` and is `c`), and a host of more than 254 bytes is
+  now nil, where any length parsed. Found 2026-12-23 by running one fixture under both
+  toolchains. QUICKSTART now says which `@`, the 254 bytes and the rest of what the parser
+  does, and names `test/v_uri_test.zbr` as the contract on both routes: a toolchain change
+  that moves one of its lines is a CHANGELOG entry.
+
 - **`Mime` on the V route.** `Mime.fromExt(".png")` and `Mime.toExt("image/png")` answer
   as on the Zig route: the V runtime has the Zig runtime's two tables (31 extensions, 20
   types), and what the tables do not hold answers the same too (another letter case, an
