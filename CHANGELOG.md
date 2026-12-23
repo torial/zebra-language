@@ -23,6 +23,26 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`use foo` reaches a C source or a prebuilt library on the V route** (interop piece 1,
+  the driver's half). The V walk looked for a `.zbr` only and stopped at "no foo.zbr beside
+  it"; it now asks the one resolution order (`MultiCompiler.useTarget`, what a Zig-route
+  compile and the editor ask): `foo.c` or a library, beside the file or on `--module-path`,
+  becomes a `#flag <absolute path>` line in the emitted file, so the C compiler takes the
+  source as a translation unit of its own or links the library. V writes no prototype for a
+  `fn C.name` once a file has an `#include` (the emitted file always has), which clang
+  refuses at the call and tcc lets pass; so the driver reads each C source's TOP-LEVEL names
+  (`cTopLevelNames`: outside all braces, comments and strings out) and a library's bytes,
+  and the emitter writes `@[c_extern]` on exactly the `extern def` names found there. A
+  name the source only calls (malloc, free, abs) gets none: forced, V's prototype is a
+  second declaration beside the header's and clang refuses the program ("conflicting types
+  for 'malloc'"; watched with the scan weakened to "mentions"). An `extern def` call's
+  arguments are written bare (a `^T` local was passed as V's `mut`). Refused by name, with
+  nothing written: a `.c` with a `.h` beside it (the Zig route reaches its symbols through
+  the module name; the V route takes `extern def` only, for now), a `.zig` dependency, and a
+  `use` nothing answers -- which now carries the one not-found message naming every place
+  and kind of file searched. `test/v_c_dep_test.zbr` + `test/v_c_dep_probe.c`: six lines,
+  identical on both routes, and under clang; `test/extern_c_call_test.zbr` (refused on the
+  V route until now) is identical too.
 - **Dict literals on the V route.** `{k: v, ...}` was refused ("a dict literal (maps are
   next)"); it is now the runtime's map, `zmap_of[K, V]([keys], [values])`, the entries set
   in the order written (a key written twice keeps its last value; keys and values are

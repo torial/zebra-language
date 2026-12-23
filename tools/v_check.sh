@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route `use foo` that finds foo.c hands it to the C compiler and forces a prototype for exactly the functions it defines (the C dependency row: test/v_c_dep_test.zbr)
 # pins: on the V route a dict literal is the runtime map with its entries set in the order written (the dict literal row: test/v_dict_literal_test.zbr)
 # pins: on the V route an extern def is a C function declaration and a call of it reaches the C function (the extern row: test/v_extern_libc_test.zbr)
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
@@ -257,6 +258,37 @@ echo "── a dict literal (2026-12-22) ──"
 # v_dict_literal: `{k: v, ...}` is the runtime's map, entries set in the order written (the
 # route refused every dict literal: "maps are next"). Nothing in it depends on a map's order.
 compare v_dict_literal_test "$WT" test/v_dict_literal_test.zbr "$OUT/control_v_dict_literal_test.txt" "$WT/test/v_dict_literal_test_prog.v"
+echo "── use foo reaches a C source (2026-12-22) ──"
+# v_c_dep: `use foo` that finds foo.c beside the file hands the source to the C compiler (a
+# `#flag` line) and forces V's prototype (`@[c_extern]`) for exactly the functions it defines.
+compare v_c_dep_test "$WT" test/v_c_dep_test.zbr "$OUT/control_v_c_dep_test.txt" "$WT/test/v_c_dep_test_prog.v"
+# The row above passes under tcc with no prototype forced at all (tcc lets a call of an
+# undeclared function pass), so what the emitted file DECLARES is asked here: `@[c_extern]`
+# stands before each function the C source defines and before none it only calls. Then the
+# three refusals, each by its reason with nothing written: a `use` nothing answers (the one
+# not-found message, with every kind of file it looked for), a .zig dependency, and a C
+# source with a header beside it.
+rows=$((rows + 1))
+cdep_v="$WT/test/v_c_dep_test_prog.v"
+cdep_forced=$(grep -A1 '^@\[c_extern\]$' "$cdep_v" 2>/dev/null | grep -c '^fn C\.zebra_dep_\(add3\|wide\|half\)(')
+cdep_all=$(grep -c '^@\[c_extern\]$' "$cdep_v" 2>/dev/null)
+cdep_flag=$(grep -c '^#flag .*/test/v_c_dep_probe\.c$' "$cdep_v" 2>/dev/null)
+cdep_lib=$(grep -c '^fn C\.\(malloc\|free\|abs\|llabs\)(' "$cdep_v" 2>/dev/null)
+mkdir -p "$OUT/cdep"; rm -f "$OUT/cdep/"*.v
+printf 'use v_cdep_nosuch\n\ndef main()\n    print(1)\n' > "$OUT/cdep/nf.zbr"
+printf 'pub fn two() i32 { return 2; }\n' > "$OUT/cdep/v_cdep_onlyzig.zig"
+printf 'use v_cdep_onlyzig\n\ndef main()\n    print(1)\n' > "$OUT/cdep/zg.zbr"
+printf 'int v_cdep_hdr_f(void) { return 1; }\n' > "$OUT/cdep/v_cdep_hdr.c"; printf 'int v_cdep_hdr_f(void);\n' > "$OUT/cdep/v_cdep_hdr.h"
+printf 'use v_cdep_hdr\n\ndef main()\n    print(1)\n' > "$OUT/cdep/hd.zbr"
+(cd "$OUT/cdep" && "$ZEBRA" --target v nf.zbr > nf.txt 2>&1); cdep_nf=$?
+(cd "$OUT/cdep" && "$ZEBRA" --target v zg.zbr > zg.txt 2>&1); cdep_zg=$?
+(cd "$OUT/cdep" && "$ZEBRA" --target v hd.zbr > hd.txt 2>&1); cdep_hd=$?
+if [ "$cdep_flag" != 1 ] || [ "$cdep_lib" != 4 ]; then echo "C dependency: FAILED -- NO CONTROL: the emitted file has $cdep_flag #flag line(s) for the C source (1 wanted) and declares $cdep_lib of malloc, free, abs, llabs (4 wanted)"; fail=1
+elif [ "$cdep_forced" != 3 ] || [ "$cdep_all" != 3 ]; then echo "C dependency: FAILED -- @[c_extern] stands before $cdep_forced of the 3 functions the C source defines, and before $cdep_all declarations in all (3 and 3 wanted: clang refuses a call with no prototype, and a second prototype for a function a header declares)"; fail=1
+elif [ "$cdep_nf" = 0 ] || [ -f "$OUT/cdep/nf.v" ] || ! grep -q 'module not found -- no v_cdep_nosuch.zbr, v_cdep_nosuch.c, a library (' "$OUT/cdep/nf.txt"; then echo "C dependency: FAILED -- a use nothing answers (exit $cdep_nf) was not refused with every kind of file searched: $(tail -1 "$OUT/cdep/nf.txt" | cut -c1-140)"; fail=1
+elif [ "$cdep_zg" = 0 ] || [ -f "$OUT/cdep/zg.v" ] || ! grep -q "found v_cdep_onlyzig.zig, and this is the V route" "$OUT/cdep/zg.txt"; then echo "C dependency: FAILED -- a .zig dependency (exit $cdep_zg) was not refused by name: $(tail -1 "$OUT/cdep/zg.txt" | cut -c1-140)"; fail=1
+elif [ "$cdep_hd" = 0 ] || [ -f "$OUT/cdep/hd.v" ] || ! grep -q 'has a header beside it (v_cdep_hdr.h)' "$OUT/cdep/hd.txt"; then echo "C dependency: FAILED -- a C source with a header beside it (exit $cdep_hd) was not refused by name: $(tail -1 "$OUT/cdep/hd.txt" | cut -c1-140)"; fail=1
+else echo "C dependency: ok -- a prototype forced for the 3 functions the source defines and for none it calls; a missing module, a .zig and a C source with a header each refused by name, nothing written"; fi
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

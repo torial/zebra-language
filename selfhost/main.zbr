@@ -1762,7 +1762,125 @@ def vLoadModuleText(src: str, path: str): Module throws
 
 # the used modules, transitively, each once: the file beside the root, else
 # under --module-path; dependencies before their users
-def vCollect(path: str, module_path: str, visited: List(str), out: List(Module)) throws
+# The names a C source defines or declares at its top level: every identifier that stands
+# directly before a `(` outside all braces and parentheses, with comments, string and
+# character literals and preprocessor lines taken out. A function's own calls are inside
+# its braces, so a name the file only CALLS (strlen) is not in the list. What it is for:
+# vCDefined, below.
+def cTopLevelNames(src: str): List(str)
+    var out = List(str)()
+    var depth: int = 0
+    var paren: int = 0
+    var word: str = ""
+    var last: str = ""       # the last whole identifier, kept across white space
+    var n: int = src.len
+    var word_chars: str = "abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789_"
+    var i: int = 0
+    var line_start: bool = true
+    while i < n
+        var c: str = src.substring(i, i + 1)
+        var nx: str = ""
+        if i + 1 < n
+            nx = src.substring(i + 1, i + 2)
+        if c == "/" and nx == "/"
+            while i < n and src.substring(i, i + 1) != "\n"
+                i = i + 1
+            continue
+        if c == "/" and nx == "*"
+            i = i + 2
+            while i + 1 < n and not (src.substring(i, i + 1) == "*" and src.substring(i + 1, i + 1 + 1) == "/")
+                i = i + 1
+            i = i + 2
+            continue
+        if c == "#" and line_start
+            # a preprocessor line, with its continuations
+            while i < n and src.substring(i, i + 1) != "\n"
+                if src.substring(i, i + 1) == "\\" and i + 1 < n and (src.substring(i + 1, i + 1 + 1) == "\n" or src.substring(i + 1, i + 1 + 1) == "\r")
+                    i = i + 2
+                    if i < n and src.substring(i, i + 1) == "\n"
+                        i = i + 1
+                    continue
+                i = i + 1
+            continue
+        if c == "\"" or c == "'"
+            i = i + 1
+            while i < n and src.substring(i, i + 1) != c
+                if src.substring(i, i + 1) == "\\"
+                    i = i + 1
+                i = i + 1
+            i = i + 1
+            word = ""
+            last = ""
+            line_start = false
+            continue
+        var is_word: bool = word_chars.contains(c)
+        if is_word
+            word = word + c
+        else
+            if word != ""
+                last = word
+                word = ""
+            if c == "("
+                if depth == 0 and paren == 0 and last != "" and not out.contains(last)
+                    out.add(last)
+                paren = paren + 1
+            else if c == ")"
+                if paren > 0
+                    paren = paren - 1
+            else if c == "{"
+                depth = depth + 1
+            else if c == "}"
+                if depth > 0
+                    depth = depth - 1
+            if c != " " and c != "\t" and c != "\n" and c != "\r"
+                last = ""
+        if c == "\n"
+            line_start = true
+        else if c != " " and c != "\t" and c != "\r"
+            line_start = false
+        i = i + 1
+    return out
+
+# Which of the program's `extern def` names its own C dependencies supply. V writes no
+# prototype for a `fn C.name` once the file has an `#include` (the emitted file always has:
+# the runtime's), trusting a header to declare it -- which is right for abs and strlen and
+# wrong for a function of the program's own foo.c, whose call clang then refuses ("call to
+# undeclared function"; tcc and gcc 13 let it pass). `@[c_extern]` forces V's prototype,
+# and on a function a header DOES declare it is a second, conflicting declaration
+# ("conflicting types for 'strlen'"), so it goes on exactly the names found here: a C
+# source's top-level names, a prebuilt library's bytes (its symbol table).
+def vCDefined(modules: List(Module), c_deps: List(str)): List(str)
+    var out = List(str)()
+    if c_deps.count() == 0
+        return out
+    var externs = List(str)()
+    for m in modules
+        for d in m.decls
+            if d is Decl.method as dm
+                if dm.mods.is_extern and not externs.contains(dm.name)
+                    externs.add(dm.name)
+    if externs.count() == 0
+        return out
+    for dep in c_deps
+        var text: str = File.read(dep)
+        if dep.endsWith(".c")
+            var tops: List(str) = cTopLevelNames(text)
+            for x in externs
+                if tops.contains(x) and not out.contains(x)
+                    out.add(x)
+        else
+            for x in externs
+                if text.contains(x) and not out.contains(x)
+                    out.add(x)
+    return out
+
+# A `use` that no .zbr answers is asked of the ONE resolution order (MultiCompiler.useTarget,
+# what a Zig-route compile and the editor ask): a C source or a prebuilt library, beside the
+# file or on --module-path, is a C dependency -- its path goes to `c_deps`, and the emitter
+# hands each to the C compiler with a `#flag` line (interop piece 1; `extern def` declares
+# what is called). Until 2026-12-22 the walk looked for a .zbr only and stopped at "no
+# foo.zbr beside it", so `use cprobe_add3` beside cprobe_add3.c wrote nothing on this route.
+def vCollect(path: str, module_path: str, visited: List(str), out: List(Module), c_deps: List(str)) throws
     for v in visited
         if v == path
             return
@@ -1788,12 +1906,29 @@ def vCollect(path: str, module_path: str, visited: List(str), out: List(Module))
                     if near != ""
                         sys.errln("zebra --target v: `use " + u.path + "` in " + path + ": module not found -- module names are case-sensitive, and the file here is " + near + "; did you mean `use " + near.substring(0, near.len - 4) + "`?: nothing written")
                         sys.exit(1)
-                    var where_: str = " beside it"
-                    if module_path != ""
-                        where_ = where_ + " nor under --module-path " + module_path
-                    sys.errln("zebra --target v: `use " + u.path + "` in " + path + ": no " + u.path + ".zbr" + where_ + ": nothing written")
+                    var drv = MultiCompiler(defaultPreamblePath(), "")
+                    drv.module_path = module_path
+                    var pu = PUse(u.path, u.exposed)
+                    var target: str = drv.useTarget(pu, path)
+                    if target.startsWith("c\t") or target.startsWith("lib\t")
+                        var found: str = target.substring(target.indexOf("\t") + 1, target.len)
+                        if target.startsWith("c\t")
+                            var hdr: str = found.substring(0, found.len - 2) + ".h"
+                            if fileExistsExact(hdr)
+                                sys.errln("zebra --target v: `use " + u.path + "` in " + path + ": " + found + " has a header beside it (" + hdr + "), whose symbols the Zig route reaches through the module name; the V route takes a C source through `extern def` declarations only, for now: nothing written")
+                                sys.exit(1)
+                        var abs_dep: str = absPath(found)
+                        if not c_deps.contains(abs_dep)
+                            c_deps.add(abs_dep)
+                        continue
+                    if target.startsWith("zig\t")
+                        sys.errln("zebra --target v: `use " + u.path + "` in " + path + ": found " + target.substring(4, target.len) + ", and this is the V route: a .zig file is the Zig route's -- the V route takes " + u.path + ".zbr, " + u.path + ".c or a prebuilt library: nothing written")
+                        sys.exit(1)
+                    # nothing answers it: the one not-found message, which names every place
+                    # and every kind of file that was looked for (GH-122)
+                    sys.errln("zebra --target v: " + drv.useNotFound(pu, path, useLineOf(File.read(path), u.path)) + " (the V route takes a .zbr, a .c or a library; a .zig is the Zig route's): nothing written")
                     sys.exit(1)
-                vCollect(dep, module_path, visited, out)?
+                vCollect(dep, module_path, visited, out, c_deps)?
             else
                 pass
     out.add(m)
@@ -1988,6 +2123,7 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
 
 def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false, strip_contracts: bool = false, test_mode: bool = false, tag_filter: str? = nil)
     var modules = List(Module)()
+    var c_deps = List(str)()   # the C sources and prebuilt libraries the program's `use` lines found (vCollect)
     var visited = List(str)()
     # --also=a.zbr,b.zbr: modules a host calls that the root does not use
     # (both forms since GH-121: cliPositional skips a space-separated value, so it is no longer read as the source),
@@ -2004,8 +2140,8 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
                     if extra.contains(";")
                         sys.errln("  (this entry has a `;` in it: that looks like Git Bash rewrote the list -- set MSYS_NO_PATHCONV=1, or put the absolute path first, or give it relative to the working directory)")
                     sys.exit(1)
-                vCollect(extra, module_path, visited, modules)?
-    vCollect(path, module_path, visited, modules)?
+                vCollect(extra, module_path, visited, modules, c_deps)?
+    vCollect(path, module_path, visited, modules, c_deps)?
     vCheckModules(modules, module_path, strict_check, warn_ne, werror)?
     modules = vRenameCollisions(modules)?
     if modules.count() > 0
@@ -2033,7 +2169,7 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         else if gui_backend == "tui"
             sys.errln("zebra --target v: --gui-backend=tui has no V-target section yet (libui_ng has)")
             sys.exit(1)
-        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts, test_mode, tag_filter)
+        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts, test_mode, tag_filter, c_deps, vCDefined(modules, c_deps))
         if res.plugins.count() > 0 and not gc_on
             # each entry point registers the host's thread with this library's collector
             # (zp_enter in CodeGenV's genPluginTables); under -gc none there is no collector

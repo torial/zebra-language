@@ -417,6 +417,7 @@ class VGen
     var struct_decls: HashMap(str, DeclStruct)   # BUG-840: every struct by name (its methods, for structHelper)
     var class_decls: HashMap(str, DeclClass)     # every class by name (its fields, for Json.parseStrict's parser)
     var extern_fns: HashMap(str, bool)           # the `extern def` names: a call of one is V's `C.name(...)`
+    var c_defined: HashMap(str, bool)            # those of them the program's own C dependencies define (the driver's vCDefined)
     var strict_made: HashMap(str, bool)          # the classes whose strict JSON parser is written
     var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
     var recv_table: str                  # BUG-845: every module's AstWalk.structRecvTable, " S.m+ " when S.m may change its struct
@@ -586,6 +587,7 @@ class VGen
         .struct_decls = HashMap(str, DeclStruct)()
         .class_decls = HashMap(str, DeclClass)()
         .extern_fns = HashMap(str, bool)()
+        .c_defined = HashMap(str, bool)()
         .strict_made = HashMap(str, bool)()
         .zsm_names = HashMap(str, str)()
         .recv_table = " "
@@ -3319,6 +3321,7 @@ class VGen
         g.show_helpers = .show_helpers
         g.class_decls = .class_decls
         g.extern_fns = .extern_fns
+        g.c_defined = .c_defined
         g.strict_made = .strict_made
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
@@ -4169,6 +4172,10 @@ class VGen
         var xr: str = .externType(m.return_type)
         if xr != ""
             xr = " " + xr
+        # a function the program's own C source or library supplies: V's prototype is forced,
+        # since no header declares it (the driver's vCDefined says which and why)
+        if .c_defined.get(m.name) != nil
+            .line("@[c_extern]")
         .line("fn C." + m.name + "(" + ps + ")" + xr)
         .line("")
 
@@ -9323,7 +9330,10 @@ class VGen
         # was V's "cannot use `&Widget` as type `i64`"
         var sibling: bool = .in_method and .isMethodName(name) and not .isLocalName(name)
         if not sibling and not .isLocalName(name) and .extern_fns.get(name) != nil
-            return "C." + name + "(" + .argsStr(args, .freeFnName(name)) + ")"   # an `extern def`: the C function itself
+            # an `extern def`: the C function itself. Its arguments are written by position and
+            # bare: a C parameter is never V's `mut` (a `^T` local passed to free() was written
+            # `C.free(mut block)`, which V refuses), and a C function has no named arguments.
+            return "C." + name + "(" + .argsStr(args, "") + ")"
         if not sibling and (.isClassName(name) or .isStructName(name))
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
@@ -11644,8 +11654,10 @@ def bodyFalls(stmts: List(Stmt)): bool
         return false
     return true
 
-def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?): VResult
+def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?, c_deps: List(str) = List(str)(), c_defined: List(str) = List(str)()): VResult
     var g = VGen()
+    for cdn in c_defined
+        g.c_defined.set(cdn, true)
     g.noteRuntime(runtime)
     g.noteSection(section)
     g.strip_contracts = strip_contracts
@@ -11746,6 +11758,16 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
                 isym = iparts.at(iparts.count() - 1)
             if vSafe(isym) == isym
                 g.refused.add("internal: the V header imports `" + ipath + "` but vSafe does not rename a local named `" + isym + "` -- add it to the import list in vSafe (selfhost/CodeGenV.zbr)")
+    # the program's C dependencies (`use foo` that found foo.c or a prebuilt library; the
+    # driver's walk): each handed to the C compiler as it stands, a source as a translation
+    # unit of its own -- so its statics and macros never meet V's generated C, which an
+    # `#include` of the file would allow. Absolute, since --output-dir puts this file away
+    # from the source.
+    for cdep in c_deps
+        if cdep.contains(" ")
+            head = head + "#flag \"" + cdep + "\"\n"
+        else
+            head = head + "#flag " + cdep + "\n"
     head = head + "\n// -- the Zebra runtime for V (selfhost/zebra_rt.v), inlined so one file runs --\n" + rt_text + "\n// -- the program --\n"
     # the nested containers' printers (BUG-723), a top-level fn each, after the program
     var show_tail: str = ""
