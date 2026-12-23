@@ -38,8 +38,8 @@ confirmed via `tools/bootstrap_check.sh`.
   `test/v_shadow_pow_test.zbr` prints the same 8 lines on both routes; `fuzzy_match`,
   `fuzzy_selfhost`, `module_var_shadow_test`, `bug320_compound_index_assign_test` and
   `crossmod_types_test`, which V did not build, are identical on both routes. Reading the
-  module var again after such a loop, in the same def, is GH-134 (the Zig route and the
-  type checker; not this change).
+  module var again after such a loop, in the same def, is the open issue #134 (the Zig route
+  and the type checker; not fixed by this change).
 - **Loops and lengths the V route wrote in another container's form.** `for i, x in list`
   was written as a map's walk (`xs.m`); it is the list's index (an i64) and element, by
   index into a mutable local when the element is a reference that is written through.
