@@ -1872,6 +1872,22 @@ def vCDefined(modules: List(Module), c_deps: List(str)): List(str)
             for x in externs
                 if text.contains(x) and not out.contains(x)
                     out.add(x)
+    # The scan is a small C reader of our own, and a name it MISSES gets no prototype: said
+    # here, so that a miss names itself instead of surfacing as clang's "call to undeclared
+    # function" on someone's own file (the Zebra seat's point, 2026-12-22).
+    var missed: str = ""
+    for x in externs
+        if not out.contains(x)
+            if missed != ""
+                missed = missed + ", "
+            missed = missed + x
+    if missed != ""
+        var where_: str = ""
+        for dep in c_deps
+            if where_ != ""
+                where_ = where_ + ", "
+            where_ = where_ + dep.substring(dep.lastIndexOf("/") + 1, dep.len)
+        sys.errln("zebra --target v: note: no definition of " + missed + " found in " + where_ + ": taken to be the C library's, so V's prototype is not forced there (if one of them is the program's own, the C compiler will say the call is undeclared)")
     return out
 
 # A `use` that no .zbr answers is asked of the ONE resolution order (MultiCompiler.useTarget,

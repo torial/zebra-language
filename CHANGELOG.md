@@ -35,7 +35,9 @@ confirmed via `tools/bootstrap_check.sh`.
   and the emitter writes `@[c_extern]` on exactly the `extern def` names found there. A
   name the source only calls (malloc, free, abs) gets none: forced, V's prototype is a
   second declaration beside the header's and clang refuses the program ("conflicting types
-  for 'malloc'"; watched with the scan weakened to "mentions"). An `extern def` call's
+  for 'malloc'"; watched with the scan weakened to "mentions"). The externs for which no
+  definition was found are named in one note line on stderr ("taken to be the C library's"),
+  so a name the scan misses says so before the C compiler does. An `extern def` call's
   arguments are written bare (a `^T` local was passed as V's `mut`). Refused by name, with
   nothing written: a `.c` with a `.h` beside it (the Zig route reaches its symbols through
   the module name; the V route takes `extern def` only, for now), a `.zig` dependency, and a

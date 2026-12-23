@@ -274,6 +274,9 @@ cdep_forced=$(grep -A1 '^@\[c_extern\]$' "$cdep_v" 2>/dev/null | grep -c '^fn C\
 cdep_all=$(grep -c '^@\[c_extern\]$' "$cdep_v" 2>/dev/null)
 cdep_flag=$(grep -c '^#flag .*/test/v_c_dep_probe\.c$' "$cdep_v" 2>/dev/null)
 cdep_lib=$(grep -c '^fn C\.\(malloc\|free\|abs\|llabs\)(' "$cdep_v" 2>/dev/null)
+# the note that names what the scan found no definition for (a miss must name itself)
+(cd "$WT" && "$ZEBRA" --target v --output-dir "$OUT/cdep_note" test/v_c_dep_test.zbr > "$OUT/cdep_note.txt" 2>&1)
+cdep_note=$(grep -c 'note: no definition of abs, llabs, malloc, free found in v_c_dep_probe.c' "$OUT/cdep_note.txt")
 mkdir -p "$OUT/cdep"; rm -f "$OUT/cdep/"*.v
 printf 'use v_cdep_nosuch\n\ndef main()\n    print(1)\n' > "$OUT/cdep/nf.zbr"
 printf 'pub fn two() i32 { return 2; }\n' > "$OUT/cdep/v_cdep_onlyzig.zig"
@@ -285,10 +288,11 @@ printf 'use v_cdep_hdr\n\ndef main()\n    print(1)\n' > "$OUT/cdep/hd.zbr"
 (cd "$OUT/cdep" && "$ZEBRA" --target v hd.zbr > hd.txt 2>&1); cdep_hd=$?
 if [ "$cdep_flag" != 1 ] || [ "$cdep_lib" != 4 ]; then echo "C dependency: FAILED -- NO CONTROL: the emitted file has $cdep_flag #flag line(s) for the C source (1 wanted) and declares $cdep_lib of malloc, free, abs, llabs (4 wanted)"; fail=1
 elif [ "$cdep_forced" != 3 ] || [ "$cdep_all" != 3 ]; then echo "C dependency: FAILED -- @[c_extern] stands before $cdep_forced of the 3 functions the C source defines, and before $cdep_all declarations in all (3 and 3 wanted: clang refuses a call with no prototype, and a second prototype for a function a header declares)"; fail=1
+elif [ "$cdep_note" != 1 ]; then echo "C dependency: FAILED -- the emit does not name the externs it found no definition for (abs, llabs, malloc, free wanted, and none of the three the source defines): $(grep 'note:' "$OUT/cdep_note.txt" | head -1 | cut -c1-160)"; fail=1
 elif [ "$cdep_nf" = 0 ] || [ -f "$OUT/cdep/nf.v" ] || ! grep -q 'module not found -- no v_cdep_nosuch.zbr, v_cdep_nosuch.c, a library (' "$OUT/cdep/nf.txt"; then echo "C dependency: FAILED -- a use nothing answers (exit $cdep_nf) was not refused with every kind of file searched: $(tail -1 "$OUT/cdep/nf.txt" | cut -c1-140)"; fail=1
 elif [ "$cdep_zg" = 0 ] || [ -f "$OUT/cdep/zg.v" ] || ! grep -q "found v_cdep_onlyzig.zig, and this is the V route" "$OUT/cdep/zg.txt"; then echo "C dependency: FAILED -- a .zig dependency (exit $cdep_zg) was not refused by name: $(tail -1 "$OUT/cdep/zg.txt" | cut -c1-140)"; fail=1
 elif [ "$cdep_hd" = 0 ] || [ -f "$OUT/cdep/hd.v" ] || ! grep -q 'has a header beside it (v_cdep_hdr.h)' "$OUT/cdep/hd.txt"; then echo "C dependency: FAILED -- a C source with a header beside it (exit $cdep_hd) was not refused by name: $(tail -1 "$OUT/cdep/hd.txt" | cut -c1-140)"; fail=1
-else echo "C dependency: ok -- a prototype forced for the 3 functions the source defines and for none it calls; a missing module, a .zig and a C source with a header each refused by name, nothing written"; fi
+else echo "C dependency: ok -- a prototype forced for the 3 functions the source defines and for none it calls, the 4 it found no definition for named in a note; a missing module, a .zig and a C source with a header each refused by name, nothing written"; fi
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its
