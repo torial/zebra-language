@@ -1,0 +1,78 @@
+# `xs.any(f)`, `all`, `find`, `filter`, `map` and `reduce(init, f)` on the V route, which
+# refused them until 2026-12-22 ("`ZList.any_` (the emitter writes it; zebra_rt.v declares
+# no such method)", ".map (needs the receiver's type or a closure: the next slices)"). In
+# the list's order; any / all / find stop at the first answer; find is nil when nothing
+# matches. An untyped parameter of the lambda is the list's element. (A list whose elements
+# are objects of a class is still refused on the V route, by name.)
+
+struct Pt
+    var x: int
+    var y: int
+    cue init(x: int, y: int)
+        .x = x
+        .y = y
+
+var seen: List(int) = List(int)()
+
+def big(n: int): bool
+    seen.add(n)
+    return n > 6
+
+def double(n: int): int
+    return n * 2
+
+def label(n: int): str
+    return "#${n}"
+
+def main()
+    var xs: List(int) = [3, 7, 12, 5]
+    var none_: List(int) = List(int)()
+    print("any / all:", xs.any(def(x) = x > 10), xs.any(def(x) = x > 100), xs.all(def(x) = x > 2), xs.all(def(x) = x > 3))
+    print("on an empty list:", none_.any(def(x) = x > 0), none_.all(def(x) = x > 0), none_.filter(def(x) = x > 0).count(), none_.map(def(x) = x + 1).count(), none_.reduce(9, def(a, x) = a + x))
+
+    print("find:", xs.find(def(x) = x > 6) orelse -1, xs.find(def(x) = x > 100) orelse -1)
+    var hit = xs.find(def(x) = x % 2 == 0)
+    if hit as h
+        print("the first even: ${h}")
+
+    print("it stops at the first answer:", xs.any(big), seen)
+    seen.clear()
+    print("all stops too:", xs.all(big), seen)
+    seen.clear()
+    print("find stops too:", xs.find(big) orelse -1, seen)
+
+    var evens = xs.filter(def(x) = x % 2 == 0)
+    var twice = xs.map(def(x) = x * 2)
+    var halves = xs.map(def(x) = x * 0.5)
+    var texts = xs.map(def(x: int) = x.toString() + "!")
+    print("filter / map:", evens, twice, halves, texts)
+    print("a typed lambda and a named def:", xs.map(def(x: int): int = x - 1), xs.map(double), xs.map(label), xs.filter(big).count())
+    print("a chain:", xs.filter(def(x) = x > 4).map(def(x) = x * 10), xs.map(def(x) = x + 1).filter(def(x) = x % 2 == 0).count())
+
+    var floor = 6
+    print("a lambda that reads a local:", xs.filter(def(x) = x > floor), xs.any(def(x) = x == floor + 1))
+    var steps = xs.map(def(x): int
+        var t = x
+        if t > 10
+            t = 10
+        return t * t
+    )
+    print("a block body:", steps)
+
+    print("reduce:", xs.reduce(0, def(a, x) = a + x), xs.reduce(1, def(a, x) = a * x), xs.reduce(100, def(a: int, x: int): int = a - x))
+    var words: List(str) = ["a", "bb", "ccc"]
+    print("over strings:", words.any(def(w: str) = w.len == 2), words.find(def(w: str) = w.len > 2) orelse "?", words.map(def(w: str) = w.len), words.filter(def(w) = w != "bb"), words.reduce("", def(a, w) = a + w))
+    print("an accumulator of another type:", xs.reduce("", def(a: str, x: int): str = a + x.toString() + " "), words.reduce(0, def(n: int, w: str): int = n + w.len))
+
+    var fs: List(float) = [1.5, 2.5, 4.0]
+    print("over floats:", fs.any(def(f) = f > 3.0), fs.map(def(f) = f * 2.0), fs.reduce(0.0, def(a, f) = a + f))
+    var bs: List(bool) = [true, false, true]
+    print("over bools:", bs.all(def(b) = b), bs.filter(def(b) = b).count(), bs.map(def(b) = not b))
+
+    var pts: List(Pt) = [Pt(1, 2), Pt(3, 4), Pt(5, 6)]
+    var far = pts.find(def(p: Pt) = p.x > 2)
+    if far as fp
+        print("over structs: ${fp.x},${fp.y} ${pts.any(def(p: Pt) = p.y == 6)} ${pts.map(def(p: Pt) = p.x + p.y)} ${pts.filter(def(p: Pt) = p.x < 4).count()}")
+
+    if xs.any(def(x) = x == 7) and not xs.all(def(x) = x == 7)
+        print("in a condition")

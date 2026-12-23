@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`any`, `all`, `find`, `filter`, `map` and `reduce` on a list, on the V route.** They
+  were refused ("`ZList.any_` (the emitter writes it; zebra_rt.v declares no such method)",
+  ".map (needs the receiver's type or a closure: the next slices)"). They are the runtime's
+  `zlist_*` now, the Zig route's `_zebra_list_*`: in the list's order, `any` / `all` /
+  `find` stopping at the first answer, `find` nil when nothing matches, a fold from the
+  left. The function is a lambda written at the call (an untyped parameter is the list's
+  element; `map`'s result type is the lambda's declared one or its expression's) or a free
+  def passed by name. `reduce` with an untyped lambda wants its accumulator to be the
+  element type (the checker's own rule); a typed lambda may fold into another type. Refused
+  by name: a list whose elements are references (a class, a container: V writes the
+  lambda's parameter `mut x T` there), a `map` whose result type is unknown. Also: `s.len`
+  / `xs.len` has a type (an int) where the emitter asks an expression's, and the runtime's
+  `zcell` no longer has a parameter named `v` (a program global of that name did not
+  build). `test/v_list_lambda_test.zbr` prints the same 19 lines on both routes;
+  `any_all_test`, `list_functional_test`, `list_literal_map_test`, `for_in_guard_test`,
+  `bug369_builtin_methods_ok_test`, `bug406_print_containers_test` and
+  `bug758_map_filter_result_test` are identical.
 - **A str's and a char's ASCII methods on the V route** (twelve census programs stopped at
   "no mapping for `isAlpha` on a V rune" and its neighbours). A char: `isAlpha`, `isDigit`,
   `isWhitespace`, `isUpper`, `isLower`, `toUpper`, `toLower`. A str: `isAlpha`,

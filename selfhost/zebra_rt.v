@@ -1786,9 +1786,9 @@ pub mut:
 	v T
 }
 
-pub fn zcell[T](v T) &ZCell[T] {
+pub fn zcell[T](zr_v T) &ZCell[T] {
 	return &ZCell[T]{
-		v: v
+		v: zr_v
 	}
 }
 
@@ -1884,6 +1884,62 @@ pub fn zlist_reverse[T](zr_l &ZList[T]) &ZList[T] {
 	return &ZList[T]{
 		items: zr_l.items.reverse()
 	}
+}
+
+// xs.any(f) / all(f) / find(f) / filter(f) / map(f) / reduce(init, f): the Zig route's
+// _zebra_list_* -- in the list's order, any / all / find stopping at the first answer,
+// find's nil when nothing matches, a fold from the left
+pub fn zlist_any[T](zr_l &ZList[T], zr_f fn (T) bool) bool {
+	for zr_x in zr_l.items {
+		if zr_f(zr_x) {
+			return true
+		}
+	}
+	return false
+}
+
+pub fn zlist_all[T](zr_l &ZList[T], zr_f fn (T) bool) bool {
+	for zr_x in zr_l.items {
+		if !zr_f(zr_x) {
+			return false
+		}
+	}
+	return true
+}
+
+pub fn zlist_find[T](zr_l &ZList[T], zr_f fn (T) bool) ?T {
+	for zr_x in zr_l.items {
+		if zr_f(zr_x) {
+			return zr_x
+		}
+	}
+	return none
+}
+
+pub fn zlist_filter[T](zr_l &ZList[T], zr_f fn (T) bool) &ZList[T] {
+	mut zr_out := new_zlist[T]()
+	for zr_x in zr_l.items {
+		if zr_f(zr_x) {
+			zr_out.items << zr_x
+		}
+	}
+	return zr_out
+}
+
+pub fn zlist_map[T, U](zr_l &ZList[T], zr_f fn (T) U) &ZList[U] {
+	mut zr_out := new_zlist[U]()
+	for zr_x in zr_l.items {
+		zr_out.items << zr_f(zr_x)
+	}
+	return zr_out
+}
+
+pub fn zlist_reduce[T, A](zr_l &ZList[T], zr_init A, zr_f fn (A, T) A) A {
+	mut zr_acc := zr_init
+	for zr_x in zr_l.items {
+		zr_acc = zr_f(zr_acc, zr_x)
+	}
+	return zr_acc
 }
 
 pub fn zlist_contains[T](zr_l &ZList[T], zr_x T) bool {

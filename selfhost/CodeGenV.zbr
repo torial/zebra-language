@@ -1355,6 +1355,131 @@ class VGen
         return false
 
     # a lambda's declared return type, in V
+    # `xs.any(f)`, `all`, `find`, `filter`, `map`, `reduce(init, f)` with a lambda written at
+    # the call: the runtime's zlist_* with the element type spelled (V infers a generic's T
+    # from an assignment target of type ?T otherwise: vlang/v#30966). An untyped parameter
+    # is the list's element. Not yet: a list whose elements are references (a class, a
+    # container): the lambda's parameter is V's `mut x T` there, which is not `fn (T) R`.
+    def listLambdaCall(name: str, obj: str, et: str, args: List(Arg), span: Span): str
+        if et == ""
+            .refuse("List." + name + " on a list whose element type the emitter does not know", span)
+            return "false"
+        if et.startsWith("&")
+            .refuse("List." + name + " with a lambda over a list of references (" + et + "): the V route writes it for a list of values (numbers, strings, bools, chars, structs) so far", span)
+            return "false"
+        if name == "reduce"
+            var init_e: Expr = args.at(0).value
+            var at: str = .vTypeOf(init_e)
+            if at == "" and isIntLit(init_e)
+                at = "i64"
+            if at == "" and isFloatLit(init_e)
+                at = "f64"
+            if at == "" and isStringLit(init_e)
+                at = "string"
+            if at == "" and isBoolLit(init_e)
+                at = "bool"
+            if at == ""
+                .refuse("List.reduce whose initial value's type the emitter does not know", span)
+                return "false"
+            if at != et and .lambdaHasUntyped(args.at(1).value)
+                .refuse("List.reduce with an untyped lambda whose accumulator (" + at + ") is not the element type (" + et + "): write the lambda's parameter types", span)
+                return "false"
+            var rd_m: int = .seq_texts.count()
+            var rd_i: str = .opStr(.exprStr(init_e), init_e)
+            if isIntLit(init_e) or isFloatLit(init_e)
+                rd_i = at + "(" + rd_i + ")"
+            .lam_param_hint = et
+            .lam_ret_hint = at
+            var rd_f: str = .exprStr(args.at(1).value)
+            .lam_param_hint = ""
+            .lam_ret_hint = ""
+            return .opsDone("zlist_reduce[" + et + ", " + at + "](" + obj + ", " + rd_i + ", " + rd_f + ")", rd_m)
+        var rt: str = "bool"
+        var named: str = .namedFnArg(args.at(0).value)
+        if named != ""
+            # a free def passed by its name (`xs.map(double)`): the function itself
+            if name == "map"
+                rt = ""
+                if .rets.get(named) as nrt
+                    rt = nrt
+                if rt == "" or rt.startsWith("!")
+                    .refuse("List.map with the def " + named + ", whose result the V route cannot use here (none, or one that can fail)", span)
+                    return "false"
+                return "zlist_map[" + et + ", " + rt + "](" + obj + ", " + named + ")"
+            return "zlist_" + name + "[" + et + "](" + obj + ", " + named + ")"
+        if name == "map"
+            rt = .lambdaRetWith(args.at(0).value, et)
+            if rt == ""
+                .refuse("List.map with a lambda whose result type the emitter does not know (write its return type)", span)
+                return "false"
+        .lam_param_hint = et
+        .lam_ret_hint = rt
+        var lf: str = .exprStr(args.at(0).value)
+        .lam_param_hint = ""
+        .lam_ret_hint = ""
+        if name == "map"
+            return "zlist_map[" + et + ", " + rt + "](" + obj + ", " + lf + ")"
+        return "zlist_" + name + "[" + et + "](" + obj + ", " + lf + ")"
+
+    # the V name of a free def passed as a value by its bare name ("" when `e` is not
+    # that: a local of the same name is the local)
+    def namedFnArg(e: Expr): str
+        branch e
+            on Expr.ident as id
+                if .isLocalName(id.name)
+                    return ""
+                var vn: str = .freeFnName(id.name)
+                if .isFnName(vn)
+                    return vn
+                return ""
+            else
+                return ""
+
+    def lambdaHasUntyped(e: Expr): bool
+        branch e
+            on Expr.lambda as lam
+                for p in lam.params
+                    if .vType(p.type_) == ""
+                        return true
+                return false
+            else
+                return false
+
+    # the result type of a lambda whose untyped parameters are `hint`: its declared return
+    # type, else its expression body's type with the parameters typed for the asking
+    def lambdaRetWith(e: Expr, hint: str): str
+        branch e
+            on Expr.lambda as lam
+                var declared: str = .vType(lam.return_type)
+                if declared != ""
+                    return declared
+                var out: str = ""
+                branch lam.body_
+                    on LambdaBody.expr_ as rex
+                        var saved = List(str)()
+                        for p in lam.params
+                            var had: str = ""
+                            if .local_types.get(p.name) as ht
+                                had = ht
+                            saved.add(had)
+                            var pt: str = .vType(p.type_)
+                            if pt == ""
+                                pt = hint
+                            .local_types.set(p.name, pt)
+                        out = .vTypeOf(rex)
+                        var si: int = 0
+                        for p in lam.params
+                            if saved.at(si) != ""
+                                .local_types.set(p.name, saved.at(si))
+                            else
+                                .local_types.remove(p.name)
+                            si = si + 1
+                    else
+                        pass
+                return out
+            else
+                return ""
+
     def lambdaRet(e: Expr): str
         branch e
             on Expr.lambda as lam
@@ -5103,6 +5228,10 @@ class VGen
                     ot = ot.substring(1, ot.len)
                 if ot.startsWith("ZTuple") and isDigits(m.member)
                     return tupleElemType(ot, m.member)
+                # `s.len`, `xs.len`: an int (a lambda's result is typed by its expression:
+                # `words.map(def(w: str) = w.len)` had no result type)
+                if (m.member == "len" or m.member == "length") and (ot == "string" or ot.startsWith("ZList[") or ot.startsWith("ZMap[") or ot.startsWith("ZSet["))
+                    return "i64"
                 if ot != ""
                     if .all_field_types.get(ot + "." + m.member) as ft2
                         return ft2
@@ -5280,6 +5409,30 @@ class VGen
                             return "&ZList[u8]"
                         if cm.member == "chars" and c.args.count() == 0 and (ot == "string" or ot == "")
                             return "&ZList[rune]"
+                        if ot.startsWith("&ZList[") and c.args.count() == 1 and (isLambdaExpr(c.args.at(0).value) or .namedFnArg(c.args.at(0).value) != "")
+                            var hl_et: str = .elemOf(ot)
+                            if cm.member == "find"
+                                return "?" + hl_et
+                            if cm.member == "filter"
+                                return ot
+                            if cm.member == "map" and .namedFnArg(c.args.at(0).value) != ""
+                                if .rets.get(.namedFnArg(c.args.at(0).value)) as hl_nr
+                                    if hl_nr != "" and not hl_nr.startsWith("!")
+                                        return "&ZList[" + hl_nr + "]"
+                            if cm.member == "map"
+                                var hl_rt: str = .lambdaRetWith(c.args.at(0).value, hl_et)
+                                if hl_rt != ""
+                                    return "&ZList[" + hl_rt + "]"
+                        if ot.startsWith("&ZList[") and c.args.count() == 2 and cm.member == "reduce" and isLambdaExpr(c.args.at(1).value)
+                            var hl_at: str = .vTypeOf(c.args.at(0).value)
+                            if hl_at != ""
+                                return hl_at
+                            if isIntLit(c.args.at(0).value)
+                                return "i64"
+                            if isFloatLit(c.args.at(0).value)
+                                return "f64"
+                            if isStringLit(c.args.at(0).value)
+                                return "string"
                         if ot == "rune" and c.args.count() == 0
                             if cm.member == "escapedByte"
                                 return "?i64"
@@ -9849,6 +10002,10 @@ class VGen
                 .lam_param_hint = ""
                 .lam_ret_hint = ""
                 return "zlist_sort_with(mut " + obj + ", " + cmp_s + ")"
+            if (name == "any" or name == "all" or name == "find" or name == "filter" or name == "map") and args.count() == 1 and (isLambdaExpr(args.at(0).value) or .namedFnArg(args.at(0).value) != "")
+                return .listLambdaCall(name, obj, .elemOf(.vTypeOf(m.object)), args, span)
+            if name == "reduce" and args.count() == 2 and isLambdaExpr(args.at(1).value)
+                return .listLambdaCall(name, obj, .elemOf(.vTypeOf(m.object)), args, span)
             if name == "sortBy" and args.count() == 1 and isLambdaExpr(args.at(0).value)
                 var kt: str = .lambdaRet(args.at(0).value)
                 if kt == "i64": return "zlist_sort_by_i64(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
