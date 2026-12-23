@@ -58,6 +58,7 @@
 # pins: GH-138 on the V route a static main in a namespace of the root file is the entry (the namespace main row: test/v_namespace_main_test.zbr)
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
+# pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -225,6 +226,11 @@ echo "── closeStdin ends a child that waits for EOF (2026-12-22) ──"
 # v_close_stdin: `p.closeStdin()` closes the child's stdin for real (the V runtime accepted
 # it and did nothing: a child waiting for EOF never ended). The child is `sort`.
 compare v_close_stdin_test "$WT" test/v_close_stdin_test.zbr "$OUT/control_v_close_stdin_test.txt" "$WT/test/v_close_stdin_test_prog.v"
+echo "── Json.parse(T, src) and Json.parseStrict (2026-12-22) ──"
+# v_json_strict: Json.parse(T, src) / Json.parseStrict(T, src) build a @reflectable class
+# from JSON text or answer nil, by the Zig route's rules (the two-argument parse did not
+# build on V; parseStrict was refused).
+compare v_json_strict_test "$WT" test/v_json_strict_test.zbr "$OUT/control_v_json_strict_test.txt" "$WT/test/v_json_strict_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

@@ -2847,6 +2847,36 @@ pub fn zjson_is_array(zr_j &ZJson) bool {
 	return zr_j.kind == zjk_array
 }
 
+// Json.parseStrict on a @reflectable class (the Zig preamble's _json_only_keys and
+// _json_field_is): the object has only these keys ...
+pub fn zjson_only_keys(zr_j &ZJson, zr_names []string) bool {
+	if zr_j.kind != zjk_object {
+		return false
+	}
+	for zr_k, _ in zr_j.obj {
+		if zr_k !in zr_names {
+			return false
+		}
+	}
+	return true
+}
+
+// ... and each field is present with its kind: 'int' an integer, 'float' a float or an
+// integer, 'bool' a bool, 'str' a string. A number kept as its text is none of them.
+pub fn zjson_field_is(zr_j &ZJson, zr_k string, zr_kind string) bool {
+	if zr_j.kind != zjk_object {
+		return false
+	}
+	zr_x := zr_j.obj[zr_k] or { return false }
+	return match zr_x.kind {
+		zjk_int { zr_kind == 'int' || zr_kind == 'float' }
+		zjk_float { zr_kind == 'float' }
+		zjk_bool { zr_kind == 'bool' }
+		zjk_string { zr_kind == 'str' }
+		else { false }
+	}
+}
+
 // what a refused put / append names (the Zig route's _json_kind)
 fn zjson_kind_name(zr_j &ZJson) string {
 	match zr_j.kind {

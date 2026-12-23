@@ -1,0 +1,55 @@
+# `Json.parse(T, src)` and `Json.parseStrict(T, src)` on the V route: a `@reflectable`
+# class from JSON text, or nil, by QUICKSTART section 25's rules. Until 2026-12-22 the
+# two-argument parse was written `zjson_parse(point, '...')`, which V did not build, and
+# parseStrict was refused.
+
+@reflectable
+class User
+    var name: str = ""
+    var age: int = 0
+    var rate: float = 0.0
+    var ok: bool = false
+
+    def line(): str
+        return "${.name} ${.age} ${.rate} ${.ok}"
+
+@reflectable
+class Point
+    var x: int = 0
+    var y: int = 0
+
+def show(label: str, src: str)
+    if Json.parseStrict(User, src) as u
+        print("${label}: ${u.line()}")
+    else
+        print("${label}: nil")
+
+def main()
+    show("every field", "{\"name\":\"Alice\",\"age\":30,\"rate\":1.5,\"ok\":true}")
+    show("keys in another order", "{\"ok\":false,\"rate\":2.25,\"age\":7,\"name\":\"Bo\"}")
+    show("an integer for a float field", "{\"name\":\"C\",\"age\":1,\"rate\":5,\"ok\":true}")
+    show("a missing key", "{\"name\":\"D\",\"age\":1,\"rate\":1.5}")
+    show("an extra key", "{\"name\":\"E\",\"age\":1,\"rate\":1.5,\"ok\":true,\"surprise\":1}")
+    show("a string for an int field", "{\"name\":\"F\",\"age\":\"30\",\"rate\":1.5,\"ok\":true}")
+    show("a float for an int field", "{\"name\":\"G\",\"age\":30.5,\"rate\":1.5,\"ok\":true}")
+    show("a number for a bool field", "{\"name\":\"H\",\"age\":1,\"rate\":1.5,\"ok\":1}")
+    show("null for a str field", "{\"name\":null,\"age\":1,\"rate\":1.5,\"ok\":true}")
+    show("an array at the top", "[1, 2]")
+    show("text that is not JSON", "{\"name\":")
+    show("the empty text", "")
+
+    var p = Json.parse(Point, "{\"x\":3,\"y\":-7}")
+    if p as pt
+        print("Json.parse(T, src): ${pt.x} ${pt.y}")
+    var q = Json.parse(Point, "{\"x\":3}")
+    print("and nil for a missing key: ${q == nil}")
+    var two = Json.parse(Point, "{\"x\":1,\"y\":2}")
+    var again = Json.parse(Point, "{\"x\":1,\"y\":2}")
+    if two as t1
+        if again as t2
+            t1.x = 99
+            print("two parses are two objects: ${t1.x} ${t2.x}")
+
+    var raw = Json.parse("{\"key\":\"val\"}")
+    if raw as rv
+        print("the one-argument parse, as before: ${rv.tryStr("key") orelse "?"}")

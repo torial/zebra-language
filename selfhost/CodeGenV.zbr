@@ -415,6 +415,8 @@ class VGen
     var ifc_names: HashMap(str, str)     # BUG-796: "Iface.method" -> its by-value call helper's name ("" when it has none)
     var ifc_helpers: List(str)           # those helpers' V text, appended after the program
     var struct_decls: HashMap(str, DeclStruct)   # BUG-840: every struct by name (its methods, for structHelper)
+    var class_decls: HashMap(str, DeclClass)     # every class by name (its fields, for Json.parseStrict's parser)
+    var strict_made: HashMap(str, bool)          # the classes whose strict JSON parser is written
     var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
     var recv_table: str                  # BUG-845: every module's AstWalk.structRecvTable, " S.m+ " when S.m may change its struct
     var frozen: List(str)                # BUG-840: the V names of the enclosing def's and lambdas' parameters (V holds a parameter immutable)
@@ -581,6 +583,8 @@ class VGen
         .ifc_names = HashMap(str, str)()
         .ifc_helpers = List(str)()
         .struct_decls = HashMap(str, DeclStruct)()
+        .class_decls = HashMap(str, DeclClass)()
+        .strict_made = HashMap(str, bool)()
         .zsm_names = HashMap(str, str)()
         .recv_table = " "
         .frozen = List(str)()
@@ -2834,6 +2838,7 @@ class VGen
                 on Decl.class_ as c
                     .class_names.add(c.name)
                     .class_ix.set(c.name, true)
+                    .class_decls.set(c.name, c)
                     if vHasCue(c.members, "equals")
                         .cue_equals.set(c.name, true)
                     .noteImpls(c.name, c.ifaces, c.type_params.count() > 0)
@@ -3297,6 +3302,8 @@ class VGen
         # read the sibling.
         g.show_names = .show_names
         g.show_helpers = .show_helpers
+        g.class_decls = .class_decls
+        g.strict_made = .strict_made
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
         g.derived_hash = .derived_hash
@@ -4289,6 +4296,70 @@ class VGen
                     pass
         return out + "}"
 
+    # `Json.parse(T, src)` / `Json.parseStrict(T, src)`: a `@reflectable` class from JSON
+    # text, or nil -- the Zig route's _json_parse_strict_<T>, by the same rules (QUICKSTART
+    # section 25): the top level is an object, it has no key that is not a field, and every
+    # field is there with its kind (an int field takes an integer, a float field a float or
+    # an integer, a bool a bool, a str a string). The parser is a function of its own,
+    # written after the program once per class. Until 2026-12-22 the two-argument parse was
+    # written `zjson_parse(point, '...')`, which V did not build, under "nothing refused".
+    def strictParseStr(name: str, args: List(Arg), span: Span): str
+        var cname: str = ""
+        if args.count() == 2
+            branch args.at(0).value
+                on Expr.ident as st
+                    cname = st.name
+                else
+                    pass
+        if cname == "" or not .isClassName(cname)
+            .refuse("Json." + name + "(T, src) where T is not the name of a class of this program", span)
+            return "zjson_parse('')"
+        var src: str = .exprStr(args.at(1).value)
+        var pfn: str = "zjson_strict_" + snakeCase(cname)   # (V takes no capital in a function's name)
+        .rt_fns.set(pfn, true)   # the emitter's own, written after the program: not the runtime's to define
+        if .class_decls.get(cname) as cd
+            if not cd.mods.is_reflectable
+                .refuse("Json." + name + "(" + cname + ", ...) requires '@reflectable class " + cname + "' -- add the annotation to " + cname + "'s declaration", span)
+                return "zjson_parse('')"
+            if .strict_made.get(cname) == nil
+                .strict_made.set(cname, true)
+                var names: str = ""
+                var checks: str = ""
+                var sets: str = ""
+                for mem in cd.members
+                    branch mem
+                        on Decl.var_ as f
+                            if f.mods.is_static or f.type_ == nil
+                                continue
+                            var ft: str = .vType(f.type_)
+                            var kind: str = ""
+                            if ft == "i64": kind = "int"
+                            if ft == "f64": kind = "float"
+                            if ft == "bool": kind = "bool"
+                            if ft == "string": kind = "str"
+                            if kind == ""
+                                .refuse("Json." + name + " on " + cname + ": field '" + f.name + "' has a type the strict parser does not read (only int / float / bool / str)", span)
+                                return "zjson_parse('')"
+                            if names != ""
+                                names = names + ", "
+                            names = names + "'" + f.name + "'"
+                            checks = checks + "\tif !zjson_field_is(zr_v, '" + f.name + "', '" + kind + "') {\n\t\treturn none\n\t}\n"
+                            sets = sets + "\tzr_r." + vSafe(f.name) + " = zjson_tryk_" + kind + "(zr_v, '" + f.name + "') or { return none }\n"
+                        else
+                            pass
+                var keys: str = "[]string{}"
+                if names != ""
+                    keys = "[" + names + "]"
+                var body: str = "fn " + pfn + "(zr_src string) ?&" + cname + " {\n"
+                body = body + "\tzr_v := zjson_parse(zr_src) or { return none }\n"
+                body = body + "\tif !zjson_is_object(zr_v) || !zjson_only_keys(zr_v, " + keys + ") {\n\t\treturn none\n\t}\n"
+                body = body + checks
+                body = body + "\tmut zr_r := " + .structLit(cname, cd.members) + "\n"
+                body = body + sets
+                body = body + "\treturn zr_r\n}\n"
+                .show_helpers.add(body)
+        return pfn + "(" + src + ")"
+
     # ── interfaces: V's, every method under mut: (a class's methods are mut self) ──
     def genInterface(i: DeclInterface)
         if i.type_params.count() > 0
@@ -5029,6 +5100,16 @@ class VGen
                             if cm.member == "contains" or cm.member == "flag"
                                 return "bool"
                         if jowner == "Json"
+                            if (cm.member == "parse" and c.args.count() == 2) or cm.member == "parseStrict"
+                                # Json.parse(T, src) / Json.parseStrict(T, src): the class, or nil
+                                if c.args.count() == 2
+                                    branch c.args.at(0).value
+                                        on Expr.ident as jt
+                                            if .isClassName(jt.name)
+                                                return "?&" + jt.name
+                                        else
+                                            pass
+                                return ""
                             if cm.member == "parse"
                                 return "?&ZJson"
                             if cm.member == "object" or cm.member == "array"
@@ -9675,6 +9756,8 @@ class VGen
             .refuse("Arg." + name, span)
             return "zarg_" + snakeCase(name) + "()"
         if ns == "Json"
+            if (name == "parse" and args.count() == 2) or name == "parseStrict"
+                return .strictParseStr(name, args, span)
             if name == "parse": return "zjson_parse(" + a + ")"
             if name == "object": return "zjson_object()"
             if name == "array": return "zjson_array()"

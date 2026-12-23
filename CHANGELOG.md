@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Json.parse(T, src)` and `Json.parseStrict(T, src)` on the V route.** The two-argument
+  parse was written `zjson_parse(point, '...')`, which V did not build ("undefined
+  variable: point"), under "nothing refused"; `parseStrict` was refused. Each
+  `@reflectable` class parsed this way now gets a parser of its own, written after the
+  program, with the Zig route's rules (QUICKSTART section 25): the top level is an object,
+  no key that is not a field, every field present with its kind (an int field an integer,
+  a float field a float or an integer, a bool a bool, a str a string), else nil. The
+  runtime gained `zjson_only_keys` and `zjson_field_is`. A class without `@reflectable`
+  and a field of another type are refused by name. `test/v_json_strict_test.zbr` prints
+  the same 16 lines on both routes; `json_parse_typed_test` (CFAIL in the census) and the
+  two `json_parse_strict` tests (REFUSED) are identical.
 - **`p.closeStdin()` closes the child's stdin on the V route.** The V runtime accepted the
   call, said once on stderr that it was not acted on, and did nothing: a piped child that
   waits for EOF (an LSP server, `sort`) never ended, and `sys_spawn_piped_test` failed at
