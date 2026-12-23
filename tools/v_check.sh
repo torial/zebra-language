@@ -359,8 +359,10 @@ compare v_generic_classes_test "$WT" test/v_generic_classes_test.zbr "$OUT/contr
 # program: the Zig route does not build a generic class's static yet, and prints the Zig
 # type names -- the open issues #154 and #155); an instance that flattens to a declared name, two
 # spellings that flatten alike, a def that names an instance by a type parameter of its own,
-# and a generic class named with no arguments are each refused by name. The control is a
-# program with no generic class: emitted whole, with no word of this kind.
+# and a generic class named with no arguments are each refused by name; a refusal inside a
+# generic class's body names the source line of the DECLARATION (once an instance), never
+# line 0 or the line that names the instance. The control is a program with no generic
+# class: emitted whole, with no word of this kind.
 rows=$((rows + 1))
 gi_bad=""
 gi_v="$WT/test/v_generic_instances_test_prog.v"
@@ -374,7 +376,7 @@ if [ -f "$gi_v" ]; then
   n=$(grep -cF '// (class Unused has type parameters and the program names no instance of it: nothing is written for it)' "$gi_v")
   [ "$n" = 1 ] || gi_bad="$gi_bad the-uninstantiated-class-is-not-said-once-in-the-file($n)"
 else gi_bad="$gi_bad NO-CONTROL(the-instances-test-left-no-V-file)"; fi
-cp "$WT/test/v_destructure_test.zbr" "$OUT/gi_ctl.zbr"; rm -f "$OUT/gi_ctl.v" "$OUT/gi_clash.v" "$OUT/gi_vonly.v" "$OUT/gi_open.v" "$OUT/gi_bare.v"
+cp "$WT/test/v_destructure_test.zbr" "$OUT/gi_ctl.zbr"; rm -f "$OUT/gi_ctl.v" "$OUT/gi_clash.v" "$OUT/gi_vonly.v" "$OUT/gi_open.v" "$OUT/gi_bare.v" "$OUT/gi_pos.v"
 cat > "$OUT/gi_vonly.zbr" <<'ZBR'
 class Tally(T)
     static var made: int = 0
@@ -480,12 +482,29 @@ def main()
     var s: Stack = mk()
     print(s.size())
 ZBR
+cat > "$OUT/gi_pos.zbr" <<'ZBR'
+def same(U)(x: U): U
+    return x
+
+class Box(T)
+    var value: T
+    cue init(v: T)
+        .value = v
+    def plus(n: int): int
+        return same(int)(n) + 1
+
+def main()
+    var a = Box(int)(1)
+    var b = Box(str)("x")
+    print(a.plus(2), b.plus(3))
+ZBR
 (cd "$OUT" && "$ZEBRA" --target v gi_ctl.zbr > "$OUT/gi_ctl_emit.txt" 2>&1); gi_ctl_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v gi_pos.zbr > "$OUT/gi_pos_emit.txt" 2>&1); gi_pos_rc=$?
 (cd "$OUT" && "$ZEBRA" --target v gi_vonly.zbr > "$OUT/gi_vonly_emit.txt" 2>&1)
 (cd "$OUT" && "$ZEBRA" --target v gi_clash.zbr > "$OUT/gi_clash_emit.txt" 2>&1); gi_clash_rc=$?
 (cd "$OUT" && "$ZEBRA" --target v gi_open.zbr > "$OUT/gi_open_emit.txt" 2>&1); gi_open_rc=$?
 (cd "$OUT" && "$ZEBRA" --target v gi_bare.zbr > "$OUT/gi_bare_emit.txt" 2>&1); gi_bare_rc=$?
-for gi_p in gi_clash gi_open gi_bare; do
+for gi_p in gi_clash gi_open gi_bare gi_pos; do
   (cd "$OUT" && "$ZEBRA" -c "$gi_p.zbr" > "$OUT/${gi_p}_c.txt" 2>&1) || gi_bad="$gi_bad NO-CONTROL($gi_p-does-not-pass--c)"
 done
 { [ "$gi_ctl_rc" = 0 ] && [ -f "$OUT/gi_ctl.v" ] && ! grep -q 'type parameters\|generic instances\|names a type parameter' "$OUT/gi_ctl_emit.txt"; } || gi_bad="$gi_bad NO-CONTROL(a-program-with-no-generic-class-was-not-emitted-whole-and-silent)"
@@ -498,8 +517,10 @@ refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Stack(int)
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Pair(Tag_Tag,Tag) and Pair(Tag,Tag_Tag) both flatten to the V name Pair_Tag_Tag_Tag' || gi_bad="$gi_bad two-spellings-under-one-V-name-are-not-refused-by-name"
 { [ "$gi_open_rc" != 0 ] && [ ! -f "$OUT/gi_open.v" ] && [ "$(refusal_lines "$OUT/gi_open_emit.txt" | grep -cF 'the instance Stack(U) names a type parameter nothing here binds')" = 1 ]; } || gi_bad="$gi_bad an-instance-named-by-a-def's-own-type-parameter-is-not-refused-once-by-name"
 { [ "$gi_bare_rc" != 0 ] && [ ! -f "$OUT/gi_bare.v" ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF 'Stack, which has type parameters, named with no type arguments')" = 1 ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF '`is Stack` on a value that is not a name, where Stack has type parameters')" = 1 ]; } || gi_bad="$gi_bad a-generic-class-named-with-no-arguments-is-not-refused-once-by-name"
+# (the refused construct is a call on a call's result, which this route refuses with its line: line 9 of the program above)
+{ [ "$gi_pos_rc" != 0 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | wc -l | tr -d ' ')" = 2 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | grep -cF '(gi_pos.zbr:9)')" = 2 ]; } || gi_bad="$gi_bad a-refusal-inside-a-generic-body-does-not-name-the-declaration's-line-once-an-instance($(refusal_lines "$OUT/gi_pos_emit.txt" | head -1 | cut -c1-70 | tr ' ' '_'))"
 if [ -n "$gi_bad" ]; then echo "generic classes: FAILED --$gi_bad"; fail=1
-else echo "generic classes: ok -- the instances test's V file declares its nine instances by name and nothing else for them; a static is each instance's own and a print shows the Zebra spelling (V only); a taken name, two spellings under one name, an unbound parameter and a head with no arguments are each refused by name; a program with no generic class emits whole"; fi
+else echo "generic classes: ok -- the instances test's V file declares its nine instances by name and nothing else for them; a static is each instance's own and a print shows the Zebra spelling (V only); a taken name, two spellings under one name, an unbound parameter and a head with no arguments are each refused by name, and a refusal inside a generic body names the declaration's line; a program with no generic class emits whole"; fi
 echo "── the list helpers over class objects; sortBy with a comparator (2026-12-22) ──"
 # v_list_lambda_refs: any / all / find / filter / map / reduce / sort / sortBy over a list of
 # class objects, interface values and lists; sortBy with a comparator.
