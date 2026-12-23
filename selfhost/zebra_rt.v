@@ -5318,6 +5318,20 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Shell ───────────────────────────────────────────────────────────────────
+// Shell.run(cmd): the text handed to the system's interpreter (`cmd /c` on Windows,
+// `sh -c` elsewhere, as the Zig route's emitter writes it), run to its end; the answer is
+// what it wrote to standard output followed by what it wrote to standard error, whatever
+// it exited with
+pub fn zshell_run(zr_cmd string) string {
+	mut zr_argv := ['sh', '-c', zr_cmd]
+	$if windows {
+		zr_argv = ['cmd', '/c', zr_cmd]
+	}
+	zr_r := zsys_run(zlist_of[string](zr_argv))
+	return zr_r.stdout + zr_r.stderr
+}
+
 // ── Log ─────────────────────────────────────────────────────────────────────
 // The Zig runtime's _log_*: a level (0 debug, 1 info, 2 warn, 3 err; lines under it are
 // not written; it starts at info), a stream (standard error unless setOutput("stdout")),

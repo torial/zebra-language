@@ -23,6 +23,20 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Shell.run` on the V route.** `Shell.run(cmd)` hands the text to the system's
+  interpreter (`cmd /c` on Windows, `sh -c` elsewhere) and answers what the command wrote
+  to standard output followed by what it wrote to standard error, whatever it exited
+  with, as the Zig route does. Until 2026-12-23 any use of `Shell` was refused ("the V
+  runtime has no Shell yet"). Held by `tools/v_check.sh`'s shell row: `test/shell_test.zbr`,
+  `test/bug245_shell_process_run_test.zbr` and the new `test/v_shell_test.zbr` print the
+  same lines on both routes. The new one is what the two older tests let through: with the
+  streams joined the other way round, and with standard error dropped, both older tests
+  stayed identical and only it went red. The emitted program was also built and run under
+  Linux (gcc, WSL) for the `sh -c` branch; the Zig route's side there is CI's to compare.
+  One thing the fixture records and does not judge: on Windows a quoted argument reaches
+  `cmd` with its quotes backslash-escaped on both routes (`echo "two words"` answers
+  `\"two words\"`). The census's refused list by an emit sweep: 50 to 48.
+
 - **`Log` on the V route.** `Log.debug` / `info` / `warn` / `err` (and `error`), `setLevel`,
   `setOutput`, `timestamp`, `json` and `setFile` write what the Zig route writes, where it
   writes it: `[INFO ] msg` with the level word padded to five, `[INFO  <second>] msg` with

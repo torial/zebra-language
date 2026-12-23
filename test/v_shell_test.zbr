@@ -1,0 +1,30 @@
+# Shell.run on the V route (2026-12-23): one text handed to the system's interpreter
+# (`cmd /c` on Windows, `sh -c` elsewhere), and what comes back is everything the command
+# wrote to standard output followed by everything it wrote to standard error, whatever it
+# exited with. Until this date any use of Shell was refused on the V route ("the V runtime
+# has no Shell yet").
+# Only `echo` and `exit` are used: builtins of both interpreters. What an interpreter
+# prints differs between the two systems (line ends, a space before `&&`, quotes kept or
+# taken), so the two ROUTES are compared on one system, and each line here is the text
+# with its line ends and outer spaces taken off, between brackets; the last line is the
+# same on every system.
+
+def clean(s: str): str
+    return s.replace("\r", "").replace(" \n", "\n").replace("\n", "|").trim()
+
+def main()
+    var two: str = Shell.run("echo alpha && echo beta")
+    print("two commands: [${clean(two)}] parsed: ${not two.contains("&&")}")
+    var order: str = Shell.run("echo to-error 1>&2 && echo to-output")
+    print("standard output first, then standard error: [${clean(order)}]")
+    var both: str = Shell.run("echo one && echo two 1>&2 && echo three")
+    print("three lines, the error line last: [${clean(both)}]")
+    var failed: str = Shell.run("echo before && exit 3")
+    print("a command that exits with 3 still answers: [${clean(failed)}]")
+    var quoted: str = Shell.run("echo \"two words\"")
+    print("a quoted argument: [${clean(quoted)}]")
+    var missing: str = Shell.run("zebra_no_such_command_zz")
+    print("a command that is not there: ${missing.len > 0} ${missing.contains("zebra_no_such_command_zz")}")
+    var n: int = Shell.run("echo four").trim().len
+    print("as a value: ${n} ${Shell.run("echo x").contains("x")}")
+    print("v_shell_test: OK")

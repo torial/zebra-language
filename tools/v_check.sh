@@ -77,6 +77,7 @@
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (V side only until zebra-language#158), and a level or stream that is not one of the literal words is refused by name (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr)
+# pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
@@ -349,6 +350,22 @@ term_v=$(grep -oE "^\s+'[a-z]+' \{ '\\\\x1b\[[0-9]+m' \}" "$WT/selfhost/zebra_rt
 grep -q "zterm_print('hello', 'green', false)" "$WT/test/terminal_test_prog.v" 2>/dev/null || term_bad="$term_bad a-write-with-a-colour-is-not-the-runtime's-zterm_print"
 if [ -n "$term_bad" ]; then echo "terminal: FAILED --$term_bad"; fail=1
 else echo "terminal: ok -- a write with a colour goes through the runtime (the colour word is never printed), and the nine colour words and their escapes are the same in both runtimes"; fi
+echo "── Shell.run: standard output, then standard error (2026-12-23) ──"
+# shell: any use of Shell was refused on the V route ("the V runtime has no Shell yet").
+# Held: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr and
+# test/v_shell_test.zbr print the same lines on both routes. The third is what an
+# implementation could get wrong and still pass the first two: the two streams joined
+# standard output first (not as they were written), a command that exits with 3 still
+# answering, a quoted argument reaching the interpreter as the Zig route passes it.
+compare shell_test "$WT" test/shell_test.zbr "$OUT/control_shell_test.txt" "$WT/test/shell_test_prog.v"
+compare bug245_shell_process_run_test "$WT" test/bug245_shell_process_run_test.zbr "$OUT/control_bug245_shell_process_run_test.txt" "$WT/test/bug245_shell_process_run_test_prog.v"
+compare v_shell_test "$WT" test/v_shell_test.zbr "$OUT/control_v_shell_test.txt" "$WT/test/v_shell_test_prog.v"
+sh_bad=""
+grep -q "zshell_run(" "$WT/test/v_shell_test_prog.v" 2>/dev/null || sh_bad="$sh_bad run-is-not-the-runtime's-zshell_run"
+# (the control saw the cases: both streams came back, the error line after the output lines)
+grep -qE "^three lines, the error line last: \[one\|three\|two ?\|\]$" "$OUT/control_v_shell_test.txt" 2>/dev/null || sh_bad="$sh_bad NO-CONTROL(the-Zig-route-does-not-answer-standard-output-then-standard-error)"
+if [ -n "$sh_bad" ]; then echo "shell: FAILED --$sh_bad"; fail=1
+else echo "shell: ok -- Shell.run goes through the runtime and answers standard output then standard error, as the Zig route does"; fi
 echo "── Log: the same lines on the same streams (2026-12-23) ──"
 # log: any use of Log was refused on the V route ("the V runtime has no Log yet"). Held:
 # test/log_test.zbr, test/log_json_test.zbr and test/v_log_test.zbr print the same standard

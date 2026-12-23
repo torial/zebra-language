@@ -6902,6 +6902,8 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Shell" and cm.member == "run"
+                            return "string"
                         if jowner == "Uri" and cm.member == "parse"
                             return "?ZUriResult"
                         if jowner == "Mime" and (cm.member == "fromExt" or cm.member == "toExt")
@@ -12172,6 +12174,11 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Shell"
+            # the runtime's zshell_run over its sys.run: refused whole until 2026-12-23
+            if name == "run" and args.count() == 1: return "zshell_run(" + a + ")"
+            .refuse("Shell." + name, span)
+            return "zshell_" + snakeCase(name) + "(" + a + ")"
         if ns == "Log"
             return .logCallStr(name, args, a, span)
         if ns == "Uri"
@@ -13933,7 +13940,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
