@@ -56,6 +56,7 @@
 # pins: on the V route `if a is U.v as x` over an optional union builds and treats nil as no variant (the optional union row: test/v_opt_union_is_test.zbr)
 # pins: GH-138 on the V route a for-else runs its else unless the loop broke, an @once def runs once an instance, Atomic add / sub return the old value (the dropped forms row: test/v_dropped_forms_test.zbr)
 # pins: GH-138 on the V route a static main in a namespace of the root file is the entry (the namespace main row: test/v_namespace_main_test.zbr)
+# pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -214,6 +215,11 @@ echo "── the entry in a namespace (GH-138; 2026-12-22) ──"
 # v_namespace_main (GH-138): the entry is a class's static main inside a namespace of the root
 # file; V's main never called it and the program printed nothing.
 compare v_namespace_main_test "$WT" test/v_namespace_main_test.zbr "$OUT/control_v_namespace_main_test.txt" "$WT/test/v_namespace_main_test_prog.v"
+echo "── a tuple and a union as text; reverse in place (GH-142; 2026-12-22) ──"
+# v_show_tuple_union (GH-142): a tuple and a union as text are the Zig route's `(1, "a")`,
+# `circle(2.0)`, `dot` in a print, a hole, toString(), a container and an optional (they were
+# V's own dump); and `xs.reverse()` is in place (it was a copy nobody kept).
+compare v_show_tuple_union_test "$WT" test/v_show_tuple_union_test.zbr "$OUT/control_v_show_tuple_union_test.txt" "$WT/test/v_show_tuple_union_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

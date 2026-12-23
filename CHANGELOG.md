@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-142: `xs.reverse()` did nothing on the V route, and a tuple and a union printed as
+  V's own dump**, each under "nothing refused". The emitter wrote `xs.reversed()`, a
+  reversed copy nobody kept, so the list stayed as it was (`[1, 2, 3]` for `[3, 2, 1]`);
+  the runtime has `reverse_in_place` now. `print(t)`, `"${t}"` and `t.toString()` of a
+  tuple wrote `ZTuple2[int, string]{ f0: 1 ... }` and of a union
+  `Shape(Shape_circle{ payload: 2.0 })`; each tuple type and each union now has a printer,
+  written after the program as a class's is, giving the Zig route's `(1, "a")`,
+  `circle(2.0)`, `dot`, inside a container and an optional too. A tuple literal carries its
+  type arguments when every element's type is known (V inferred `int` from a bare literal:
+  `(1, "a")` handed to a def taking `(int, str)` did not build).
+  `test/v_show_tuple_union_test.zbr` prints the same 13 lines on both routes;
+  `bug408_show_structs_tuples_unions_test`, DIFFERS in the census, is identical.
 - **`test/v_namespace_main_test.zbr` is a v_check row** (GH-138's fourth: the entry in a namespace of the root file).
 - **GH-138: four silent wrong results on the V route**, each under "nothing refused" and
   with a V build that succeeded. **`for ... else`**: the else was dropped (`found` stayed

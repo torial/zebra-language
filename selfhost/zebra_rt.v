@@ -128,6 +128,12 @@ pub fn (mut zr_l ZList[T]) clear() {
 	zr_l.items.clear()
 }
 
+// `xs.reverse()`: in place (QUICKSTART). Until 2026-12-22 the route wrote `xs.reversed()`,
+// a reversed COPY that nobody kept: the list stayed as it was.
+pub fn (mut zr_l ZList[T]) reverse_in_place() {
+	zr_l.items.reverse_in_place()
+}
+
 // `xs.reserve(n)`: capacity for n items up front, count unchanged (BUG-435 on the Zig route;
 // the V route refused it until 2026-11-29, Fable's measurement: under `-gc none` a list grown
 // by `add` keeps every block it outgrew, so it holds twice its final size for good). A

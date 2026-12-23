@@ -1,0 +1,63 @@
+# A tuple and a union as text on the V route: `(1, "a")`, `circle(2.0)`, `dot`, as the
+# Zig route writes them. Until 2026-12-22 (GH-142) a print, a hole and toString() wrote V's own
+# dump (`ZTuple2[int, string]{ f0: 1 ... }`, `Shape(Shape_circle{ payload: 2.0 })`),
+# under "nothing refused". And `xs.reverse()` is in place: the route wrote a reversed
+# copy that nobody kept, so the list stayed as it was.
+
+class Pt
+    var x: int
+    cue init(x: int)
+        .x = x
+    cue toString(): str
+        return "Pt(${.x})"
+
+struct P
+    var x: int = 1
+    var q: float = 2.5
+
+enum Color
+    red
+    green
+
+union Shape
+    circle: float
+    named: str
+    at: Pt
+    box: P
+    many: List(int)
+    dot
+
+def describe(t: (int, str)): str
+    return "got ${t}"
+
+def main()
+    var t = (1, "a")
+    print(t, "${t}", t.toString())
+    var t3 = (1.5, true, "s")
+    print(t3)
+    var tn = ((1, 2), [3, 4], Pt(5))
+    print(tn)
+    var tm = (P(), Color.green)
+    print(tm)
+    var ts: List((int, str)) = [(1, "a"), (2, "b")]
+    print(ts, describe((7, "lit")))
+    print(Shape.circle(2.0), Shape.dot, Shape.named("n"), Shape.at(Pt(3)), Shape.box(P()))
+    print(Shape.many([1, 2]), "${Shape.dot} in a hole")
+    var ss: List(Shape) = [Shape.circle(1.0), Shape.dot, Shape.named("q")]
+    print(ss)
+    var s = Shape.named("held")
+    print("${s}", s.toString(), s)
+    var os: Shape? = nil
+    print(os)
+    os = Shape.dot
+    print(os)
+    var ot: (int, str)? = (4, "d")
+    print(ot)
+
+    var xs = [1, 2, 3]
+    xs.reverse()
+    var ns = ["a", "b"]
+    ns.reverse()
+    var alias = xs
+    alias.reverse()
+    print(xs, ns, alias)

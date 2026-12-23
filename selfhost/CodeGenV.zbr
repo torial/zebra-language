@@ -5397,6 +5397,29 @@ class VGen
             else
                 return ""
 
+    # the union of a VARIANT written in place (`U.v(x)`, `U.v`), "" for anything else --
+    # a member of a union's name that is no variant of it is not one
+    def variantUnionOf(e: Expr): str
+        var vu: str = .unionOfExpr(e)
+        if vu == ""
+            return ""
+        var vname: str = ""
+        branch e
+            on Expr.call as vc
+                branch vc.callee
+                    on Expr.member as vcm
+                        vname = vcm.member
+                    else
+                        pass
+            on Expr.member as vm
+                vname = vm.member
+            else
+                pass
+        for known in .union_variants.get(vu) orelse List(str)()
+            if known == vname
+                return vu
+        return ""
+
     # an argument that is an int: a literal, or a value of an integer type
     def isIntArg(e: Expr): bool
         return isIntLit(e) or vIntKind(.vTypeOf(e)) != 0
@@ -7264,6 +7287,11 @@ class VGen
             return .showContainer(ct, rendered)
         if .isShownType(ct)
             return .showValue(ct, rendered)
+        if .isTupleOrUnion(ct)
+            return .showFn(ct, true) + "(" + rendered + ")"
+        var cu: str = .variantUnionOf(e)
+        if cu != ""
+            return .showFn(cu, true) + "(" + cu + "(" + rendered + "))"   # a variant written in place: `print(Shape.dot)`
         if .isShownOptional(ct)
             return .showFn(ct, false) + "(" + rendered + ")"
         if ct == "f64"
@@ -7280,10 +7308,19 @@ class VGen
         if not vt.startsWith("?") or vt.len < 2
             return false
         var inner: str = vt.substring(1, vt.len)
-        return inner == "string" or inner == "rune" or vIntKind(inner) != 0 or inner == "byte" or inner == "bool" or inner == "f64" or inner == "f32" or inner == "&ZJson" or .isContainerType(inner) or .isShownType(inner) or .isEnumName(inner)
+        return inner == "string" or inner == "rune" or vIntKind(inner) != 0 or inner == "byte" or inner == "bool" or inner == "f64" or inner == "f32" or inner == "&ZJson" or .isContainerType(inner) or .isShownType(inner) or .isEnumName(inner) or .isTupleOrUnion(inner)
 
     # a class or a struct by its V type (`&Pt`, `Rgb`): what print, a hole and
     # toString() give the Zig route's text for (BUG-746)
+    # a tuple or a union by its V type. As text it is the Zig route's `(1, "a")`,
+    # `circle(2.0)`, `dot`, through a helper -- until 2026-12-22 a print, a hole and
+    # toString() wrote V's own dump (`ZTuple2[int, string]{ f0: 1 ... }`,
+    # `Shape(Shape_circle{ payload: 2.0 })`), under "nothing refused".
+    def isTupleOrUnion(vt: str): bool
+        if vt.startsWith("ZTuple") and vt.contains("[")
+            return true
+        return vt != "" and .isUnionName(vt)
+
     def isShownType(vt: str): bool
         var bare: str = vt
         if bare.startsWith("&")
@@ -7367,6 +7404,32 @@ class VGen
             var at: int = .reserveShow(key)
             .show_helpers.set(at, "fn zshow_h" + at.toString() + "(zr_e " + et + ") string {\n\treturn " + .showContainer(et, "zr_e") + "\n}\n")
             return "zshow_h" + at.toString()
+        if et.startsWith("ZTuple") and et.contains("[")
+            # a tuple: `(a, b)`, each element as inside a container
+            var tat: int = .reserveShow(key)
+            var ttext: str = "'('"
+            var tn: int = 0
+            var tet: str = tupleElemType(et, "0")
+            while tet != ""
+                if tn > 0
+                    ttext = ttext + " + ', '"
+                ttext = ttext + " + " + .showFn(tet, true) + "(zr_e.f" + tn.toString() + ")"
+                tn = tn + 1
+                tet = tupleElemType(et, tn.toString())
+            .show_helpers.set(tat, "fn zshow_h" + tat.toString() + "(zr_e " + et + ") string {\n\treturn " + ttext + " + ')'\n}\n")
+            return "zshow_h" + tat.toString()
+        if .isUnionName(et)
+            # a union: the variant's name, and its payload in parentheses as inside a container
+            var uat: int = .reserveShow(key)
+            var ubody: str = "\treturn match zr_e {\n"
+            for uvn in .union_variants.get(et) orelse List(str)()
+                var uvk: str = et + "_" + uvn
+                if .union_payloads.get(uvk) as upt
+                    ubody = ubody + "\t\t" + uvk + " { '" + uvn + "(' + " + .showFn(upt, true) + "(zr_e.payload" + .unbox(uvk) + ") + ')' }\n"
+                else
+                    ubody = ubody + "\t\t" + uvk + " { '" + uvn + "' }\n"
+            .show_helpers.set(uat, "fn zshow_h" + uat.toString() + "(zr_e " + et + ") string {\n" + ubody + "\t}\n}\n")
+            return "zshow_h" + uat.toString()
         if .isShownType(et)
             # a class or a struct (BUG-746): its own toString when it has one (the
             # method's receiver is `mut self`, so the helper takes its own handle),
@@ -7830,6 +7893,13 @@ class VGen
                         fields = fields + ", "
                     fields = fields + "f" + fi.toString() + ": " + .opStr(.exprStr(el), el)
                     fi = fi + 1
+                # The type arguments are written when every element's type is known: V infers
+                # `int` from a bare integer literal, and the tuple is `ZTuple2[i64, ...]` to
+                # everything else here (a printer, a parameter, a field) -- `(1, "a")` handed to
+                # one of those was "cannot use ZTuple2[int, string] as ZTuple2[i64, string]".
+                var tl_t: str = .vTypeOf(e)
+                if tl_t.startsWith("ZTuple") and tl_t.contains("[")
+                    return .opsDone(tl_t + "{" + fields + "}", tl_m)
                 return .opsDone("ZTuple" + tl.elems.count().toString() + "{" + fields + "}", tl_m)   # (V infers the type arguments from the fields)
             on Expr.set_lit as stl
                 # `{4, 5}`: the runtime's boxed set of the declared element type,
@@ -8593,6 +8663,10 @@ class VGen
                     else if spec == "" and .isShownType(.vTypeOf(ex))
                         # a class or a struct in a hole: its text, never V's `&` before a reference (BUG-746)
                         out = out + "\${" + .opStr(.showValue(.vTypeOf(ex), .exprStr(ex)), ex) + "}"
+                    else if spec == "" and .isTupleOrUnion(.vTypeOf(ex))
+                        out = out + "\${" + .showFn(.vTypeOf(ex), true) + "(" + .opStr(.exprStr(ex), ex) + ")}"
+                    else if spec == "" and .variantUnionOf(ex) != ""
+                        out = out + "\${" + .showFn(.variantUnionOf(ex), true) + "(" + .variantUnionOf(ex) + "(" + .opStr(.exprStr(ex), ex) + "))}"
                     else if spec == "" and .isShownOptional(.vTypeOf(ex))
                         # an optional in a hole: `nil` or the value's own text, never V's `Option(...)`
                         out = out + "\${" + .showFn(.vTypeOf(ex), false) + "(" + .opStr(.exprStr(ex), ex) + ")}"
@@ -9316,6 +9390,8 @@ class VGen
             if .sigs.get(own + "." + vSafe(name)) != nil
                 okey = own + "." + vSafe(name)
             return obj + "." + vSafe(name) + "(" + .argsStr(args, okey, isThisExpr(m.object)) + ")"
+        if name == "toString" and args.count() == 0 and .isTupleOrUnion(rtype)
+            return .showFn(rtype, true) + "(" + obj + ")"   # a tuple's or a union's text, as a print or a hole writes it
         if rtype == "rune" and name == "toString" and args.count() == 0
             return "zr_s(zchar_str(" + obj + "))"   # the char's text; an escape char's is its original byte (BUG-703)
         if rtype == "rune" and name == "escapedByte" and args.count() == 0
@@ -9457,7 +9533,7 @@ class VGen
                 .refuse("List(" + et + ").sort (the runtime sorts i64, f64 and str)", span)
                 return "zsort_str(mut " + obj + ")"
             if name == "remove" and args.count() == 1: return obj + ".remove_at(" + .argsStr(args) + ")"   # Zebra's List.remove(i) is by index
-            if name == "reverse" and args.count() == 0: return obj + ".reversed()"
+            if name == "reverse" and args.count() == 0: return obj + ".reverse_in_place()"   # in place, as the language says (it was a copy nobody kept: the list stayed as it was)
         return .rtMethod(.mappedCall(obj, name, args, span, rtype, isThisExpr(m.object)), obj, rtype, span)
 
     # File / Path / sys as static calls onto the runtime's wrappers ("" when
