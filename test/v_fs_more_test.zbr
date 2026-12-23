@@ -1,0 +1,34 @@
+# File, Dir and sys calls the V route mapped and no program compared with the Zig route
+# (found 2026-12-23 by listing every `Namespace.method` the V emitter maps against the
+# programs that run on both routes: Terminal.write's mapping printed the colour word, and
+# these were the other mappings nobody had run). File.copy / isDir / listDir, Dir.list /
+# walk, sys.cwd / setenv / selfExe / writeStdout. Listings are sorted here: their order is
+# the file system's.
+
+def main()
+    var root = "v_fs_more_tmp_dir"
+    Dir.createAll(root + "/sub")
+    File.write(root + "/a.txt", "alpha")
+    File.write(root + "/sub/b.txt", "beta")
+    File.copy(root + "/a.txt", root + "/c.txt")
+    print("copy:", File.read(root + "/c.txt"))
+    print("isDir:", File.isDir(root), File.isDir(root + "/a.txt"), File.isDir(root + "/none"))
+    var names = File.listDir(root)
+    names.sort()
+    print("listDir:", names)
+    var dl = Dir.list(root)
+    dl.sort()
+    print("Dir.list:", dl)
+    var ws = List(str)()
+    for p in Dir.walk(root)
+        ws.add(p.replace("\\", "/"))
+    ws.sort()
+    print("Dir.walk:", ws)
+    print("cwd:", Path.isAbsolute(sys.cwd()), sys.cwd().len > 3)
+    sys.setenv("V_FS_MORE_PROBE", "set")
+    print("setenv:", sys.getenv("V_FS_MORE_PROBE") orelse "none")
+    print("selfExe:", sys.selfExe().len > 0, Path.isAbsolute(sys.selfExe()))
+    sys.writeStdout("raw-")
+    sys.writeStdout("bytes\n")
+    Dir.deleteAll(root)
+    print("gone:", Dir.exists(root))

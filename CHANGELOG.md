@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Nine V-route mappings that no program had compared with the Zig route are now held.**
+  After `Terminal.write`'s wrong answer (below), every `Namespace.method` the V emitter
+  maps (96 of them) was set against the programs that run on both routes: the fixtures of
+  `tools/v_check.sh` and the census's identical programs. Fifteen were called by none.
+  Nine of them are in `test/v_fs_more_test.zbr` now and agree: `File.copy` / `isDir` /
+  `listDir`, `Dir.list` / `walk`, `sys.cwd` / `setenv` / `selfExe` / `writeStdout`. Six
+  remain mapped and uncompared, each needing a harness a plain program is not:
+  `DynLib.open`, `Http.post`, `sys.err`, `sys.exec_inherit`, `sys.readBytes`,
+  `sys.spawnPipedIn`.
 - **`Terminal` on the V route: a colour word is no longer printed.**
   `Terminal.write("hello", "green")` was written there as `print('hello' + 'green')`, the
   text and then the WORD green, and the two-argument `writeln` as a `println` of two
