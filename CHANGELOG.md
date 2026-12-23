@@ -31,8 +31,10 @@ confirmed via `tools/bootstrap_check.sh`.
   before its guard reads it; several values are alternatives and a range is its two ends;
   an arm's test goes through the emitter's own `==` (a string, an enum member). A subject
   that is an object stays the object (V copies a `mut` parameter's struct on `t := a`, and
-  `as d` would then change the copy). With no `else` and no arm matched it panics, as the
-  Zig lowering's `unreachable` traps. `test/v_branch_guard_test.zbr`: 10 lines, the same on
+  `as d` would then change the copy). With no `else` and no arm matched nothing runs, as
+  this route's plain match does today; that case is to be refused at `-c` on both routes
+  (QUICKSTART 9: a branch that can match nothing needs an `else`; the open issue #152), so
+  no run-time arm is written for it. `test/v_branch_guard_test.zbr`: 10 lines, the same on
   both routes; `branch_guard_test`, `branch_struct_test`, `bug268_branch_int_test` and
   `crossmod_struct_pat_test` are identical. (Five shapes are left out of the test because
   the ZIG route gets them wrong or does not build them, the open issue #152: a guard on a

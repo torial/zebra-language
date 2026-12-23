@@ -7220,11 +7220,13 @@ class VGen
             .genStmts(es)
             .depth = .depth - 1
             .line("}")
-        else
-            # no arm matched and there is no else: the Zig route's `unreachable`
-            .line("if !" + flag + " { zbr_panic('reached unreachable code') }")
+        # (no else and no arm matched: nothing runs, as this route's plain match with its
+        # empty else. The rule is the checker's to enforce -- a branch that can match nothing
+        # needs an else, QUICKSTART 9, the open issue #152 -- so no run-time arm is written
+        # for it here.)
         if all_jump
             # every arm leaves the function or the loop: V cannot see that through the flag
+            # and asks for a return. (Reached only by the no-match case above.)
             .line("zbr_panic('reached unreachable code')")
 
     def genBranch(b: StmtBranch)
