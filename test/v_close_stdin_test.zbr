@@ -1,0 +1,33 @@
+# `p.closeStdin()` on a piped child: the child reads EOF. Until 2026-12-22 the V runtime
+# accepted the call, said so once on stderr and did nothing, so a child that waits for
+# EOF never ended (sys_spawn_piped_test, DIFFERS in the census of 2026-12-20).
+#
+# The child is `sort`, which both Windows and Linux have on the path: it reads to EOF,
+# then writes its lines in order and exits. Nothing but the close can end it.
+
+def waitGone(p: SysProcess): int
+    var ticks: int = 0
+    while p.isRunning() and ticks < 100
+        sys.sleep(50)
+        ticks = ticks + 1
+    return ticks
+
+def main()
+    var argv: List(str) = List()
+    argv.add("sort")
+    var p = sys.spawnPiped(argv)
+    assert p.isRunning(), "sort did not start"
+    assert p.write("pear\napple\n"), "write failed"
+    sys.sleep(200)
+    print("before the close: running ${p.isRunning()}, output so far \"${p.readAvailable()}\"")
+
+    p.closeStdin()
+    var ticks = waitGone(p)
+    print("after the close: running ${p.isRunning()}, gone within the wait ${ticks < 100}")
+    var out: str = p.readAvailable()
+    var a: int = out.indexOf("apple")
+    var b: int = out.indexOf("pear")
+    print("sorted output arrived: ${a >= 0 and b > a}")
+    print("a write after the close: ${p.write("late\n")}")
+    p.closeStdin()
+    print("a second close is nothing: exit code ${p.exitCode()}")

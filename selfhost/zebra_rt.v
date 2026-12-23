@@ -1927,16 +1927,14 @@ pub fn zsys_run(zr_argv &ZList[string]) ZRunResult {
 // The Zig preamble's _SysProcess: readAvailable / readErrAvailable drain what
 // the pipe already holds without blocking (V's stdout_read peeks first), write
 // is a blocking write of a small message, isRunning polls and reaps the exit
-// code. closeStdin is the one method V's os.Process cannot do (no per-pipe
-// close): it is accepted and said once, and a child waiting for EOF is ended
-// by the caller's kill, as zebra-ide's transport does after a short wait.
+// code. closeStdin closes the write end where the Process keeps it (see there).
 @[heap]
 pub struct ZSysProcess {
 pub mut:
 	p         &os.Process = unsafe { nil }
 	alive     bool
 	exit_code i64 = -1 // -1 until the child has been seen to exit
-	close_said bool // closeStdin said once per process (a __global would need -enable-globals of every program)
+	stdin_closed bool // closeStdin was called: the write end is closed and a write answers false
 }
 
 pub fn zsys_spawn_piped(zr_argv &ZList[string]) &ZSysProcess {
@@ -2022,7 +2020,7 @@ pub fn (mut zr_r ZSysProcess) kill() {
 }
 
 pub fn (mut zr_r ZSysProcess) write(zr_data string) bool {
-	if !zr_r.alive {
+	if !zr_r.alive || zr_r.stdin_closed {
 		return false
 	}
 	zr_r.p.stdin_write(zr_data)
@@ -2060,10 +2058,27 @@ pub fn (mut zr_r ZSysProcess) read_err_available() string {
 	return zr_out
 }
 
+// `p.closeStdin()`: the child reads EOF. V's os.Process has no per-pipe close, so the
+// write end is closed here, where the Process keeps it -- the handle in its WProcess on
+// Windows, stdio_fd[0] elsewhere -- and the slot is cleared, so the Process's own close
+// finds nothing there to close twice. (Until 2026-12-22 the call was accepted, said once
+// on stderr and not acted on: a child waiting for EOF never ended.)
 pub fn (mut zr_r ZSysProcess) close_stdin() {
-	if !zr_r.close_said {
-		eprintln('zebra: closeStdin is accepted and not acted on by the V runtime (os.Process has no per-pipe close): a child waiting for EOF is ended by kill')
-		zr_r.close_said = true
+	if zr_r.p == unsafe { nil } || zr_r.stdin_closed {
+		return
+	}
+	zr_r.stdin_closed = true
+	$if windows {
+		mut zr_w := unsafe { &os.WProcess(zr_r.p.wdata) }
+		if zr_w != unsafe { nil } && zr_w.child_stdin_write != unsafe { nil } {
+			C.CloseHandle(zr_w.child_stdin_write)
+			zr_w.child_stdin_write = unsafe { nil }
+		}
+	} $else {
+		if zr_r.p.stdio_fd[0] > 0 {
+			os.fd_close(zr_r.p.stdio_fd[0])
+			zr_r.p.stdio_fd[0] = -1
+		}
 	}
 }
 

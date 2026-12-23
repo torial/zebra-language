@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`p.closeStdin()` closes the child's stdin on the V route.** The V runtime accepted the
+  call, said once on stderr that it was not acted on, and did nothing: a piped child that
+  waits for EOF (an LSP server, `sort`) never ended, and `sys_spawn_piped_test` failed at
+  "server did not exit after stdin EOF". V's `os.Process` has no per-pipe close, but it
+  keeps the write end where the runtime can reach it (the handle in its `WProcess` on
+  Windows, `stdio_fd[0]` elsewhere); the runtime closes it there and clears the slot, so
+  the Process's own close finds nothing to close twice. A write after the close answers
+  false. `test/v_close_stdin_test.zbr` (a `sort` child that only EOF can end) prints the
+  same 5 lines on both routes; `sys_spawn_piped_test` passes on the V route.
 - **GH-142: `xs.reverse()` did nothing on the V route, and a tuple and a union printed as
   V's own dump**, each under "nothing refused". The emitter wrote `xs.reversed()`, a
   reversed copy nobody kept, so the list stayed as it was (`[1, 2, 3]` for `[3, 2, 1]`);
