@@ -42,6 +42,17 @@ def main()
     print("filtered: ${big}")
     var s = Shelf()
     print("field: ${s.total()}")
+    # entries() where a value stands: the pairs as a list of their own, to count, to sort,
+    # to read by index and to walk; a later change to the map does not reach it
+    var e = many.entries()
+    e.sort(def(x: (str, int), y: (str, int)) = x.1 > y.1)
+    var listed: str = ""
+    for name, n in e
+        listed = listed + name + n.toString() + " "
+    print("a list of pairs: ${e.count()} first=${e.at(0).0} last=${e.at(2).1} walked: ${listed}")
+    var snap = one.entries()
+    one.set("z", 5)
+    print("a snapshot: ${snap.count()} of ${one.count()}")
     var plain: int = 0
     for k, v in many
         plain = plain + v

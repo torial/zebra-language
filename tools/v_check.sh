@@ -48,6 +48,7 @@
 # pins: BUG-756 on the V route Json.parse reads an integer exactly, writes a float in plain digits, keeps a number that fits neither type as its text and refuses a duplicate key, as the Zig route does (the json row's json_edges, test/json_edges_test.zbr, 84 lines)
 # pins: BUG-748 the V route's net.http checks certificates by default (the certs row: every validate bool in vlib/net/http/http.v and request.v defaults to true)
 # pins: on the V route `for k, v in m.entries()` walks the map (the map entries row: test/v_map_entries_test.zbr)
+# pins: on the V route `m.entries()` where a value stands is the pairs as a list of their own: counted, sorted by a comparator, read by index, walked, and a snapshot (the map entries row: test/v_map_entries_test.zbr)
 # pins: on the V route `for i, x in list`, `for x in set`, and `.len` through a static call or of a set literal build and answer as the Zig route does (the loops and lengths row: test/v_loops_len_test.zbr)
 # pins: GH-133 on the V route `x **= e` is the power on a local, a field and an element, and a loop variable, an `as` binding or a local named like a global builds (the shadow and power row: test/v_shadow_pow_test.zbr)
 # pins: on the V route string repetition, a covered branch over a module-qualified union, a sibling method named like a class, a bare function name and Math of an int build and answer as the Zig route does (the small forms row: test/v_small_forms_test.zbr)

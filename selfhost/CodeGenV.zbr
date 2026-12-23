@@ -6912,6 +6912,8 @@ class VGen
                                 return ot
                             if cm.member == "items" and ot.startsWith("&ZSet[")
                                 return "&ZList[" + ot.substring(6, ot.len - 1) + "]"
+                            if cm.member == "entries" and c.args.count() == 0 and ot.startsWith("&ZMap[")
+                                return "&ZList[ZTuple2[" + ot.substring(6, ot.len - 1) + "]]"   # the pairs, a list of their own
                             if (cm.member == "keys" or cm.member == "values") and ot.startsWith("&ZMap[")
                                 var inner: str = ot.substring(6, ot.len - 1)
                                 var cut: int = inner.indexOf(", ")
@@ -12082,6 +12084,10 @@ class VGen
         if name == "get" and args.count() == 1: return obj + ".get(" + .argsStr(args) + ")"
         if name == "has" and args.count() == 1: return obj + ".has(" + .argsStr(args) + ")"
         if name == "keys" and args.count() == 0: return obj + ".keys()"
+        # `m.entries()` where a value stands (`var e = m.entries()`, to sort or to count):
+        # the pairs as a list. Only the two-name loop over it was written until 2026-12-23;
+        # anywhere else the call had no type and what was done with it was refused.
+        if name == "entries" and args.count() == 0 and rtype.startsWith("&ZMap["): return obj + ".entries()"
         if name == "remove" and args.count() == 1: return obj + ".remove(" + .argsStr(args) + ")"
         if name == "copy" and args.count() == 0: return obj + ".copy()"
         if name == "last" and args.count() == 0: return obj + ".last()"

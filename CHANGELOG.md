@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`m.entries()` as a value on the V route.** Only the two-name loop over it was written
+  there; `var e = m.entries()` had no type, and what was then done with `e` was refused
+  (".sort (needs the receiver's type or a closure)"). It is now the pairs as a list of
+  their own, `List((K, V))`, in the map's order: counted, sorted by a comparator, read by
+  index, walked by a two-name loop, and a snapshot (a later change to the map does not
+  reach it). `hashmap_entries_test` is identical on both routes; held in
+  `test/v_map_entries_test.zbr`. The census's refused list: 63 to 62.
 - **A literal takes the type of its place on the V route.** `[]` and the bare `List()` /
   `HashMap()` have no type of their own; a typed `var` and a field's default gave them one,
   and everywhere else the route refused them ("a list literal without an element type",

@@ -398,6 +398,21 @@ pub fn (zr_z &ZMap[K, V]) keys() &ZList[K] {
 	}
 }
 
+// HashMap.entries(): the pairs as a list of their own, in the map's order (a snapshot: a
+// later change to the map does not reach it, and it can be sorted)
+pub fn (zr_z &ZMap[K, V]) entries() &ZList[ZTuple2[K, V]] {
+	mut zr_out := []ZTuple2[K, V]{cap: zr_z.m.len}
+	for zr_k, zr_v in zr_z.m {
+		zr_out << ZTuple2[K, V]{
+			f0: zr_k
+			f1: zr_v
+		}
+	}
+	return &ZList[ZTuple2[K, V]]{
+		items: zr_out
+	}
+}
+
 pub fn (zr_z &ZMap[K, V]) values() &ZList[V] {
 	return &ZList[V]{
 		items: zr_z.m.values()
