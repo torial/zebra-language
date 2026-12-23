@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Csv` on the V route.** `Csv.parse`, `Csv.parseFile`, the table's `rowCount` /
+  `colCount` / `header` / `row` / `rows` / `dataRows` / `get`, and `CsvWriter()` with
+  `writeRow` / `build`. Until 2026-12-23 any use of `Csv` was refused ("the V runtime has
+  no Csv yet"). The V runtime's reader is the Zig runtime's state machine, state for
+  state. Held by `tools/v_check.sh`'s csv row: `test/bug242_csv_roundtrip_test.zbr` and
+  the new `test/v_csv_test.zbr` (some forty texts and the rows each reads as, the
+  readers, a file, the writer) print the same lines on both routes. Eight faults planted
+  in the V runtime each turned the new fixture red while the older test stayed identical
+  under all eight. Two things the reader does are faults, kept the same on both routes
+  and reported (torial/zebra-language#159): an empty field before a line's end is lost,
+  so a row written with an empty last field does not read back whole; and a character
+  after a closing quote is dropped, the quoted text joining the next field.
+  `test/csv_test.zbr` is not yet through: it also makes an `HttpResponse`, which this
+  route cannot make yet (V stops on it; a refusal by name is owed). QUICKSTART's Csv
+  table named a method that does not exist (`t.row(i).field(name)`: `-c` refuses it); it
+  now lists the calls the runtime has. The census's refused list by an emit sweep: 48 to
+  46.
+
 - **`Shell.run` on the V route.** `Shell.run(cmd)` hands the text to the system's
   interpreter (`cmd /c` on Windows, `sh -c` elsewhere) and answers what the command wrote
   to standard output followed by what it wrote to standard error, whatever it exited

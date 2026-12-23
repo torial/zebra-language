@@ -1,0 +1,112 @@
+# Csv on the V route (2026-12-23): the same texts read into the same rows, and the same
+# rows written as the same text, as the Zig route. Until this date any use of Csv was
+# refused on the V route ("the V runtime has no Csv yet").
+# Each `show` line is one text and the rows it reads as: a row in square brackets, its
+# fields parted by `|`; a line feed in a field is shown as <LF>, a carriage return as <CR>.
+# The texts are chosen where two readers could part ways: an empty field before a line's
+# end, a blank line, a quote in the middle of a field, text after a closing quote, a quoted
+# field that never closes, and a carriage return inside and outside quotes.
+
+def vis(s: str): str
+    return s.replace("\r", "<CR>").replace("\n", "<LF>")
+
+def rowText(r: List(str)): str
+    var out: str = "["
+    var first: bool = true
+    for f in r
+        if not first
+            out = out + "|"
+        out = out + vis(f)
+        first = false
+    return out + "]"
+
+def tableText(t: CsvTable): str
+    var out: str = ""
+    for r in t.rows()
+        out = out + rowText(r)
+    return out
+
+def show(text: str)
+    var t = Csv.parse(text)
+    print("${vis(text)} => ${t.rowCount()}x${t.colCount()} ${tableText(t)}")
+
+def writeTwo(w: CsvWriter, a: List(str), b: List(str))
+    w.writeRow(a)
+    w.writeRow(b)
+
+def main()
+    var plain: List(str) = ["name,score\nAlice,95\nBob,87", "a,b\r\nc,d\r\n", "a,b\n", "one", "", "\n", "a\n\n\nb\n\n"]
+    for t in plain
+        show(t)
+    print("-- empty fields")
+    var empties: List(str) = ["a,", "a,\nb", ",a", ",", ",,", ",,\n", "a,,b", "a,\"\"\nb", "\"\"", "\"\",x", "x,\"\""]
+    for t in empties
+        show(t)
+    print("-- quotes")
+    var quoted: List(str) = ["\"x,y\",z", "\"he said \"\"hi\"\"\",z", "\"two\nlines\",z", "\"cr\r\nlf\",z", "\"ab\"c,d", "\"ab\" ,d", "\"never closed", "\"never,closed\nat all", "a\"b,c", "a,\"b\"\"\"", "\"\"\"\"", " \"a\",b"]
+    for t in quoted
+        show(t)
+    print("-- carriage returns and other bytes")
+    var bytes: List(str) = ["a\rb,c", "a,b\r", "\ra", "caf\u{00e9},\u{00fc}\n\u{00e5},z", "a\tb, c ,d"]
+    for t in bytes
+        show(t)
+
+    print("-- the readers")
+    var t = Csv.parse("name,score,name\nAlice,95,first\nBob\nCarla,100,third,extra")
+    print("header ${rowText(t.header())} of ${t.header().len}")
+    print("row 0 ${rowText(t.row(0))} row 2 ${rowText(t.row(2))} row 3 ${rowText(t.row(3))}")
+    print("row -1 ${rowText(t.row(-1))} row 4 ${rowText(t.row(4))} of ${t.row(4).len}")
+    print("rows ${t.rows().len} data rows ${t.dataRows().len} counts ${t.rowCount()} ${t.colCount()}")
+    for r in t.dataRows()
+        print("get name [${t.get(r, "name")}] score [${t.get(r, "score")}] nope [${t.get(r, "nope")}]")
+    var none = Csv.parse("")
+    print("of nothing: header ${rowText(none.header())} row ${rowText(none.row(0))} rows ${none.rows().len} data rows ${none.dataRows().len} get [${none.get(t.row(1), "name")}]")
+    var only = Csv.parse("h1,h2")
+    print("of a header alone: data rows ${only.dataRows().len} get [${only.get(only.row(0), "h2")}]")
+    var mine = t.row(1)
+    mine[0] = "changed"
+    mine.add("added")
+    print("a row handed out is the program's own: ${rowText(mine)} and the table's still ${rowText(t.row(1))}")
+
+    print("-- a file")
+    # (written here, beside wherever the program runs: the two routes are run from
+    # different folders by the gate, and a path into the repository is one route's only)
+    var path: str = "v_csv_test_scratch.csv"
+    File.write(path, "book,chapter:verse,text\r\nMAR,1:1,\"The beginning, as written\"\r\nMAR,1:2,second\r\n")
+    var f = Csv.parseFile(path)
+    print("a file: ${f.rowCount()}x${f.colCount()} ${tableText(f)} ${f.get(f.row(1), "chapter:verse")}")
+    File.delete(path)
+    var gone = Csv.parseFile(path)
+    print("a file that is not there: ${gone.rowCount()}x${gone.colCount()}")
+
+    print("-- the writer")
+    var w = CsvWriter()
+    print("nothing written: [${vis(w.build())}]")
+    var r1: List(str) = ["plain", "with,comma", "with \"quote\"", "two\nlines", "cr\rhere", "", " spaced "]
+    w.writeRow(r1)
+    print("one row: [${vis(w.build())}]")
+    var r0: List(str) = List()
+    w.writeRow(r0)
+    var r2: List(str) = [""]
+    w.writeRow(r2)
+    print("an empty row and a row of one empty field: [${vis(w.build())}]")
+    var back = Csv.parse(w.build())
+    print("read back: ${back.rowCount()}x${back.colCount()} ${tableText(back)}")
+
+    var a = CsvWriter()
+    var b = a
+    var x: List(str) = ["x", "y"]
+    var y: List(str) = ["1", "2"]
+    b.writeRow(x)
+    writeTwo(a, y, x)
+    print("one writer under two names and through a parameter: [${vis(a.build())}] same ${a.build() == b.build()}")
+    var early = a.build()
+    a.writeRow(y)
+    print("a text built earlier is not grown: ${early.len} then ${a.build().len}")
+
+    var round = Csv.parse("k,v\n\"Jones, \"\"Jr\"\"\",\"New\nYork\"\nplain,\"\"")
+    var w2 = CsvWriter()
+    for r in round.rows()
+        w2.writeRow(r)
+    var again = Csv.parse(w2.build())
+    print("round trip: [${vis(w2.build())}] ${tableText(again) == tableText(round)} ${tableText(again)}")

@@ -2575,6 +2575,8 @@ class VGen
         if name == "SysRunResult": return "ZRunResult"
         if name == "HttpResponse": return "ZHttpResponse"
         if name == "UriResult": return "ZUriResult"
+        if name == "CsvTable": return "ZCsvTable"
+        if name == "CsvWriter": return "&ZCsvWriter"
         for cn in .class_names
             if cn == name
                 return "&" + name
@@ -6902,6 +6904,15 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Csv" and (cm.member == "parse" or cm.member == "parseFile")
+                            return "ZCsvTable"
+                        if ot == "ZCsvTable"
+                            if cm.member == "rowCount" or cm.member == "colCount": return "i64"
+                            if cm.member == "header" or cm.member == "row": return "&ZList[string]"
+                            if cm.member == "rows" or cm.member == "dataRows": return "&ZList[&ZList[string]]"
+                            if cm.member == "get": return "string"
+                        if ot == "&ZCsvWriter" and cm.member == "build"
+                            return "string"
                         if jowner == "Shell" and cm.member == "run"
                             return "string"
                         if jowner == "Uri" and cm.member == "parse"
@@ -7317,6 +7328,8 @@ class VGen
                             return id.name
                         if id.name == "StringBuilder"
                             return "&ZStringBuilder"
+                        if id.name == "CsvWriter" and c.args.count() == 0
+                            return "&ZCsvWriter"
                         return ""
                     on Expr.call as inner
                         branch inner.callee
@@ -11458,6 +11471,8 @@ class VGen
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
             return "new_zstring_builder()"
+        if name == "CsvWriter" and args.count() == 0
+            return "new_zcsv_writer()"
         if (name == "List" or name == "HashMap" or name == "Set") and args.count() == 0
             .refused.add("an untyped " + name + "() where the emitter does not know the target's type (a typed var or a field takes it)")
             return "new_zlist[i64]()"
@@ -11815,6 +11830,16 @@ class VGen
             # fall-through below would guess a V method (`x.to_int16()`), which V has not
             .refuse("`" + name + "()` on a value whose type this route does not know (annotate the value: the conversion's range check is written from its type)", span)
             return obj
+        if rtype == "ZCsvTable"
+            if (name == "rowCount" or name == "colCount" or name == "header" or name == "rows" or name == "dataRows") and args.count() == 0
+                return obj + "." + snakeCase(name) + "()"
+            if (name == "row" and args.count() == 1) or (name == "get" and args.count() == 2)
+                return obj + "." + name + "(" + .argsStr(args) + ")"
+            .refuse("CsvTable." + name + " with " + args.count().toString() + " arguments", span)
+        if rtype == "&ZCsvWriter"
+            if name == "writeRow" and args.count() == 1: return obj + ".write_row(" + .argsStr(args) + ")"
+            if name == "build" and args.count() == 0: return obj + ".build()"
+            .refuse("CsvWriter." + name + " with " + args.count().toString() + " arguments", span)
         if rtype == "&ZSqliteDb" and name == "journalMode" and args.count() == 0
             return obj + ".journal_mode()"
         if rtype == "&ZSqliteDb" and name == "lastError" and args.count() == 0   # BUG-716: the last call's refusal, nil after a success
@@ -12174,6 +12199,12 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Csv"
+            # the runtime's reader over the Zig runtime's state machine: refused whole until 2026-12-23
+            if name == "parse" and args.count() == 1: return "zcsv_parse(" + a + ")"
+            if name == "parseFile" and args.count() == 1: return "zcsv_parse_file(" + a + ")"
+            .refuse("Csv." + name, span)
+            return "zcsv_" + snakeCase(name) + "(" + a + ")"
         if ns == "Shell"
             # the runtime's zshell_run over its sys.run: refused whole until 2026-12-23
             if name == "run" and args.count() == 1: return "zshell_run(" + a + ")"
@@ -13940,7 +13971,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e

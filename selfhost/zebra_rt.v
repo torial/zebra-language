@@ -5318,6 +5318,212 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Csv ─────────────────────────────────────────────────────────────────────
+// Csv.parse's table: the rows as read, the first of them the header
+pub struct ZCsvTable {
+pub mut:
+	data [][]string
+}
+
+// the Zig runtime's reader (_csv_parse), state for state: 0 at a field's start, 1 inside
+// a bare field, 2 inside quotes, 3 after a quote met inside quotes. What it does with
+// text RFC 4180 does not describe is the Zig route's, kept: a character after a closing
+// quote is dropped and the quoted text joins the NEXT bare field; a carriage return
+// outside quotes is dropped wherever it stands; a line with no field is no row.
+pub fn zcsv_parse(zr_src string) ZCsvTable {
+	mut zr_rows := [][]string{}
+	mut zr_row := []string{}
+	mut zr_f := []u8{}
+	mut zr_st := 0
+	for zr_c in zr_src {
+		match zr_st {
+			0 {
+				if zr_c == `"` {
+					zr_st = 2
+				} else if zr_c == `,` {
+					zr_row << ''
+				} else if zr_c == `\r` {
+				} else if zr_c == `\n` {
+					if zr_row.len > 0 {
+						zr_rows << zr_row
+						zr_row = []string{}
+					}
+				} else {
+					zr_f << zr_c
+					zr_st = 1
+				}
+			}
+			1 {
+				if zr_c == `,` {
+					zr_row << zr_f.bytestr()
+					zr_f = []u8{}
+					zr_st = 0
+				} else if zr_c == `\r` {
+				} else if zr_c == `\n` {
+					zr_row << zr_f.bytestr()
+					zr_f = []u8{}
+					zr_rows << zr_row
+					zr_row = []string{}
+					zr_st = 0
+				} else {
+					zr_f << zr_c
+				}
+			}
+			2 {
+				if zr_c == `"` {
+					zr_st = 3
+				} else {
+					zr_f << zr_c
+				}
+			}
+			else {
+				if zr_c == `"` {
+					zr_f << zr_c
+					zr_st = 2
+				} else if zr_c == `,` {
+					zr_row << zr_f.bytestr()
+					zr_f = []u8{}
+					zr_st = 0
+				} else if zr_c == `\r` {
+				} else if zr_c == `\n` {
+					zr_row << zr_f.bytestr()
+					zr_f = []u8{}
+					zr_rows << zr_row
+					zr_row = []string{}
+					zr_st = 0
+				} else {
+					zr_st = 0
+				}
+			}
+		}
+	}
+	if zr_st != 0 {
+		zr_row << zr_f.bytestr()
+	} else if zr_row.len > 0 {
+		zr_row << ''
+	}
+	if zr_row.len > 0 {
+		zr_rows << zr_row
+	}
+	return ZCsvTable{
+		data: zr_rows
+	}
+}
+
+// a file that cannot be read is a table of no rows, as on the Zig route
+pub fn zcsv_parse_file(zr_path string) ZCsvTable {
+	zr_src := os.read_file(zr_path) or { return ZCsvTable{} }
+	return zcsv_parse(zr_src)
+}
+
+pub fn (zr_t ZCsvTable) row_count() i64 {
+	return i64(zr_t.data.len)
+}
+
+// the FIRST row's fields, whatever the other rows hold
+pub fn (zr_t ZCsvTable) col_count() i64 {
+	if zr_t.data.len > 0 {
+		return i64(zr_t.data[0].len)
+	}
+	return 0
+}
+
+// a row handed out is the program's own list: adding to it leaves the table as read
+fn zcsv_list(zr_r []string) &ZList[string] {
+	return zlist_of[string](zr_r.clone())
+}
+
+pub fn (zr_t ZCsvTable) header() &ZList[string] {
+	if zr_t.data.len > 0 {
+		return zcsv_list(zr_t.data[0])
+	}
+	return new_zlist[string]()
+}
+
+// row 0 is the header; a negative index is 0, one past the end an empty list
+pub fn (zr_t ZCsvTable) row(zr_n i64) &ZList[string] {
+	zr_i := if zr_n < 0 { i64(0) } else { zr_n }
+	if zr_i < zr_t.data.len {
+		return zcsv_list(zr_t.data[int(zr_i)])
+	}
+	return new_zlist[string]()
+}
+
+pub fn (zr_t ZCsvTable) rows() &ZList[&ZList[string]] {
+	mut zr_out := new_zlist[&ZList[string]]()
+	for zr_r in zr_t.data {
+		zr_out.add(zcsv_list(zr_r))
+	}
+	return zr_out
+}
+
+pub fn (zr_t ZCsvTable) data_rows() &ZList[&ZList[string]] {
+	mut zr_out := new_zlist[&ZList[string]]()
+	for zr_i, zr_r in zr_t.data {
+		if zr_i > 0 {
+			zr_out.add(zcsv_list(zr_r))
+		}
+	}
+	return zr_out
+}
+
+// the field of zr_row under the header's FIRST column named zr_col; '' when the header
+// names no such column or the row is shorter
+pub fn (zr_t ZCsvTable) get(zr_row &ZList[string], zr_col string) string {
+	if zr_t.data.len == 0 {
+		return ''
+	}
+	for zr_i, zr_h in zr_t.data[0] {
+		if zr_h == zr_col {
+			if zr_i < zr_row.items.len {
+				return zr_row.items[zr_i]
+			}
+			return ''
+		}
+	}
+	return ''
+}
+
+// a CsvWriter is a reference, as a StringBuilder is (the Zig runtime's BUG-541)
+@[heap]
+pub struct ZCsvWriter {
+pub mut:
+	buf []u8
+}
+
+pub fn new_zcsv_writer() &ZCsvWriter {
+	return &ZCsvWriter{}
+}
+
+// the Zig runtime's _csv_write_row: a field holding a comma, a quote, a carriage return
+// or a line feed is quoted, its quotes doubled; every row ends CR LF
+pub fn (mut zr_w ZCsvWriter) write_row(zr_row &ZList[string]) {
+	for zr_i, zr_field in zr_row.items {
+		if zr_i > 0 {
+			zr_w.buf << u8(`,`)
+		}
+		if zr_field.index_any(',"\r\n') >= 0 {
+			zr_w.buf << u8(`"`)
+			for zr_c in zr_field {
+				if zr_c == `"` {
+					zr_w.buf << u8(`"`)
+				}
+				zr_w.buf << zr_c
+			}
+			zr_w.buf << u8(`"`)
+		} else {
+			zr_w.buf << zr_field.bytes()
+		}
+	}
+	zr_w.buf << u8(`\r`)
+	zr_w.buf << u8(`\n`)
+}
+
+// the text so far, a copy: a row written later does not grow a text built earlier
+pub fn (zr_w &ZCsvWriter) build() string {
+	return zr_w.buf.bytestr()
+}
+
 // ── Shell ───────────────────────────────────────────────────────────────────
 // Shell.run(cmd): the text handed to the system's interpreter (`cmd /c` on Windows,
 // `sh -c` elsewhere, as the Zig route's emitter writes it), run to its end; the answer is

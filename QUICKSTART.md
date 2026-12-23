@@ -5190,11 +5190,25 @@ r.close()
 
 ### `Csv` — RFC 4180 CSV
 
-| Call                              | Returns      | Notes                              |
-|-----------------------------------|--------------|-------------------------------------|
-| `Csv.parse(src)`                  | `CsvTable`   | Headers + rows                     |
-| `t.row(i).field(name)`            | str          | By column name                     |
-| `CsvWriter()`                     | `CsvWriter`  | Builder for output                 |
+| Call                                     | Returns           | Notes                                              |
+|------------------------------------------|-------------------|----------------------------------------------------|
+| `Csv.parse(src)` / `Csv.parseFile(path)` | `CsvTable`        | Row 0 is the header; a file that cannot be read is a table of no rows |
+| `t.rowCount()` / `t.colCount()`          | int               | The rows read, the header among them; the **first** row's fields |
+| `t.header()` / `t.row(i)`                | `List(str)`       | The program's own copy. `row(0)` is the header; a negative `i` is 0, one past the end an empty list |
+| `t.rows()` / `t.dataRows()`              | `List(List(str))` | Every row; every row but the header                |
+| `t.get(row, name)`                       | str               | `row`'s field under the header's first column `name`; `""` when the header has none or the row is shorter |
+| `CsvWriter()`                            | `CsvWriter`       | A reference, as a `StringBuilder` is: two names are one writer |
+| `w.writeRow(fields)` / `w.build()`       | void / str        | A field holding `,` `"` CR or LF is quoted and its quotes doubled; every row ends CR LF |
+
+**What the reader does with text RFC 4180 does not describe**, held by `test/v_csv_test.zbr`
+on both routes: a line with no field is no row; a carriage return outside quotes is dropped
+wherever it stands, and kept inside them; a quote inside a bare field is an ordinary
+character (`a"b` is one field); a quoted field that never closes runs to the end of the
+text. Two things it does are faults, the same on both routes until both change
+(torial/zebra-language#159): an empty field before a line's end is lost (`a,` then a line feed
+reads as one field, where `a,` at the end of the text reads as two), so a row the writer
+wrote with an empty last field does not read back whole; and a character after a closing
+quote is dropped, the quoted text joining the next bare field.
 
 ### `Mime`, `Uri`, `Terminal`, `Timer`
 
