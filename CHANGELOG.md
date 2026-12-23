@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`is` over an optional union on the V route.** `if a is U.v as x` with `a: U?` was written
+  as V's `is` on the optional itself ("a is an Optional, it needs to be unwrapped first"),
+  under "nothing refused". Nil is no variant: the optional is bound, asked through
+  `zis_none`, and unwrapped where it holds a value; a name, a field and a call's result
+  alike, and the expression form over a name. `test/v_opt_union_is_test.zbr` prints the
+  same 5 lines on both routes; `optional_union_is_test`, which V did not build, is
+  identical on both. (The expression form does not build on the Zig route: GH-137.)
+- **Math's float functions take an int on the V route** (GH-135's other half): `Math.sqrt`,
+  `floor`, `ceil`, `sin`, `cos`, `tan`, `pow`, `atan2`, `exp`, `log` and `round` convert an
+  integer argument to f64 and write a float argument exactly as before. V's math has no
+  conversion ("cannot use `i64` as `f64`"). The 21 other float functions of QUICKSTART's
+  Math table are still refused by name on this route.
 - **An untyped comparator, and an unreadable binding, on the V route.**
   `xs.sort(def(a, b) = a > b)` was written `fn (a , b ) bool`, which the C compiler refused
   under "nothing refused": a comparator's untyped parameters take the list's element type,

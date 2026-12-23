@@ -1,0 +1,65 @@
+# `is` over an OPTIONAL union: nil is no variant. The V route wrote V's `is` on the
+# optional itself ("a is an Optional, it needs to be unwrapped first"), under "nothing
+# refused".
+
+union Animal
+    dog: int
+    cat: str
+
+class Pen
+    var held: Animal?
+
+    cue init()
+        .held = nil
+
+def describe(a: Animal?): str
+    if a is Animal.dog as age
+        return "dog aged ${age}"
+    else if a is Animal.cat as name
+        return "cat named ${name}"
+    return "none"
+
+# (the expression form, `return a is Animal.dog`, does not build on the Zig route over an
+# optional: GH-137. The V route answers it; it joins this row when the Zig route does.)
+def isDog(a: Animal?): bool
+    if a is Animal.dog as unused
+        return true
+    return false
+
+def fetch(n: int): Animal?
+    if n == 0
+        return nil
+    if n == 1
+        return Animal.dog(4)
+    return Animal.cat("Tom")
+
+def main()
+    var d: Animal? = Animal.dog(3)
+    var c: Animal? = Animal.cat("Felix")
+    var n: Animal? = nil
+    print("${describe(d)} / ${describe(c)} / ${describe(n)}")
+    print("asked of each: ${isDog(d)} ${isDog(c)} ${isDog(n)}")
+
+    var out = ""
+    for i in 0:3
+        if fetch(i) is Animal.cat as nm
+            out = out + "cat ${nm};"
+        else if fetch(i) is Animal.dog as ag
+            out = out + "dog ${ag};"
+        else
+            out = out + "nothing;"
+    print("a call's result: ${out}")
+
+    var p = Pen()
+    var before = "empty"
+    if p.held is Animal.dog as a0
+        before = "dog ${a0}"
+    p.held = Animal.dog(7)
+    var after = "empty"
+    if p.held is Animal.dog as a1
+        after = "dog ${a1}"
+    print("a field: ${before} then ${after}")
+
+    var plain: Animal = Animal.dog(9)
+    if plain is Animal.dog as age
+        print("not optional, as before: ${age}")

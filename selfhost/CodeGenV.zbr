@@ -5368,6 +5368,29 @@ class VGen
     def isIntArg(e: Expr): bool
         return isIntLit(e) or vIntKind(.vTypeOf(e)) != 0
 
+    # the arguments of a Math function that returns a float (GH-135): an int VALUE is taken
+    # as a float, a float argument is written exactly as it was. V's math takes f64 and has
+    # no conversion ("cannot use `i64` as `f64`" under "nothing refused"); the Zig route
+    # failed inside zig for the same calls until GH-135.
+    def mathFloatArgs(args: List(Arg)): str
+        var any: bool = false
+        for a in args
+            if .isIntArg(a.value)
+                any = true
+        if not any
+            return .argsStr(args)
+        var out: str = ""
+        var first: bool = true
+        for a in args
+            if not first
+                out = out + ", "
+            first = false
+            if .isIntArg(a.value)
+                out = out + "f64(" + .exprStr(a.value) + ")"
+            else
+                out = out + .exprStr(a.value)
+        return out
+
     def isMethodName(name: str): bool
         for n in .current_methods
             if n == name
@@ -6834,6 +6857,26 @@ class VGen
             on Expr.type_check as tc
                 if tc.variant_name as vn
                     var subj = .exprStr(tc.expr)
+                    if .vTypeOf(tc.expr).startsWith("?")
+                        # `if a is U.v as x` over an OPTIONAL union: nil is no variant. V's
+                        # `is` wants the union itself ("a is an Optional, it needs to be
+                        # unwrapped first" under "nothing refused"). The optional is bound,
+                        # asked through zis_none (a plain `!= none` would smart-cast the
+                        # name and refuse the `or` below), and unwrapped where it is known
+                        # to hold a value.
+                        .tmpN = .tmpN + 1
+                        var zo = "zs" + .tmpN.toString()
+                        .line(zo + " := " + subj)
+                        var zval: str = "(" + zo + " or { panic('unreachable: asked through zis_none') })"
+                        .line("if !zis_none(" + zo + ") && " + zval + " is " + tc.type_name + "_" + vn + " {")
+                        .local_names.add(cap)
+                        .uncell(cap)
+                        var olead: str = ""
+                        if .union_payloads.get(tc.type_name + "_" + vn) as opt_pt
+                            .local_types.set(cap, opt_pt)
+                            if .needsMut(opt_pt)
+                                olead = "mut "
+                        return olead + vSafe(cap) + " := (" + zval + " as " + tc.type_name + "_" + vn + ").payload" + .unbox(tc.type_name + "_" + vn)
                     if not isNameExpr(tc.expr)
                         # V smart-casts a name, not a call's result or an unwrap: the subject bound first
                         .tmpN = .tmpN + 1
@@ -7607,6 +7650,10 @@ class VGen
                 if tc.variant_name as vn
                     if .isEnumName(tc.type_name)
                         return "(" + .exprStr(tc.expr) + " == ." + vSafe(vn) + ")"   # `x is Enum.member`
+                    if .vTypeOf(tc.expr).startsWith("?") and isNameExpr(tc.expr)
+                        # (an optional union: nil is no variant -- as genIfCapture)
+                        var tce: str = .exprStr(tc.expr)
+                        return "(!zis_none(" + tce + ") && (" + tce + " or { panic('unreachable: asked through zis_none') }) is " + tc.type_name + "_" + vn + ")"
                     return "(" + .exprStr(tc.expr) + " is " + tc.type_name + "_" + vn + ")"
                 .refuse("`is` on a class (not a union variant)", tc.span)
                 return "true"
@@ -9022,18 +9069,11 @@ class VGen
                 if vIntKind(abs_t) == 2
                     return "(" + .argsStr(args) + ")"   # GH-79: an unsigned value (a byte among them) is its own absolute value
             if name == "sqrt" or name == "abs" or name == "floor" or name == "ceil" or name == "sin" or name == "cos" or name == "tan" or name == "pow" or name == "min" or name == "max" or name == "atan2"
-                if name == "sqrt" and args.count() == 1 and .isIntArg(args.at(0).value)
-                    # Math.sqrt of an int: V's math.sqrt is f64's and refuses an i64 argument
-                    # (it has no conversion). The root of the int as a float, as QUICKSTART's
-                    # Math table says. (The Zig route does not build this call -- GH-135 --
-                    # but only when the def is reached; V builds every def.)
-                    return "math.sqrt(f64(" + .argsStr(args) + "))"
+                if name != "abs" and name != "min" and name != "max"
+                    return "math." + name + "(" + .mathFloatArgs(args) + ")"
                 return "math." + name + "(" + .argsStr(args) + ")"
-            if name == "round": return .rtFree("zmath_round(" + .argsStr(args) + ")", span)
-            if name == "exp" or name == "log"
-                if args.count() == 1 and .isIntArg(args.at(0).value)
-                    return "math." + name + "(f64(" + .argsStr(args) + "))"   # (GH-135, as sqrt)
-                return "math." + name + "(" + .argsStr(args) + ")"
+            if name == "round": return .rtFree("zmath_round(" + .mathFloatArgs(args) + ")", span)
+            if name == "exp" or name == "log": return "math." + name + "(" + .mathFloatArgs(args) + ")"
             if name == "clamp"
                 # Math.clamp of three ints is an int, as Math.min / max of two are. zmath_clamp
                 # is f64's: an int variable does not go into its parameters (`cannot use i64 as
