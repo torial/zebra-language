@@ -2006,6 +2006,12 @@ class InferCtx
     def hasLocal(name: str): bool
         return scope.contains(name)
 
+    # GH-134: drop a binding outright, so the name resolves as it did before it was
+    # bound (a module var's own type). unbind keeps it bound as unknown_.
+    def forget(name: str)
+        if scope.contains(name)
+            scope.remove(name)
+
     def localType(name: str): Type_
         # Guard the fetch: an untracked name has no recorded type → `unknown_`
         # (the TC convention).  Must not assume presence — once `.fetch` unwraps
@@ -6672,6 +6678,14 @@ def isMathIntArg(t: Type_): bool
         else
             return false
 
+# GH-134: a loop variable named like a module var shadows it for the loop only, and the
+# name is the module var's again after the loop (a loop variable is out of scope there,
+# as for any other name). InferCtx.scope is flat, so the walker, the checker and codegen
+# each drop such a binding by hand once the loop is done. A name already bound before the
+# loop is left alone.
+def loopShadowsModuleVar(name: str, ctx: InferCtx): bool
+    return not ctx.hasLocal(name) and ctx.module_types.hasModuleVar(name)
+
 def walkStmts(stmts: List(Stmt), ctx: InferCtx)
     # EARLY-EXIT NARROWING (Sean, 2026-09-30): after `if a == nil` whose body always
     # leaves, `a` is its non-optional type for the rest of this list -- unless the list
@@ -6724,6 +6738,9 @@ def walkStmt(s: Stmt, ctx: InferCtx)
     branch s
         on Stmt.if_ as si
             walkExpr(si.cond, ctx)
+            var cap_mv: bool = false     # GH-134
+            if si.is_capture as cap_mv_nm
+                cap_mv = loopShadowsModuleVar(cap_mv_nm, ctx)
             if si.is_capture as cap_name
                 var cap_t: Type_ = Type_.context_dependent
                 if si.cond is Expr.type_check as tce
@@ -6797,11 +6814,19 @@ def walkStmt(s: Stmt, ctx: InferCtx)
             while nri >= 0
                 ctx.bind(nr_names.at(nri), nr_saved.at(nri))
                 nri -= 1
+            if cap_mv
+                if si.is_capture as cap_mv_nm2
+                    ctx.forget(cap_mv_nm2)
             for ei in si.else_ifs
                 walkExpr(ei.cond, ctx)
+                var ei_mv: bool = false     # GH-134
                 if ei.is_capture as ei_cap_name
+                    ei_mv = loopShadowsModuleVar(ei_cap_name, ctx)
                     ctx.bind(ei_cap_name, ifCaptureType(ei.cond, ctx))
                 walkStmts(ei.stmts, ctx)
+                if ei_mv
+                    if ei.is_capture as ei_cap_name2
+                        ctx.forget(ei_cap_name2)
             if si.else_stmts as se
                 # BUG-731: the else of `if x == nil` narrows x, as the then of `!= nil` does.
                 var ne_names = List(str)()
@@ -6830,6 +6855,10 @@ def walkStmt(s: Stmt, ctx: InferCtx)
             # Exception: `for c in s.chars()` (single var) → c is char_,
             # so c.toString() in the body routes to utf8Encode, not allocPrint.
             var loop_var_ts: List(Type_) = forInVarTypes(fi, ctx)
+            var fi_mv: List(str) = List(str)()     # GH-134
+            for fmv in fi.vars
+                if loopShadowsModuleVar(fmv, ctx)
+                    fi_mv.add(fmv)
             var lvi: int = 0
             for v in fi.vars
                 ctx.bind(v, loop_var_ts.at(lvi))
@@ -6846,13 +6875,18 @@ def walkStmt(s: Stmt, ctx: InferCtx)
             for v2 in fi.vars
                 ctx.bind(v2, loop_var_ts.at(lvi))
                 lvi = lvi + 1
+            for fmv2 in fi_mv
+                ctx.forget(fmv2)
         on Stmt.for_num as fnum
             walkExpr(fnum.start, ctx)
             walkExpr(fnum.stop_, ctx)
             if fnum.step != nil
                 walkExpr(fnum.step!, ctx)
+            var fnum_mv: bool = loopShadowsModuleVar(fnum.var_, ctx)   # GH-134
             ctx.bind(fnum.var_, Type_.int_)
             walkStmts(fnum.stmts, ctx)
+            if fnum_mv
+                ctx.forget(fnum.var_)
         on Stmt.branch_ as sb
             walkExpr(sb.expr, ctx)
             # 17b: narrow `as name` bindings to the variant's payload type
@@ -11918,6 +11952,8 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 if si.is_capture as c_cap_name2
                     if c_cap_had
                         ctx.bind(c_cap_name2, c_cap_saved)
+                    else if ctx.module_types.hasModuleVar(c_cap_name2)
+                        ctx.forget(c_cap_name2)     # GH-134: the module var's again
                     else
                         ctx.bind(c_cap_name2, Type_.unknown_)
                 for ei in si.else_ifs
@@ -11930,6 +11966,8 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                         checkStmts(ei.stmts, file, ctx)
                         if ei_had
                             ctx.bind(ei_cap, ei_saved)
+                        else if ctx.module_types.hasModuleVar(ei_cap)
+                            ctx.forget(ei_cap)     # GH-134
                         else
                             ctx.bind(ei_cap, Type_.unknown_)
                     else
@@ -11963,8 +12001,11 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 checkCallsInExpr(sfn.stop_, file, sfn.span.line, ctx)
                 if sfn.step != nil
                     checkCallsInExpr(sfn.step!, file, sfn.span.line, ctx)
+                var sfn_mv: bool = loopShadowsModuleVar(sfn.var_, ctx)   # GH-134
                 ctx.bind(sfn.var_, Type_.int_)
                 checkStmts(sfn.stmts, file, ctx)
+                if sfn_mv
+                    ctx.forget(sfn.var_)
                 if sfn.else_ as sfn_else
                     checkStmts(sfn_else, file, ctx)
             on Stmt.for_in as sfi
@@ -12032,6 +12073,10 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                             else if ctx.methodReturnAny(sfi_cn, "iter") != nil
                                 sfi_hint = "its `def iter` is an ordinary method -- declare it `cue iter` instead"
                             ctx.addErr(file, sfi.span.line, sfi.span.col, "'" + sfi_cn + "' is not iterable: " + sfi_hint)
+                var sfi_mv: List(str) = List(str)()     # GH-134
+                for smv in sfi.vars
+                    if loopShadowsModuleVar(smv, ctx)
+                        sfi_mv.add(smv)
                 var svi: int = 0
                 for sv in sfi.vars
                     ctx.bind(sv, sfi_elems.at(svi))
@@ -12046,6 +12091,8 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                         ctx.addLoopConst(sv_lc)
                 checkStmts(sfi.stmts, file, ctx)
                 ctx.setLoopConsts(sfi_saved_lc)
+                for smv2 in sfi_mv
+                    ctx.forget(smv2)
                 if sfi.else_ as sfi_else   # BUG-367: the for/else arm was unchecked too
                     checkStmts(sfi_else, file, ctx)
             on Stmt.try_catch as stc

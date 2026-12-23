@@ -126,6 +126,14 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-134: a loop variable named like a module var shadows it inside the loop only.**
+  After the loop (or after the branch, for an `if ... as` capture) the name is the module
+  var's again, as any loop variable is out of scope after its loop. A read there did not
+  build on the Zig route ("use of undeclared identifier"), and the checker kept the loop
+  variable's type ("cannot concatenate 'int' and 'str'"). The inference walker, the checker
+  and codegen now drop such a binding once its loop or branch ends. Fixture:
+  `test/gh134_loop_var_module_shadow_test.zbr`.
+
 - **GH-135: a Math float function takes an integer argument.** `Math.sqrt(n)` on an `int`
   (or any sized or unsigned integer) passed `-c` and then failed inside Zig ("sqrt not
   implemented for signed integers", "expected type 'f64', found 'i64'"). All 32 functions

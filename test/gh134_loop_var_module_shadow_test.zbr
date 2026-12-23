@@ -1,0 +1,71 @@
+# GH-134: a loop variable named like a module var shadows it inside the loop only. After
+# the loop the name is the module var's again, as any loop variable is out of scope after
+# its loop. An `if ... as` capture is the same, for its branch. Before the fix the read
+# after the loop did not build on the Zig route ("use of undeclared identifier 'item'"),
+# and the checker kept the loop variable's type ("cannot concatenate 'int' and 'str'").
+# Expected values are worked out by hand.
+
+var item = 100
+var idx = 50
+var slot = 100
+
+def getOpt(): int?
+    return 7
+
+def word(): str?
+    return "abcd"
+
+def sumThenModule(): int
+    var t = 0
+    for item in [1, 2, 3]
+        t = t + item
+    return t + item                 # 6 + 100
+
+def strLoopThenModule(): int
+    var n = 0
+    for item in ["a", "bb"]
+        n = n + item.len            # the loop's str inside the body
+    return n + item                 # 3 + 100: the module's int after it
+
+def numLoopThenModule(): int
+    var acc = 0
+    for idx in 1:4
+        acc = acc + idx
+    return acc + idx                # 6 + 50
+
+def writeAfterLoop()
+    for item in ["x"]
+        print("in the loop: ${item}")
+    item = item + 1                 # the module var, 100 -> 101
+
+def twoLoops(): int
+    var s = 0
+    for item in [10, 20]
+        s = s + item
+    var mid = item                  # 101 by now
+    for item in ["abc"]
+        s = s + item.len
+    return s + mid + item           # 30 + 3 + 101 + 101
+
+def captureThenModule(): int
+    var t = 0
+    if getOpt() as slot
+        t = slot
+    return t + slot                 # 7 + 100
+
+def strCaptureThenModule(): int
+    var n = 0
+    if word() as slot
+        n = slot.len                # the capture's str inside the branch
+    return n + slot                 # 4 + 100
+
+def main()
+    print("sum then module: ${sumThenModule()}")
+    print("str loop then module: ${strLoopThenModule()}")
+    print("numeric loop then module: ${numLoopThenModule()}")
+    writeAfterLoop()
+    print("module var after the write: ${item}")
+    print("two loops: ${twoLoops()}")
+    print("capture then module: ${captureThenModule()}")
+    print("str capture then module: ${strCaptureThenModule()}")
+    print("module vars: ${item} ${idx} ${slot}")

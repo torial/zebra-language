@@ -25,7 +25,7 @@
 use Ast exposing StmtYield, Decl, DeclUse, TypeParam, DeclEnum, DeclUnion, DeclStruct, DeclClass, DeclVar, DeclMethod, DeclInit, DeclSig, DeclTypeAlias, EnumMember, UnionVariant, TypeRef, NamedTypeRef, GenericTypeRef, TupleTypeRef, AliasAppliedTypeRef, Module, Param, Modifiers, Span, Stmt, StmtAssign, StmtReturn, StmtIf, ElseIf, StmtWhile, StmtForIn, StmtForNum, StmtBranch, BranchOn, StructPat, StructFieldPat, StmtPrint, StmtRaise, StmtTryCatch, CatchClause, StmtAssert, StmtWith, StmtIn, StmtAllocate, StmtCopyOut, StmtDestruct, StmtContract, ContractKind, AssignOp, Expr, ExprIdent, ExprMember, ExprCall, ExprBinary, ExprUnary, ExprIndex, ExprStringLit, ExprStringInterp, Arg, StringPart, StringKind, BinaryOp, UnaryOp, LambdaBody, ExprLambda, DeclNamespace, DeclInterface, DeclExtend, ExprOld, ExprOptChain
 use CgHelpers exposing intLitZig, setStructReceivers, setExtReceivers, StrSet, scanMutations, scanMutationsInto, scanMutationsInExpr, analyzeEscapes, assignOpStr, binaryOpStr, receiverNeedsVar, isStructValueType, nameUsedInStmts, isZigPrimitiveName, isStdlibNs, zigSafeName, nameEscapes, bodyHasAssert, isContainerTypeRef, methodMutatesSelf, isBuiltinTypeName
 use AstWalk exposing isComptimeModuleInit, structRecvTable, bodyHasRaise, collectOldNodes, mightUseName, mightUseNameInExpr, stmtsContainYield, stmtContainsYield, stmtNeedsLowering, nilCheckedNames, nilElseNames, earlyExitNilNames, nameReassignedIn, nameReassignedAfter, zigStmtNeedsSemicolon
-use TypeChecker exposing isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, ModuleTypes, ifaceKeyBase, buildModuleTypes, Type_, HashMapType_, InferCtx, TcResult, inferExpr, walkStmts, typeFromRef, bindDestructNames, jsonWantMode, jsonIdxTry, isString, numericJoin, numKind, numWidth, isNumLit, isWrapSatOp, intConvTarget, numTypeName, lambdaSigNameable, moduleStemOf, numLitZig, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, suffixZigType, sqliteOpenParamName, serveHostArgIndex, serveRestartArgIndex, listShapedMethodName
+use TypeChecker exposing forInVarTypes, ifCaptureType, isBuiltinObjectTypeName, exprSpanLine, exprSpanCol, ModuleTypes, ifaceKeyBase, buildModuleTypes, Type_, HashMapType_, InferCtx, TcResult, inferExpr, walkStmts, typeFromRef, bindDestructNames, jsonWantMode, jsonIdxTry, isString, numericJoin, numKind, numWidth, isNumLit, isWrapSatOp, intConvTarget, numTypeName, lambdaSigNameable, moduleStemOf, numLitZig, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, suffixZigType, sqliteOpenParamName, serveHostArgIndex, serveRestartArgIndex, listShapedMethodName
 
 
 # ── getMemberFieldName ────────────────────────────────────────────────────────
@@ -12571,7 +12571,20 @@ struct Generator
 
     # ── genIf ─────────────────────────────────────────────────────────────────
 
+    # GH-134: a capture named like a module var is the capture's inside the then branch
+    # only; the walker forgot it after the branch, so bind it typed here and forget again.
     def genIsCaptureThen(cond_expr: Expr, cap: str, stmts: List(Stmt))
+        var cap_mv: bool = false
+        if .infer_ctx as cic
+            if isModuleVarName(cap) and not cic.hasLocal(cap)
+                cap_mv = true
+                cic.bind(cap, ifCaptureType(cond_expr, cic))
+        .genIsCaptureThenBody(cond_expr, cap, stmts)
+        if cap_mv
+            if .infer_ctx as cic2
+                cic2.forget(cap)
+
+    def genIsCaptureThenBody(cond_expr: Expr, cap: str, stmts: List(Stmt))
         # BUG-755: the binding as Zig spells it -- a name a Zig primitive owns (`u2`) or a Zig
         # keyword is @"..."-escaped, like every other binder; the private `_zbr_cap_` /
         # `_ptr` names built from `cap` need no escape.
@@ -12922,9 +12935,22 @@ struct Generator
             if not active_loop_vars.contains_(fv352)
                 active_loop_vars.add(fv352)
                 pushed352.add(fv352)
+        # GH-134: a loop variable named like a module var is the loop's inside the body only.
+        var fi_mv: List(str) = List(str)()
+        if .infer_ctx as fic
+            var fi_ts: List(Type_) = forInVarTypes(fi, fic)
+            var fmi: int = 0
+            for fmv in fi.vars
+                if isModuleVarName(fmv) and not fic.hasLocal(fmv)
+                    fi_mv.add(fmv)
+                    fic.bind(fmv, fi_ts.at(fmi))
+                fmi = fmi + 1
         .genForInBody(fi)
         for pv352 in pushed352
             active_loop_vars.removeOne(pv352)
+        if .infer_ctx as fic2
+            for fmv2 in fi_mv
+                fic2.forget(fmv2)
 
     def genForInBody(fi: StmtForIn)
         var ig = indented()
@@ -14103,9 +14129,17 @@ struct Generator
         if not active_loop_vars.contains_(fn_.var_)
             active_loop_vars.add(fn_.var_)
             pushed352 = true
+        var fn_mv: bool = false     # GH-134
+        if .infer_ctx as fnc
+            if isModuleVarName(fn_.var_) and not fnc.hasLocal(fn_.var_)
+                fn_mv = true
+                fnc.bind(fn_.var_, Type_.int_)
         .genForNumBody(fn_)
         if pushed352
             active_loop_vars.removeOne(fn_.var_)
+        if fn_mv
+            if .infer_ctx as fnc2
+                fnc2.forget(fn_.var_)
 
     # BUG-885: the loop variable is an i64, and a `uint` (u64) bound does not coerce to it --
     # zig refused "expected type 'i64', found 'u64'". The bound is converted; @intCast traps a
