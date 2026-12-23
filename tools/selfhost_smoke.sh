@@ -1732,6 +1732,7 @@ smoke_run test/gh135_math_int_args_test.zbr "gh135: OK"
 smoke_run test/gh134_loop_var_module_shadow_test.zbr "module vars: 101 50 100"
 smoke_run test/gh141_is_capture_discard_test.zbr "gh141: OK"
 smoke_run test/gh140_for_num_else_assign_test.zbr "gh140: OK"
+smoke_run test/gh137_optional_union_is_expr_test.zbr "gh137: OK"
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
 # `struct S implements I`: the three programs v-check's struct-implements row compares the V
 # route against (the probe's V-reachable subset, the attacker, the types attacker).

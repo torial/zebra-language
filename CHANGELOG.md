@@ -126,6 +126,11 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-137: `x is U.v` on an optional union builds as an expression.** It failed inside Zig
+  ("operator == not allowed for type '?Animal'"). The operand is now evaluated once, checked
+  against nil and then unwrapped, so `nil is Animal.dog` is false, as the `if x is U.v as p`
+  form already had it. Fixture: `test/gh137_optional_union_is_expr_test.zbr`.
+
 - **GH-140: a local assigned only in a numeric `for`'s `else` builds.** It was emitted as
   a Zig constant ("cannot assign to constant"): three scans visited a `for ... in` loop's
   `else` and not a numeric loop's (the mutation scan, the assigned-name collector and the

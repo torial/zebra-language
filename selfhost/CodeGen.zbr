@@ -17067,12 +17067,25 @@ struct Generator
                 w.emit("}")
             on Expr.type_check as tc2
                 if tc2.variant_name != nil
-                    # Union variant check: expr == .variant
-                    w.emit("(_zbr_val(")                         # BUG-473
-                    genExpr(tc2.expr)
-                    w.emit(") == .")
-                    w.emit(tc2.variant_name!)
-                    w.emit(")")
+                    # GH-137: an OPTIONAL union -- nil is no variant. Zig refuses `?U == .v`,
+                    # so the operand is read once, checked against null, then unwrapped (the
+                    # `if x is U.v as p` form's B9 rule).
+                    var opt137: bool = false
+                    if .infer_ctx as ic137
+                        if inferExpr(tc2.expr, ic137) is Type_.optional as _o137
+                            opt137 = true
+                    if opt137
+                        var u137: str = w.nextUid().toString()
+                        w.emit("(_zbr_isopt_" + u137 + ": { const _iso_" + u137 + " = ")
+                        genExpr(tc2.expr)
+                        w.emit("; break :_zbr_isopt_" + u137 + " (_iso_" + u137 + " != null and _zbr_val(_iso_" + u137 + ".?) == ." + tc2.variant_name! + "); })")
+                    else
+                        # Union variant check: expr == .variant
+                        w.emit("(_zbr_val(")                         # BUG-473
+                        genExpr(tc2.expr)
+                        w.emit(") == .")
+                        w.emit(tc2.variant_name!)
+                        w.emit(")")
                 else
                     # Is the OPERAND interface-typed (a fat pointer)?  If so a
                     # compile-time answer is impossible — read the concrete

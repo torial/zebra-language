@@ -1,0 +1,27 @@
+# GH-137: `x is U.v` as an EXPRESSION on an optional union did not build on the Zig route
+# ("operator == not allowed for type '?Animal'"); `if x is U.v as p` worked. nil is no
+# variant, so `nil is Animal.dog` is false. The operand is evaluated once.
+
+union Animal
+    dog: int
+    cat: str
+
+var calls = 0
+
+def isDog(a: Animal?): bool
+    return a is Animal.dog
+
+def fetch(a: Animal?): Animal?
+    calls = calls + 1
+    return a
+
+def main()
+    var d: Animal? = Animal.dog(3)
+    var c: Animal? = Animal.cat("tom")
+    var n: Animal? = nil
+    print("${isDog(d)} ${isDog(c)} ${isDog(n)}")      # true false false
+    var plain: Animal = Animal.cat("x")
+    print("plain: ${plain is Animal.cat}")             # true
+    var both = fetch(d) is Animal.dog and not (fetch(n) is Animal.cat)
+    print("both: ${both} calls: ${calls}")             # true, 2: each operand once
+    print("gh137: OK")
