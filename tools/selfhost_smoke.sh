@@ -2561,7 +2561,8 @@ smoke_test_verdicts test/v_test_runner_test.zbr "7 passed, 7 failed"
 # The V-route fixtures of 2026-12-22, second stack (the corpus work: small forms, shifts,
 # Math, Path, DateTime, list helpers, destructuring, branch guards, the seeded Random,
 # the generic-instance walk): the Zig side of each tools/v_check.sh row, by its LAST line.
-smoke_run test/v_branch_guard_test.zbr "double over 10"
+smoke_run test/v_branch_guard_test.zbr "plain unset"
+smoke_run test/v_bitcount_test.zbr "v_bitcount_test: OK"
 smoke_run test/v_c_dep_test.zbr "malloc and free from the C library, which the C source calls too"
 smoke_run test/v_close_stdin_test.zbr "a second close is nothing: exit code 0"
 smoke_run test/v_datetime_core_test.zbr "local: true true true"

@@ -8797,6 +8797,8 @@ class VGen
     def armsExhaustive(b: StmtBranch): bool
         var subject: str = ""
         var seen = List(str)()
+        var saw_true: bool = false
+        var saw_false: bool = false
         for arm in b.cases
             for v in arm.values
                 branch v
@@ -8815,8 +8817,19 @@ class VGen
                                     had = true
                             if not had
                                 seen.add(key)
+                    on Expr.bool_lit as bl
+                        # GH-152: a bool subject with `on true` and `on false` is every value
+                        # (the checker asks for both and no else). Its match was closed with
+                        # an empty else, which left V a path without a return when both arms
+                        # return ("missing return at end of function").
+                        if bl.value
+                            saw_true = true
+                        else
+                            saw_false = true
                     else
                         pass
+        if saw_true and saw_false
+            return true
         if subject == ""
             return false
         if .isUnionName(subject) and (.member_counts.get(subject) orelse 0) == 1

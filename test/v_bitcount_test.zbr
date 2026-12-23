@@ -1,0 +1,34 @@
+# GH-157 on the V route, past the seat's test/gh157_bitcount_negative_test.zbr: the sized
+# and unsigned arguments. Math.popcount / clz / ctz read their argument as a 64-bit
+# two's-complement pattern: a narrower signed value is widened with its sign (an int8 -1 has
+# 64 bits set, not 8), an unsigned one by its value (a uint8 255 has 8), and the largest
+# uint is all 64 bits. Until 2026-12-23 a negative argument stopped the V route
+# ("Math.popcount: -1 is negative").
+
+def show(what: str, p: int, l: int, t: int)
+    print("${what}: ${p} ${l} ${t}")
+
+def main()
+    var a: int8 = -1
+    show("int8 -1", Math.popcount(a), Math.clz(a), Math.ctz(a))
+    var b: int8 = -128
+    show("int8 -128", Math.popcount(b), Math.clz(b), Math.ctz(b))
+    var c: int16 = -2
+    show("int16 -2", Math.popcount(c), Math.clz(c), Math.ctz(c))
+    var d: int32 = -2147483648
+    show("int32 min", Math.popcount(d), Math.clz(d), Math.ctz(d))
+    var e: uint8 = 255
+    show("uint8 255", Math.popcount(e), Math.clz(e), Math.ctz(e))
+    var f: uint16 = 32768
+    show("uint16 32768", Math.popcount(f), Math.clz(f), Math.ctz(f))
+    var g: uint32 = 4294967295
+    show("uint32 max", Math.popcount(g), Math.clz(g), Math.ctz(g))
+    var h: uint = 18446744073709551615
+    show("uint max", Math.popcount(h), Math.clz(h), Math.ctz(h))
+    var i: uint = 9223372036854775808
+    show("uint 2^63", Math.popcount(i), Math.clz(i), Math.ctz(i))
+    var n: int = -6
+    show("int -6", Math.popcount(n), Math.clz(n), Math.ctz(n))
+    show("in an expression", Math.popcount(n * 2) + 1, Math.clz(n + 6), Math.ctz(0 - 8))
+    print("a power of two: ${Math.isPowerOfTwo(n)} ${Math.isPowerOfTwo(a)} ${Math.isPowerOfTwo(64)} ${Math.isPowerOfTwo(0)}")
+    print("v_bitcount_test: OK")

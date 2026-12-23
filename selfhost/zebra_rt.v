@@ -5295,23 +5295,20 @@ pub fn zmath_lerp(zr_a f64, zr_b f64, zr_t f64) f64 {
 	return math.fma(zr_b - zr_a, zr_t, zr_a)
 }
 
-fn zmath_u64(zr_x i64, zr_what string) u64 {
-	if zr_x < 0 {
-		zbr_panic('Math.${zr_what}: ${zr_x} is negative')
-	}
-	return u64(zr_x)
-}
-
+// GH-157: popcount / clz / ctz read an int as its 64-bit two's-complement pattern, as the
+// Zig route does (a negative stopped here, "Math.popcount: -1 is negative", until
+// 2026-12-23). A narrower signed argument is widened with its sign first, so an int8 -1
+// has 64 bits set; an unsigned one reaches here by its value.
 pub fn zmath_popcount(zr_x i64) i64 {
-	return i64(bits.ones_count_64(zmath_u64(zr_x, 'popcount')))
+	return i64(bits.ones_count_64(u64(zr_x)))
 }
 
 pub fn zmath_clz(zr_x i64) i64 {
-	return i64(bits.leading_zeros_64(zmath_u64(zr_x, 'clz')))
+	return i64(bits.leading_zeros_64(u64(zr_x)))
 }
 
 pub fn zmath_ctz(zr_x i64) i64 {
-	return i64(bits.trailing_zeros_64(zmath_u64(zr_x, 'ctz')))
+	return i64(bits.trailing_zeros_64(u64(zr_x)))
 }
 
 pub fn zmath_round(zr_x f64) f64 {

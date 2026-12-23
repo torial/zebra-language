@@ -67,6 +67,8 @@
 # pins: on the V route the DateTime core (of, fromEpoch, the calendar fields, weekday, add*, before / after / equals, the intervals, toIso8601, format, == and <) answers as the Zig route does (the datetime row: test/v_datetime_core_test.zbr)
 # pins: on the V route Path (dirname, basename, ext, stem, isAbsolute, absolute), File.size / isFile / writeLines, Hash.crc32 / xxHash64 and Base64 answer as the Zig route does (the path / hash / base64 row: test/v_path_hash_b64_test.zbr)
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
+# pins: GH-157 on the V route Math.popcount / clz / ctz count the 64-bit two's-complement pattern of a negative, a sized and an unsigned argument, as the Zig route does (the rest-of-Math row: test/gh157_bitcount_negative_test.zbr, test/v_bitcount_test.zbr)
+# pins: GH-152 on the V route the five guard shapes the Zig route gained answer the same, and a bool branch with both arms and no else is every value (the branch guard row: test/v_branch_guard_test.zbr, test/gh152_branch_guard_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
 # pins: on the V route a module's generic def is one plain def per instance the program names and a call `name(T)(args)` names the instance; one no call names is written nowhere (the generic defs row: test/v_generic_defs_test.zbr)
 # pins: on the V route an inline function type `def(P): R` is V's anonymous function type wherever a type stands, a call through a function value or a sig has its result's type, and a call on a call's result is written (the fn type row: test/v_fn_type_test.zbr)
@@ -589,6 +591,18 @@ echo "── the rest of Math (2026-12-22) ──"
 # log1p, expm1, hypot, lerp, toRadians / toDegrees, gcd / lcm, wrap, isPowerOfTwo,
 # popcount / clz / ctz, isNaN / isInf; E, TAU, PHI, SQRT2, LN2, LN10, INF, NAN).
 compare v_math_more_test "$WT" test/v_math_more_test.zbr "$OUT/control_v_math_more_test.txt" "$WT/test/v_math_more_test_prog.v"
+# GH-157: popcount / clz / ctz read an int as its 64-bit two's-complement pattern (a negative
+# stopped this route until 2026-12-23). The seat's test, and the sized and unsigned arguments
+# beside it: an int8 -1 is 64 bits set, a uint8 255 is 8, the largest uint is all 64.
+compare gh157_bitcount_negative_test "$WT" test/gh157_bitcount_negative_test.zbr "$OUT/control_gh157_bitcount_negative_test.txt" "$WT/test/gh157_bitcount_negative_test_prog.v"
+compare v_bitcount_test "$WT" test/v_bitcount_test.zbr "$OUT/control_v_bitcount_test.txt" "$WT/test/v_bitcount_test_prog.v"
+bc_bad=""
+# (the control saw the cases: the pattern counted, a narrower value widened with its sign)
+grep -qxF "64 0 0" "$OUT/control_gh157_bitcount_negative_test.txt" 2>/dev/null || bc_bad="$bc_bad NO-CONTROL(the-Zig-route-does-not-count-minus-one-as-64-bits)"
+grep -qxF "int8 -1: 64 0 0" "$OUT/control_v_bitcount_test.txt" 2>/dev/null || bc_bad="$bc_bad NO-CONTROL(the-Zig-route-does-not-widen-an-int8-with-its-sign)"
+grep -qxF "uint max: 64 0 0" "$OUT/control_v_bitcount_test.txt" 2>/dev/null || bc_bad="$bc_bad NO-CONTROL(the-Zig-route-does-not-take-the-largest-uint)"
+if [ -n "$bc_bad" ]; then echo "bitcount: FAILED --$bc_bad"; fail=1
+else echo "bitcount: ok -- the Zig route counts the 64-bit pattern of a negative, a sized and an unsigned argument, and the fixtures above compare the V route with it"; fi
 echo "── the exact part of Math (2026-12-22) ──"
 # v_math_exact: the Math functions QUICKSTART calls exact give the same double on both
 # routes (400 arguments a function, folded into a hash a function; watched red with lerp
@@ -800,6 +814,18 @@ echo "── branch arms with a guard or a struct pattern (2026-12-22) ──"
 # v_branch_guard: a branch arm with a guard or a struct pattern, tried in order as ifs
 # under a flag (V's match has neither).
 compare v_branch_guard_test "$WT" test/v_branch_guard_test.zbr "$OUT/control_v_branch_guard_test.txt" "$WT/test/v_branch_guard_test_prog.v"
+# GH-152 (2026-12-23): the five shapes the fixture above held back are in it now (a guard on
+# a string arm, a range arm beside a guard, a guard that reads its struct arm's binding, a
+# local read only in a guard, an all-returning guarded branch with an else), and the seat's
+# own test of the rule is compared too: a bool branch with `on true` and `on false` and no
+# else is every value on this route as well (its match was closed with an empty else, and V
+# refused the def: "missing return at end of function").
+compare gh152_branch_guard_test "$WT" test/gh152_branch_guard_test.zbr "$OUT/control_gh152_branch_guard_test.txt" "$WT/test/gh152_branch_guard_test_prog.v"
+bg_bad=""
+grep -qxF "HI greeting other" "$OUT/control_v_branch_guard_test.txt" 2>/dev/null || bg_bad="$bg_bad NO-CONTROL(the-Zig-route-does-not-read-a-guard-on-a-string-arm)"
+grep -qxF "one two many" "$OUT/control_v_branch_guard_test.txt" 2>/dev/null || bg_bad="$bg_bad NO-CONTROL(the-Zig-route-does-not-build-an-all-returning-guarded-branch)"
+if [ -n "$bg_bad" ]; then echo "branch guard: FAILED --$bg_bad"; fail=1
+else echo "branch guard: ok -- the Zig route answers the five held-back shapes, and the fixtures above compare the V route with it"; fi
 echo "── the static Random stream, seeded (2026-12-22) ──"
 # v_random_seeded: after Random.seed(n) the static stream is the Zig route's draw for draw
 # (ints, floats, bools, bytes, choice, shuffle, weighted); rng.nextBool / rng.bytes.

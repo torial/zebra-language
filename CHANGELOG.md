@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-157 and GH-152 on the V route.** `Math.popcount` / `clz` / `ctz` count the 64-bit
+  two's-complement pattern of their argument, as the Zig route does since GH-157: `-1` is
+  `64 0 0`, the smallest int `1 0 63`; a narrower signed value is widened with its sign
+  first (an `int8` -1 has 64 bits set), an unsigned one by its value (a `uint8` 255 has
+  8). Until 2026-12-23 a negative argument stopped this route ("Math.popcount: -1 is
+  negative"). Held by the rest-of-Math row of `tools/v_check.sh`:
+  `test/gh157_bitcount_negative_test.zbr` and the new `test/v_bitcount_test.zbr` (the
+  sized and unsigned arguments) are identical on both routes; with the stop put back, and
+  with `clz` counting a 32-bit pattern, they went red while the older Math fixture stayed
+  identical. For GH-152: the five guard shapes `test/v_branch_guard_test.zbr` had held
+  back until the Zig route had them are in it (a guard on a string arm, a range arm
+  beside a guard, a guard that reads its struct arm's binding, a local read only in a
+  guard, an all-returning guarded branch with an else), and
+  `test/gh152_branch_guard_test.zbr` is compared on both routes. That test found one
+  thing here: a `bool` branch with `on true` and `on false` and no else, both arms
+  returning, did not build ("missing return at end of function": its match was closed
+  with an empty else). Such a branch is now every value on this route too.
+
 - **`Csv` on the V route.** `Csv.parse`, `Csv.parseFile`, the table's `rowCount` /
   `colCount` / `header` / `row` / `rows` / `dataRows` / `get`, and `CsvWriter()` with
   `writeRow` / `build`. Until 2026-12-23 any use of `Csv` was refused ("the V runtime has
