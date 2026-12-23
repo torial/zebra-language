@@ -19,12 +19,14 @@ def describe(a: Animal?): str
         return "cat named ${name}"
     return "none"
 
-# (the expression form, `return a is Animal.dog`, does not build on the Zig route over an
-# optional: GH-137. The V route answers it; it joins this row when the Zig route does.)
 def isDog(a: Animal?): bool
     if a is Animal.dog as unused
         return true
     return false
+
+# the expression form (it did not build on the Zig route over an optional until GH-137)
+def isCat(a: Animal?): bool
+    return a is Animal.cat
 
 def fetch(n: int): Animal?
     if n == 0
@@ -38,6 +40,7 @@ def main()
     var c: Animal? = Animal.cat("Felix")
     var n: Animal? = nil
     print("${describe(d)} / ${describe(c)} / ${describe(n)}")
+    print("as an expression: ${isCat(d)} ${isCat(c)} ${isCat(n)}")
     print("asked of each: ${isDog(d)} ${isDog(c)} ${isDog(n)}")
 
     var out = ""
