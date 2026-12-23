@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **QUICKSTART says which of `Math` is exact** (the open issue #149; agreed between the
+  two seats). Exact, the same double on every route, C compiler and platform: `sqrt`,
+  `abs`, `floor`, `ceil`, `round`, `min`, `max`, `clamp`, `lerp`, `toRadians` /
+  `toDegrees`, the constants, the integer functions. Only close, the last digit the
+  route's own as a map's order is: every series function (`sin` ... `hypot`). The exact
+  list is held by `test/v_math_exact_test.zbr` (400 arguments a function from a fixed
+  generator, the results folded into one hash a function, the same 13 lines on both
+  routes and under optimised clang; with `lerp` written `a + (b - a) * t` the `lerp` line
+  alone differs). Measured on those arguments: `tan` differs between the routes for 128
+  of 400 and `hypot` for 81, and the V route's `tan` differs between tcc and clang
+  `-prod` for 40, which is why the paragraph says "C compiler" too.
 - **The rest of `Math`, on the V route.** Refused until now ("Math.sinh", "Math.gcd", ...;
   `Math.E` was written `math_.e`, which V does not know): `sinh` / `cosh` / `tanh` /
   `asinh` / `acosh` / `atanh`, `cbrt`, `log1p`, `expm1`, `hypot`, `isNaN`, `isInf` (V's

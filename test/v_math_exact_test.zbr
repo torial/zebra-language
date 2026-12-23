@@ -1,0 +1,73 @@
+# The Math functions QUICKSTART calls EXACT (the same double on both routes): sqrt, abs,
+# floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees and the constants. Each is
+# asked on 400 arguments from a fixed generator (five magnitudes, both signs) and the
+# results' texts are folded into one hash a function: a float's text is its shortest
+# round-trip form, so the same hash on both routes is the same 400 doubles. (The series
+# functions are NOT in this list and not in this test: the open issue #149. hypot and tan
+# on these same arguments differ between the routes for 81 and 128 of the 400.)
+
+def fold(acc: int, x: float): int
+    return Hash.fnv64("${acc} ${x}")
+
+def main()
+    var seed: int = 20261222
+    var xs: List(float) = List(float)()
+    var i = 0
+    while i < 1200
+        seed = (seed * 1103515245 + 12345) % 2147483648
+        var u: float = seed.toFloat() / 2147483648.0
+        var k = i % 6
+        var x: float = (u - 0.5) * 2.0
+        if k == 1
+            x = x * 1000.0
+        if k == 2
+            x = x * 0.000001
+        if k == 3
+            x = x * 1.0e12
+        if k == 4
+            x = x * 360.0
+        if k == 5
+            x = x * 3.5 + 0.5
+        xs.add(x)
+        i = i + 1
+    var h_sqrt = 0
+    var h_abs = 0
+    var h_floor = 0
+    var h_ceil = 0
+    var h_round = 0
+    var h_min = 0
+    var h_max = 0
+    var h_clamp = 0
+    var h_lerp = 0
+    var h_rad = 0
+    var h_deg = 0
+    var j = 0
+    while j < 400
+        var a = xs[j * 3]
+        var b = xs[j * 3 + 1]
+        var t = xs[j * 3 + 2]
+        h_sqrt = fold(h_sqrt, Math.sqrt(Math.abs(a)))
+        h_abs = fold(h_abs, Math.abs(a))
+        h_floor = fold(h_floor, Math.floor(a))
+        h_ceil = fold(h_ceil, Math.ceil(a))
+        h_round = fold(h_round, Math.round(a))
+        h_min = fold(h_min, Math.min(a, b))
+        h_max = fold(h_max, Math.max(a, b))
+        h_clamp = fold(h_clamp, Math.clamp(a, -0.25, 0.75))
+        h_lerp = fold(h_lerp, Math.lerp(a, b, t))
+        h_rad = fold(h_rad, Math.toRadians(a))
+        h_deg = fold(h_deg, Math.toDegrees(a))
+        j = j + 1
+    print("the first three arguments: ${xs[0]} ${xs[1]} ${xs[2]}")
+    print("sqrt ${h_sqrt}")
+    print("abs ${h_abs}")
+    print("floor ${h_floor}")
+    print("ceil ${h_ceil}")
+    print("round ${h_round}")
+    print("min ${h_min}")
+    print("max ${h_max}")
+    print("clamp ${h_clamp}")
+    print("lerp ${h_lerp}")
+    print("toRadians ${h_rad}")
+    print("toDegrees ${h_deg}")
+    print("constants ${Math.PI} ${Math.E} ${Math.TAU} ${Math.PHI} ${Math.SQRT2} ${Math.LN2} ${Math.LN10}")

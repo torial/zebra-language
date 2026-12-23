@@ -4618,6 +4618,26 @@ var present  = args.contains("--dry-run")    # bool
 
 The float functions take an integer argument too, converted to a float first: `Math.sqrt(16)` is `4.0` (GH-135).
 
+**Which results are exact, and which are only close.** Some of `Math` is *exact*: the
+same double on every route, C compiler and platform. That is `sqrt`, `abs`, `floor`,
+`ceil`, `round`, `min`, `max`, `clamp`, `lerp` (one fused multiply-add: `a + (b - a) * t`
+rounded once), `toRadians` / `toDegrees` (a multiplication, then a division), the
+constants, and every integer function (`gcd`, `lcm`, `wrap`, `popcount`, ...). A program
+may compare these with `==` and print them whole. `test/v_math_exact_test.zbr` holds the
+list: 400 arguments a function, the same doubles on both routes.
+
+The *series* functions are only close: `sin`, `cos`, `tan`, `asin`, `acos`, `atan`,
+`atan2`, `exp`, `log`, `log2`, `log10`, `pow`, `sinh`, `cosh`, `tanh`, `asinh`, `acosh`,
+`atanh`, `cbrt`, `log1p`, `expm1`, `hypot`. Each is within about two units in the last
+place of the true value, and **its last digit is the route's own**, as a map's order is:
+the Zig route and the V route compute them with different code, and the V route's own
+result can change with the C compiler and its optimisation level. (Measured 2026-12-22,
+400 arguments: `tan` differs between the routes for 128 of them and `hypot` for 81; the V
+route's `tan` differs between tcc and optimised clang for 40.) So do not compare a series
+result with `==`, do not key anything on its text, and where two machines must agree
+(a save file, a network peer) send the result, not the argument. A test prints one
+rounded: `Math.round(x * 1000000000.0) / 1000000000.0`.
+
 ### `Json` — JSON values
 
 | Call                                 | Returns       | Notes                                   |
