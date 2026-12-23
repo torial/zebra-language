@@ -1,0 +1,93 @@
+# `var (lo, hi) = f()` and `var {x, y} = p` on the V route, which refused them ("a statement
+# kind the subset does not spell (destructure, contract, yield)"). The value is evaluated
+# once; each name is a local as `var lo = t.0` / `var x = p.x` would declare it.
+
+struct Pt
+    var x: int
+    var y: int
+    cue init(x: int, y: int)
+        .x = x
+        .y = y
+
+class Person
+    var name: str
+    var age: int
+    var tags: List(str)
+    cue init(name: str, age: int)
+        .name = name
+        .age = age
+        .tags = ["new"]
+
+var calls: int = 0
+var total: int = 100
+
+def minmax(a: int, b: int): (int, int)
+    calls = calls + 1
+    if a < b
+        return (a, b)
+    return (b, a)
+
+def mixed(n: int, s: str): (str, int, float)
+    return (s + "!", n * 2, n.toFloat() / 2.0)
+
+def origin(): Pt
+    calls = calls + 1
+    return Pt(3, 4)
+
+def structFields(pt: Pt)
+    var {x, y} = pt
+    x = x + 1
+    print("a struct's fields, copies of them:", x, y, pt.x)
+
+def oneField(who: Person)
+    if who.age > 40
+        var {age} = who
+        print("one field:", age)
+
+def main()
+    var (lo, hi) = minmax(7, 3)
+    print("a tuple:", lo, hi, lo + hi)
+    var (text, twice, half) = mixed(5, "hey")
+    print("three, of three types:", text, twice, half, text.len)
+    var t = minmax(9, 1)
+    var (a, b) = t
+    print("from a local:", a, b, t.0)
+    var (first, _) = minmax(20, 10)
+    var (_, last) = minmax(20, 10)
+    print("a skipped position:", first, last)
+
+    lo = lo + 100
+    hi = hi * 2
+    print("the names are variables:", lo, hi)
+
+    calls = 0
+    var (p, q) = minmax(calls + 5, 2)
+    var {x, y} = origin()
+    print("evaluated once each:", calls, p, q, x, y)
+
+    var pt = Pt(10, 20)
+    structFields(pt)
+
+    var ann = Person("ann", 41)
+    var {name, age, tags} = ann
+    tags.add("seen")
+    age = age + 1
+    print("a class's fields:", name, age, ann.age, tags, ann.tags)
+    oneField(ann)
+
+    var (n, m) = minmax(1, 2)
+    var read = def(): int
+        return n * 10 + m
+    print("a destructured name a lambda reads:", read())
+
+    var (total, count) = minmax(4, 6)
+    print("a name a module var has:", total, count)
+
+    var pairs: List((int, int)) = [(1, 2), (5, 3)]
+    var sum = 0
+    for pr in pairs
+        var (u, v) = pr
+        sum = sum + u * v
+    print("in a loop:", sum)
+    var (only_read_once, never_read) = minmax(8, 9)
+    print("one of two read:", only_read_once)

@@ -23,7 +23,7 @@ use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structR
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
 use CgHelpers exposing StrSet, bodyHasAssert
-use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span, ExprDictLit
+use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span, ExprDictLit, StmtDestruct, Modifiers
 
 # a callee's parameters, for named arguments and defaults at the call
 # (and which are references, hence `mut`)
@@ -6291,6 +6291,10 @@ class VGen
                     # acknowledged, or V's unused variable
                     if not readsName(v.name, restOf(stmts, i + 1))
                         .line("_ = " + .localName(v.name))
+                on Stmt.destruct as dsd
+                    for dsn in dsd.names
+                        if dsn != "_" and not readsName(dsn, restOf(stmts, i + 1))
+                            .line("_ = " + .localName(dsn))
                 else
                     pass
             i = i + 1
@@ -6843,8 +6847,10 @@ class VGen
                 .genAllocate(al)
             on Stmt.copy_out as co
                 .genCopyOut(co)
+            on Stmt.destruct as dst
+                .genDestruct(dst)
             else
-                .refused.add("a statement kind the subset does not spell (destructure, contract, yield)")
+                .refused.add("a statement kind the subset does not spell (contract, yield)")
 
     # an expression statement; a mutating method on a call's RESULT binds a
     # temporary first (V: "cannot pass expression as mut"): `rows.at(0).add(7)`
@@ -7206,6 +7212,30 @@ class VGen
 
     # `var x: int = 5` -> `mut x := i64(5)`; the type carried onto a numeric
     # literal, since V's untyped int is 32-bit and Zebra's is 64
+    # `var (lo, hi) = f()` and `var {x, y} = p`: the value once, into a temporary, then each
+    # name declared as the plain local `var lo = tmp.0` / `var x = tmp.x` would be (genLocal:
+    # its renames, its type, its cell when a lambda shares it). `_` skips a position.
+    def genDestruct(d: StmtDestruct)
+        var it: str = .vTypeOf(d.init_expr)
+        if not d.is_struct and it != "" and not it.startsWith("ZTuple")
+            .refuse("a positional destructure of a value that is no tuple (" + it + ")", d.span)
+            return
+        .tmpN = .tmpN + 1
+        var tmp: str = "zd" + .tmpN.toString()
+        .line(tmp + " := " + .exprStr(d.init_expr))
+        .local_names.add(tmp)
+        if it != ""
+            .local_types.set(tmp, it)
+        var i: int = 0
+        for n in d.names
+            if n != "_"
+                var member: str = n
+                if not d.is_struct
+                    member = i.toString()
+                var part: Expr = Expr.member(ExprMember(d.span, Expr.ident(ExprIdent(d.span, tmp)), member))
+                .genLocal(DeclVar(d.span, Modifiers(), n, nil, part, false))
+            i = i + 1
+
     def genLocal(v: DeclVar)
         # already in V's scope: a lambda's `capture var c` is declared in the
         # ENCLOSING scope (V captures a variable of it) and outlives the lambda

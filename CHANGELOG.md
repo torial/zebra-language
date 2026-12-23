@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Destructuring on the V route.** `var (lo, hi) = f()` (a tuple's positions) and
+  `var {x, y} = p` (a struct's or a class's fields by name) were refused ("a statement kind
+  the subset does not spell (destructure, contract, yield)"). The value is written once,
+  into a temporary, and each name is then declared through the function a plain
+  `var lo = t.0` / `var x = p.x` goes through, so it gets what any local gets: its type,
+  its rename off a function or a module var of the same name, its cell when a lambda
+  shares it, and the acknowledgement V wants for a name nothing reads. `_` skips a
+  position. A positional destructure of a value the emitter knows is no tuple is refused
+  by name. `test/v_destructure_test.zbr`: 13 lines, the same on both routes;
+  `tuple_test`, `tuple_smoke_test`, `struct_destruct_test` and
+  `struct_destruct_func_test` are identical. (A destructured name that a lambda ASSIGNS
+  builds here and prints what a plain local would; the Zig route does not build it, the
+  open issue #151, so the test only reads such a name in its lambda.)
 - **The list helpers over class objects, and `sortBy` with a comparator, on the V
   route.** `any` / `all` / `find` / `filter` / `map` / `reduce` over a list whose elements
   are references (a class, an interface, a list) were refused by name, and
