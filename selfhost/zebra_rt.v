@@ -2191,15 +2191,15 @@ pub fn zlist_filter[T](zr_l &ZList[T], zr_f fn (T) bool) &ZList[T] {
 	return zr_out
 }
 
-pub fn zlist_map[T, U](zr_l &ZList[T], zr_f fn (T) U) &ZList[U] {
-	mut zr_out := new_zlist[U]()
+pub fn zlist_map[T, V](zr_l &ZList[T], zr_f fn (T) V) &ZList[V] {
+	mut zr_out := new_zlist[V]()
 	for zr_x in zr_l.items {
 		zr_out.items << zr_f(zr_x)
 	}
 	return zr_out
 }
 
-pub fn zlist_reduce[T, A](zr_l &ZList[T], zr_init A, zr_f fn (A, T) A) A {
+pub fn zlist_reduce[T, V](zr_l &ZList[T], zr_init V, zr_f fn (V, T) V) V {
 	mut zr_acc := zr_init
 	for zr_x in zr_l.items {
 		zr_acc = zr_f(zr_acc, zr_x)
