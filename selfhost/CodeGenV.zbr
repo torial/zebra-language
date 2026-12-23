@@ -11962,6 +11962,53 @@ class VGen
             if name == "reverse" and args.count() == 0: return obj + ".reverse_in_place()"   # in place, as the language says (it was a copy nobody kept: the list stayed as it was)
         return .rtMethod(.mappedCall(obj, name, args, span, rtype, isThisExpr(m.object)), obj, rtype, span)
 
+    # Log.*: the runtime's zlog_* (the Zig runtime's _log_*, read line by line). The level
+    # and the stream are WORDS the Zig route's emitter turns into a number and a bool where
+    # the call is written, so they must be literals: `Log.setLevel(lv)` and
+    # `Log.setLevel("error")` pass -c there and stop in zig, and `Log.setOutput(o)` is
+    # written without reading o (zebra-language#156). Here each is refused by name.
+    # Refused whole until 2026-12-23 ("the V runtime has no Log yet").
+    def logCallStr(name0: str, args: List(Arg), a: str, span: Span): str
+        var name: str = name0
+        if name == "error"
+            name = "err"   # BUG-397: the documented spelling of the call
+        if name == "debug" or name == "info" or name == "warn" or name == "err"
+            if args.count() == 0: return "zlog_" + name + "('')"
+            if args.count() == 1: return "zlog_" + name + "(" + a + ")"
+            .refuse("Log." + name0 + " with " + args.count().toString() + " arguments (it takes the message)", span)
+            return "zlog_" + name + "('')"
+        if name == "setLevel"
+            if args.count() == 0: return "zlog_set_level(1)"
+            if args.count() == 1
+                if args.at(0).value is Expr.string_lit as sl
+                    if sl.text == "debug": return "zlog_set_level(0)"
+                    if sl.text == "info": return "zlog_set_level(1)"
+                    if sl.text == "warn": return "zlog_set_level(2)"
+                    if sl.text == "err": return "zlog_set_level(3)"
+            .refuse("Log.setLevel with a level that is not one of the literal words \"debug\" \"info\" \"warn\" \"err\" (the word is turned into its number where the call is written)", span)
+            return "zlog_set_level(1)"
+        if name == "setOutput"
+            if args.count() == 0: return "zlog_set_output_stderr(true)"
+            if args.count() == 1
+                if args.at(0).value is Expr.string_lit as so
+                    if so.text == "stdout": return "zlog_set_output_stderr(false)"
+                    return "zlog_set_output_stderr(true)"   # any other word: standard error, as the Zig route
+            .refuse("Log.setOutput with a stream that is not a literal word (\"stdout\", or anything else for standard error: the word is read where the call is written)", span)
+            return "zlog_set_output_stderr(true)"
+        if name == "timestamp"
+            if args.count() == 0: return "zlog_timestamp(true)"
+            if args.count() == 1: return "zlog_timestamp(" + a + ")"
+        if name == "setFile"
+            if args.count() == 0: return "zlog_set_file('')"
+            if args.count() == 1: return "zlog_set_file(" + a + ")"
+        if name == "json"
+            if args.count() == 0: return "zlog_json('info', '', '')"
+            if args.count() == 1: return "zlog_json(" + a + ", '', '')"
+            if args.count() == 2: return "zlog_json(" + a + ", '')"
+            if args.count() == 3: return "zlog_json(" + a + ")"
+        .refuse("Log." + name0 + " with " + args.count().toString() + " arguments", span)
+        return "zlog_" + snakeCase(name) + "(" + a + ")"
+
     # File / Path / sys as static calls onto the runtime's wrappers ("" when
     # the object is not one of them); Json is the next slice
     def staticCall(m: ExprMember, args: List(Arg), span: Span): str
@@ -12125,6 +12172,8 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Log"
+            return .logCallStr(name, args, a, span)
         if ns == "Uri"
             # the runtime's zuri_parse, which is Zig 0.17.1's std.Uri.parse read line by
             # line (the Zig route calls that one): refused whole until 2026-12-23
@@ -13884,7 +13933,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e

@@ -23,6 +23,27 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Log` on the V route.** `Log.debug` / `info` / `warn` / `err` (and `error`), `setLevel`,
+  `setOutput`, `timestamp`, `json` and `setFile` write what the Zig route writes, where it
+  writes it: `[INFO ] msg` with the level word padded to five, `[INFO  <second>] msg` with
+  the stamp on, standard error unless `Log.setOutput("stdout")`, a line under the level
+  not written, and `Log.json` as `{"ts":..,"level":"..","msg":".."}` (`"data"` when not
+  empty; the quote, backslash, newline, return and tab escaped) to standard error whatever
+  the level. Until 2026-12-23 any use of `Log` was refused ("the V runtime has no Log
+  yet"). Held by `tools/v_check.sh`'s log row: `test/log_test.zbr`,
+  `test/log_json_test.zbr` and the new `test/v_log_test.zbr` agree on standard output, and
+  the row compares the two routes' standard error as well (stamps masked, and within five
+  minutes of each other). Watched red six ways. Three things are not the Zig route's:
+  - `Log.setFile(path)`: the V runtime appends every `Log.json` line to the file and
+    copies it to standard error, which is what the Zig runtime is written to do; there a
+    file once set loses the lines altogether (zebra-language#158). Held on the V side only
+    until that is settled.
+  - `Log.setLevel("error")`, a level that is not a literal, and a `Log.setOutput` word that
+    is not a literal are refused by name at emit. The Zig route passes `-c` on all three
+    and then stops in zig on the first two and never reads the third (zebra-language#156);
+    the row checks that it still does, so a fix there shows up here.
+  The census's refused list by an emit sweep: 51 to 50.
+
 - **`Uri.parse` on the V route.** `Uri.parse(s)` gives the same `UriResult?` as on the Zig
   route: the same five parts (`scheme` `host` `path` `query` as they stand in the text,
   nothing decoded; `port`, 0 when the text names none) and nil for the same texts. The Zig

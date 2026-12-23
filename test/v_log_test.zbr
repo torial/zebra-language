@@ -1,0 +1,50 @@
+# Log on the V route (2026-12-23): the same lines, in the same shape, as the Zig route.
+# Until this date any use of Log was refused on the V route ("the V runtime has no Log
+# yet"). What is printed here goes to standard output (Log.setOutput("stdout")), which the
+# two routes are compared on; tools/v_check.sh's log row also reads standard error of both
+# for the lines sent there (the default stream, a stamped line, every Log.json line).
+# A stamp is the second it was written in, so no stamped line is printed here: they go
+# to standard error, where the row compares them with the digits masked. Log.setFile with
+# a path is not here: on the Zig route a file once set loses every Log.json line
+# (torial/zebra-language#158), so what the V route does with one is held on the V side.
+
+def main()
+    Log.timestamp(false)
+    Log.info("to standard error by default")
+    Log.setOutput("stdout")
+    print("-- the four levels, the level word padded to five")
+    Log.debug("not shown: the level starts at info")
+    Log.info("an info line")
+    Log.warn("a warning")
+    Log.err("an error")
+    Log.error("an error by its other name")
+    print("-- every level")
+    Log.setLevel("debug")
+    Log.debug("debug is shown now")
+    Log.setLevel("warn")
+    Log.info("not shown under warn")
+    Log.warn("shown under warn")
+    Log.setLevel("err")
+    Log.warn("not shown under err")
+    Log.err("shown under err")
+    Log.setLevel("info")
+    var who: str = "a value"
+    var n: int = 3
+    Log.info("built from ${who}, ${n} of them")
+    Log.info("")
+    Log.info("  spaces kept  ")
+    print("-- a stamped line goes to standard error")
+    Log.setOutput("stderr")
+    Log.timestamp(true)
+    Log.info("stamped")
+    Log.timestamp(false)
+    Log.setOutput("stdout")
+    print("-- json lines go to standard error, whatever the level")
+    Log.setLevel("err")
+    Log.json("info", "plain", "")
+    Log.json("audit", "a \"quoted\" word, a back\\slash", "tab\there")
+    Log.json("warn", "two lines", "line one\nline two\r")
+    Log.setFile("")
+    Log.json("info", "after setFile with no path", "k=v")
+    Log.setLevel("info")
+    Log.info("the last line")

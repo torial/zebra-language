@@ -5318,6 +5318,125 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Log ─────────────────────────────────────────────────────────────────────
+// The Zig runtime's _log_*: a level (0 debug, 1 info, 2 warn, 3 err; lines under it are
+// not written; it starts at info), a stream (standard error unless setOutput("stdout")),
+// a stamp (on unless timestamp(false): the second of the Unix clock), and for Log.json a
+// file its lines are appended to.
+__global (
+	zr_log_level  int  = 1
+	zr_log_stamps bool = true
+	zr_log_stderr bool = true
+	zr_log_file   string // Log.setFile's path; '' when none is set
+)
+
+// the second of the Unix clock (the clock DateTime.now's epoch_ms reads)
+fn zlog_seconds() i64 {
+	return time.now().unix_milli() / 1000
+}
+
+// one line: `[LEVEL] msg`, or `[LEVEL <seconds>] msg` with the stamp on; the level word is
+// padded to five on the right (the Zig runtime's `{s:<5}`)
+fn zlog_emit(zr_word string, zr_num int, zr_msg string) {
+	if zr_num < zr_log_level {
+		return
+	}
+	mut zr_pad := zr_word
+	for zr_pad.len < 5 {
+		zr_pad += ' '
+	}
+	mut zr_line := '[' + zr_pad + '] ' + zr_msg + '\n'
+	if zr_log_stamps {
+		zr_line = '[' + zr_pad + ' ' + zlog_seconds().str() + '] ' + zr_msg + '\n'
+	}
+	if zr_log_stderr {
+		eprint(zr_line)
+	} else {
+		print(zr_line)
+	}
+}
+
+pub fn zlog_debug(zr_msg string) {
+	zlog_emit('DEBUG', 0, zr_msg)
+}
+
+pub fn zlog_info(zr_msg string) {
+	zlog_emit('INFO', 1, zr_msg)
+}
+
+pub fn zlog_warn(zr_msg string) {
+	zlog_emit('WARN', 2, zr_msg)
+}
+
+pub fn zlog_err(zr_msg string) {
+	zlog_emit('ERR', 3, zr_msg)
+}
+
+pub fn zlog_set_level(zr_n int) {
+	zr_log_level = zr_n
+}
+
+pub fn zlog_set_output_stderr(zr_on bool) {
+	zr_log_stderr = zr_on
+}
+
+pub fn zlog_timestamp(zr_on bool) {
+	zr_log_stamps = zr_on
+}
+
+// Log.setFile(path): the file Log.json's lines are appended to from here on, made now when
+// it is not there and never cut short; '' lets the file go. A path that cannot be opened
+// sets none, without a word (as the Zig runtime's createFile `catch return`).
+pub fn zlog_set_file(zr_path string) {
+	zr_log_file = ''
+	if zr_path.len == 0 {
+		return
+	}
+	mut zr_f := os.open_append(zr_path) or { return }
+	zr_f.close()
+	zr_log_file = zr_path
+}
+
+// a text inside a JSON string as the Zig runtime's _log_json_esc writes it: the quote, the
+// backslash, newline, return and tab escaped, every other byte as it is
+fn zlog_json_esc(zr_s string) string {
+	mut zr_out := []u8{cap: zr_s.len + 8}
+	for zr_c in zr_s {
+		match zr_c {
+			`"` { zr_out << '\\"'.bytes() }
+			`\\` { zr_out << '\\\\'.bytes() }
+			`\n` { zr_out << '\\n'.bytes() }
+			`\r` { zr_out << '\\r'.bytes() }
+			`\t` { zr_out << '\\t'.bytes() }
+			else { zr_out << zr_c }
+		}
+	}
+	return zr_out.bytestr()
+}
+
+// Log.json(level, msg, data): one line `{"ts":<seconds>,"level":"..","msg":".."}`, with
+// `,"data":".."` when data is not empty; the level is written as given. Whatever the level
+// and the stream are set to, the line goes to standard error, and to Log.setFile's file
+// too when one is set. (That is what the Zig runtime's _log_json is written to do; with a
+// file set it writes nothing anywhere on Windows, torial/zebra-language#158.)
+pub fn zlog_json(zr_level string, zr_msg string, zr_data string) {
+	mut zr_line := '{"ts":' + zlog_seconds().str() + ',"level":"' + zr_level + '","msg":"' + zlog_json_esc(zr_msg)
+	if zr_data.len > 0 {
+		zr_line += '","data":"' + zlog_json_esc(zr_data)
+	}
+	zr_line += '"}\n'
+	if zr_log_file.len > 0 {
+		zlog_append(zr_log_file, zr_line)
+	}
+	eprint(zr_line)
+}
+
+fn zlog_append(zr_path string, zr_text string) {
+	mut zr_f := os.open_append(zr_path) or { return }
+	zr_f.write_string(zr_text) or {}
+	zr_f.close()
+}
+
 // ── Uri ─────────────────────────────────────────────────────────────────────
 // Uri.parse's result: the parts as they stand in the text (nothing decoded), the port 0
 // when the text names none

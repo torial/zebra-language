@@ -5243,6 +5243,14 @@ runtime's own.
 | `Log.json(level, msg, data)`      | void    | JSON-lines format: `{"level":…,"msg":…,…}`   |
 | `Log.setFile(path)`               | void    | Redirect subsequent log output to a file     |
 
+Also there, and held by `test/v_log_test.zbr` on both routes: `Log.debug(msg)` and
+`Log.err(msg)` (`Log.error` is the same call); `Log.setLevel("debug" | "info" | "warn" |
+"err")`, under which lower lines are not written (it starts at `"info"`);
+`Log.setOutput("stdout")` (any other word is standard error); `Log.timestamp(false)` for
+lines without the stamp. A line is `[INFO ] msg`, or `[INFO  1798037471] msg` with the
+stamp, the Unix second. The level and the stream must be written as literal words: the
+compiler turns the word into a number where the call stands.
+
 ### `Crypto` — cryptographic primitives
 
 | Call                                      | Returns | Notes                             |
