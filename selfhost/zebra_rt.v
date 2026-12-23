@@ -5318,6 +5318,169 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Uri ─────────────────────────────────────────────────────────────────────
+// Uri.parse's result: the parts as they stand in the text (nothing decoded), the port 0
+// when the text names none
+pub struct ZUriResult {
+pub mut:
+	scheme string
+	host   string
+	path   string
+	query  string
+	port   i64
+}
+
+// a scheme as std.Uri reads one: an ASCII letter, then letters, digits, '+', '-' and '.'
+fn zuri_scheme_ok(zr_s string) bool {
+	if zr_s.len == 0 {
+		return false
+	}
+	if !zr_s[0].is_letter() {
+		return false
+	}
+	for zr_c in zr_s[1..] {
+		if !(zr_c.is_letter() || zr_c.is_digit() || zr_c == `+` || zr_c == `-` || zr_c == `.`) {
+			return false
+		}
+	}
+	return true
+}
+
+// the first index at or after zr_from of any byte of zr_any; zr_s.len when there is none
+fn zuri_find_any(zr_s string, zr_from int, zr_any string) int {
+	for zr_i := zr_from; zr_i < zr_s.len; zr_i++ {
+		if zr_any.index_u8(zr_s[zr_i]) >= 0 {
+			return zr_i
+		}
+	}
+	return zr_s.len
+}
+
+// a port's digits as Zig's std.fmt.parseInt(u16, text, 10) reads them, which is what the
+// Zig route's parser calls: one sign may lead ('-' only before zeros), an underscore may
+// stand between digits (not first or last), and the number fits sixteen bits; none for
+// anything else, the empty text included
+fn zuri_port(zr_s string) ?i64 {
+	if zr_s.len == 0 {
+		return none
+	}
+	mut zr_neg := false
+	mut zr_d := zr_s
+	if zr_s[0] == `+` {
+		zr_d = zr_s[1..]
+	} else if zr_s[0] == `-` {
+		zr_neg = true
+		zr_d = zr_s[1..]
+	}
+	if zr_d.len == 0 {
+		return none
+	}
+	if zr_d[0] == `_` || zr_d[zr_d.len - 1] == `_` {
+		return none
+	}
+	mut zr_acc := i64(0)
+	for zr_c in zr_d {
+		if zr_c == `_` {
+			continue
+		}
+		if zr_c < `0` || zr_c > `9` {
+			return none
+		}
+		zr_digit := i64(zr_c - `0`)
+		if zr_neg {
+			if zr_digit != 0 {
+				return none
+			}
+			continue
+		}
+		zr_acc = zr_acc * 10 + zr_digit
+		if zr_acc > 65535 {
+			return none
+		}
+	}
+	return zr_acc
+}
+
+// Uri.parse: the Zig route's parser is Zig's std.Uri.parse (0.17.1), and this is that
+// function read line by line, since V's net.urllib decodes and refuses other texts. The
+// scheme is what stands before the first ':'. After '//' comes the authority, up to the
+// first '/', '?' or '#': the LAST '@' ends the user's part, a host in brackets runs to the
+// last ']', and the last ':' outside both begins the port. The path runs to the first
+// '?' or '#', the query from '?' to the first '#'. none for a text with no ':', a scheme
+// that is not one, '//' with nothing after it but not a '/', a host of no bytes or of more
+// than 254, an unclosed bracket, and a port that is not sixteen bits of digits.
+pub fn zuri_parse(zr_text string) ?ZUriResult {
+	zr_colon := zr_text.index_u8(`:`)
+	if zr_colon < 0 {
+		return none
+	}
+	zr_scheme := zr_text[..zr_colon]
+	if !zuri_scheme_ok(zr_scheme) {
+		return none
+	}
+	zr_rest := zr_text[zr_colon + 1..]
+	mut zr_host := ''
+	mut zr_port := i64(0)
+	mut zr_i := 0
+	if zr_rest.starts_with('//') {
+		zr_i = zuri_find_any(zr_rest, 2, '/?#')
+		zr_auth := zr_rest[2..zr_i]
+		if zr_auth.len == 0 {
+			if !zr_rest[2..].starts_with('/') {
+				return none
+			}
+		} else {
+			mut zr_start := 0
+			zr_at := zr_auth.last_index_u8(`@`)
+			if zr_at >= 0 {
+				zr_start = zr_at + 1
+			}
+			// (the user's part alone, `user@`: no host, and the path begins after it)
+			if zr_start < zr_auth.len {
+				mut zr_end := zr_auth.len
+				if zr_auth[zr_start] == `]` {
+					return none
+				}
+				zr_lc := zr_auth.last_index_u8(`:`)
+				if zr_auth[zr_start] == `[` {
+					zr_rb := zr_auth.last_index_u8(`]`)
+					if zr_rb < 0 {
+						return none
+					}
+					zr_end = zr_rb + 1
+					if zr_lc >= zr_end {
+						zr_port = zuri_port(zr_auth[zr_lc + 1..]) or { return none }
+					}
+				} else if zr_lc >= zr_start {
+					zr_end = zr_lc
+					zr_port = zuri_port(zr_auth[zr_lc + 1..]) or { return none }
+				}
+				if zr_start >= zr_end {
+					return none
+				}
+				zr_host = zr_auth[zr_start..zr_end]
+				if zr_host.len > 254 {
+					return none
+				}
+			}
+		}
+	}
+	zr_path_start := zr_i
+	zr_i = zuri_find_any(zr_rest, zr_path_start, '?#')
+	zr_path := zr_rest[zr_path_start..zr_i]
+	mut zr_query := ''
+	if zr_i < zr_rest.len && zr_rest[zr_i] == `?` {
+		zr_query = zr_rest[zr_i + 1..zuri_find_any(zr_rest, zr_i + 1, '#')]
+	}
+	return ZUriResult{
+		scheme: zr_scheme
+		host:   zr_host
+		path:   zr_path
+		query:  zr_query
+		port:   zr_port
+	}
+}
+
 // ── Mime ────────────────────────────────────────────────────────────────────
 // Mime.fromExt: the type of an extension written with its dot, in lower case, as the Zig
 // route's _mime_from_ext has it (the same pairs: tools/v_check.sh's mime row reads both

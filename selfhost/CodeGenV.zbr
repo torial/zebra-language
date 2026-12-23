@@ -2574,6 +2574,7 @@ class VGen
         # declared type of an initialised local is not written out
         if name == "SysRunResult": return "ZRunResult"
         if name == "HttpResponse": return "ZHttpResponse"
+        if name == "UriResult": return "ZUriResult"
         for cn in .class_names
             if cn == name
                 return "&" + name
@@ -6737,6 +6738,10 @@ class VGen
                     ot = ot.substring(1, ot.len)
                 if ot.startsWith("ZTuple") and isDigits(m.member)
                     return tupleElemType(ot, m.member)
+                if ot == "ZUriResult"
+                    if m.member == "port"
+                        return "i64"
+                    return "string"   # scheme, host, path, query
                 if ot == "ZDateTime"
                     return "i64"   # year ... second, weekday, epoch_ms, offsetMinutes
                 # `s.len`, `xs.len`: an int (a lambda's result is typed by its expression:
@@ -6897,6 +6902,8 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Uri" and cm.member == "parse"
+                            return "?ZUriResult"
                         if jowner == "Mime" and (cm.member == "fromExt" or cm.member == "toExt")
                             return "string"
                         if jowner == "Path" and cm.member == "isAbsolute"
@@ -12118,6 +12125,12 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Uri"
+            # the runtime's zuri_parse, which is Zig 0.17.1's std.Uri.parse read line by
+            # line (the Zig route calls that one): refused whole until 2026-12-23
+            if name == "parse" and args.count() == 1: return "zuri_parse(" + a + ")"
+            .refuse("Uri." + name, span)
+            return "zuri_" + snakeCase(name) + "(" + a + ")"
         if ns == "Mime"
             # the runtime's two tables, which are the Zig runtime's (the mime row of
             # tools/v_check.sh reads both files): refused whole until 2026-12-23
@@ -13871,7 +13884,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e

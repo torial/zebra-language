@@ -75,6 +75,7 @@
 # pins: on the V route File.copy / isDir / listDir, Dir.list / walk and sys.cwd / setenv / selfExe / writeStdout answer as the Zig route does (the fs-more row: test/v_fs_more_test.zbr)
 # pins: on the V route Terminal.write / writeln with a colour word print the text (coloured only on a terminal, never the word), and isTty / width / height answer as the Zig route does; the two runtimes' colour tables are the same nine (the terminal row: test/terminal_test.zbr)
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
+# pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
@@ -347,6 +348,25 @@ term_v=$(grep -oE "^\s+'[a-z]+' \{ '\\\\x1b\[[0-9]+m' \}" "$WT/selfhost/zebra_rt
 grep -q "zterm_print('hello', 'green', false)" "$WT/test/terminal_test_prog.v" 2>/dev/null || term_bad="$term_bad a-write-with-a-colour-is-not-the-runtime's-zterm_print"
 if [ -n "$term_bad" ]; then echo "terminal: FAILED --$term_bad"; fail=1
 else echo "terminal: ok -- a write with a colour goes through the runtime (the colour word is never printed), and the nine colour words and their escapes are the same in both runtimes"; fi
+echo "── Uri.parse: the same parts and the same refusals as std.Uri (2026-12-23) ──"
+# uri: any use of Uri was refused on the V route ("the V runtime has no Uri yet"). The Zig
+# route's parser is Zig's std.Uri.parse; the V runtime's zuri_parse is that function read
+# line by line (V's net.urllib decodes, and refuses other texts). Held: test/uri_test.zbr
+# and test/v_uri_test.zbr print the same lines on both routes -- the second is fifty-odd
+# texts where two parsers could part ways (which `@` ends the user's part, which `:` begins
+# the port, a bracketed address, a port's sign, underscores and sixteen bits, an empty
+# authority, no scheme, a host of 254 and of 255 bytes). The control is the PINNED zig's
+# std: under Zig 0.16 two of those texts answer otherwise (the first `@`, no host limit).
+compare uri_test "$WT" test/uri_test.zbr "$OUT/control_uri_test.txt" "$WT/test/uri_test_prog.v"
+compare v_uri_test "$WT" test/v_uri_test.zbr "$OUT/control_v_uri_test.txt" "$WT/test/v_uri_test_prog.v"
+uri_bad=""
+grep -q "zuri_parse(" "$WT/test/uri_test_prog.v" 2>/dev/null || uri_bad="$uri_bad parse-is-not-the-runtime's-zuri_parse"
+# (the control saw the cases: a refused text, a port with an underscore, the last `@`)
+grep -qxF "http://h:8_0/ => http|h|/||80" "$OUT/control_v_uri_test.txt" 2>/dev/null || uri_bad="$uri_bad NO-CONTROL(the-Zig-route-does-not-print-the-underscored-port-as-80)"
+grep -qxF "http://a@b@c:9/ => http|c|/||9" "$OUT/control_v_uri_test.txt" 2>/dev/null || uri_bad="$uri_bad NO-CONTROL(the-Zig-route-does-not-end-the-user's-part-at-the-last-at-sign:-is-the-zig-the-pinned-one)"
+grep -qxF "255: nil" "$OUT/control_v_uri_test.txt" 2>/dev/null || uri_bad="$uri_bad NO-CONTROL(the-Zig-route-does-not-refuse-a-host-of-255-bytes)"
+if [ -n "$uri_bad" ]; then echo "uri: FAILED --$uri_bad"; fail=1
+else echo "uri: ok -- Uri.parse goes through the runtime, and every text of the fixture splits or is refused as the pinned std.Uri does it"; fi
 echo "── Mime: the two tables are the Zig runtime's (2026-12-23) ──"
 # mime: any use of Mime was refused on the V route ("the V runtime has no Mime yet").
 # Held: test/mime_test.zbr and test/v_mime_test.zbr (every pair of both tables by name,

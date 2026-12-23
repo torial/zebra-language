@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Uri.parse` on the V route.** `Uri.parse(s)` gives the same `UriResult?` as on the Zig
+  route: the same five parts (`scheme` `host` `path` `query` as they stand in the text,
+  nothing decoded; `port`, 0 when the text names none) and nil for the same texts. The Zig
+  route's parser is Zig's `std.Uri.parse`; the V runtime's `zuri_parse` is that function
+  read line by line (V's `net.urllib` decodes, and refuses other texts): the last `@` ends
+  the user's part, the last `:` outside it and outside a bracketed host begins the port, a
+  port is what `parseInt(u16)` reads (one sign, `-` only before zeros; underscores between
+  digits), a host is 1 to 254 bytes. `UriResult` may be named as a type, and its fields
+  are typed (`u.host.upper()`, `u.port + 1`). Until 2026-12-23 any use of `Uri` was refused
+  ("the V runtime has no Uri yet"). Held by `tools/v_check.sh`'s uri row:
+  `test/uri_test.zbr` and the new `test/v_uri_test.zbr` (fifty-odd texts where two parsers
+  could part ways) print the same lines on both routes; watched red five ways (the first
+  `@`, a port of seventeen bits, a host of 255 bytes, a scheme that begins with a digit, a
+  port that ends in an underscore). **The Zig route's answers are the pinned zig's**: under
+  Zig 0.16 two of those texts answer otherwise (`http://a@b@c:9/` has the host `b@c`, and a
+  host of 255 bytes parses), which the row's control checks for by name. The census's
+  refused list by an emit sweep: 52 to 51.
+
 - **`Mime` on the V route.** `Mime.fromExt(".png")` and `Mime.toExt("image/png")` answer
   as on the Zig route: the V runtime has the Zig runtime's two tables (31 extensions, 20
   types), and what the tables do not hold answers the same too (another letter case, an

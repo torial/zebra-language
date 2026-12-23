@@ -1,0 +1,57 @@
+# Uri.parse on the V route (2026-12-23): the same texts split the same way, and the same
+# texts refused (nil), as the Zig route, whose parser is Zig's std.Uri.parse. Until this
+# date any use of Uri was refused on the V route ("the V runtime has no Uri yet").
+# Each line is one text: its five parts, or nil. The texts are chosen where the two
+# parsers could part ways: which `@` ends the user's part and which `:` begins the port,
+# a bracketed address, what a port's digits may be (a sign, an underscore, sixteen bits),
+# an authority with nothing in it, a text with no scheme, and a host of 254 and 255 bytes.
+
+def show(t: str)
+    var p = Uri.parse(t)
+    if p as u
+        print("${t} => ${u.scheme}|${u.host}|${u.path}|${u.query}|${u.port}")
+    else
+        print("${t} => nil")
+
+def hostOf(n: int): str
+    var h: str = ""
+    var i: int = 0
+    while i < n
+        h = h + "a"
+        i = i + 1
+    return h
+
+def main()
+    var texts: List(str) = ["https://api.example.com/v1/users?page=2", "http://localhost:8080/health", "file:///etc/hosts", "mailto:someone@example.com", "urn:isbn:0451450523", "HTTP://Example.COM/%7Euser?a%20b", "a+b-c.d://h/p", "x:"]
+    for t in texts
+        show(t)
+    print("-- the user's part and the port")
+    var auth: List(str) = ["http://user:pw@host.example:81/p?q=1#frag", "http://us:er@h/", "http://a@b@c:9/", "http://user@", "http://user@/p", "http://h:80:90/", "http://:80/", "http://@:80", "http://h:0/"]
+    for t in auth
+        show(t)
+    print("-- a bracketed address")
+    var six: List(str) = ["http://[::1]:8080/x", "http://[::1]/x", "http://[::1", "http://]x/", "http://[::1]:/", "http://u@[fe80::1]:65535"]
+    for t in six
+        show(t)
+    print("-- the port's digits")
+    var ports: List(str) = ["http://h:/", "http://h:+80/", "http://h:8_0/", "http://h:8__0/", "http://h:_80/", "http://h:80_/", "http://h:-0/", "http://h:-00/", "http://h:-1/", "http://h:65535/", "http://h:65536/", "http://h:080/", "http://h:80a/", "http://h:+/", "http://h:99999999999999999999/"]
+    for t in ports
+        show(t)
+    print("-- no scheme, an empty authority, the path and the query")
+    var odd: List(str) = ["", "//host/path", "http//x", ":x", "1http://x", "ht tp://x", "http://", "http://?q", "http:///p", "http://h?q#f", "http://h#f?notquery", "http://h/p?", "http://h/p?a?b", "http:p/q?r"]
+    for t in odd
+        show(t)
+    print("-- a host of 254 bytes and of 255")
+    var ok = Uri.parse("http://" + hostOf(254) + "/")
+    var long = Uri.parse("http://" + hostOf(255) + "/")
+    if ok as u254
+        print("254: ${u254.host.len} ${u254.path}")
+    else
+        print("254: nil")
+    if long as u255
+        print("255: ${u255.host.len}")
+    else
+        print("255: nil")
+    var named: UriResult = Uri.parse("https://example.org:8443/a/b?x=1")!
+    var next: int = named.port + 1
+    print("as a value: ${named.host.upper()} ${next} ${named.query.len} ${named.path.startsWith("/a")}")
