@@ -849,15 +849,17 @@ for p in i8add u8sub i16mul u32add u64add u64sub u64mul i8neg i8pluseq i8div ele
 done
 # what this route cannot write is refused by name: a 128-bit type, and a conversion on a
 # value whose type the emitter does not know (it would have guessed a V method). The
-# untyped value is a str's `.len` bound to an unannotated local; on the day the emitter
-# types that, this leg needs another untyped value, not a weaker check.
+# untyped value is the result of calling a lambda held in a local (until 2026-12-22 it was a
+# str's `.len` bound to an unannotated local, which the emitter types since the list
+# helpers); on the day the emitter types that, this leg needs another untyped value, not a
+# weaker check.
 cat > "$OUT/sz_refuse.zbr" <<'ZBR'
 def wide(x: int128): int128
     return x
 
 def main()
-    var parts = "1,2".split(",")
-    var first = parts.at(0).len
+    var bump = def(x: int) = x + 1
+    var first = bump(2)
     print(first.toInt16())
     print(wide(5))
 ZBR
@@ -3743,17 +3745,32 @@ rows=$((rows + 1))
 # three shapes: a stdlib namespace the emitter does not map, a ZList method zebra_rt.v
 # does not declare, a Zebra method passed through onto a V string; and a control that
 # is fully mapped and must stay clean (a refusal there is a false positive)
-printf 'def main()\n    var r = Regex.compile("a+")\n    var xs = [1, 2, 3]\n    print(xs.any(def(x) = x > 2).toString())\n    print("abc".tokenize(",").count().toString())\n' > "$OUT/rt_names.zbr"
+# (2026-12-22: `xs.any` and `s.tokenize` were this row's unmapped names until the route gained
+# both, and no List method the checker accepts is unmapped any more. The string leg is
+# `s.format`, which has no mapping. The METHOD net is now attacked directly: the compiler
+# copied out of its checkout, as an install is, beside a runtime whose `ZList.count` is
+# renamed away -- the mapped control itself must then be refused by that name, and with the
+# whole runtime beside the same copy it must emit clean.)
+printf 'def main()\n    var r = Regex.compile("a+")\n    print("x{}".format(1))\n' > "$OUT/rt_names.zbr"
 printf 'def main()\n    var xs = [1, 2, 3]\n    print(xs.count().toString() + " " + "banana".count("na").toString())\n' > "$OUT/rt_names_ok.zbr"
 (cd "$OUT" && "$ZEBRA" --target v rt_names.zbr > "$OUT/rt_names_emit.txt" 2>&1)
 (cd "$OUT" && "$ZEBRA" --target v rt_names_ok.zbr > "$OUT/rt_names_ok_emit.txt" 2>&1)
 missing=""
 grep -q 'Regex.compile (the V runtime has no Regex' "$OUT/rt_names_emit.txt" || missing="$missing Regex"
-grep -q '`ZList.any_` (the emitter writes it; zebra_rt.v declares no such method)' "$OUT/rt_names_emit.txt" || missing="$missing ZList.any"
-grep -q 'string.tokenize (no mapping' "$OUT/rt_names_emit.txt" || missing="$missing str.tokenize"
+grep -q 'string.format (no mapping' "$OUT/rt_names_emit.txt" || missing="$missing str.format"
+rm -rf "$OUT/rt_inst"; mkdir -p "$OUT/rt_inst"
+cp "$ZEBRA" "$OUT/rt_inst/zebra.exe"; cp "$WT/selfhost/stdlib_preamble.zig" "$OUT/rt_inst/"; cp "$OUT/rt_names_ok.zbr" "$OUT/rt_inst/"
+cp "$WT/selfhost/zebra_rt.v" "$OUT/rt_inst/zebra_rt.v"
+(cd "$OUT/rt_inst" && ./zebra.exe --target v rt_names_ok.zbr > "$OUT/rt_inst_whole_emit.txt" 2>&1)
+grep -q 'nothing refused' "$OUT/rt_inst_whole_emit.txt" || missing="$missing NO-CONTROL(the-copied-compiler-does-not-emit-the-control-with-the-whole-runtime)"
+sed 's/^pub fn (zr_l &ZList\[T\]) count() i64 {/pub fn (zr_l \&ZList[T]) count_gone() i64 {/' "$WT/selfhost/zebra_rt.v" > "$OUT/rt_inst/zebra_rt.v"
+grep -q 'count_gone' "$OUT/rt_inst/zebra_rt.v" || missing="$missing NO-CONTROL(the-runtime-has-no-ZList.count-to-rename)"
+rm -f "$OUT/rt_inst/rt_names_ok.v"
+(cd "$OUT/rt_inst" && ./zebra.exe --target v rt_names_ok.zbr > "$OUT/rt_inst_cut_emit.txt" 2>&1)
+{ grep -q '`ZList.count` (the emitter writes it; zebra_rt.v declares no such method)' "$OUT/rt_inst_cut_emit.txt" && [ ! -f "$OUT/rt_inst/rt_names_ok.v" ]; } || missing="$missing ZList.count(with-the-method-renamed-away-in-the-runtime)"
 if [ -n "$missing" ]; then echo "rt_names: FAILED -- not refused:$missing"; grep -E '^  |^    ' "$OUT/rt_names_emit.txt" | head -5 | cut -c1-160; fail=1
 elif ! grep -q 'nothing refused' "$OUT/rt_names_ok_emit.txt"; then echo "rt_names: FAILED -- the mapped control was refused (a false positive):"; refusal_lines "$OUT/rt_names_ok_emit.txt" | head -3 | cut -c1-160; fail=1
-else echo "rt_names: ok -- the three unmapped names refused by name, the mapped control clean"; fi
+else echo "rt_names: ok -- Regex.compile and str.format refused by name, the mapped control clean, and the same control refused as ZList.count once the runtime beside a copied compiler lacks that method"; fi
 echo "── free-at-sweep on V (the GameEngine's release paths): the three runtime calls mapped, a list rebuilt mid-walk walked to the end (BUG-681), an unknown zig literal still refused ──"
 rows=$((rows + 1))
 # The walk reassigns the MODULE list it is walking (release(5) at x == 2): Zig evaluates the
