@@ -1,0 +1,80 @@
+# A dict literal on the V route: `{k: v, ...}` is the runtime's map, its entries set in
+# the order written. Until 2026-12-22 the route refused every one ("a dict literal (maps
+# are next)"): six programs of the census of 2026-12-20 stopped there.
+#
+# Nothing here prints a map of more than one entry or walks one for its order: a map's
+# order is the route's own (QUICKSTART: "in the map's own order, not insertion order" on
+# the Zig route; the order written on the V route). Keys are read back sorted.
+
+def sortedKeys(m: HashMap(str, int)): List(str)
+    var ks = List(str)()
+    for k, v in m
+        ks.add(k)
+    ks.sort()
+    return ks
+
+class Pt
+    var x: int
+    cue init(x: int)
+        .x = x
+    cue toString(): str
+        return "Pt(${.x})"
+
+class Holder
+    var v: int = 7
+
+    def asDict(): HashMap(str, int)
+        var d = {"own": this.v, "twice": .v * 2}
+        return d
+
+var trace: List(str) = List(str)()
+
+def note(s: str): str
+    trace.add(s)
+    return s
+
+def count(n: int): int
+    trace.add("v${n}")
+    return n
+
+def total(m: HashMap(str, int)): int
+    var t = 0
+    for k, v in m
+        t = t + v
+    return t
+
+def main()
+    var ages = {"alice": 30, "bob": 25, "carol": 41}
+    print(sortedKeys(ages), ages.count(), ages.get("bob") orelse -1, ages.contains("dave"))
+    var names = {1: "one", 2: "two"}
+    print(names.count(), names.get(1) orelse "?", names.get(2) orelse "?")
+    var typed: HashMap(str, float) = {"half": 0.5, "whole": 1.0}
+    print(typed.count(), typed.get("half") orelse -1.0, typed.get("whole") orelse -1.0)
+    var one = {"only": 1.5}
+    print(one)
+    var empty: HashMap(str, int) = {}
+    empty.set("later", 5)
+    print(empty, empty.count())
+    var none_yet: Set(str) = {}
+    none_yet.add("s")
+    print(none_yet.count())
+
+    var twice = {"k": 1, "k": 2, "j": 3}
+    print("a key written twice keeps its last value: ${twice.get("k") orelse -1} of ${twice.count()} ${sortedKeys(twice)}")
+
+    var made = {note("k1"): count(1), note("k2"): count(2)}
+    print("keys and values are evaluated as written: ${trace} ${made.get("k2") orelse -1}")
+
+    # (a dict literal whose values are list literals, or objects of a class, does not build
+    # on the Zig route: GH-146. The V route builds both; they join this row when it does.)
+    var lists: HashMap(str, List(int)) = HashMap(str, List(int))()
+    lists.set("odd", [1, 3])
+    print(lists, lists.get("odd")!.count())
+    var pts: HashMap(str, Pt) = HashMap(str, Pt)()
+    pts.set("a", Pt(1))
+    print(pts)
+    var flags = {"on": true, "off": false}
+    print(flags.get("on") orelse false, flags.get("off") orelse true)
+    print(sortedKeys(Holder().asDict()), total(Holder().asDict()), total({"x": 4, "y": 5}), total(ages))
+    ages.set("dave", 1)
+    print(ages.count())

@@ -23,6 +23,18 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Dict literals on the V route.** `{k: v, ...}` was refused ("a dict literal (maps are
+  next)"); it is now the runtime's map, `zmap_of[K, V]([keys], [values])`, the entries set
+  in the order written (a key written twice keeps its last value; keys and values are
+  evaluated as written). The key and value types are the declared map's
+  (`var m: HashMap(str, float) = {...}`) or the first entry's, as a list literal takes its
+  first element's; `{}` for a declared map or a declared `Set` is the empty one; a literal
+  whose types cannot be known is refused by name. `test/v_dict_literal_test.zbr` prints the
+  same 13 lines on both routes (it prints no map of more than one entry: a map's order is
+  each route's own, as QUICKSTART says). Of the six census programs that stopped at the
+  refusal, four are identical (`dict_literal_test`, `bug240`, `bug381`, `bug407`) and two
+  reach their next refusal (`is` on a class; `.map`). GH-146 is what the Zig route does not
+  build of the same literals (values that are objects of a class, or list literals).
 - **`extern def` on the V route (interop piece 1, the emission half).** An `extern def
   name(params): ret` is V's own declaration of a C function, `fn C.name(params) ret`, and
   a call of it is `C.name(...)`; a `^T` in the signature is the bare pointer `&T`

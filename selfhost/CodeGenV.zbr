@@ -23,7 +23,7 @@ use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structR
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
 use CgHelpers exposing StrSet, bodyHasAssert
-use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span
+use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span, ExprDictLit
 
 # a callee's parameters, for named arguments and defaults at the call
 # (and which are references, hence `mut`)
@@ -5314,6 +5314,12 @@ class VGen
                 if lt == ""
                     return ""
                 return "&ZList[" + lt + "]"
+            on Expr.dict_lit as dtl
+                var dtk: str = .dictLitType(dtl, true)
+                var dtv: str = .dictLitType(dtl, false)
+                if dtk == "" or dtv == ""
+                    return ""
+                return "&ZMap[" + dtk + ", " + dtv + "]"
             on Expr.set_lit as stl
                 # `{1, 2, 3}`: the element type exprStr writes it with. Untyped, `s.len` of
                 # the local was V's field `len` of the runtime's set.
@@ -6874,6 +6880,11 @@ class VGen
             if isUntypedListLit(ie) and tname.startsWith("&ZList[")
                 # `var xs: List(int) = [...]`: the element type is the variable's
                 rhs = .listLitWith(ie, tname.substring(7, tname.len - 1))
+            else if isEmptyDictLit(ie) and tname.startsWith("&ZSet[")
+                rhs = .zeroOf(tname)   # `var s: Set(str) = {}`: the empty braces are the variable's type, a set
+            else if isDictLit(ie) and tname.startsWith("&ZMap[")
+                # `var m: HashMap(str, int) = {...}`: the key and value types are the variable's
+                rhs = .dictLitOf(ie, tupleElemType(tname, "0"), tupleElemType(tname, "1"))
             else if isBareCtor(ie) and tname != ""
                 rhs = .zeroOf(tname)   # `var xs: List(int) = List()`: the type is the variable's
             else
@@ -7976,8 +7987,14 @@ class VGen
                     return .narrowedRead(.exprStr(tnn.expr), "a value", ot, .current_file + ":" + tnn.span.line.toString())
                 return "zunwrap_at(" + .exprStr(tnn.expr) + ", " + .vStringLit(.current_file + ":" + tnn.span.line.toString()) + ")"
             on Expr.dict_lit as dl
-                .refuse("a dict literal (maps are next)", dl.span)
-                return "map[string]i64{}"
+                # `{k: v, ...}` where no declared type says what map it is: the first entry's
+                # types (as a list literal takes its first element's)
+                var dkt: str = .dictLitType(dl, true)
+                var dvt: str = .dictLitType(dl, false)
+                if dkt == "" or dvt == ""
+                    .refuse("a dict literal whose key or value type the emitter does not know (write `var m: HashMap(K, V) = {...}`)", dl.span)
+                    return "new_zmap[string, i64]()"
+                return .dictLitWith(dl, dkt, dvt)
             on Expr.try_ as t
                 if .vTypeOf(t.expr).startsWith("!?")
                     return "zopt_of(" + .ownedStr(t.expr) + "!)"   # a nilable-and-throws callee: the wrapper opened
@@ -8888,6 +8905,70 @@ class VGen
                 return .opsDone(out + "])", ll_m)
             else
                 return .exprStr(e)
+
+    # A dict literal as the runtime's boxed map, `zmap_of[K, V]([keys], [values])`: the
+    # entries are set in the order written (a key written twice keeps its last value, as a
+    # run of `set` calls does). Until 2026-12-22 the route refused every dict literal ("maps
+    # are next").
+    def dictLitWith(dl: ExprDictLit, kt: str, vt: str): str
+        if dl.entries.count() == 0
+            return "new_zmap[" + kt + ", " + vt + "]()"
+        var ks: str = ""
+        var vs: str = ""
+        var dl_m: int = .seq_texts.count()
+        for en in dl.entries
+            if ks != ""
+                ks = ks + ", "
+                vs = vs + ", "
+            ks = ks + .litElem(en.key, kt)
+            vs = vs + .litElem(en.value, vt)
+        return .opsDone("zmap_of[" + kt + ", " + vt + "]([" + ks + "], [" + vs + "])", dl_m)
+
+    def dictLitOf(e: Expr, kt: str, vt: str): str
+        branch e
+            on Expr.dict_lit as dl
+                return .dictLitWith(dl, kt, vt)
+            else
+                return .exprStr(e)
+
+    # one element of a literal's V array, of the array's element type: V takes the array's
+    # type from its FIRST element, so an integer literal is written as an i64, a float one
+    # as an f64, and a sum type's element is cast
+    def litElem(el: Expr, et: str): str
+        if et == "i64" and isIntLit(el)
+            return "i64(" + .exprStr(el) + ")"
+        if et == "f64" and (isIntLit(el) or isFloatLit(el))
+            return "f64(" + .exprStr(el) + ")"
+        if .isUnionName(et)
+            return et + "(" + .opStr(.exprStr(el), el) + ")"
+        if et.startsWith("&ZList[") and isUntypedListLit(el)
+            return .listLitWith(el, et.substring(7, et.len - 1))   # a list in a dict of lists: the value type's element
+        return .opStr(.exprStr(el), el)
+
+    # the key (or the value) type of a dict literal, from its first entry; "" when it has
+    # none or the entry's type is not known
+    def dictLitType(dl: ExprDictLit, key: bool): str
+        if dl.entries.count() == 0
+            return ""
+        for en in dl.entries
+            if key
+                return .litTypeOf(en.key)
+            return .litTypeOf(en.value)
+        return ""
+
+    # the type a literal's first element gives its container: the expression's own, else
+    # what a bare literal is
+    def litTypeOf(first: Expr): str
+        var t: str = .vTypeOf(first)
+        if t == "" and isStringLit(first)
+            t = "string"
+        if t == "" and isIntLit(first)
+            t = "i64"
+        if t == "" and isFloatLit(first)
+            t = "f64"
+        if t == "" and isBoolLit(first)
+            t = "bool"
+        return t
 
     # `.x` on this -> self.x; `a.len` (a property) -> a.len; else a.b
     def memberStr(m: ExprMember): str
@@ -11281,6 +11362,16 @@ def isNilLit(e: Expr): bool
     branch e
         on Expr.nil_
             return true
+        else
+            return false
+
+def isDictLit(e: Expr): bool
+    return e is Expr.dict_lit
+
+def isEmptyDictLit(e: Expr): bool
+    branch e
+        on Expr.dict_lit as dl
+            return dl.entries.count() == 0
         else
             return false
 

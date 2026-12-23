@@ -358,6 +358,16 @@ pub fn new_zmap[K, V]() &ZMap[K, V] {
 	return zr_m(&ZMap[K, V]{})
 }
 
+// A dict literal, `{k: v, ...}`: the entries set in the order written (a key written twice
+// keeps its last value).
+pub fn zmap_of[K, V](zr_ks []K, zr_vs []V) &ZMap[K, V] {
+	mut zr_z := new_zmap[K, V]()
+	for zr_i, zr_k in zr_ks {
+		zr_z.set(zr_k, zr_vs[zr_i])
+	}
+	return zr_z
+}
+
 pub fn (mut zr_z ZMap[K, V]) set(zr_k K, zr_v V) {
 	zr_z.m[zr_k] = zr_v
 }
