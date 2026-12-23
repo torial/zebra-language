@@ -111,5 +111,16 @@ def main()
     for lhs, rhs in [(7, 1), (9, 2)]
         at_ix = at_ix + lhs * rhs
     print("a loop over pairs:", dot, said.trim(), ann.age, seen, "and a literal of pairs:", at_ix)
+    # three names over a list of triples, `_` for a value not wanted, and a filter that
+    # reads a name the loop binds
+    var trips: List((int, str, bool)) = [(1, "a", true), (2, "b", false)]
+    var tsaid: str = ""
+    for tn, ts, tb in trips
+        tsaid = tsaid + tn.toString() + ts + tb.toString() + " "
+    for _, ts2, _ in trips
+        tsaid = tsaid + ts2
+    for pn, _ in pairs if pn > 1
+        tsaid = tsaid + " " + pn.toString()
+    print("three names, a skipped one, a filter:", tsaid)
     var (only_read_once, never_read) = minmax(8, 9)
     print("one of two read:", only_read_once)

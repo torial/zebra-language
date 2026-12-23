@@ -9077,6 +9077,51 @@ class VGen
         .genStmts(fi.stmts)
 
     def genForIn(fi: StmtForIn)
+        # `for a, b in pairs`, `for a, b, c in triples`: a loop with as many names as the
+        # tuples of the list it walks have values takes each tuple apart (the Zig route's
+        # rule; over any other list two names are the index and the element). `_` skips a
+        # value. Two names over a list of pairs were written as index and element: V
+        # refused the body's first use of the second name as the pair's second value,
+        # under "nothing refused" -- unseen while the constructor `List((A, B))()` was
+        # itself refused (two corpus programs); three names were refused by count.
+        var tup_n: int = fi.vars.count()
+        var tup_t: str = ""
+        if tup_n == 2 or tup_n == 3
+            tup_t = .vTypeOf(fi.iter)
+        if tup_t.startsWith("&ZList[ZTuple" + tup_n.toString() + "[")
+            var tpt: str = tup_t.substring(7, tup_t.len - 1)
+            .tmpN = .tmpN + 1
+            var tli: str = "zit" + .tmpN.toString()
+            var tle: str = "zpe" + .tmpN.toString()
+            .line(tli + " := " + .exprStr(fi.iter))
+            .line("for " + tle + " in " + tli + ".items {")
+            .depth = .depth + 1
+            var tix: int = 0
+            var tbound: int = 0
+            for tn in fi.vars
+                if tn != "_"
+                    .local_names.add(tn)
+                    .uncell(tn)
+                    var tv: str = .boundName(tn)
+                    var tet: str = tupleElemType(tpt, tix.toString())
+                    .local_types.set(tn, tet)
+                    if .needsMut(tet)
+                        .line("mut " + tv + " := unsafe { " + tle + ".f" + tix.toString() + " }")
+                    else
+                        .line(tv + " := " + tle + ".f" + tix.toString())
+                    if not mightUseName(tn, fi.stmts)
+                        .line("_ = " + tv)
+                    tbound = tbound + 1
+                tix = tix + 1
+            if tbound == 0
+                .line("_ = " + tle)
+            .genFilteredBody(fi)
+            .depth = .depth - 1
+            .line("}")
+            for tn2 in fi.vars
+                if tn2 != "_"
+                    .popLocal(tn2)
+            return
         if fi.vars.count() == 2
             # `for k, v in m`: a map's entries; V iterates the runtime's inner map
             var kname: str = fi.vars.at(0)
@@ -9104,41 +9149,6 @@ class VGen
                 else
                     pass
             var mt: str = .vTypeOf(iter_e)
-            if mt.startsWith("&ZList[ZTuple2[")
-                # `for a, b in pairs`: a two-name loop over a list of PAIRS takes each pair
-                # apart (the Zig route's rule; index and element is the rule for every other
-                # list). It was written as index and element: V refused the body's first use
-                # of `b` as the pair's second value, under "nothing refused" -- unseen while
-                # the constructor `List((A, B))()` was itself refused (two corpus programs).
-                var pt: str = mt.substring(7, mt.len - 1)
-                var pt0: str = tupleElemType(pt, "0")
-                var pt1: str = tupleElemType(pt, "1")
-                .local_types.set(kname, pt0)
-                .local_types.set(vname, pt1)
-                .tmpN = .tmpN + 1
-                var pli: str = "zit" + .tmpN.toString()
-                var ple: str = "zpe" + .tmpN.toString()
-                .line(pli + " := " + .exprStr(iter_e))
-                .line("for " + ple + " in " + pli + ".items {")
-                .depth = .depth + 1
-                if .needsMut(pt0)
-                    .line("mut " + kv + " := unsafe { " + ple + ".f0 }")
-                else
-                    .line(kv + " := " + ple + ".f0")
-                if .needsMut(pt1)
-                    .line("mut " + vv + " := unsafe { " + ple + ".f1 }")
-                else
-                    .line(vv + " := " + ple + ".f1")
-                if not mightUseName(kname, fi.stmts)
-                    .line("_ = " + kv)
-                if not mightUseName(vname, fi.stmts)
-                    .line("_ = " + vv)
-                .genFilteredBody(fi)
-                .depth = .depth - 1
-                .line("}")
-                .popLocal(kname)
-                .popLocal(vname)
-                return
             if mt.startsWith("&ZList[")
                 # `for i, w in xs`: a list's index and element. It was written `xs.m`, the
                 # map's form (V: "type `ZList[string]` has no field named `m`" under

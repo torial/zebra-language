@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A loop over a list of triples on the V route.** `for n, s, b in triples` was refused
+  by count ("for with 3 loop variables"). A loop with as many names as the tuples of the
+  list it walks have values now takes each tuple apart for two names or three, `_`
+  skipping a value (`for x, _, z in triples`), with a filter that may read the names
+  (`for n, _ in pairs if n > 1`); over any other list two names stay the index and the
+  element. `for_tuple_test` and `gh63_inferred_tuple_loop_test` are identical on both
+  routes; held in `test/v_destructure_test.zbr`. The census's refused list: 67 to 66.
 - **Generic classes run on the V route.** A class or an interface with type parameters was
   refused there by name. It is now written as one plain class per instance the program
   names (`class Stack(T)` as `Stack_int` and `Stack_str`), which is what the Zig route's

@@ -76,7 +76,7 @@
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
 # pins: on the V route a class or interface with type parameters is one plain class per instance the program names, under the V name agreed (found through an alias, a return type, compound arguments and another generic class's body); a flattened name that is taken is refused by name (the generic classes row: test/v_generic_instances_test.zbr)
 # pins: on the V route a generic class's body is written per instance with its arguments in the parameters' places (as a type and as an expression), a static var is each instance's own, `x is Name` with no arguments is true of any instance, and a print shows the Zebra spelling `Pair(str, int){...}` (the generic classes row: test/v_generic_classes_test.zbr)
-# pins: on the V route a two-name loop over a list of pairs takes each pair apart, as the Zig route does (the destructure row: test/v_destructure_test.zbr)
+# pins: on the V route a loop with two or three names over a list of pairs or triples takes each tuple apart, `_` skipping a value, as the Zig route does (the destructure row: test/v_destructure_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
