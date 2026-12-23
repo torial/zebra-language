@@ -1,0 +1,47 @@
+# GH-159: Csv.parse lost an empty field that stood before a line's end ("a," then a line
+# feed read as one field, where "a," at the end of the text read as two), so a row the
+# writer wrote with an empty last field did not read back whole. And a character after a
+# closing quote was dropped, the quoted text joining the NEXT field with an empty field
+# put in its place ("ab"c,d read as ["", "abd"]); it now joins the same field, as
+# Python's csv reader has it (["abc", "d"]).
+
+def cells(t: CsvTable): str
+    var out: str = ""
+    for r in t.rows()
+        out = out + "["
+        var first: bool = true
+        for f in r
+            if not first
+                out = out + "|"
+            out = out + f
+            first = false
+        out = out + "]"
+    return out
+
+def main()
+    assert cells(Csv.parse("a,\nb")) == "[a|][b]", "an empty field before a line feed: " + cells(Csv.parse("a,\nb"))
+    assert cells(Csv.parse("a,\r\nb")) == "[a|][b]", "and before CR LF"
+    assert cells(Csv.parse(",,\n")) == "[||]", "three empty fields and a line feed"
+    assert cells(Csv.parse(",,")) == "[||]", "three empty fields, as before"
+    assert cells(Csv.parse("a,")) == "[a|]", "at the end of the text, as before"
+    var t = Csv.parse("name,note\nAlice,\nBob,x")
+    assert t.row(1).len == 2, "a data row keeps its empty last field"
+    assert t.get(t.row(1), "note") == "" and t.get(t.row(2), "note") == "x"
+
+    # what the writer wrote reads back
+    var w = CsvWriter()
+    var r: List(str) = ["plain", ""]
+    w.writeRow(r)
+    w.writeRow(r)
+    assert w.build() == "plain,\r\nplain,\r\n", "the writer's text"
+    assert cells(Csv.parse(w.build())) == "[plain|][plain|]", "the writer's rows read back: " + cells(Csv.parse(w.build()))
+
+    # a blank line is still no row, and a line feed inside quotes still no line end
+    assert cells(Csv.parse("a\n\n\nb\n")) == "[a][b]", "blank lines"
+    assert Csv.parse("\"x,\ny\",z").rowCount() == 1, "a line feed inside quotes"
+
+    # text after a closing quote joins the same field
+    assert cells(Csv.parse("\"ab\"c,d")) == "[abc|d]", "after a closing quote: " + cells(Csv.parse("\"ab\"c,d"))
+    assert cells(Csv.parse("\"ab\" ,d")) == "[ab |d]", "a space after a closing quote"
+    assert cells(Csv.parse("\"a\"\"b\"c\"d,e")) == "[a\"bc\"d|e]", "a doubled quote, then text, then a bare quote"
+    print("gh159: OK")

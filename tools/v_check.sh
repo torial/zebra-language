@@ -79,7 +79,7 @@
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (V side only until zebra-language#158), and a level or stream that is not one of the literal words is refused by name (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr)
-# pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine, so what that reader loses -- an empty field before a line's end -- is lost on both routes until both change)
+# pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -360,12 +360,13 @@ echo "── Csv: the same rows read, the same text written (2026-12-23) ──"
 # row, rows, dataRows, get, the two counts), a file and a file that is not there, and the
 # writer (what is quoted, the line end, one writer under two names, a text built earlier
 # left as it was). The V runtime's reader is the Zig runtime's state machine, state for
-# state, so the fixture also holds what that reader does where it is arguably wrong: an
-# empty field before a line's end is lost (torial/zebra-language#159), and a character
-# after a closing quote is dropped. When the Zig runtime changes there, this row goes red
-# until the V runtime follows.
+# state. GH-159 (the same day) mended two faults of that reader in both runtimes at once:
+# an empty field before a line's end is kept, and text after a closing quote joins the
+# same field. test/gh159_csv_empty_field_test.zbr asserts both and is compared here too;
+# NO-CONTROL when the Zig route does not answer them.
 compare bug242_csv_roundtrip_test "$WT" test/bug242_csv_roundtrip_test.zbr "$OUT/control_bug242_csv_roundtrip_test.txt" "$WT/test/bug242_csv_roundtrip_test_prog.v"
 compare v_csv_test "$WT" test/v_csv_test.zbr "$OUT/control_v_csv_test.txt" "$WT/test/v_csv_test_prog.v"
+compare gh159_csv_empty_field_test "$WT" test/gh159_csv_empty_field_test.zbr "$OUT/control_gh159_csv_empty_field_test.txt" "$WT/test/gh159_csv_empty_field_test_prog.v"
 csv_bad=""
 grep -q "zcsv_parse(" "$WT/test/v_csv_test_prog.v" 2>/dev/null || csv_bad="$csv_bad parse-is-not-the-runtime's-zcsv_parse"
 grep -q "new_zcsv_writer()" "$WT/test/v_csv_test_prog.v" 2>/dev/null || csv_bad="$csv_bad CsvWriter()-is-not-the-runtime's-new_zcsv_writer"
@@ -375,6 +376,8 @@ grep -qF '"he said ""hi""",z => 1x2 [he said "hi"|z]' "$OUT/control_v_csv_test.t
 grep -qF '"two<LF>lines",z => 1x2 [two<LF>lines|z]' "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route-does-not-keep-a-line-feed-inside-quotes)"
 grep -qF 'one row: [plain,"with,comma","with ""quote""","two<LF>lines","cr<CR>here",, spaced <CR><LF>]' "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route's-writer-does-not-quote-as-the-fixture-expects)"
 grep -qF "one writer under two names and through a parameter: [x,y<CR><LF>1,2<CR><LF>x,y<CR><LF>] same true" "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route's-writer-is-not-one-writer-under-two-names)"
+grep -qF "a,<LF>b => 2x2 [a|][b]" "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route-loses-an-empty-field-before-a-line's-end)"
+grep -qF '"ab"c,d => 1x2 [abc|d]' "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route-does-not-join-text-after-a-closing-quote-to-its-field)"
 if [ -n "$csv_bad" ]; then echo "csv: FAILED --$csv_bad"; fail=1
 else echo "csv: ok -- Csv.parse and CsvWriter go through the runtime, and the rows read and the text written are the Zig route's"; fi
 echo "── Shell.run: standard output, then standard error (2026-12-23) ──"

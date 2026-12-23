@@ -6,6 +6,8 @@
 # The texts are chosen where two readers could part ways: an empty field before a line's
 # end, a blank line, a quote in the middle of a field, text after a closing quote, a quoted
 # field that never closes, and a carriage return inside and outside quotes.
+# Since GH-159 (the same day) an empty field before a line's end is kept and text after a
+# closing quote joins the same field; five of the lines below moved with it, on both routes.
 
 def vis(s: str): str
     return s.replace("\r", "<CR>").replace("\n", "<LF>")

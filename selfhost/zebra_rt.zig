@@ -5077,6 +5077,12 @@ pub fn _ws_serve(port_in: i64, handler: anytype, host: []const u8) void {
 }
 
 pub const _CsvTable = struct { rows: []const []const []const u8 };
+// GH-159: (1) in `.s` a row that already has a field stands after a comma, so a line end
+// there closes an EMPTY field first, as the end of the text always did ("a,\nb" read as
+// [a][b], and a row the writer wrote with an empty last field did not read back). (2) a
+// character after a closing quote joins the SAME field and the field goes on bare, as
+// Python's csv reader has it (it was dropped, and the quoted text joined the next field
+// behind an empty one: "ab"c,d read as ["", "abd"]).
 pub fn _csv_parse(src: []const u8) _CsvTable {
     const _pa = std.heap.page_allocator;
     var _rows: std.ArrayList([]const []const u8) = .empty;
@@ -5090,7 +5096,7 @@ pub fn _csv_parse(src: []const u8) _CsvTable {
                 '"'  => { _st = .q; },
                 ','  => { _row.append(_pa, "") catch {}; },
                 '\r' => {},
-                '\n' => { if (_row.items.len > 0) { _rows.append(_pa, _row.toOwnedSlice(_pa) catch &.{}) catch {}; _row = .empty; } },
+                '\n' => { if (_row.items.len > 0) { _row.append(_pa, "") catch {}; _rows.append(_pa, _row.toOwnedSlice(_pa) catch &.{}) catch {}; _row = .empty; } },
                 else => { _f.append(_pa, c) catch {}; _st = .fld; },
             },
             .fld => switch (c) {
@@ -5108,7 +5114,7 @@ pub fn _csv_parse(src: []const u8) _CsvTable {
                 ',' => { _row.append(_pa, _f.toOwnedSlice(_pa) catch "") catch {}; _f = .empty; _st = .s; },
                 '\r' => {},
                 '\n' => { _row.append(_pa, _f.toOwnedSlice(_pa) catch "") catch {}; _f = .empty; _rows.append(_pa, _row.toOwnedSlice(_pa) catch &.{}) catch {}; _row = .empty; _st = .s; },
-                else => { _st = .s; },
+                else => { _f.append(_pa, c) catch {}; _st = .fld; },
             },
         }
     }

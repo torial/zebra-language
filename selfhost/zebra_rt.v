@@ -5324,9 +5324,11 @@ pub mut:
 
 // the Zig runtime's reader (_csv_parse), state for state: 0 at a field's start, 1 inside
 // a bare field, 2 inside quotes, 3 after a quote met inside quotes. What it does with
-// text RFC 4180 does not describe is the Zig route's, kept: a character after a closing
-// quote is dropped and the quoted text joins the NEXT bare field; a carriage return
-// outside quotes is dropped wherever it stands; a line with no field is no row.
+// text RFC 4180 does not describe is the Zig route's: a character after a closing quote
+// joins the same field, which goes on bare (GH-159; Python's csv reading); a carriage
+// return outside quotes is dropped wherever it stands; a line with no field is no row.
+// In state 0 a row that already has a field stands after a comma, so a line end there
+// closes an empty field first (GH-159).
 pub fn zcsv_parse(zr_src string) ZCsvTable {
 	mut zr_rows := [][]string{}
 	mut zr_row := []string{}
@@ -5342,6 +5344,7 @@ pub fn zcsv_parse(zr_src string) ZCsvTable {
 				} else if zr_c == `\r` {
 				} else if zr_c == `\n` {
 					if zr_row.len > 0 {
+						zr_row << ''
 						zr_rows << zr_row
 						zr_row = []string{}
 					}
@@ -5389,7 +5392,8 @@ pub fn zcsv_parse(zr_src string) ZCsvTable {
 					zr_row = []string{}
 					zr_st = 0
 				} else {
-					zr_st = 0
+					zr_f << zr_c
+					zr_st = 1
 				}
 			}
 		}

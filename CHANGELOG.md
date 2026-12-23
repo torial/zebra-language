@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **GH-159: `Csv.parse` kept no empty field before a line's end, and put text after a
+  closing quote in the wrong column.** `Csv.parse("a,\nb")` read as `[a]` `[b]` where
+  `"a,"` at the end of the text read as `[a, ""]`; so `name,note` / `Alice,` gave Alice a
+  row of one field, and a row `CsvWriter` wrote with an empty last field (`plain,` CR LF)
+  did not read back whole. It is two fields now. And `"ab"c,d` read as `["", "abd"]`:
+  the character after the closing quote was dropped and the quoted text joined the next
+  field behind an empty one. It reads as `["abc", "d"]` now, the text joining the same
+  field, which goes on as a bare one (Python's csv reading). **Both routes, one change:**
+  `_csv_parse` in the Zig runtime and `zcsv_parse` in the V runtime. A program that read
+  such text gets other rows than before; besides this change's own two fixtures no CSV
+  text in the tracked corpus is of either kind (the five tests and one fail fixture that
+  call `Csv.parse`, and `test/texts/MAR.csv`, were read for it), and no recorded output
+  in `tools/output_baseline.txt` moves. Held by
+  `test/gh159_csv_empty_field_test.zbr` (asserts, red on the runtime before the change)
+  and by five lines of `test/v_csv_test.zbr` that moved, both compared on both routes in
+  `tools/v_check.sh`'s csv row.
+
 - **GH-157 and GH-152 on the V route.** `Math.popcount` / `clz` / `ctz` count the 64-bit
   two's-complement pattern of their argument, as the Zig route does since GH-157: `-1` is
   `64 0 0`, the smallest int `1 0 63`; a narrower signed value is widened with its sign

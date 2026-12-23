@@ -5204,11 +5204,11 @@ r.close()
 on both routes: a line with no field is no row; a carriage return outside quotes is dropped
 wherever it stands, and kept inside them; a quote inside a bare field is an ordinary
 character (`a"b` is one field); a quoted field that never closes runs to the end of the
-text. Two things it does are faults, the same on both routes until both change
-(torial/zebra-language#159): an empty field before a line's end is lost (`a,` then a line feed
-reads as one field, where `a,` at the end of the text reads as two), so a row the writer
-wrote with an empty last field does not read back whole; and a character after a closing
-quote is dropped, the quoted text joining the next bare field.
+text; text after a closing quote joins the same field, which goes on as a bare one
+(`"ab"c,d` is `abc` and `d`, as Python's csv reader has it). An empty field before a
+line's end is a field (`a,` then a line feed is two fields), so a row the writer wrote
+reads back whole. Those last two are GH-159: until 2026-12-23 the empty field was lost and
+the text after the quote landed in the next column.
 
 ### `Mime`, `Uri`, `Terminal`, `Timer`
 
