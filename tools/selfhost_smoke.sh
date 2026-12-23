@@ -1731,6 +1731,7 @@ smoke_run_fail test/gh116_init_return_ensure_trap_test.zbr "ensure failed at tes
 smoke_run test/gh135_math_int_args_test.zbr "gh135: OK"
 smoke_run test/gh134_loop_var_module_shadow_test.zbr "module vars: 101 50 100"
 smoke_run test/gh141_is_capture_discard_test.zbr "gh141: OK"
+smoke_run test/gh145_except_struct_still_copies_test.zbr "gh145: OK"
 smoke_run test/gh140_for_num_else_assign_test.zbr "gh140: OK"
 smoke_run test/gh137_optional_union_is_expr_test.zbr "gh137: OK"
 smoke_run test/v_own_method_names_test.zbr "v_own_method_names: OK"
@@ -3739,6 +3740,7 @@ case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) _zt_os=windows;; Linux) _zt_os=linux
 case "$(uname -m)" in x86_64|amd64) _zt_arch=x86_64;; aarch64|arm64) _zt_arch=aarch64;; *) _zt_arch="UNMAPPED-HOST-$(uname -m)";; esac
 smoke_run test/sys_target_test.zbr "target: ${_zt_os} ${_zt_arch} str=true"
 smoke_tc_fail test/fail_fixtures/sys_target_args_test.zbr "sys.targetOs takes no arguments, found 1"
+smoke_tc_fail test/fail_fixtures/gh145_except_on_class_fail.zbr "gh145_except_on_class_fail.zbr:12:13: error: \`except\` on 'P', a class"
 echo ""
 if [[ $FAIL -eq 0 ]]; then
     echo "selfhost smoke: $PASS/$((PASS + FAIL)) passed (infra-retries=$( [ -f "$ZBR_RUN_RETRY_FILE" ] && wc -l < "$ZBR_RUN_RETRY_FILE" | tr -d ' ' || echo 0))"

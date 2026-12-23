@@ -1,0 +1,13 @@
+# GH-145: `except` on a class is refused. `except` makes a new value with fields
+# replaced; a class is a reference with no value copy, and on the Zig route
+# `p except n = 5` modified `p` itself, so an `ensure` that used it changed the
+# result. The refusal names the alternatives. A struct's `except` is the control
+# (test/gh145_except_struct_still_copies_test.zbr).
+
+class P
+    var n: int = 0
+
+def main()
+    var p = P()
+    var q = p except n = 5
+    print("${p.n} ${q.n}")

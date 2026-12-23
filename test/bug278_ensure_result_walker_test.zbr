@@ -20,6 +20,10 @@
 class P
     var n: int = 0
 
+# GH-145: `except` on a class is refused, so the `except_` case uses a struct.
+struct Q
+    var n: int = 0
+
 def head(s: str): str
     ensure
         result[0..1] == "a"
@@ -30,13 +34,13 @@ def find(k: int): P?
         result?.n != 99
     return P()
 
-def bump(p: P): P
+def bump(q: Q): Q
     ensure
         (result except n = 1).n == 1
-    return p
+    return q
 
 def main()
     print(head("abc"))
     print(find(1)!.n)
-    print(bump(P()).n)
+    print(bump(Q()).n)
     print("bug278: OK")

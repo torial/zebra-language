@@ -1147,6 +1147,10 @@ struct Config
 `this except` produces a new value with the listed fields overridden; all other
 fields are copied.
 
+`except` is for **structs** only. On a class it is refused at `-c` (GH-145): a class is
+a reference with no value copy, so there is no "new value" to make. Construct a new
+instance (`P(n: 5)`), or declare the type as a `struct`.
+
 Two forms — the indented block above, or an inline comma list on one line:
 
 ```zebra

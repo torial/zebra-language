@@ -467,6 +467,16 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-145: `except` on a class is refused.** `except` makes a new value with fields
+  replaced, which a class, a reference with no value copy, cannot have: on the Zig route
+  `p except n = 5` changed `p` itself, so an `ensure` using it changed the result, while the
+  V route copied. It is refused at `-c` (and in `zebra diagnostics` and `--target v`), naming
+  the alternatives: construct a new instance, or declare the type as a struct. Measured over
+  the 57 files using `except` in this repo, zebra-ide and the GameEngine, against the
+  previous compiler: the only class uses were two fixtures here, whose cases moved to a struct
+  (`test/bug278_ensure_result_walker_test.zbr`, `test/features.zbr`). Fixtures:
+  `test/fail_fixtures/gh145_except_on_class_fail.zbr`,
+  `test/gh145_except_struct_still_copies_test.zbr` (the struct control).
 - **GH-137: `x is U.v` on an optional union builds as an expression.** It failed inside Zig
   ("operator == not allowed for type '?Animal'"). The operand is now evaluated once, checked
   against nil and then unwrapped, so `nil is Animal.dog` is false, as the `if x is U.v as p`

@@ -7,6 +7,9 @@ class Counter
     def value(): int
         return count
 
+struct Tally
+    var count: int = 0
+
 class Program
     static
         def main
@@ -26,8 +29,8 @@ class Program
             var result = double(5)
             print(result)
 
-            # Test except struct update
-            var c2: Counter = zig"${Counter}{}"
+            # Test except struct update (a struct: `except` on a class is refused, GH-145)
+            var c2 = Tally()
             var c3 = c2 except
                 count = 99
             print(c3.count)

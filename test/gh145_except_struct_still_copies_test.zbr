@@ -1,0 +1,20 @@
+# GH-145 control: `except` on a STRUCT is still a value update -- a new value with the
+# field replaced, the operand unchanged -- including inside an `ensure` on `result`.
+# test/fail_fixtures/gh145_except_on_class_fail.zbr is the refused class case.
+
+struct S
+    var n: int = 0
+    var tag: str = "s"
+
+def bump(s: S): S
+    ensure
+        (result except n = 1).n == 1
+        result.n == s.n
+    return s
+
+def main()
+    var s = S()
+    var t = s except n = 5
+    print("struct: s.n=${s.n} t.n=${t.n} t.tag=${t.tag}")
+    print("ensure leaves result: ${bump(S(n: 7)).n}")
+    print("gh145: OK")

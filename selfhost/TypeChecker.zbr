@@ -10958,6 +10958,14 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
             checkCallsInExpr(ex.base, file, line, ctx)
             for f in ex.fields
                 checkCallsInExpr(f.value, file, line, ctx)
+            # GH-145: `except` is a struct's value update -- a new value, the rest copied.
+            # A class is a reference with no value copy, and on the Zig route `p except n = 5`
+            # modified `p` itself (so an `ensure` using it changed the result). Refused.
+            var ex_t: Type_ = inferExpr(ex.base, ctx)
+            if ex_t is Type_.named as ex_n
+                if ctx.classTypesAny(ex_n) as ex_ct
+                    if ex_ct.is_class
+                        ctx.addErr(file, ex.span.line, ex.span.col, "`except` on '" + ex_n + "', a class: `except` makes a new value with fields replaced, and a class has no value copy. Construct a new instance (`" + ex_n + "(...)`), or declare '" + ex_n + "' as a struct")
         on Expr.type_check as tc
             checkCallsInExpr(tc.expr, file, line, ctx)
             # BUG-640: `x is Mod.Name` reaches here as "variant `Name` of a union `Mod`" -- the
