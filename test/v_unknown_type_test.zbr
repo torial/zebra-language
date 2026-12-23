@@ -9,5 +9,7 @@ def classify(req: HttpRequest): str
         return "get"
     return "other"
 
+# (main builds no HttpRequest: the constructor call was refused already. What was not is
+# the NAME in a type position, here a parameter's.)
 def main()
-    print(classify(HttpRequest("GET", "/")))
+    print("a def that takes an HttpRequest is declared and not called")
