@@ -1,0 +1,126 @@
+# GH-152: a guard on a `branch` arm, on every kind of subject. Every guarded branch now
+# takes one lowering (genBranchGuarded); before, the str and struct-pattern lowerings
+# never read the guard, and four shapes did not build:
+#   1. a guard on a str arm was IGNORED (word("hi", false) printed "HI")
+#   2. a range arm in a guarded branch ("expected ')', found '..'")
+#   3. a struct pattern's guard reading the arm's binding ("undeclared identifier 'q'")
+#   4. a local or parameter read only in a guard ("pointless discard")
+#   5. a guarded branch with an else, every arm returning ("can reach the end")
+# Expected lines are the rule (arms in order; the first whose value matches and whose
+# guard holds; else the else), and match the V route.
+
+struct Point
+    var x: int
+    var y: int
+
+struct Box
+    var w: int
+
+union Shape
+    circle: float
+    boxed: ^Box
+    dot
+
+def word(w: str, loud: bool): str
+    var out = "other"
+    branch w
+        on "hi" if loud
+            out = "HI"
+        on "hi"
+            out = "greeting"
+        else
+            pass
+    return out
+
+def size(n: int): str
+    var out = "many"
+    branch n
+        on 1..3 if n % 2 == 1
+            out = "small odd"
+        on 1..3
+            out = "small even"
+        else
+            pass
+    return out
+
+def place(p: Point): str
+    var out = "elsewhere"
+    branch p
+        on Point(x: 0) as q if q.y < 0
+            out = "below"
+        on Point(x: 0)
+            out = "y axis"
+        else
+            pass
+    return out
+
+def pick(x: int, flag: bool): str
+    branch x
+        on 1 if flag
+            return "flagged"
+        else
+            return "plain"
+
+def count(n: int): str
+    branch n
+        on 1 if n > 0
+            return "one"
+        on 2
+            return "two"
+        else
+            return "many"
+
+def shape(s: Shape, big: float): str
+    branch s
+        on Shape.circle as r if r > big
+            return "big circle ${r}"
+        on Shape.circle as r
+            return "circle ${r}"
+        on Shape.boxed as b if b.w > 5
+            return "wide box ${b.w}"
+        else
+            return "other"
+
+# Exhaustive with no `else`: a bool with both arms, and an enum arm naming several
+# members (it counted none of them before, a false "does not cover").
+enum Tone
+    warm
+    cool
+
+def yesno(b: bool): str
+    branch b
+        on true
+            return "yes"
+        on false
+            return "no"
+
+def tone(t: Tone): str
+    branch t
+        on Tone.warm, Tone.cool
+            return "toned"
+
+def main()
+    print(word("hi", true), word("hi", false), word("yo", true))
+    print(size(1), size(2), size(7))
+    print(place(Point(x: 0, y: -3)), place(Point(x: 0, y: 3)), place(Point(x: 1, y: 1)))
+    var limit = 10
+    var label = "unset"
+    var v = 7
+    branch v
+        on 7 if v > limit
+            label = "over"
+        on 7
+            label = "plain"
+        else
+            pass
+    print(label, pick(1, true), pick(1, false))
+    print(count(1), count(2), count(3))
+    print(shape(Shape.circle(9.5), 5.0), "|", shape(Shape.circle(2.5), 5.0), "|", shape(Shape.boxed(Box(w: 8)), 5.0), "|", shape(Shape.boxed(Box(w: 2)), 5.0), "|", shape(Shape.dot(), 5.0))
+    assert word("hi", false) == "greeting" and word("hi", true) == "HI" and word("yo", true) == "other", "str guard"
+    assert size(1) == "small odd" and size(2) == "small even" and size(7) == "many", "range guard"
+    assert place(Point(x: 0, y: -3)) == "below" and place(Point(x: 0, y: 3)) == "y axis", "struct guard"
+    assert label == "plain" and pick(1, true) == "flagged" and pick(1, false) == "plain", "guard-only reads"
+    assert count(1) == "one" and count(3) == "many", "all arms return"
+    assert shape(Shape.boxed(Box(w: 2)), 5.0) == "other", "a failed guard reaches the else"
+    assert yesno(false) == "no" and tone(Tone.cool) == "toned", "exhaustive without else"
+    print("gh152: OK")

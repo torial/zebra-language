@@ -34,6 +34,8 @@ def main()
             print("seven huge")
         on 7
             print("seven ok")
+        else
+            pass    # GH-152: a branch on an int needs an else
 
     # --- binding guard: on Variant: name if condition ---
     print(checkShape(Shape.circle(8.0)))

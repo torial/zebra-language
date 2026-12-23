@@ -1,0 +1,9 @@
+# GH-152: a branch on a str with no `else` can match nothing; refused at -c.
+# (It ran on silently.)
+
+def main()
+    var s = "x"
+    branch s
+        on "a"
+            print("a")
+    print("after")

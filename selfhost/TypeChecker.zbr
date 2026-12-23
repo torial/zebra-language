@@ -4988,6 +4988,17 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                     return Type_.bool_
                                 if mm == "gcd" or mm == "lcm"
                                     return Type_.int_
+                                # GH-150: the bit counts emit `@as(i64, ...)` and isPowerOfTwo a
+                                # bool; wrap is `@mod(x, r)`, so its result has x's type. They
+                                # were unknown, and `g + Math.popcount(a)` was refused.
+                                if mm == "popcount" or mm == "clz" or mm == "ctz"
+                                    return Type_.int_
+                                if mm == "isPowerOfTwo"
+                                    return Type_.bool_
+                                if mm == "wrap"
+                                    var mw_t: Type_ = inferExpr(c.args.at(0).value, ctx)
+                                    if isNumeric(mw_t)
+                                        return mw_t
                                 # GH-135: these convert an integer argument to f64 first
                                 # (genMathFloat), so the result is f64 for any numeric argument.
                                 # It was unknown for an int, and `Math.sqrt(n) + Math.exp(n)`
@@ -8562,6 +8573,52 @@ def checkStructCtorFieldsOf(sname: str, sline: int, scol: int, call: ExprCall, f
         if not given and not ct.fieldHasDefault(f2)
             ctx.addErr(file, cline, ccol, "no value for field `" + f2 + "` of struct '" + sname + "', which has no default -- pass it (`" + sname + "(" + f2 + ": ...)`) or give the field a default")
         fi = fi + 1
+
+# GH-152: the member names a branch's arms name -- every value of a multi-value arm, and
+# only the arms without a guard unless `guarded` (then only the guarded ones).
+def branchCoveredMembers(sb: StmtBranch, guarded: bool): List(str)
+    var out: List(str) = List(str)()
+    for bc in sb.cases
+        if (bc.guard_expr.len > 0) == guarded
+            for bv in bc.values
+                if bv is Expr.member as bvm
+                    out.add(bvm.member)
+    return out
+
+# GH-152: a subject whose values no finite list of arms covers. bool is exhaustible
+# (`on true` / `on false`); an enum or union is checked member by member above; an
+# unknown type is not judged here.
+def branchNeedsElse(sb: StmtBranch, t: Type_): bool
+    for bc in sb.cases
+        if bc.struct_pat != nil
+            return true
+    if t is Type_.bool_
+        var has_t = false
+        var has_f = false
+        for bc in sb.cases
+            if bc.guard_expr.len == 0
+                for bv in bc.values
+                    if bv is Expr.bool_lit as bl
+                        if bl.value
+                            has_t = true
+                        else
+                            has_f = true
+        return not (has_t and has_f)
+    return t is Type_.string_ or t is Type_.float_ or t is Type_.char_ or isMathIntArg(t)
+
+def branchSubjectWord(sb: StmtBranch, t: Type_): str
+    for bc in sb.cases
+        if bc.struct_pat as sp
+            return "a pattern of '" + sp.type_name + "'"
+    if t is Type_.string_
+        return "a str"
+    if t is Type_.float_
+        return "a float"
+    if t is Type_.char_
+        return "a char"
+    if t is Type_.bool_
+        return "a bool"
+    return "an integer"
 
 def namedArgsIsStruct(name: str, ctx: InferCtx): bool
     if ctx.module_types.classOf(name) as mct
@@ -12300,36 +12357,34 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 if sb.else_ == nil and sb_tname != "" and ctx.module_types.hasUnion(sb_tname)
                     var sb_vars: List(str) = ctx.module_types.variantNamesForUnion(sb_tname)
                     if sb_vars.len > 0
-                        var sb_cvd: List(str) = List(str)()
-                        for bc in sb.cases
-                            if bc.values.len == 1
-                                var bv: Expr = bc.values.at(0)
-                                if bv is Expr.member as bvm
-                                    sb_cvd.add(bvm.member)
+                        # GH-152: a guarded arm can fail, so only an UNGUARDED arm covers its
+                        # variant; a variant named only under a guard gets its own message.
+                        var sb_cvd: List(str) = branchCoveredMembers(sb, false)
+                        var sb_gcvd: List(str) = branchCoveredMembers(sb, true)
                         for vname in sb_vars
-                            var found: bool = false
-                            for cv in sb_cvd
-                                if cv == vname
-                                    found = true
-                            if not found
-                                ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' does not cover variant '" + vname + "' (add 'on " + sb_tname + "." + vname + "' or an 'else' clause)")
+                            if not sb_cvd.contains(vname)
+                                if sb_gcvd.contains(vname)
+                                    ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' covers variant '" + vname + "' only with a guarded arm, and a guard can fail (add an unguarded 'on " + sb_tname + "." + vname + "' or an 'else' clause)")
+                                else
+                                    ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' does not cover variant '" + vname + "' (add 'on " + sb_tname + "." + vname + "' or an 'else' clause)")
                 # Enum exhaustiveness error: no else, not all members covered.
                 if sb.else_ == nil and sb_tname != "" and ctx.hasEnumAny(sb_tname)
                     var sb_mems: List(str) = ctx.memberNamesForEnumAny(sb_tname)
                     if sb_mems.len > 0
-                        var sb_mcvd: List(str) = List(str)()
-                        for bc in sb.cases
-                            if bc.values.len == 1
-                                var bv: Expr = bc.values.at(0)
-                                if bv is Expr.member as bvm
-                                    sb_mcvd.add(bvm.member)
+                        var sb_mcvd: List(str) = branchCoveredMembers(sb, false)
+                        var sb_mgcvd: List(str) = branchCoveredMembers(sb, true)
                         for mname in sb_mems
-                            var found: bool = false
-                            for cv in sb_mcvd
-                                if cv == mname
-                                    found = true
-                            if not found
-                                ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' does not cover member '" + mname + "' (add 'on " + sb_tname + "." + mname + "' or an 'else' clause)")
+                            if not sb_mcvd.contains(mname)
+                                if sb_mgcvd.contains(mname)
+                                    ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' covers member '" + mname + "' only with a guarded arm, and a guard can fail (add an unguarded 'on " + sb_tname + "." + mname + "' or an 'else' clause)")
+                                else
+                                    ctx.addErr(file, sb.span.line, sb.span.col, "branch on '" + sb_tname + "' does not cover member '" + mname + "' (add 'on " + sb_tname + "." + mname + "' or an 'else' clause)")
+                # GH-152: a branch on a value that no list of arms can exhaust -- a number, a
+                # str, a char, a struct pattern -- needs an `else`. Without one a value no arm
+                # names matched nothing: Zig refused the int switch ("switch must handle all
+                # possibilities"), a str branch ran on silently, a guarded one trapped.
+                if sb.else_ == nil and branchNeedsElse(sb, sb_subj)
+                    ctx.addErr(file, sb.span.line, sb.span.col, "branch on " + branchSubjectWord(sb, sb_subj) + " has no `else`, so a value no arm names would match nothing: add an `else` (with `pass` if nothing should happen)")
                 # --warn-non-exhaustive: warn when else silently catches union variants.
                 if ctx.warn_non_exhaustive and sb.else_ != nil and sb_tname != "" and ctx.module_types.hasUnion(sb_tname)
                     var sb_wvars: List(str) = ctx.module_types.variantNamesForUnion(sb_tname)

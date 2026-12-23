@@ -1757,6 +1757,16 @@ branch p
   string-split / chars iterators silently drop the `else` block (deferred).
 - `branch` struct patterns match by field value; the type name must be a
   struct in scope.  An optional `as binding` clause binds the whole struct.
+- **Guards.** An arm may carry a guard: `on "hi" if loud`, `on 1..3 if n % 2 == 1`,
+  `on Shape.circle as r if r > 5.0`, `on Point(x: 0) as q if q.y < 0`. Arms are tried in
+  order; the first whose value matches *and* whose guard holds runs, else the `else`. A
+  guard may read the arm's binding.
+- **When `else` is required.** A branch with no `else` must cover every value. An enum or
+  union branch must name every member in an arm *without* a guard (a guard can fail); a
+  branch on a number, a `str`, a `char` or a struct pattern can never be exhaustive and
+  always needs an `else`; a `bool` branch needs `on true` and `on false`. Anything else is
+  refused at `-c` (GH-152), naming the uncovered member or the subject. Write
+  `else` / `pass` when nothing should happen.
 
 ---
 
@@ -4614,11 +4624,20 @@ var present  = args.contains("--dry-run")    # bool
 | `Math.sqrt/exp/log/log2/log10(x)` | float  |
 | `Math.floor/ceil/round/trunc(x)` | float   |
 | `Math.pow(x, y)`                | float    |
-
+| `Math.exp2/cbrt/log1p/expm1(x)` | float    |
+| `Math.sinh/cosh/tanh(x)`, `Math.asinh/acosh/atanh(x)` | float |
+| `Math.hypot(x, y)`              | float    |
+| `Math.toRadians(d)` / `Math.toDegrees(r)` | float |
+| `Math.lerp(a, b, t)`            | float: `a + (b - a) * t` |
+| `Math.clamp(x, lo, hi)`         | the type of `x` |
+| `Math.isNaN(x)` / `Math.isInf(x)` | bool   |
 | `Math.abs(x)`                   | numeric; the result has the type of `x` (an `int8` stays an `int8`), and at that type's minimum it traps naming the type (`Math.abs(-128_i8)`: "does not fit in int8"). Unsigned is the identity |
 | `Math.min(a, b)` / `Math.max(a, b)` | numeric |
 | `Math.gcd(a, b)` / `Math.lcm(a, b)` | int |
-| `Math.PI`, `Math.E`, `Math.TAU` | float constants |
+| `Math.popcount/clz/ctz(n)`      | int: set bits, leading zeros, trailing zeros of `n`'s 64-bit pattern; a negative `n` counts its two's complement (`Math.popcount(-1)` is `64`, `Math.clz(0)` is `64`) |
+| `Math.isPowerOfTwo(n)`          | bool     |
+| `Math.wrap(x, r)`               | the type of `x`: the modulo that is never negative (`Math.wrap(-1, 5)` is `4`) |
+| `Math.PI`, `Math.E`, `Math.TAU`, `Math.PHI`, `Math.SQRT2`, `Math.LN2`, `Math.LN10`, `Math.INF`, `Math.NAN` | float constants |
 
 The float functions take an integer argument too, converted to a float first: `Math.sqrt(16)` is `4.0` (GH-135).
 

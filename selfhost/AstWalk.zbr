@@ -548,6 +548,14 @@ def mightUseNameStmt(name: str, stmt: Stmt): bool
                 for bcv in bc.values
                     if mightUseNameInExpr(name, bcv)
                         return true
+                # GH-152: a guard and a struct pattern's field values read names too.
+                for bcvg in bc.guard_expr
+                    if mightUseNameInExpr(name, bcvg)
+                        return true
+                if bc.struct_pat as bcvsp
+                    for bcvf in bcvsp.fields
+                        if mightUseNameInExpr(name, bcvf.value)
+                            return true
                 if mightUseName(name, bc.stmts)
                     return true
             if b.else_ as be

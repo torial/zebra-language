@@ -1,0 +1,19 @@
+# GH-150: Math.popcount / clz / ctz (int), isPowerOfTwo (bool) and wrap (the
+# argument's type) are typed by the checker, so each works as an operand of `+`
+# or `and` without a typed local first. They were refused at -c ("cannot infer
+# the type of the result of `.popcount(...)`, an operand of `+`").
+
+def f(g: int, a: int, b: int): int
+    return g + Math.lcm(a, b) + Math.popcount(a)
+
+def bits(x: int): int
+    return Math.popcount(x) + Math.clz(x) + Math.ctz(x)
+
+def main()
+    print(f(1, 4, 6))                       # 1 + 12 + 1 = 14
+    print(bits(8))                          # 1 + 60 + 3 = 64
+    print(Math.isPowerOfTwo(16) and Math.isPowerOfTwo(8))    # true
+    print(Math.isPowerOfTwo(12) or Math.popcount(7) == 3)    # true
+    print(Math.wrap(-1, 5) + 10)            # 4 + 10 = 14
+    print(Math.wrap(7.5, 2.0) + 0.25)       # 1.5 + 0.25 = 1.75
+    print("gh150: OK")

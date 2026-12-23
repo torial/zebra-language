@@ -1,0 +1,12 @@
+# GH-152: a struct-pattern branch with no `else` can match nothing; refused at -c.
+
+struct Point
+    var x: int
+    var y: int
+
+def main()
+    var p = Point(x: 1, y: 1)
+    branch p
+        on Point(x: 0)
+            print("y axis")
+    print("after")

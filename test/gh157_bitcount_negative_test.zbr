@@ -1,0 +1,19 @@
+# GH-157: Math.popcount / clz / ctz read an int as its 64-bit two's-complement
+# pattern, as C's popcountll((uint64_t)n) does. A negative constant failed inside
+# Zig ("type 'u64' cannot represent integer value '-1'") and a negative value
+# trapped at run time. The V route pins the same values.
+
+def neg(n: int): int
+    return 0 - n
+
+def main()
+    var m1 = neg(1)
+    var lo = neg(9223372036854775807) - 1
+    print("${Math.popcount(-1)} ${Math.clz(-1)} ${Math.ctz(-1)}")      # 64 0 0
+    print("${Math.popcount(m1)} ${Math.clz(m1)} ${Math.ctz(m1)}")      # 64 0 0
+    print("${Math.popcount(lo)} ${Math.clz(lo)} ${Math.ctz(lo)}")      # 1 0 63
+    print("${Math.popcount(0)} ${Math.clz(0)} ${Math.ctz(0)}")         # 0 64 64
+    var u: uint = 6
+    print("${Math.popcount(u)} ${Math.clz(u)} ${Math.ctz(u)}")         # 2 61 1
+    print(Math.isPowerOfTwo(neg(8)))                                   # false
+    print("gh157: OK")

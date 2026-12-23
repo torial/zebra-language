@@ -1054,437 +1054,456 @@ pub fn _zbr_fn_mightUseNameStmt(name: []const u8, stmt: _zbr_ty_Stmt) bool {
                         return true;
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:551
-                if (_zbr_fn_mightUseName(name, bc.stmts)) {
 // zbr:selfhost/AstWalk.zbr:552
+                for (bc.guard_expr.items) |bcvg| {
+// zbr:selfhost/AstWalk.zbr:553
+                    if (_zbr_fn_mightUseNameInExpr(name, bcvg)) {
+// zbr:selfhost/AstWalk.zbr:554
+                        return true;
+                    }
+                }
+// zbr:selfhost/AstWalk.zbr:555
+                if (bc.struct_pat) |bcvsp| {
+// zbr:selfhost/AstWalk.zbr:556
+                    for (bcvsp.fields.items) |bcvf| {
+// zbr:selfhost/AstWalk.zbr:557
+                        if (_zbr_fn_mightUseNameInExpr(name, bcvf.value)) {
+// zbr:selfhost/AstWalk.zbr:558
+                            return true;
+                        }
+                    }
+                }
+// zbr:selfhost/AstWalk.zbr:559
+                if (_zbr_fn_mightUseName(name, bc.stmts)) {
+// zbr:selfhost/AstWalk.zbr:560
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:553
+// zbr:selfhost/AstWalk.zbr:561
             if (b.else_) |be| {
-// zbr:selfhost/AstWalk.zbr:554
+// zbr:selfhost/AstWalk.zbr:562
                 return _zbr_fn_mightUseName(name, be);
             }
-// zbr:selfhost/AstWalk.zbr:555
+// zbr:selfhost/AstWalk.zbr:563
             return false;
         },
         .try_catch => |_ptr_tcs| {
             const tcs = _ptr_tcs.*;
-// zbr:selfhost/AstWalk.zbr:557
+// zbr:selfhost/AstWalk.zbr:565
             if (_zbr_fn_mightUseName(name, tcs.stmts)) {
-// zbr:selfhost/AstWalk.zbr:558
+// zbr:selfhost/AstWalk.zbr:566
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:559
+// zbr:selfhost/AstWalk.zbr:567
             for (tcs.clauses.items) |cl| {
-// zbr:selfhost/AstWalk.zbr:560
+// zbr:selfhost/AstWalk.zbr:568
                 if (_zbr_fn_mightUseName(name, cl.stmts)) {
-// zbr:selfhost/AstWalk.zbr:561
+// zbr:selfhost/AstWalk.zbr:569
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:562
+// zbr:selfhost/AstWalk.zbr:570
             return false;
         },
         .raise_ => |_ptr_r| {
             const r = _ptr_r.*;
-// zbr:selfhost/AstWalk.zbr:564
+// zbr:selfhost/AstWalk.zbr:572
             if ((r.message != null)) {
-// zbr:selfhost/AstWalk.zbr:565
+// zbr:selfhost/AstWalk.zbr:573
                 if (_zbr_fn_mightUseNameInExpr(name, r.message.?.*)) {
-// zbr:selfhost/AstWalk.zbr:566
+// zbr:selfhost/AstWalk.zbr:574
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:567
+// zbr:selfhost/AstWalk.zbr:575
             if ((r.details != null)) {
-// zbr:selfhost/AstWalk.zbr:568
+// zbr:selfhost/AstWalk.zbr:576
                 return _zbr_fn_mightUseNameInExpr(name, r.details.?.*);
             }
-// zbr:selfhost/AstWalk.zbr:569
+// zbr:selfhost/AstWalk.zbr:577
             return false;
         },
         .assert_ => |_ptr_a| {
             const a = _ptr_a.*;
-// zbr:selfhost/AstWalk.zbr:571
+// zbr:selfhost/AstWalk.zbr:579
             if (_zbr_fn_mightUseNameInExpr(name, a.cond.*)) {
-// zbr:selfhost/AstWalk.zbr:572
+// zbr:selfhost/AstWalk.zbr:580
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:573
+// zbr:selfhost/AstWalk.zbr:581
             if ((a.message != null)) {
-// zbr:selfhost/AstWalk.zbr:574
+// zbr:selfhost/AstWalk.zbr:582
                 return _zbr_fn_mightUseNameInExpr(name, a.message.?.*);
             }
-// zbr:selfhost/AstWalk.zbr:575
+// zbr:selfhost/AstWalk.zbr:583
             return false;
         },
         .with_ => |_ptr_wth| {
             const wth = _ptr_wth.*;
-// zbr:selfhost/AstWalk.zbr:581
-            if (_zbr_fn_mightUseNameInExpr(name, wth.target.*)) {
-// zbr:selfhost/AstWalk.zbr:582
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:583
-            return _zbr_fn_mightUseName(name, wth.stmts);
-        },
-        .in_scope => |_ptr_ins| {
-            const ins = _ptr_ins.*;
-// zbr:selfhost/AstWalk.zbr:585
-            if (_zbr_fn_mightUseNameInExpr(name, ins.expr.*)) {
-// zbr:selfhost/AstWalk.zbr:586
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:587
-            return _zbr_fn_mightUseName(name, ins.stmts);
-        },
-        .allocate_ => |_ptr_alc| {
-            const alc = _ptr_alc.*;
 // zbr:selfhost/AstWalk.zbr:589
-            if (_zbr_fn_mightUseNameInExpr(name, alc.source)) {
+            if (_zbr_fn_mightUseNameInExpr(name, wth.target.*)) {
 // zbr:selfhost/AstWalk.zbr:590
                 return true;
             }
 // zbr:selfhost/AstWalk.zbr:591
-            return _zbr_fn_mightUseName(name, alc.stmts);
+            return _zbr_fn_mightUseName(name, wth.stmts);
         },
-        .copy_out => |_ptr_cpo| {
-            const cpo = _ptr_cpo.*;
+        .in_scope => |_ptr_ins| {
+            const ins = _ptr_ins.*;
 // zbr:selfhost/AstWalk.zbr:593
-            if (_zbr_fn_mightUseNameInExpr(name, cpo.target)) {
+            if (_zbr_fn_mightUseNameInExpr(name, ins.expr.*)) {
 // zbr:selfhost/AstWalk.zbr:594
                 return true;
             }
 // zbr:selfhost/AstWalk.zbr:595
+            return _zbr_fn_mightUseName(name, ins.stmts);
+        },
+        .allocate_ => |_ptr_alc| {
+            const alc = _ptr_alc.*;
+// zbr:selfhost/AstWalk.zbr:597
+            if (_zbr_fn_mightUseNameInExpr(name, alc.source)) {
+// zbr:selfhost/AstWalk.zbr:598
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:599
+            return _zbr_fn_mightUseName(name, alc.stmts);
+        },
+        .copy_out => |_ptr_cpo| {
+            const cpo = _ptr_cpo.*;
+// zbr:selfhost/AstWalk.zbr:601
+            if (_zbr_fn_mightUseNameInExpr(name, cpo.target)) {
+// zbr:selfhost/AstWalk.zbr:602
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:603
             return _zbr_fn_mightUseNameInExpr(name, cpo.value);
         },
         .contract => |_ptr_ctr| {
             const ctr = _ptr_ctr.*;
-// zbr:selfhost/AstWalk.zbr:597
+// zbr:selfhost/AstWalk.zbr:605
             for (ctr.exprs.items) |ce| {
-// zbr:selfhost/AstWalk.zbr:598
+// zbr:selfhost/AstWalk.zbr:606
                 if (_zbr_fn_mightUseNameInExpr(name, ce)) {
-// zbr:selfhost/AstWalk.zbr:599
+// zbr:selfhost/AstWalk.zbr:607
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:600
+// zbr:selfhost/AstWalk.zbr:608
             return false;
         },
         .yield_ => |_ptr_yl| {
             const yl = _ptr_yl.*;
-// zbr:selfhost/AstWalk.zbr:602
+// zbr:selfhost/AstWalk.zbr:610
             return _zbr_fn_mightUseNameInExpr(name, yl.value.*);
         },
         .break_ => {
-// zbr:selfhost/AstWalk.zbr:604
+// zbr:selfhost/AstWalk.zbr:612
             return false;
         },
         .continue_ => {
-// zbr:selfhost/AstWalk.zbr:606
+// zbr:selfhost/AstWalk.zbr:614
             return false;
         },
         .pass_ => {
-// zbr:selfhost/AstWalk.zbr:608
+// zbr:selfhost/AstWalk.zbr:616
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:614
+// zbr:selfhost/AstWalk.zbr:622
 pub fn _zbr_fn_stmtsContainYield(stmts: _ZbrList(_zbr_ty_Stmt)) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:615
+// zbr:selfhost/AstWalk.zbr:623
     for (stmts.items) |s| {
-// zbr:selfhost/AstWalk.zbr:616
+// zbr:selfhost/AstWalk.zbr:624
         if (_zbr_fn_stmtContainsYield(s)) {
-// zbr:selfhost/AstWalk.zbr:617
+// zbr:selfhost/AstWalk.zbr:625
             return true;
         }
     }
-// zbr:selfhost/AstWalk.zbr:618
+// zbr:selfhost/AstWalk.zbr:626
     return false;
 }
 
-// zbr:selfhost/AstWalk.zbr:620
+// zbr:selfhost/AstWalk.zbr:628
 pub fn _zbr_fn_stmtContainsYield(s: _zbr_ty_Stmt) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:621
+// zbr:selfhost/AstWalk.zbr:629
     switch (_zbr_val(s)) {
         .yield_ => {
-// zbr:selfhost/AstWalk.zbr:623
+// zbr:selfhost/AstWalk.zbr:631
             return true;
         },
         .if_ => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:625
+// zbr:selfhost/AstWalk.zbr:633
             if (_zbr_fn_stmtsContainYield(si.then_stmts)) {
-// zbr:selfhost/AstWalk.zbr:626
+// zbr:selfhost/AstWalk.zbr:634
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:627
+// zbr:selfhost/AstWalk.zbr:635
             for (si.else_ifs.items) |ei| {
-// zbr:selfhost/AstWalk.zbr:628
+// zbr:selfhost/AstWalk.zbr:636
                 if (_zbr_fn_stmtsContainYield(ei.stmts)) {
-// zbr:selfhost/AstWalk.zbr:629
+// zbr:selfhost/AstWalk.zbr:637
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:630
-            if (si.else_stmts) |es| {
-// zbr:selfhost/AstWalk.zbr:631
-                return _zbr_fn_stmtsContainYield(es);
-            }
-// zbr:selfhost/AstWalk.zbr:632
-            return false;
-        },
-        .while_ => |_ptr_w| {
-            const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:634
-            return _zbr_fn_stmtsContainYield(w.stmts);
-        },
-        .for_in => |_ptr_f| {
-            const f = _ptr_f.*;
-// zbr:selfhost/AstWalk.zbr:636
-            if (_zbr_fn_stmtsContainYield(f.stmts)) {
-// zbr:selfhost/AstWalk.zbr:637
-                return true;
-            }
 // zbr:selfhost/AstWalk.zbr:638
-            if (f.else_) |fe| {
+            if (si.else_stmts) |es| {
 // zbr:selfhost/AstWalk.zbr:639
-                return _zbr_fn_stmtsContainYield(fe);
+                return _zbr_fn_stmtsContainYield(es);
             }
 // zbr:selfhost/AstWalk.zbr:640
             return false;
         },
-        .for_num => |_ptr_fn_| {
-            const fn_ = _ptr_fn_.*;
+        .while_ => |_ptr_w| {
+            const w = _ptr_w.*;
 // zbr:selfhost/AstWalk.zbr:642
-            if (_zbr_fn_stmtsContainYield(fn_.stmts)) {
-// zbr:selfhost/AstWalk.zbr:643
+            return _zbr_fn_stmtsContainYield(w.stmts);
+        },
+        .for_in => |_ptr_f| {
+            const f = _ptr_f.*;
+// zbr:selfhost/AstWalk.zbr:644
+            if (_zbr_fn_stmtsContainYield(f.stmts)) {
+// zbr:selfhost/AstWalk.zbr:645
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:644
-            if (fn_.else_) |fe| {
-// zbr:selfhost/AstWalk.zbr:645
+// zbr:selfhost/AstWalk.zbr:646
+            if (f.else_) |fe| {
+// zbr:selfhost/AstWalk.zbr:647
                 return _zbr_fn_stmtsContainYield(fe);
             }
-// zbr:selfhost/AstWalk.zbr:646
+// zbr:selfhost/AstWalk.zbr:648
+            return false;
+        },
+        .for_num => |_ptr_fn_| {
+            const fn_ = _ptr_fn_.*;
+// zbr:selfhost/AstWalk.zbr:650
+            if (_zbr_fn_stmtsContainYield(fn_.stmts)) {
+// zbr:selfhost/AstWalk.zbr:651
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:652
+            if (fn_.else_) |fe| {
+// zbr:selfhost/AstWalk.zbr:653
+                return _zbr_fn_stmtsContainYield(fe);
+            }
+// zbr:selfhost/AstWalk.zbr:654
             return false;
         },
         .branch_ => |_ptr_b| {
             const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:650
+// zbr:selfhost/AstWalk.zbr:658
             for (b.cases.items) |bc| {
-// zbr:selfhost/AstWalk.zbr:651
+// zbr:selfhost/AstWalk.zbr:659
                 if (_zbr_fn_stmtsContainYield(bc.stmts)) {
-// zbr:selfhost/AstWalk.zbr:652
+// zbr:selfhost/AstWalk.zbr:660
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:653
+// zbr:selfhost/AstWalk.zbr:661
             if (b.else_) |be| {
-// zbr:selfhost/AstWalk.zbr:654
+// zbr:selfhost/AstWalk.zbr:662
                 return _zbr_fn_stmtsContainYield(be);
             }
-// zbr:selfhost/AstWalk.zbr:655
+// zbr:selfhost/AstWalk.zbr:663
             return false;
         },
         .try_catch => |_ptr_tcs| {
             const tcs = _ptr_tcs.*;
-// zbr:selfhost/AstWalk.zbr:657
+// zbr:selfhost/AstWalk.zbr:665
             if (_zbr_fn_stmtsContainYield(tcs.stmts)) {
-// zbr:selfhost/AstWalk.zbr:658
+// zbr:selfhost/AstWalk.zbr:666
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:659
+// zbr:selfhost/AstWalk.zbr:667
             for (tcs.clauses.items) |cc| {
-// zbr:selfhost/AstWalk.zbr:660
+// zbr:selfhost/AstWalk.zbr:668
                 if (_zbr_fn_stmtsContainYield(cc.stmts)) {
-// zbr:selfhost/AstWalk.zbr:661
+// zbr:selfhost/AstWalk.zbr:669
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:662
+// zbr:selfhost/AstWalk.zbr:670
             return false;
         },
         .with_ => |_ptr_wth| {
             const wth = _ptr_wth.*;
-// zbr:selfhost/AstWalk.zbr:664
+// zbr:selfhost/AstWalk.zbr:672
             return _zbr_fn_stmtsContainYield(wth.stmts);
         },
         .in_scope => |_ptr_ins| {
             const ins = _ptr_ins.*;
-// zbr:selfhost/AstWalk.zbr:666
+// zbr:selfhost/AstWalk.zbr:674
             return _zbr_fn_stmtsContainYield(ins.stmts);
         },
         .allocate_ => |_ptr_alc| {
             const alc = _ptr_alc.*;
-// zbr:selfhost/AstWalk.zbr:668
+// zbr:selfhost/AstWalk.zbr:676
             return _zbr_fn_stmtsContainYield(alc.stmts);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:670
+// zbr:selfhost/AstWalk.zbr:678
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:677
+// zbr:selfhost/AstWalk.zbr:685
 pub fn _zbr_fn_stmtNeedsLowering(s: _zbr_ty_Stmt) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:678
+// zbr:selfhost/AstWalk.zbr:686
     if (_zbr_fn_stmtContainsYield(s)) {
-// zbr:selfhost/AstWalk.zbr:679
+// zbr:selfhost/AstWalk.zbr:687
         return true;
     }
-// zbr:selfhost/AstWalk.zbr:680
+// zbr:selfhost/AstWalk.zbr:688
     return _zbr_fn_stmtHasEscape(s, true);
 }
 
-// zbr:selfhost/AstWalk.zbr:682
+// zbr:selfhost/AstWalk.zbr:690
 pub fn _zbr_fn_stmtsHaveEscape(stmts: _ZbrList(_zbr_ty_Stmt), loop_exits_count: bool) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:683
+// zbr:selfhost/AstWalk.zbr:691
     for (stmts.items) |s| {
-// zbr:selfhost/AstWalk.zbr:684
+// zbr:selfhost/AstWalk.zbr:692
         if (_zbr_fn_stmtHasEscape(s, loop_exits_count)) {
-// zbr:selfhost/AstWalk.zbr:685
+// zbr:selfhost/AstWalk.zbr:693
             return true;
         }
     }
-// zbr:selfhost/AstWalk.zbr:686
+// zbr:selfhost/AstWalk.zbr:694
     return false;
 }
 
-// zbr:selfhost/AstWalk.zbr:688
+// zbr:selfhost/AstWalk.zbr:696
 pub fn _zbr_fn_stmtHasEscape(s: _zbr_ty_Stmt, loop_exits_count: bool) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:689
+// zbr:selfhost/AstWalk.zbr:697
     switch (_zbr_val(s)) {
         .return_ => {
-// zbr:selfhost/AstWalk.zbr:691
+// zbr:selfhost/AstWalk.zbr:699
             return true;
         },
         .break_ => {
-// zbr:selfhost/AstWalk.zbr:693
+// zbr:selfhost/AstWalk.zbr:701
             return loop_exits_count;
         },
         .continue_ => {
-// zbr:selfhost/AstWalk.zbr:695
+// zbr:selfhost/AstWalk.zbr:703
             return loop_exits_count;
         },
         .if_ => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:697
+// zbr:selfhost/AstWalk.zbr:705
             if (_zbr_fn_stmtsHaveEscape(si.then_stmts, loop_exits_count)) {
-// zbr:selfhost/AstWalk.zbr:698
+// zbr:selfhost/AstWalk.zbr:706
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:699
+// zbr:selfhost/AstWalk.zbr:707
             for (si.else_ifs.items) |ei| {
-// zbr:selfhost/AstWalk.zbr:700
+// zbr:selfhost/AstWalk.zbr:708
                 if (_zbr_fn_stmtsHaveEscape(ei.stmts, loop_exits_count)) {
-// zbr:selfhost/AstWalk.zbr:701
+// zbr:selfhost/AstWalk.zbr:709
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:702
-            if (si.else_stmts) |es| {
-// zbr:selfhost/AstWalk.zbr:703
-                return _zbr_fn_stmtsHaveEscape(es, loop_exits_count);
-            }
-// zbr:selfhost/AstWalk.zbr:704
-            return false;
-        },
-        .while_ => |_ptr_w| {
-            const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:706
-            return _zbr_fn_stmtsHaveEscape(w.stmts, false);
-        },
-        .for_in => |_ptr_f| {
-            const f = _ptr_f.*;
-// zbr:selfhost/AstWalk.zbr:708
-            if (_zbr_fn_stmtsHaveEscape(f.stmts, false)) {
-// zbr:selfhost/AstWalk.zbr:709
-                return true;
-            }
 // zbr:selfhost/AstWalk.zbr:710
-            if (f.else_) |fe| {
+            if (si.else_stmts) |es| {
 // zbr:selfhost/AstWalk.zbr:711
-                return _zbr_fn_stmtsHaveEscape(fe, loop_exits_count);
+                return _zbr_fn_stmtsHaveEscape(es, loop_exits_count);
             }
 // zbr:selfhost/AstWalk.zbr:712
             return false;
         },
-        .for_num => |_ptr_fn_| {
-            const fn_ = _ptr_fn_.*;
+        .while_ => |_ptr_w| {
+            const w = _ptr_w.*;
 // zbr:selfhost/AstWalk.zbr:714
-            if (_zbr_fn_stmtsHaveEscape(fn_.stmts, false)) {
-// zbr:selfhost/AstWalk.zbr:715
+            return _zbr_fn_stmtsHaveEscape(w.stmts, false);
+        },
+        .for_in => |_ptr_f| {
+            const f = _ptr_f.*;
+// zbr:selfhost/AstWalk.zbr:716
+            if (_zbr_fn_stmtsHaveEscape(f.stmts, false)) {
+// zbr:selfhost/AstWalk.zbr:717
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:716
-            if (fn_.else_) |fe| {
-// zbr:selfhost/AstWalk.zbr:717
+// zbr:selfhost/AstWalk.zbr:718
+            if (f.else_) |fe| {
+// zbr:selfhost/AstWalk.zbr:719
                 return _zbr_fn_stmtsHaveEscape(fe, loop_exits_count);
             }
-// zbr:selfhost/AstWalk.zbr:718
-            return false;
-        },
-        else => {
 // zbr:selfhost/AstWalk.zbr:720
             return false;
         },
+        .for_num => |_ptr_fn_| {
+            const fn_ = _ptr_fn_.*;
+// zbr:selfhost/AstWalk.zbr:722
+            if (_zbr_fn_stmtsHaveEscape(fn_.stmts, false)) {
+// zbr:selfhost/AstWalk.zbr:723
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:724
+            if (fn_.else_) |fe| {
+// zbr:selfhost/AstWalk.zbr:725
+                return _zbr_fn_stmtsHaveEscape(fe, loop_exits_count);
+            }
+// zbr:selfhost/AstWalk.zbr:726
+            return false;
+        },
+        else => {
+// zbr:selfhost/AstWalk.zbr:728
+            return false;
+        },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:728
+// zbr:selfhost/AstWalk.zbr:736
 pub fn _zbr_fn_nilCheckedNames(cond: _zbr_ty_Expr) _ZbrList([]const u8) {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:729
+// zbr:selfhost/AstWalk.zbr:737
     const out = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/AstWalk.zbr:730
+// zbr:selfhost/AstWalk.zbr:738
     _zbr_fn_collectNilChecked(cond, out);
-// zbr:selfhost/AstWalk.zbr:731
+// zbr:selfhost/AstWalk.zbr:739
     return out;
 }
 
-// zbr:selfhost/AstWalk.zbr:733
+// zbr:selfhost/AstWalk.zbr:741
 pub fn _zbr_fn_collectNilChecked(e: _zbr_ty_Expr, out: _ZbrList([]const u8)) void {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:734
+// zbr:selfhost/AstWalk.zbr:742
     if (_zbr_val(e) == .binary) {
         const b_ptr = e.binary;
         const b = b_ptr.*;
-// zbr:selfhost/AstWalk.zbr:735
+// zbr:selfhost/AstWalk.zbr:743
         if ((b.op == _zbr_ty_BinaryOp.and_)) {
-// zbr:selfhost/AstWalk.zbr:736
+// zbr:selfhost/AstWalk.zbr:744
             _zbr_fn_collectNilChecked(b.left.*, out);
-// zbr:selfhost/AstWalk.zbr:737
+// zbr:selfhost/AstWalk.zbr:745
             _zbr_fn_collectNilChecked(b.right.*, out);
-// zbr:selfhost/AstWalk.zbr:738
+// zbr:selfhost/AstWalk.zbr:746
             return;
         }
-// zbr:selfhost/AstWalk.zbr:739
+// zbr:selfhost/AstWalk.zbr:747
         if ((b.op == _zbr_ty_BinaryOp.ne)) {
-// zbr:selfhost/AstWalk.zbr:740
+// zbr:selfhost/AstWalk.zbr:748
             if ((_zbr_val(b.right.*) == .nil_)) {
-// zbr:selfhost/AstWalk.zbr:741
+// zbr:selfhost/AstWalk.zbr:749
                 if (_zbr_val(b.left.*) == .ident) {
                     const lid = b.left.*.ident;
-// zbr:selfhost/AstWalk.zbr:742
+// zbr:selfhost/AstWalk.zbr:750
                     out.append(_zbr_rt._allocator, _intern(lid.name)) catch @panic("OOM");
                 }
             } else {
-// zbr:selfhost/AstWalk.zbr:743
+// zbr:selfhost/AstWalk.zbr:751
                 if ((_zbr_val(b.left.*) == .nil_)) {
-// zbr:selfhost/AstWalk.zbr:744
+// zbr:selfhost/AstWalk.zbr:752
                     if (_zbr_val(b.right.*) == .ident) {
                         const rid = b.right.*.ident;
-// zbr:selfhost/AstWalk.zbr:745
+// zbr:selfhost/AstWalk.zbr:753
                         out.append(_zbr_rt._allocator, _intern(rid.name)) catch @panic("OOM");
                     }
                 }
@@ -1493,39 +1512,39 @@ pub fn _zbr_fn_collectNilChecked(e: _zbr_ty_Expr, out: _ZbrList([]const u8)) voi
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:749
+// zbr:selfhost/AstWalk.zbr:757
 pub fn _zbr_fn_collectNilGuarded(e: _zbr_ty_Expr, out: _ZbrList([]const u8)) void {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:750
+// zbr:selfhost/AstWalk.zbr:758
     if (_zbr_val(e) == .binary) {
         const b_ptr = e.binary;
         const b = b_ptr.*;
-// zbr:selfhost/AstWalk.zbr:751
+// zbr:selfhost/AstWalk.zbr:759
         if ((b.op == _zbr_ty_BinaryOp.or_)) {
-// zbr:selfhost/AstWalk.zbr:752
+// zbr:selfhost/AstWalk.zbr:760
             _zbr_fn_collectNilGuarded(b.left.*, out);
-// zbr:selfhost/AstWalk.zbr:753
+// zbr:selfhost/AstWalk.zbr:761
             _zbr_fn_collectNilGuarded(b.right.*, out);
-// zbr:selfhost/AstWalk.zbr:754
+// zbr:selfhost/AstWalk.zbr:762
             return;
         }
-// zbr:selfhost/AstWalk.zbr:755
+// zbr:selfhost/AstWalk.zbr:763
         if ((b.op == _zbr_ty_BinaryOp.eq)) {
-// zbr:selfhost/AstWalk.zbr:756
+// zbr:selfhost/AstWalk.zbr:764
             if ((_zbr_val(b.right.*) == .nil_)) {
-// zbr:selfhost/AstWalk.zbr:757
+// zbr:selfhost/AstWalk.zbr:765
                 if (_zbr_val(b.left.*) == .ident) {
                     const lid = b.left.*.ident;
-// zbr:selfhost/AstWalk.zbr:758
+// zbr:selfhost/AstWalk.zbr:766
                     out.append(_zbr_rt._allocator, _intern(lid.name)) catch @panic("OOM");
                 }
             } else {
-// zbr:selfhost/AstWalk.zbr:759
+// zbr:selfhost/AstWalk.zbr:767
                 if ((_zbr_val(b.left.*) == .nil_)) {
-// zbr:selfhost/AstWalk.zbr:760
+// zbr:selfhost/AstWalk.zbr:768
                     if (_zbr_val(b.right.*) == .ident) {
                         const rid = b.right.*.ident;
-// zbr:selfhost/AstWalk.zbr:761
+// zbr:selfhost/AstWalk.zbr:769
                         out.append(_zbr_rt._allocator, _intern(rid.name)) catch @panic("OOM");
                     }
                 }
@@ -1534,673 +1553,673 @@ pub fn _zbr_fn_collectNilGuarded(e: _zbr_ty_Expr, out: _ZbrList([]const u8)) voi
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:767
+// zbr:selfhost/AstWalk.zbr:775
 pub fn _zbr_fn_nilElseNames(s: _zbr_ty_StmtIf) _ZbrList([]const u8) {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:768
+// zbr:selfhost/AstWalk.zbr:776
     const out = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/AstWalk.zbr:769
+// zbr:selfhost/AstWalk.zbr:777
     if ((((s.is_capture == null) and (@as(i64, @intCast(s.else_ifs.items.len)) == 0)) and (s.else_stmts != null))) {
-// zbr:selfhost/AstWalk.zbr:770
+// zbr:selfhost/AstWalk.zbr:778
         _zbr_fn_collectNilGuarded(s.cond.*, out);
     }
-// zbr:selfhost/AstWalk.zbr:771
+// zbr:selfhost/AstWalk.zbr:779
     return out;
-}
-
-// zbr:selfhost/AstWalk.zbr:774
-pub fn _zbr_fn_stmtsAlwaysExit(ss: _ZbrList(_zbr_ty_Stmt)) bool {
-    @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:775
-    if ((@as(i64, @intCast(ss.items.len)) == 0)) {
-// zbr:selfhost/AstWalk.zbr:776
-        return false;
-    }
-// zbr:selfhost/AstWalk.zbr:777
-    const last: _zbr_ty_Stmt = _zbr_at(ss.items, (@as(i64, @intCast(ss.items.len)) - 1));
-// zbr:selfhost/AstWalk.zbr:778
-    return ((((_zbr_val(last) == .return_) or (_zbr_val(last) == .raise_)) or (_zbr_val(last) == .break_)) or (_zbr_val(last) == .continue_));
 }
 
 // zbr:selfhost/AstWalk.zbr:782
-pub fn _zbr_fn_earlyExitNilNames(s: _zbr_ty_Stmt) _ZbrList([]const u8) {
+pub fn _zbr_fn_stmtsAlwaysExit(ss: _ZbrList(_zbr_ty_Stmt)) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/AstWalk.zbr:783
-    const out = _zbr_new(_ZbrList([]const u8));
+    if ((@as(i64, @intCast(ss.items.len)) == 0)) {
 // zbr:selfhost/AstWalk.zbr:784
+        return false;
+    }
+// zbr:selfhost/AstWalk.zbr:785
+    const last: _zbr_ty_Stmt = _zbr_at(ss.items, (@as(i64, @intCast(ss.items.len)) - 1));
+// zbr:selfhost/AstWalk.zbr:786
+    return ((((_zbr_val(last) == .return_) or (_zbr_val(last) == .raise_)) or (_zbr_val(last) == .break_)) or (_zbr_val(last) == .continue_));
+}
+
+// zbr:selfhost/AstWalk.zbr:790
+pub fn _zbr_fn_earlyExitNilNames(s: _zbr_ty_Stmt) _ZbrList([]const u8) {
+    @setRuntimeSafety(true);
+// zbr:selfhost/AstWalk.zbr:791
+    const out = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/AstWalk.zbr:792
     if (_zbr_val(s) == .if_) {
         const si_ptr = s.if_;
         const si = si_ptr.*;
-// zbr:selfhost/AstWalk.zbr:785
+// zbr:selfhost/AstWalk.zbr:793
         if ((((@as(i64, @intCast(si.else_ifs.items.len)) == 0) and (si.else_stmts == null)) and (si.is_capture == null))) {
-// zbr:selfhost/AstWalk.zbr:786
+// zbr:selfhost/AstWalk.zbr:794
             if (_zbr_fn_stmtsAlwaysExit(si.then_stmts)) {
-// zbr:selfhost/AstWalk.zbr:787
+// zbr:selfhost/AstWalk.zbr:795
                 _zbr_fn_collectNilGuarded(si.cond.*, out);
             }
         }
     }
-// zbr:selfhost/AstWalk.zbr:788
+// zbr:selfhost/AstWalk.zbr:796
     return out;
 }
 
-// zbr:selfhost/AstWalk.zbr:797
+// zbr:selfhost/AstWalk.zbr:805
 pub fn _zbr_fn_nameReassignedIn(name: []const u8, stmts: _ZbrList(_zbr_ty_Stmt)) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:798
+// zbr:selfhost/AstWalk.zbr:806
     for (stmts.items) |st| {
-// zbr:selfhost/AstWalk.zbr:799
-        if (_zbr_fn_stmtRebinds(name, st)) {
-// zbr:selfhost/AstWalk.zbr:800
-            return true;
-        }
-    }
-// zbr:selfhost/AstWalk.zbr:801
-    return false;
-}
-
 // zbr:selfhost/AstWalk.zbr:807
-pub fn _zbr_fn_nameReassignedAfter(name: []const u8, stmts: _ZbrList(_zbr_ty_Stmt), guard_idx: i64) bool {
-    @setRuntimeSafety(true);
+        if (_zbr_fn_stmtRebinds(name, st)) {
 // zbr:selfhost/AstWalk.zbr:808
-    var k: i64 = (guard_idx + 1);
-// zbr:selfhost/AstWalk.zbr:809
-    while (_zebra_lt(k, @as(i64, @intCast(stmts.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:810
-        if (_zbr_fn_stmtRebinds(name, _zbr_at(stmts.items, k))) {
-// zbr:selfhost/AstWalk.zbr:811
             return true;
         }
-// zbr:selfhost/AstWalk.zbr:812
-        k += 1;
     }
-// zbr:selfhost/AstWalk.zbr:813
+// zbr:selfhost/AstWalk.zbr:809
     return false;
 }
 
 // zbr:selfhost/AstWalk.zbr:815
-pub fn _zbr_fn_stmtRebinds(name: []const u8, st: _zbr_ty_Stmt) bool {
+pub fn _zbr_fn_nameReassignedAfter(name: []const u8, stmts: _ZbrList(_zbr_ty_Stmt), guard_idx: i64) bool {
     @setRuntimeSafety(true);
 // zbr:selfhost/AstWalk.zbr:816
+    var k: i64 = (guard_idx + 1);
+// zbr:selfhost/AstWalk.zbr:817
+    while (_zebra_lt(k, @as(i64, @intCast(stmts.items.len)))) {
+// zbr:selfhost/AstWalk.zbr:818
+        if (_zbr_fn_stmtRebinds(name, _zbr_at(stmts.items, k))) {
+// zbr:selfhost/AstWalk.zbr:819
+            return true;
+        }
+// zbr:selfhost/AstWalk.zbr:820
+        k += 1;
+    }
+// zbr:selfhost/AstWalk.zbr:821
+    return false;
+}
+
+// zbr:selfhost/AstWalk.zbr:823
+pub fn _zbr_fn_stmtRebinds(name: []const u8, st: _zbr_ty_Stmt) bool {
+    @setRuntimeSafety(true);
+// zbr:selfhost/AstWalk.zbr:824
     switch (_zbr_val(st)) {
         .assign => |_ptr_a| {
             const a = _ptr_a.*;
-// zbr:selfhost/AstWalk.zbr:818
+// zbr:selfhost/AstWalk.zbr:826
             if (_zbr_val(a.target.*) == .ident) {
                 const aid = a.target.*.ident;
-// zbr:selfhost/AstWalk.zbr:819
+// zbr:selfhost/AstWalk.zbr:827
                 return std.mem.eql(u8, aid.name, name);
             }
         },
         .copy_out => |_ptr_co| {
             const co = _ptr_co.*;
-// zbr:selfhost/AstWalk.zbr:821
+// zbr:selfhost/AstWalk.zbr:829
             if (co.deep) {
-// zbr:selfhost/AstWalk.zbr:822
+// zbr:selfhost/AstWalk.zbr:830
                 if (_zbr_val(co.target) == .ident) {
                     const cid = co.target.ident;
-// zbr:selfhost/AstWalk.zbr:823
+// zbr:selfhost/AstWalk.zbr:831
                     return std.mem.eql(u8, cid.name, name);
                 }
             }
         },
         .var_ => |_ptr_dv| {
             const dv = _ptr_dv.*;
-// zbr:selfhost/AstWalk.zbr:825
+// zbr:selfhost/AstWalk.zbr:833
             return std.mem.eql(u8, dv.name, name);
         },
         .destruct => |_ptr_dd| {
             const dd = _ptr_dd.*;
-// zbr:selfhost/AstWalk.zbr:827
+// zbr:selfhost/AstWalk.zbr:835
             for (dd.names.items) |dn| {
-// zbr:selfhost/AstWalk.zbr:828
+// zbr:selfhost/AstWalk.zbr:836
                 if (std.mem.eql(u8, dn, name)) {
-// zbr:selfhost/AstWalk.zbr:829
+// zbr:selfhost/AstWalk.zbr:837
                     return true;
                 }
             }
         },
         .if_ => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:831
+// zbr:selfhost/AstWalk.zbr:839
             if (_zbr_fn_nameReassignedIn(name, si.then_stmts)) {
-// zbr:selfhost/AstWalk.zbr:832
+// zbr:selfhost/AstWalk.zbr:840
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:833
+// zbr:selfhost/AstWalk.zbr:841
             for (si.else_ifs.items) |ei| {
-// zbr:selfhost/AstWalk.zbr:834
+// zbr:selfhost/AstWalk.zbr:842
                 if (_zbr_fn_nameReassignedIn(name, ei.stmts)) {
-// zbr:selfhost/AstWalk.zbr:835
+// zbr:selfhost/AstWalk.zbr:843
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:836
+// zbr:selfhost/AstWalk.zbr:844
             if (si.else_stmts) |se| {
-// zbr:selfhost/AstWalk.zbr:837
+// zbr:selfhost/AstWalk.zbr:845
                 return _zbr_fn_nameReassignedIn(name, se);
             }
         },
         .while_ => |_ptr_w| {
             const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:839
+// zbr:selfhost/AstWalk.zbr:847
             return _zbr_fn_nameReassignedIn(name, w.stmts);
         },
         .for_in => |_ptr_f| {
             const f = _ptr_f.*;
-// zbr:selfhost/AstWalk.zbr:841
+// zbr:selfhost/AstWalk.zbr:849
             if (_zbr_fn_nameReassignedIn(name, f.stmts)) {
-// zbr:selfhost/AstWalk.zbr:842
+// zbr:selfhost/AstWalk.zbr:850
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:843
+// zbr:selfhost/AstWalk.zbr:851
             if (f.else_) |fe| {
-// zbr:selfhost/AstWalk.zbr:844
+// zbr:selfhost/AstWalk.zbr:852
                 return _zbr_fn_nameReassignedIn(name, fe);
             }
         },
         .for_num => |_ptr_fnum| {
             const fnum = _ptr_fnum.*;
-// zbr:selfhost/AstWalk.zbr:846
+// zbr:selfhost/AstWalk.zbr:854
             if (_zbr_fn_nameReassignedIn(name, fnum.stmts)) {
-// zbr:selfhost/AstWalk.zbr:847
+// zbr:selfhost/AstWalk.zbr:855
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:848
+// zbr:selfhost/AstWalk.zbr:856
             if (fnum.else_) |fne| {
-// zbr:selfhost/AstWalk.zbr:849
+// zbr:selfhost/AstWalk.zbr:857
                 return _zbr_fn_nameReassignedIn(name, fne);
             }
         },
         .branch_ => |_ptr_b| {
             const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:851
+// zbr:selfhost/AstWalk.zbr:859
             for (b.cases.items) |c| {
-// zbr:selfhost/AstWalk.zbr:852
+// zbr:selfhost/AstWalk.zbr:860
                 if (_zbr_fn_nameReassignedIn(name, c.stmts)) {
-// zbr:selfhost/AstWalk.zbr:853
+// zbr:selfhost/AstWalk.zbr:861
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:854
+// zbr:selfhost/AstWalk.zbr:862
             if (b.else_) |be| {
-// zbr:selfhost/AstWalk.zbr:855
+// zbr:selfhost/AstWalk.zbr:863
                 return _zbr_fn_nameReassignedIn(name, be);
             }
         },
         .try_catch => |_ptr_tc| {
             const tc = _ptr_tc.*;
-// zbr:selfhost/AstWalk.zbr:857
+// zbr:selfhost/AstWalk.zbr:865
             if (_zbr_fn_nameReassignedIn(name, tc.stmts)) {
-// zbr:selfhost/AstWalk.zbr:858
+// zbr:selfhost/AstWalk.zbr:866
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:859
+// zbr:selfhost/AstWalk.zbr:867
             for (tc.clauses.items) |cc| {
-// zbr:selfhost/AstWalk.zbr:860
+// zbr:selfhost/AstWalk.zbr:868
                 if (_zbr_fn_nameReassignedIn(name, cc.stmts)) {
-// zbr:selfhost/AstWalk.zbr:861
+// zbr:selfhost/AstWalk.zbr:869
                     return true;
                 }
             }
         },
         .with_ => |_ptr_sw| {
             const sw = _ptr_sw.*;
-// zbr:selfhost/AstWalk.zbr:863
+// zbr:selfhost/AstWalk.zbr:871
             return _zbr_fn_nameReassignedIn(name, sw.stmts);
         },
         .in_scope => |_ptr_sn| {
             const sn = _ptr_sn.*;
-// zbr:selfhost/AstWalk.zbr:865
+// zbr:selfhost/AstWalk.zbr:873
             return _zbr_fn_nameReassignedIn(name, sn.stmts);
         },
         .allocate_ => |_ptr_sa| {
             const sa = _ptr_sa.*;
-// zbr:selfhost/AstWalk.zbr:867
+// zbr:selfhost/AstWalk.zbr:875
             return _zbr_fn_nameReassignedIn(name, sa.stmts);
         },
         else => {
             // pass
         },
     }
-// zbr:selfhost/AstWalk.zbr:870
+// zbr:selfhost/AstWalk.zbr:878
     return false;
 }
 
-// zbr:selfhost/AstWalk.zbr:893
+// zbr:selfhost/AstWalk.zbr:901
 pub fn _zbr_fn_exprHasTry(expr: _zbr_ty_Expr) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:894
+// zbr:selfhost/AstWalk.zbr:902
     switch (_zbr_val(expr)) {
         .try_ => {
-// zbr:selfhost/AstWalk.zbr:896
+// zbr:selfhost/AstWalk.zbr:904
             return true;
         },
         .binary => |_ptr_b| {
             const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:898
+// zbr:selfhost/AstWalk.zbr:906
             if (_zbr_fn_exprHasTry(b.left.*)) {
-// zbr:selfhost/AstWalk.zbr:899
+// zbr:selfhost/AstWalk.zbr:907
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:900
+// zbr:selfhost/AstWalk.zbr:908
             return _zbr_fn_exprHasTry(b.right.*);
         },
         .unary => |_ptr_u| {
             const u = _ptr_u.*;
-// zbr:selfhost/AstWalk.zbr:902
+// zbr:selfhost/AstWalk.zbr:910
             return _zbr_fn_exprHasTry(u.operand.*);
         },
         .call => |_ptr_c| {
             const c = _ptr_c.*;
-// zbr:selfhost/AstWalk.zbr:904
+// zbr:selfhost/AstWalk.zbr:912
             if (_zbr_fn_exprHasTry(c.callee)) {
-// zbr:selfhost/AstWalk.zbr:905
+// zbr:selfhost/AstWalk.zbr:913
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:909
+// zbr:selfhost/AstWalk.zbr:917
             if (_zbr_val(c.callee) == .ident) {
                 const gid = c.callee.ident;
-// zbr:selfhost/AstWalk.zbr:910
+// zbr:selfhost/AstWalk.zbr:918
                 if ((((std.mem.eql(u8, gid.name, "List") or std.mem.eql(u8, gid.name, "HashMap")) or std.mem.eql(u8, gid.name, "Set")) or std.mem.eql(u8, gid.name, "Chan"))) {
-// zbr:selfhost/AstWalk.zbr:911
+// zbr:selfhost/AstWalk.zbr:919
                     return false;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:912
+// zbr:selfhost/AstWalk.zbr:920
             for (c.args.items) |arg| {
-// zbr:selfhost/AstWalk.zbr:913
+// zbr:selfhost/AstWalk.zbr:921
                 if (_zbr_fn_exprHasTry(arg.value)) {
-// zbr:selfhost/AstWalk.zbr:914
+// zbr:selfhost/AstWalk.zbr:922
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:915
+// zbr:selfhost/AstWalk.zbr:923
             return false;
         },
         .member => |_ptr_m| {
             const m = _ptr_m.*;
-// zbr:selfhost/AstWalk.zbr:917
+// zbr:selfhost/AstWalk.zbr:925
             return _zbr_fn_exprHasTry(m.object.*);
         },
         .orelse_ => |_ptr_o| {
             const o = _ptr_o.*;
-// zbr:selfhost/AstWalk.zbr:919
+// zbr:selfhost/AstWalk.zbr:927
             if (_zbr_fn_exprHasTry(o.expr.*)) {
-// zbr:selfhost/AstWalk.zbr:920
+// zbr:selfhost/AstWalk.zbr:928
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:921
+// zbr:selfhost/AstWalk.zbr:929
             return _zbr_fn_exprHasTry(o.fallback.*);
         },
         .catch_ => |_ptr_ca| {
             const ca = _ptr_ca.*;
-// zbr:selfhost/AstWalk.zbr:923
+// zbr:selfhost/AstWalk.zbr:931
             if (_zbr_fn_exprHasTry(ca.expr.*)) {
-// zbr:selfhost/AstWalk.zbr:924
+// zbr:selfhost/AstWalk.zbr:932
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:925
+// zbr:selfhost/AstWalk.zbr:933
             return _zbr_fn_exprHasTry(ca.fallback.*);
         },
         .to_non_nil => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:927
+// zbr:selfhost/AstWalk.zbr:935
             return _zbr_fn_exprHasTry(t.expr.*);
         },
         .is_nil => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:929
+// zbr:selfhost/AstWalk.zbr:937
             return _zbr_fn_exprHasTry(t.expr.*);
         },
         .cast => |_ptr_c| {
             const c = _ptr_c.*;
-// zbr:selfhost/AstWalk.zbr:931
+// zbr:selfhost/AstWalk.zbr:939
             return _zbr_fn_exprHasTry(c.expr.*);
         },
         .type_check => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:933
+// zbr:selfhost/AstWalk.zbr:941
             return _zbr_fn_exprHasTry(t.expr.*);
         },
         .if_expr => |_ptr_i| {
             const i = _ptr_i.*;
-// zbr:selfhost/AstWalk.zbr:935
+// zbr:selfhost/AstWalk.zbr:943
             if (_zbr_fn_exprHasTry(i.cond.*)) {
-// zbr:selfhost/AstWalk.zbr:936
+// zbr:selfhost/AstWalk.zbr:944
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:937
+// zbr:selfhost/AstWalk.zbr:945
             if (_zbr_fn_exprHasTry(i.then_expr.*)) {
-// zbr:selfhost/AstWalk.zbr:938
+// zbr:selfhost/AstWalk.zbr:946
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:939
+// zbr:selfhost/AstWalk.zbr:947
             return _zbr_fn_exprHasTry(i.else_expr.*);
         },
         .string_interp => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:941
+// zbr:selfhost/AstWalk.zbr:949
             for (si.parts.items) |part| {
-// zbr:selfhost/AstWalk.zbr:942
+// zbr:selfhost/AstWalk.zbr:950
                 if (_zbr_val(part) == .expr_) {
                     const e_ptr = part.expr_;
                     const e = e_ptr.*;
-// zbr:selfhost/AstWalk.zbr:943
+// zbr:selfhost/AstWalk.zbr:951
                     if (_zbr_fn_exprHasTry(e)) {
-// zbr:selfhost/AstWalk.zbr:944
+// zbr:selfhost/AstWalk.zbr:952
                         return true;
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:945
+// zbr:selfhost/AstWalk.zbr:953
             return false;
         },
         .chained_cmp => |_ptr_cc| {
             const cc = _ptr_cc.*;
-// zbr:selfhost/AstWalk.zbr:947
+// zbr:selfhost/AstWalk.zbr:955
             for (cc.operands.items) |op| {
-// zbr:selfhost/AstWalk.zbr:948
+// zbr:selfhost/AstWalk.zbr:956
                 if (_zbr_fn_exprHasTry(op)) {
-// zbr:selfhost/AstWalk.zbr:949
+// zbr:selfhost/AstWalk.zbr:957
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:950
+// zbr:selfhost/AstWalk.zbr:958
             return false;
         },
         .set_lit => |_ptr_sl| {
             const sl = _ptr_sl.*;
-// zbr:selfhost/AstWalk.zbr:952
+// zbr:selfhost/AstWalk.zbr:960
             for (sl.elems.items) |se| {
-// zbr:selfhost/AstWalk.zbr:953
+// zbr:selfhost/AstWalk.zbr:961
                 if (_zbr_fn_exprHasTry(se)) {
-// zbr:selfhost/AstWalk.zbr:954
+// zbr:selfhost/AstWalk.zbr:962
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:955
+// zbr:selfhost/AstWalk.zbr:963
             return false;
         },
         .dict_lit => |_ptr_d| {
             const d = _ptr_d.*;
-// zbr:selfhost/AstWalk.zbr:957
+// zbr:selfhost/AstWalk.zbr:965
             for (d.entries.items) |entry| {
-// zbr:selfhost/AstWalk.zbr:958
+// zbr:selfhost/AstWalk.zbr:966
                 if (_zbr_fn_exprHasTry(entry.key.*)) {
-// zbr:selfhost/AstWalk.zbr:959
+// zbr:selfhost/AstWalk.zbr:967
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:960
+// zbr:selfhost/AstWalk.zbr:968
                 if (_zbr_fn_exprHasTry(entry.value.*)) {
-// zbr:selfhost/AstWalk.zbr:961
+// zbr:selfhost/AstWalk.zbr:969
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:962
+// zbr:selfhost/AstWalk.zbr:970
             return false;
         },
         .tuple_lit => |_ptr_tl| {
             const tl = _ptr_tl.*;
-// zbr:selfhost/AstWalk.zbr:964
+// zbr:selfhost/AstWalk.zbr:972
             for (tl.elems.items) |telem| {
-// zbr:selfhost/AstWalk.zbr:965
+// zbr:selfhost/AstWalk.zbr:973
                 if (_zbr_fn_exprHasTry(telem)) {
-// zbr:selfhost/AstWalk.zbr:966
+// zbr:selfhost/AstWalk.zbr:974
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:967
+// zbr:selfhost/AstWalk.zbr:975
             return false;
         },
         .index => |_ptr_ix| {
             const ix = _ptr_ix.*;
-// zbr:selfhost/AstWalk.zbr:990
+// zbr:selfhost/AstWalk.zbr:998
             if (_zbr_fn_exprHasTry(ix.object.*)) {
-// zbr:selfhost/AstWalk.zbr:991
+// zbr:selfhost/AstWalk.zbr:999
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:992
+// zbr:selfhost/AstWalk.zbr:1000
             return _zbr_fn_exprHasTry(ix.index.*);
         },
         .list_lit => |_ptr_ll| {
             const ll = _ptr_ll.*;
-// zbr:selfhost/AstWalk.zbr:994
+// zbr:selfhost/AstWalk.zbr:1002
             for (ll.elems.items) |lel| {
-// zbr:selfhost/AstWalk.zbr:995
+// zbr:selfhost/AstWalk.zbr:1003
                 if (_zbr_fn_exprHasTry(lel)) {
-// zbr:selfhost/AstWalk.zbr:996
+// zbr:selfhost/AstWalk.zbr:1004
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:997
+// zbr:selfhost/AstWalk.zbr:1005
             return false;
         },
         .array_lit => |_ptr_al| {
             const al = _ptr_al.*;
-// zbr:selfhost/AstWalk.zbr:999
+// zbr:selfhost/AstWalk.zbr:1007
             for (al.elems.items) |ael| {
-// zbr:selfhost/AstWalk.zbr:1000
+// zbr:selfhost/AstWalk.zbr:1008
                 if (_zbr_fn_exprHasTry(ael)) {
-// zbr:selfhost/AstWalk.zbr:1001
+// zbr:selfhost/AstWalk.zbr:1009
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1002
+// zbr:selfhost/AstWalk.zbr:1010
             return false;
         },
         .slice => |_ptr_sl| {
             const sl = _ptr_sl.*;
-// zbr:selfhost/AstWalk.zbr:1004
+// zbr:selfhost/AstWalk.zbr:1012
             if (_zbr_fn_exprHasTry(sl.object.*)) {
-// zbr:selfhost/AstWalk.zbr:1005
+// zbr:selfhost/AstWalk.zbr:1013
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1015
+// zbr:selfhost/AstWalk.zbr:1023
             if ((sl.start != null)) {
-// zbr:selfhost/AstWalk.zbr:1016
+// zbr:selfhost/AstWalk.zbr:1024
                 if (_zbr_fn_exprHasTry(sl.start.?.*)) {
-// zbr:selfhost/AstWalk.zbr:1017
+// zbr:selfhost/AstWalk.zbr:1025
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1018
+// zbr:selfhost/AstWalk.zbr:1026
             if ((sl.stop_ != null)) {
-// zbr:selfhost/AstWalk.zbr:1019
+// zbr:selfhost/AstWalk.zbr:1027
                 if (_zbr_fn_exprHasTry(sl.stop_.?.*)) {
-// zbr:selfhost/AstWalk.zbr:1020
+// zbr:selfhost/AstWalk.zbr:1028
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1021
+// zbr:selfhost/AstWalk.zbr:1029
             return false;
         },
         .opt_chain => |_ptr_oc| {
             const oc = _ptr_oc.*;
-// zbr:selfhost/AstWalk.zbr:1023
+// zbr:selfhost/AstWalk.zbr:1031
             return _zbr_fn_exprHasTry(oc.base.*);
         },
         .except_ => |_ptr_ex| {
             const ex = _ptr_ex.*;
-// zbr:selfhost/AstWalk.zbr:1025
+// zbr:selfhost/AstWalk.zbr:1033
             return _zbr_fn_exprHasTry(ex.base);
         },
         .old_ => |_ptr_ol| {
             const ol = _ptr_ol.*;
-// zbr:selfhost/AstWalk.zbr:1027
+// zbr:selfhost/AstWalk.zbr:1035
             return _zbr_fn_exprHasTry(ol.operand.*);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1036
+// zbr:selfhost/AstWalk.zbr:1044
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1042
+// zbr:selfhost/AstWalk.zbr:1050
 pub fn _zbr_fn_bodyHasRaise(stmts: _ZbrList(_zbr_ty_Stmt)) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1043
+// zbr:selfhost/AstWalk.zbr:1051
     for (stmts.items) |s| {
-// zbr:selfhost/AstWalk.zbr:1044
+// zbr:selfhost/AstWalk.zbr:1052
         switch (_zbr_val(s)) {
             .raise_ => {
-// zbr:selfhost/AstWalk.zbr:1046
+// zbr:selfhost/AstWalk.zbr:1054
                 return true;
             },
             .var_ => |_ptr_n| {
                 const n = _ptr_n.*;
-// zbr:selfhost/AstWalk.zbr:1048
+// zbr:selfhost/AstWalk.zbr:1056
                 if ((n.init_expr != null)) {
-// zbr:selfhost/AstWalk.zbr:1049
+// zbr:selfhost/AstWalk.zbr:1057
                     if (_zbr_fn_exprHasTry(n.init_expr.?.*)) {
-// zbr:selfhost/AstWalk.zbr:1050
+// zbr:selfhost/AstWalk.zbr:1058
                         return true;
                     }
                 }
             },
             .assign => |_ptr_a| {
                 const a = _ptr_a.*;
-// zbr:selfhost/AstWalk.zbr:1052
+// zbr:selfhost/AstWalk.zbr:1060
                 if (_zbr_fn_exprHasTry(a.value.*)) {
-// zbr:selfhost/AstWalk.zbr:1053
+// zbr:selfhost/AstWalk.zbr:1061
                     return true;
                 }
             },
             .return_ => |_ptr_r| {
                 const r = _ptr_r.*;
-// zbr:selfhost/AstWalk.zbr:1055
+// zbr:selfhost/AstWalk.zbr:1063
                 if ((r.value != null)) {
-// zbr:selfhost/AstWalk.zbr:1056
+// zbr:selfhost/AstWalk.zbr:1064
                     if (_zbr_fn_exprHasTry(r.value.?.*)) {
-// zbr:selfhost/AstWalk.zbr:1057
+// zbr:selfhost/AstWalk.zbr:1065
                         return true;
                     }
                 }
             },
             .expr => |_ptr_e| {
                 const e = _ptr_e.*;
-// zbr:selfhost/AstWalk.zbr:1059
+// zbr:selfhost/AstWalk.zbr:1067
                 if (_zbr_fn_exprHasTry(e)) {
-// zbr:selfhost/AstWalk.zbr:1060
+// zbr:selfhost/AstWalk.zbr:1068
                     return true;
                 }
             },
             .if_ => |_ptr_si| {
                 const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:1062
-                if (_zbr_fn_exprHasTry(si.cond.*)) {
-// zbr:selfhost/AstWalk.zbr:1063
-                    return true;
-                }
-// zbr:selfhost/AstWalk.zbr:1064
-                if (_zbr_fn_bodyHasRaise(si.then_stmts)) {
-// zbr:selfhost/AstWalk.zbr:1065
-                    return true;
-                }
-// zbr:selfhost/AstWalk.zbr:1066
-                for (si.else_ifs.items) |ei| {
-// zbr:selfhost/AstWalk.zbr:1067
-                    if (_zbr_fn_exprHasTry(ei.cond)) {
-// zbr:selfhost/AstWalk.zbr:1068
-                        return true;
-                    }
-// zbr:selfhost/AstWalk.zbr:1069
-                    if (_zbr_fn_bodyHasRaise(ei.stmts)) {
 // zbr:selfhost/AstWalk.zbr:1070
+                if (_zbr_fn_exprHasTry(si.cond.*)) {
+// zbr:selfhost/AstWalk.zbr:1071
+                    return true;
+                }
+// zbr:selfhost/AstWalk.zbr:1072
+                if (_zbr_fn_bodyHasRaise(si.then_stmts)) {
+// zbr:selfhost/AstWalk.zbr:1073
+                    return true;
+                }
+// zbr:selfhost/AstWalk.zbr:1074
+                for (si.else_ifs.items) |ei| {
+// zbr:selfhost/AstWalk.zbr:1075
+                    if (_zbr_fn_exprHasTry(ei.cond)) {
+// zbr:selfhost/AstWalk.zbr:1076
+                        return true;
+                    }
+// zbr:selfhost/AstWalk.zbr:1077
+                    if (_zbr_fn_bodyHasRaise(ei.stmts)) {
+// zbr:selfhost/AstWalk.zbr:1078
                         return true;
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1071
+// zbr:selfhost/AstWalk.zbr:1079
                 if (si.else_stmts) |se| {
-// zbr:selfhost/AstWalk.zbr:1072
+// zbr:selfhost/AstWalk.zbr:1080
                     if (_zbr_fn_bodyHasRaise(se)) {
-// zbr:selfhost/AstWalk.zbr:1073
+// zbr:selfhost/AstWalk.zbr:1081
                         return true;
                     }
                 }
             },
             .while_ => |_ptr_w| {
                 const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:1075
+// zbr:selfhost/AstWalk.zbr:1083
                 if (_zbr_fn_exprHasTry(w.cond.*)) {
-// zbr:selfhost/AstWalk.zbr:1076
+// zbr:selfhost/AstWalk.zbr:1084
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1077
+// zbr:selfhost/AstWalk.zbr:1085
                 if (_zbr_fn_bodyHasRaise(w.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1078
+// zbr:selfhost/AstWalk.zbr:1086
                     return true;
                 }
             },
             .for_in => |_ptr_f| {
                 const f = _ptr_f.*;
-// zbr:selfhost/AstWalk.zbr:1080
+// zbr:selfhost/AstWalk.zbr:1088
                 if (_zbr_fn_exprHasTry(f.iter.*)) {
-// zbr:selfhost/AstWalk.zbr:1081
+// zbr:selfhost/AstWalk.zbr:1089
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1082
+// zbr:selfhost/AstWalk.zbr:1090
                 if (_zbr_fn_bodyHasRaise(f.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1083
+// zbr:selfhost/AstWalk.zbr:1091
                     return true;
                 }
             },
             .for_num => |_ptr_fnum| {
                 const fnum = _ptr_fnum.*;
-// zbr:selfhost/AstWalk.zbr:1085
+// zbr:selfhost/AstWalk.zbr:1093
                 if (_zbr_fn_exprHasTry(fnum.start.*)) {
-// zbr:selfhost/AstWalk.zbr:1086
+// zbr:selfhost/AstWalk.zbr:1094
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1087
+// zbr:selfhost/AstWalk.zbr:1095
                 if (_zbr_fn_exprHasTry(fnum.stop_.*)) {
-// zbr:selfhost/AstWalk.zbr:1088
+// zbr:selfhost/AstWalk.zbr:1096
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1089
+// zbr:selfhost/AstWalk.zbr:1097
                 if (_zbr_fn_bodyHasRaise(fnum.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1090
+// zbr:selfhost/AstWalk.zbr:1098
                     return true;
                 }
             },
             .branch_ => |_ptr_b| {
                 const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:1092
+// zbr:selfhost/AstWalk.zbr:1100
                 if (_zbr_fn_exprHasTry(b.expr.*)) {
-// zbr:selfhost/AstWalk.zbr:1093
+// zbr:selfhost/AstWalk.zbr:1101
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1094
+// zbr:selfhost/AstWalk.zbr:1102
                 for (b.cases.items) |c| {
-// zbr:selfhost/AstWalk.zbr:1095
+// zbr:selfhost/AstWalk.zbr:1103
                     if (_zbr_fn_bodyHasRaise(c.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1096
+// zbr:selfhost/AstWalk.zbr:1104
                         return true;
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1097
+// zbr:selfhost/AstWalk.zbr:1105
                 if (b.else_) |be| {
-// zbr:selfhost/AstWalk.zbr:1098
+// zbr:selfhost/AstWalk.zbr:1106
                     if (_zbr_fn_bodyHasRaise(be)) {
-// zbr:selfhost/AstWalk.zbr:1099
+// zbr:selfhost/AstWalk.zbr:1107
                         return true;
                     }
                 }
             },
             .with_ => |_ptr_w| {
                 const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:1101
+// zbr:selfhost/AstWalk.zbr:1109
                 if (_zbr_fn_bodyHasRaise(w.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1102
+// zbr:selfhost/AstWalk.zbr:1110
                     return true;
                 }
             },
             .in_scope => |_ptr_si_r| {
                 const si_r = _ptr_si_r.*;
-// zbr:selfhost/AstWalk.zbr:1104
+// zbr:selfhost/AstWalk.zbr:1112
                 if (_zbr_fn_bodyHasRaise(si_r.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1105
+// zbr:selfhost/AstWalk.zbr:1113
                     return true;
                 }
             },
@@ -2209,44 +2228,44 @@ pub fn _zbr_fn_bodyHasRaise(stmts: _ZbrList(_zbr_ty_Stmt)) bool {
             },
             .print_ => |_ptr_sp| {
                 const sp = _ptr_sp.*;
-// zbr:selfhost/AstWalk.zbr:1113
+// zbr:selfhost/AstWalk.zbr:1121
                 for (sp.args.items) |pa| {
-// zbr:selfhost/AstWalk.zbr:1114
+// zbr:selfhost/AstWalk.zbr:1122
                     if (_zbr_fn_exprHasTry(pa)) {
-// zbr:selfhost/AstWalk.zbr:1115
+// zbr:selfhost/AstWalk.zbr:1123
                         return true;
                     }
                 }
             },
             .destruct => |_ptr_sd| {
                 const sd = _ptr_sd.*;
-// zbr:selfhost/AstWalk.zbr:1117
+// zbr:selfhost/AstWalk.zbr:1125
                 if (_zbr_fn_exprHasTry(sd.init_expr.*)) {
-// zbr:selfhost/AstWalk.zbr:1118
+// zbr:selfhost/AstWalk.zbr:1126
                     return true;
                 }
             },
             .assert_ => |_ptr_sa| {
                 const sa = _ptr_sa.*;
-// zbr:selfhost/AstWalk.zbr:1120
+// zbr:selfhost/AstWalk.zbr:1128
                 if (_zbr_fn_exprHasTry(sa.cond.*)) {
-// zbr:selfhost/AstWalk.zbr:1121
+// zbr:selfhost/AstWalk.zbr:1129
                     return true;
                 }
             },
             .allocate_ => |_ptr_sal| {
                 const sal = _ptr_sal.*;
-// zbr:selfhost/AstWalk.zbr:1123
+// zbr:selfhost/AstWalk.zbr:1131
                 if (_zbr_fn_bodyHasRaise(sal.stmts)) {
-// zbr:selfhost/AstWalk.zbr:1124
+// zbr:selfhost/AstWalk.zbr:1132
                     return true;
                 }
             },
             .yield_ => |_ptr_sy| {
                 const sy = _ptr_sy.*;
-// zbr:selfhost/AstWalk.zbr:1126
+// zbr:selfhost/AstWalk.zbr:1134
                 if (_zbr_fn_exprHasTry(sy.value.*)) {
-// zbr:selfhost/AstWalk.zbr:1127
+// zbr:selfhost/AstWalk.zbr:1135
                     return true;
                 }
             },
@@ -2255,53 +2274,53 @@ pub fn _zbr_fn_bodyHasRaise(stmts: _ZbrList(_zbr_ty_Stmt)) bool {
             },
         }
     }
-// zbr:selfhost/AstWalk.zbr:1130
+// zbr:selfhost/AstWalk.zbr:1138
     return false;
 }
 
-// zbr:selfhost/AstWalk.zbr:1137
+// zbr:selfhost/AstWalk.zbr:1145
 pub fn _zbr_fn_isThisReturn(e: _zbr_ty_Expr) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1138
+// zbr:selfhost/AstWalk.zbr:1146
     switch (_zbr_val(e)) {
         .this_ => {
-// zbr:selfhost/AstWalk.zbr:1140
+// zbr:selfhost/AstWalk.zbr:1148
             return true;
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1142
+// zbr:selfhost/AstWalk.zbr:1150
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1147
+// zbr:selfhost/AstWalk.zbr:1155
 pub fn _zbr_fn_isRvalueReceiver(e: _zbr_ty_Expr) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1148
+// zbr:selfhost/AstWalk.zbr:1156
     switch (_zbr_val(e)) {
         .binary => {
-// zbr:selfhost/AstWalk.zbr:1150
-            return true;
-        },
-        .unary => {
-// zbr:selfhost/AstWalk.zbr:1152
-            return true;
-        },
-        .int_lit => {
-// zbr:selfhost/AstWalk.zbr:1154
-            return true;
-        },
-        .float_lit => {
-// zbr:selfhost/AstWalk.zbr:1156
-            return true;
-        },
-        .string_lit => {
 // zbr:selfhost/AstWalk.zbr:1158
             return true;
         },
-        else => {
+        .unary => {
 // zbr:selfhost/AstWalk.zbr:1160
+            return true;
+        },
+        .int_lit => {
+// zbr:selfhost/AstWalk.zbr:1162
+            return true;
+        },
+        .float_lit => {
+// zbr:selfhost/AstWalk.zbr:1164
+            return true;
+        },
+        .string_lit => {
+// zbr:selfhost/AstWalk.zbr:1166
+            return true;
+        },
+        else => {
+// zbr:selfhost/AstWalk.zbr:1168
             return false;
         },
     }
@@ -2318,15 +2337,15 @@ pub const _zbr_ty_RecvRule = struct {
         @setRuntimeSafety(true);
         const _self = _zbr_rt._allocator.create(_zbr_ty_RecvRule) catch @panic("OOM");
         _self._type_tag = _zbr_hash("RecvRule");
-// zbr:selfhost/AstWalk.zbr:1191
+// zbr:selfhost/AstWalk.zbr:1199
             _self.methods = _zbr_new(_ZbrMap(bool));
-// zbr:selfhost/AstWalk.zbr:1192
+// zbr:selfhost/AstWalk.zbr:1200
             _self.free_fields = _intern(" ");
-// zbr:selfhost/AstWalk.zbr:1193
+// zbr:selfhost/AstWalk.zbr:1201
             _self.callables = _intern(callables);
-// zbr:selfhost/AstWalk.zbr:1194
+// zbr:selfhost/AstWalk.zbr:1202
             _self.fields = _intern(" ");
-// zbr:selfhost/AstWalk.zbr:1195
+// zbr:selfhost/AstWalk.zbr:1203
             _self.ts = null;
         return _self;
     }
@@ -2350,116 +2369,116 @@ pub const _zbr_ty_ToStrRule = struct {
         @setRuntimeSafety(true);
         const _self = _zbr_rt._allocator.create(_zbr_ty_ToStrRule) catch @panic("OOM");
         _self._type_tag = _zbr_hash("ToStrRule");
-// zbr:selfhost/AstWalk.zbr:1223
+// zbr:selfhost/AstWalk.zbr:1231
             _self.tname = _intern(tname);
-// zbr:selfhost/AstWalk.zbr:1224
+// zbr:selfhost/AstWalk.zbr:1232
             _self.deep = deep;
-// zbr:selfhost/AstWalk.zbr:1225
+// zbr:selfhost/AstWalk.zbr:1233
             _self.bits = bits;
-// zbr:selfhost/AstWalk.zbr:1226
+// zbr:selfhost/AstWalk.zbr:1234
             _self.reasons = reasons;
-// zbr:selfhost/AstWalk.zbr:1227
+// zbr:selfhost/AstWalk.zbr:1235
             _self.kinds = kinds;
-// zbr:selfhost/AstWalk.zbr:1228
+// zbr:selfhost/AstWalk.zbr:1236
             _self.dep_recv = _intern(dep_recv);
-// zbr:selfhost/AstWalk.zbr:1229
+// zbr:selfhost/AstWalk.zbr:1237
             _self.reason = _intern("");
         return _self;
     }
 
-    // zbr:selfhost/AstWalk.zbr:1231
+    // zbr:selfhost/AstWalk.zbr:1239
     pub fn note(self: *_zbr_ty_ToStrRule, line: i64, what: []const u8) void {
         @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1232
+// zbr:selfhost/AstWalk.zbr:1240
         if (std.mem.eql(u8, self.reason, "")) {
-// zbr:selfhost/AstWalk.zbr:1233
+// zbr:selfhost/AstWalk.zbr:1241
             self.reason = _intern(_str_concat(_str_concat(_str_concat(what, " (line ", _zbr_rt._allocator), _zbr_show(line), _zbr_rt._allocator), ")", _zbr_rt._allocator));
         }
     }
 
-    // zbr:selfhost/AstWalk.zbr:1235
+    // zbr:selfhost/AstWalk.zbr:1243
     pub fn kindOf(self: *_zbr_ty_ToStrRule, f: []const u8) []const u8 {
         @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1236
+// zbr:selfhost/AstWalk.zbr:1244
         if (self.kinds.contains(f)) {
-// zbr:selfhost/AstWalk.zbr:1237
+// zbr:selfhost/AstWalk.zbr:1245
             return (self.kinds.get(f).?);
         }
-// zbr:selfhost/AstWalk.zbr:1238
+// zbr:selfhost/AstWalk.zbr:1246
         return "n";
     }
 
-    // zbr:selfhost/AstWalk.zbr:1241
+    // zbr:selfhost/AstWalk.zbr:1249
     pub fn sibling(self: *_zbr_ty_ToStrRule, m: []const u8, line: i64) bool {
         @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1242
+// zbr:selfhost/AstWalk.zbr:1250
         var key: []const u8 = _str_concat(_str_concat(self.tname, ".", _zbr_rt._allocator), m, _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1243
+// zbr:selfhost/AstWalk.zbr:1251
         if (self.deep) {
-// zbr:selfhost/AstWalk.zbr:1244
+// zbr:selfhost/AstWalk.zbr:1252
             key = _str_concat(key, "!", _zbr_rt._allocator);
         }
-// zbr:selfhost/AstWalk.zbr:1245
+// zbr:selfhost/AstWalk.zbr:1253
         if (self.bits.contains(key)) {
-// zbr:selfhost/AstWalk.zbr:1246
+// zbr:selfhost/AstWalk.zbr:1254
             if ((self.bits.get(key).?)) {
-// zbr:selfhost/AstWalk.zbr:1247
+// zbr:selfhost/AstWalk.zbr:1255
                 self.note(line, _str_concat(_str_concat(_str_concat("calls `.", m, _zbr_rt._allocator), "()`, which ", _zbr_rt._allocator), (self.reasons.get(key).?), _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1248
+// zbr:selfhost/AstWalk.zbr:1256
                 return true;
             }
         }
-// zbr:selfhost/AstWalk.zbr:1249
+// zbr:selfhost/AstWalk.zbr:1257
         return false;
     }
 
-    // zbr:selfhost/AstWalk.zbr:1252
+    // zbr:selfhost/AstWalk.zbr:1260
     pub fn fieldCall(self: *_zbr_ty_ToStrRule, f: []const u8, m: []const u8, line: i64) bool {
         @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1253
+// zbr:selfhost/AstWalk.zbr:1261
         const k: []const u8 = self.kindOf(f);
-// zbr:selfhost/AstWalk.zbr:1254
+// zbr:selfhost/AstWalk.zbr:1262
         if (std.mem.eql(u8, k, "c")) {
-// zbr:selfhost/AstWalk.zbr:1255
+// zbr:selfhost/AstWalk.zbr:1263
             if (_zbr_fn_isContainerMutatorName(m)) {
-// zbr:selfhost/AstWalk.zbr:1256
+// zbr:selfhost/AstWalk.zbr:1264
                 self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which changes the container `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "`", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1257
+// zbr:selfhost/AstWalk.zbr:1265
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1258
+// zbr:selfhost/AstWalk.zbr:1266
             return false;
         }
-// zbr:selfhost/AstWalk.zbr:1259
+// zbr:selfhost/AstWalk.zbr:1267
         if (std.mem.startsWith(u8, k, "t:")) {
-// zbr:selfhost/AstWalk.zbr:1260
+// zbr:selfhost/AstWalk.zbr:1268
             const key: []const u8 = _str_concat(_str_concat(_zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), ".", _zbr_rt._allocator), m, _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1261
+// zbr:selfhost/AstWalk.zbr:1269
             if (self.bits.contains(key)) {
-// zbr:selfhost/AstWalk.zbr:1262
+// zbr:selfhost/AstWalk.zbr:1270
                 if ((self.bits.get(key).?)) {
-// zbr:selfhost/AstWalk.zbr:1263
+// zbr:selfhost/AstWalk.zbr:1271
                     self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which changes `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "` (", _zbr_rt._allocator), _zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), " ", _zbr_rt._allocator), (self.reasons.get(key).?), _zbr_rt._allocator), ")", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1264
+// zbr:selfhost/AstWalk.zbr:1272
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1265
+// zbr:selfhost/AstWalk.zbr:1273
             return false;
         }
-// zbr:selfhost/AstWalk.zbr:1266
+// zbr:selfhost/AstWalk.zbr:1274
         if (std.mem.startsWith(u8, k, "s:")) {
-// zbr:selfhost/AstWalk.zbr:1267
+// zbr:selfhost/AstWalk.zbr:1275
             if ((std.mem.indexOf(u8, self.dep_recv, _str_concat(_str_concat(_str_concat(_str_concat(" ", _zbr_str_slice(k, 2, @as(i64, @intCast(k.len))), _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "+ ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1268
+// zbr:selfhost/AstWalk.zbr:1276
                 self.note(line, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat("calls `.", f, _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`, which may change the struct `.", _zbr_rt._allocator), f, _zbr_rt._allocator), "`", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1269
+// zbr:selfhost/AstWalk.zbr:1277
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1270
+// zbr:selfhost/AstWalk.zbr:1278
             return false;
         }
-// zbr:selfhost/AstWalk.zbr:1271
+// zbr:selfhost/AstWalk.zbr:1279
         return false;
     }
 
@@ -2469,399 +2488,399 @@ const _reflect_ToStrRule_name: []const u8 = "ToStrRule";
 const _reflect_ToStrRule_fields: []const []const u8 = &.{"tname", "deep", "bits", "reasons", "kinds", "dep_recv", "reason"};
 const _reflect_ToStrRule_field_types: []const []const u8 = &.{"str", "bool", "HashMap(str, bool)", "HashMap(str, str)", "HashMap(str, str)", "str", "str"};
 
-// zbr:selfhost/AstWalk.zbr:1275
+// zbr:selfhost/AstWalk.zbr:1283
 pub fn _zbr_fn_isContainerMutatorName(m: []const u8) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1276
+// zbr:selfhost/AstWalk.zbr:1284
     if ((((((std.mem.eql(u8, m, "add") or std.mem.eql(u8, m, "append")) or std.mem.eql(u8, m, "clear")) or std.mem.eql(u8, m, "pop")) or std.mem.eql(u8, m, "remove")) or std.mem.eql(u8, m, "reserve"))) {
-// zbr:selfhost/AstWalk.zbr:1277
+// zbr:selfhost/AstWalk.zbr:1285
         return true;
     }
-// zbr:selfhost/AstWalk.zbr:1278
+// zbr:selfhost/AstWalk.zbr:1286
     if ((((((std.mem.eql(u8, m, "reverse") or std.mem.eql(u8, m, "set")) or std.mem.eql(u8, m, "sort")) or std.mem.eql(u8, m, "sortBy")) or std.mem.eql(u8, m, "put")) or std.mem.eql(u8, m, "appendChar"))) {
-// zbr:selfhost/AstWalk.zbr:1279
+// zbr:selfhost/AstWalk.zbr:1287
         return true;
     }
-// zbr:selfhost/AstWalk.zbr:1280
+// zbr:selfhost/AstWalk.zbr:1288
     if ((((std.mem.eql(u8, m, "appendLine") or std.mem.eql(u8, m, "appendInt")) or std.mem.eql(u8, m, "appendFloat")) or std.mem.eql(u8, m, "appendBool"))) {
-// zbr:selfhost/AstWalk.zbr:1281
+// zbr:selfhost/AstWalk.zbr:1289
         return true;
     }
-// zbr:selfhost/AstWalk.zbr:1282
+// zbr:selfhost/AstWalk.zbr:1290
     return (((std.mem.eql(u8, m, "putInt") or std.mem.eql(u8, m, "putFloat")) or std.mem.eql(u8, m, "putBool")) or std.mem.eql(u8, m, "writeRow"));
 }
 
-// zbr:selfhost/AstWalk.zbr:1285
+// zbr:selfhost/AstWalk.zbr:1293
 pub fn _zbr_fn_tsPlaceText(e: _zbr_ty_Expr) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1286
+// zbr:selfhost/AstWalk.zbr:1294
     switch (_zbr_val(e)) {
         .this_ => {
-// zbr:selfhost/AstWalk.zbr:1288
+// zbr:selfhost/AstWalk.zbr:1296
             return "this";
         },
         .ident => |id| {
-// zbr:selfhost/AstWalk.zbr:1290
+// zbr:selfhost/AstWalk.zbr:1298
             return id.name;
         },
         .member => |_ptr_m| {
             const m = _ptr_m.*;
-// zbr:selfhost/AstWalk.zbr:1292
+// zbr:selfhost/AstWalk.zbr:1300
             if ((_zbr_val(m.object.*) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1293
+// zbr:selfhost/AstWalk.zbr:1301
                 return _str_concat(".", m.member, _zbr_rt._allocator);
             }
-// zbr:selfhost/AstWalk.zbr:1294
+// zbr:selfhost/AstWalk.zbr:1302
             return _str_concat(_str_concat(_zbr_fn_tsPlaceText(m.object.*), ".", _zbr_rt._allocator), m.member, _zbr_rt._allocator);
         },
         .index => |_ptr_ix| {
             const ix = _ptr_ix.*;
-// zbr:selfhost/AstWalk.zbr:1296
+// zbr:selfhost/AstWalk.zbr:1304
             return _str_concat(_zbr_fn_tsPlaceText(ix.object.*), "[...]", _zbr_rt._allocator);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1298
+// zbr:selfhost/AstWalk.zbr:1306
             return "...";
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1301
+// zbr:selfhost/AstWalk.zbr:1309
 pub fn _zbr_fn_tsDirectField(e: _zbr_ty_Expr, fields: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1302
+// zbr:selfhost/AstWalk.zbr:1310
     if (_zbr_val(e) == .member) {
         const m_ptr = e.member;
         const m = m_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1303
+// zbr:selfhost/AstWalk.zbr:1311
         if ((_zbr_val(m.object.*) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1304
+// zbr:selfhost/AstWalk.zbr:1312
             return m.member;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1305
+// zbr:selfhost/AstWalk.zbr:1313
     if (_zbr_val(e) == .ident) {
         const id = e.ident;
-// zbr:selfhost/AstWalk.zbr:1306
+// zbr:selfhost/AstWalk.zbr:1314
         if ((std.mem.indexOf(u8, fields, _str_concat(_str_concat(" ", id.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1307
+// zbr:selfhost/AstWalk.zbr:1315
             return id.name;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1308
+// zbr:selfhost/AstWalk.zbr:1316
     return "";
 }
 
-// zbr:selfhost/AstWalk.zbr:1311
+// zbr:selfhost/AstWalk.zbr:1319
 pub fn _zbr_fn_tsMemberCall(obj: _zbr_ty_Expr, m: []const u8, line: i64, rr: *_zbr_ty_RecvRule, ts: *_zbr_ty_ToStrRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1312
+// zbr:selfhost/AstWalk.zbr:1320
     if ((_zbr_val(obj) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1313
+// zbr:selfhost/AstWalk.zbr:1321
         if (rr.methods.contains(m)) {
-// zbr:selfhost/AstWalk.zbr:1314
+// zbr:selfhost/AstWalk.zbr:1322
             return ts.sibling(m, line);
         }
-// zbr:selfhost/AstWalk.zbr:1315
+// zbr:selfhost/AstWalk.zbr:1323
         return false;
     }
-// zbr:selfhost/AstWalk.zbr:1316
+// zbr:selfhost/AstWalk.zbr:1324
     const f: []const u8 = _zbr_fn_tsDirectField(obj, rr.fields);
-// zbr:selfhost/AstWalk.zbr:1317
+// zbr:selfhost/AstWalk.zbr:1325
     if (!std.mem.eql(u8, f, "")) {
-// zbr:selfhost/AstWalk.zbr:1318
+// zbr:selfhost/AstWalk.zbr:1326
         return ts.fieldCall(f, m, line);
     }
-// zbr:selfhost/AstWalk.zbr:1319
+// zbr:selfhost/AstWalk.zbr:1327
     if (_zbr_fn_rootedAtThis(obj, rr.fields)) {
-// zbr:selfhost/AstWalk.zbr:1322
+// zbr:selfhost/AstWalk.zbr:1330
         if (_zbr_fn_isContainerMutatorName(m)) {
-// zbr:selfhost/AstWalk.zbr:1323
+// zbr:selfhost/AstWalk.zbr:1331
             ts.note(line, _str_concat(_str_concat(_str_concat(_str_concat("calls `", _zbr_fn_tsPlaceText(obj), _zbr_rt._allocator), ".", _zbr_rt._allocator), m, _zbr_rt._allocator), "()`", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1324
+// zbr:selfhost/AstWalk.zbr:1332
             return true;
         }
-// zbr:selfhost/AstWalk.zbr:1325
+// zbr:selfhost/AstWalk.zbr:1333
         return _zbr_fn_exprHasSelfCallWith(obj, rr);
     }
-// zbr:selfhost/AstWalk.zbr:1326
+// zbr:selfhost/AstWalk.zbr:1334
     if ((_zbr_val(obj) == .ident)) {
-// zbr:selfhost/AstWalk.zbr:1327
+// zbr:selfhost/AstWalk.zbr:1335
         return false;
     }
-// zbr:selfhost/AstWalk.zbr:1328
+// zbr:selfhost/AstWalk.zbr:1336
     return _zbr_fn_exprHasSelfCallWith(obj, rr);
 }
 
-// zbr:selfhost/AstWalk.zbr:1331
+// zbr:selfhost/AstWalk.zbr:1339
 pub fn _zbr_fn_tsCallMutates(callee: _zbr_ty_Expr, args: _ZbrList(_zbr_ty_Arg), line: i64, rr: *_zbr_ty_RecvRule, ts: *_zbr_ty_ToStrRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1332
+// zbr:selfhost/AstWalk.zbr:1340
     for (args.items) |a| {
-// zbr:selfhost/AstWalk.zbr:1333
+// zbr:selfhost/AstWalk.zbr:1341
         if (_zbr_fn_exprHasSelfCallWith(a.value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1334
+// zbr:selfhost/AstWalk.zbr:1342
             return true;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1335
+// zbr:selfhost/AstWalk.zbr:1343
     switch (_zbr_val(callee)) {
         .ident => |id| {
-// zbr:selfhost/AstWalk.zbr:1337
+// zbr:selfhost/AstWalk.zbr:1345
             if ((rr.methods.contains(id.name) and (!(std.mem.indexOf(u8, rr.fields, _str_concat(_str_concat(" ", id.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)))) {
-// zbr:selfhost/AstWalk.zbr:1338
+// zbr:selfhost/AstWalk.zbr:1346
                 return ts.sibling(id.name, line);
             }
-// zbr:selfhost/AstWalk.zbr:1339
+// zbr:selfhost/AstWalk.zbr:1347
             return false;
         },
         .member => |_ptr_cm| {
             const cm = _ptr_cm.*;
-// zbr:selfhost/AstWalk.zbr:1341
+// zbr:selfhost/AstWalk.zbr:1349
             return _zbr_fn_tsMemberCall(cm.object.*, cm.member, line, rr, ts);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1343
+// zbr:selfhost/AstWalk.zbr:1351
             return _zbr_fn_exprHasSelfCallWith(callee, rr);
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1348
+// zbr:selfhost/AstWalk.zbr:1356
 pub fn _zbr_fn_rootedAtThis(e: _zbr_ty_Expr, fields: []const u8) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1349
+// zbr:selfhost/AstWalk.zbr:1357
     switch (_zbr_val(e)) {
         .this_ => {
-// zbr:selfhost/AstWalk.zbr:1351
+// zbr:selfhost/AstWalk.zbr:1359
             return true;
         },
         .ident => |id| {
-// zbr:selfhost/AstWalk.zbr:1353
+// zbr:selfhost/AstWalk.zbr:1361
             return (std.mem.indexOf(u8, fields, _str_concat(_str_concat(" ", id.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null);
         },
         .member => |_ptr_m| {
             const m = _ptr_m.*;
-// zbr:selfhost/AstWalk.zbr:1355
+// zbr:selfhost/AstWalk.zbr:1363
             return _zbr_fn_rootedAtThis(m.object.*, fields);
         },
         .index => |_ptr_ix| {
             const ix = _ptr_ix.*;
-// zbr:selfhost/AstWalk.zbr:1357
+// zbr:selfhost/AstWalk.zbr:1365
             return _zbr_fn_rootedAtThis(ix.object.*, fields);
         },
         .slice => |_ptr_sl| {
             const sl = _ptr_sl.*;
-// zbr:selfhost/AstWalk.zbr:1359
+// zbr:selfhost/AstWalk.zbr:1367
             return _zbr_fn_rootedAtThis(sl.object.*, fields);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1361
+// zbr:selfhost/AstWalk.zbr:1369
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1363
+// zbr:selfhost/AstWalk.zbr:1371
 pub fn _zbr_fn_isPrimitiveTypeName(n: []const u8) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1364
-    if (((((((std.mem.eql(u8, n, "int") or std.mem.eql(u8, n, "uint")) or std.mem.eql(u8, n, "float")) or std.mem.eql(u8, n, "bool")) or std.mem.eql(u8, n, "str")) or std.mem.eql(u8, n, "byte")) or std.mem.eql(u8, n, "char"))) {
-// zbr:selfhost/AstWalk.zbr:1365
-        return true;
-    }
-// zbr:selfhost/AstWalk.zbr:1366
-    if (((((std.mem.eql(u8, n, "f16") or std.mem.eql(u8, n, "f32")) or std.mem.eql(u8, n, "f64")) or std.mem.eql(u8, n, "isize")) or std.mem.eql(u8, n, "usize"))) {
-// zbr:selfhost/AstWalk.zbr:1367
-        return true;
-    }
-// zbr:selfhost/AstWalk.zbr:1368
-    if ((_zebra_lt(@as(i64, @intCast(n.len)), 2) or _zebra_gt(@as(i64, @intCast(n.len)), 4))) {
-// zbr:selfhost/AstWalk.zbr:1369
-        return false;
-    }
-// zbr:selfhost/AstWalk.zbr:1370
-    if (((_zbr_at(n, 0) != 'i') and (_zbr_at(n, 0) != 'u'))) {
-// zbr:selfhost/AstWalk.zbr:1371
-        return false;
-    }
 // zbr:selfhost/AstWalk.zbr:1372
-    var k: i64 = 1;
+    if (((((((std.mem.eql(u8, n, "int") or std.mem.eql(u8, n, "uint")) or std.mem.eql(u8, n, "float")) or std.mem.eql(u8, n, "bool")) or std.mem.eql(u8, n, "str")) or std.mem.eql(u8, n, "byte")) or std.mem.eql(u8, n, "char"))) {
 // zbr:selfhost/AstWalk.zbr:1373
-    while (_zebra_lt(k, @as(i64, @intCast(n.len)))) {
+        return true;
+    }
 // zbr:selfhost/AstWalk.zbr:1374
+    if (((((std.mem.eql(u8, n, "f16") or std.mem.eql(u8, n, "f32")) or std.mem.eql(u8, n, "f64")) or std.mem.eql(u8, n, "isize")) or std.mem.eql(u8, n, "usize"))) {
+// zbr:selfhost/AstWalk.zbr:1375
+        return true;
+    }
+// zbr:selfhost/AstWalk.zbr:1376
+    if ((_zebra_lt(@as(i64, @intCast(n.len)), 2) or _zebra_gt(@as(i64, @intCast(n.len)), 4))) {
+// zbr:selfhost/AstWalk.zbr:1377
+        return false;
+    }
+// zbr:selfhost/AstWalk.zbr:1378
+    if (((_zbr_at(n, 0) != 'i') and (_zbr_at(n, 0) != 'u'))) {
+// zbr:selfhost/AstWalk.zbr:1379
+        return false;
+    }
+// zbr:selfhost/AstWalk.zbr:1380
+    var k: i64 = 1;
+// zbr:selfhost/AstWalk.zbr:1381
+    while (_zebra_lt(k, @as(i64, @intCast(n.len)))) {
+// zbr:selfhost/AstWalk.zbr:1382
         switch (_zbr_val(_zbr_at(n, k))) {
             '0'...'9' => {
                 // pass
             },
             else => {
-// zbr:selfhost/AstWalk.zbr:1378
+// zbr:selfhost/AstWalk.zbr:1386
                 return false;
             },
         }
-// zbr:selfhost/AstWalk.zbr:1379
+// zbr:selfhost/AstWalk.zbr:1387
         k += 1;
     }
-// zbr:selfhost/AstWalk.zbr:1380
+// zbr:selfhost/AstWalk.zbr:1388
     return true;
 }
 
-// zbr:selfhost/AstWalk.zbr:1383
+// zbr:selfhost/AstWalk.zbr:1391
 pub fn _zbr_fn_fieldCallIsFree(tr: ?_zbr_ty_TypeRef, classes: []const u8) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1384
+// zbr:selfhost/AstWalk.zbr:1392
     if ((tr == null)) {
-// zbr:selfhost/AstWalk.zbr:1385
+// zbr:selfhost/AstWalk.zbr:1393
         return false;
     }
-// zbr:selfhost/AstWalk.zbr:1386
+// zbr:selfhost/AstWalk.zbr:1394
     switch (_zbr_val(tr.?)) {
         .named => |n| {
-// zbr:selfhost/AstWalk.zbr:1388
+// zbr:selfhost/AstWalk.zbr:1396
             if ((_zbr_fn_isPrimitiveTypeName(n.name) or std.mem.eql(u8, n.name, "StringBuilder"))) {
-// zbr:selfhost/AstWalk.zbr:1389
+// zbr:selfhost/AstWalk.zbr:1397
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1390
+// zbr:selfhost/AstWalk.zbr:1398
             return (std.mem.indexOf(u8, classes, _str_concat(_str_concat(" ", n.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null);
         },
         .generic => |g| {
-// zbr:selfhost/AstWalk.zbr:1392
+// zbr:selfhost/AstWalk.zbr:1400
             return ((std.mem.eql(u8, g.name, "List") or std.mem.eql(u8, g.name, "HashMap")) or std.mem.eql(u8, g.name, "Set"));
         },
         .ref_to => {
-// zbr:selfhost/AstWalk.zbr:1394
+// zbr:selfhost/AstWalk.zbr:1402
             return true;
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1396
+// zbr:selfhost/AstWalk.zbr:1404
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1400
+// zbr:selfhost/AstWalk.zbr:1408
 pub fn _zbr_fn_callMutatesWith(callee: _zbr_ty_Expr, args: _ZbrList(_zbr_ty_Arg), rr: *_zbr_ty_RecvRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1401
+// zbr:selfhost/AstWalk.zbr:1409
     for (args.items) |a| {
-// zbr:selfhost/AstWalk.zbr:1402
+// zbr:selfhost/AstWalk.zbr:1410
         if ((_zbr_val(a.value) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1403
+// zbr:selfhost/AstWalk.zbr:1411
             return true;
         }
-// zbr:selfhost/AstWalk.zbr:1404
+// zbr:selfhost/AstWalk.zbr:1412
         if (_zbr_fn_exprHasSelfCallWith(a.value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1405
+// zbr:selfhost/AstWalk.zbr:1413
             return true;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1406
+// zbr:selfhost/AstWalk.zbr:1414
     switch (_zbr_val(callee)) {
         .ident => |id| {
-// zbr:selfhost/AstWalk.zbr:1408
+// zbr:selfhost/AstWalk.zbr:1416
             if (rr.methods.contains(id.name)) {
-// zbr:selfhost/AstWalk.zbr:1409
+// zbr:selfhost/AstWalk.zbr:1417
                 return (rr.methods.get(id.name).?);
             }
-// zbr:selfhost/AstWalk.zbr:1410
+// zbr:selfhost/AstWalk.zbr:1418
             return (!(std.mem.indexOf(u8, rr.callables, _str_concat(_str_concat(" ", id.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null));
         },
         .member => |_ptr_cm| {
             const cm = _ptr_cm.*;
-// zbr:selfhost/AstWalk.zbr:1412
+// zbr:selfhost/AstWalk.zbr:1420
             if ((_zbr_val(cm.object.*) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1413
+// zbr:selfhost/AstWalk.zbr:1421
                 if (rr.methods.contains(cm.member)) {
-// zbr:selfhost/AstWalk.zbr:1414
+// zbr:selfhost/AstWalk.zbr:1422
                     return (rr.methods.get(cm.member).?);
                 }
-// zbr:selfhost/AstWalk.zbr:1415
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1416
-            if (_zbr_val(cm.object.*) == .member) {
-                const fm_ptr = cm.object.*.member;
-                const fm = fm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1417
-                if ((_zbr_val(fm.object.*) == .this_)) {
-// zbr:selfhost/AstWalk.zbr:1418
-                    return (!(std.mem.indexOf(u8, rr.free_fields, _str_concat(_str_concat(" ", fm.member, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null));
-                }
-            }
-// zbr:selfhost/AstWalk.zbr:1419
-            if (_zbr_val(cm.object.*) == .ident) {
-                const fo = cm.object.*.ident;
-// zbr:selfhost/AstWalk.zbr:1420
-                if ((std.mem.indexOf(u8, rr.fields, _str_concat(_str_concat(" ", fo.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1421
-                    return (!(std.mem.indexOf(u8, rr.free_fields, _str_concat(_str_concat(" ", fo.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null));
-                }
-            }
-// zbr:selfhost/AstWalk.zbr:1422
-            if (_zbr_fn_rootedAtThis(cm.object.*, rr.fields)) {
 // zbr:selfhost/AstWalk.zbr:1423
                 return true;
             }
+// zbr:selfhost/AstWalk.zbr:1424
+            if (_zbr_val(cm.object.*) == .member) {
+                const fm_ptr = cm.object.*.member;
+                const fm = fm_ptr.*;
+// zbr:selfhost/AstWalk.zbr:1425
+                if ((_zbr_val(fm.object.*) == .this_)) {
+// zbr:selfhost/AstWalk.zbr:1426
+                    return (!(std.mem.indexOf(u8, rr.free_fields, _str_concat(_str_concat(" ", fm.member, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null));
+                }
+            }
 // zbr:selfhost/AstWalk.zbr:1427
-            if ((_zbr_val(cm.object.*) == .ident)) {
+            if (_zbr_val(cm.object.*) == .ident) {
+                const fo = cm.object.*.ident;
 // zbr:selfhost/AstWalk.zbr:1428
+                if ((std.mem.indexOf(u8, rr.fields, _str_concat(_str_concat(" ", fo.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
+// zbr:selfhost/AstWalk.zbr:1429
+                    return (!(std.mem.indexOf(u8, rr.free_fields, _str_concat(_str_concat(" ", fo.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null));
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1430
+            if (_zbr_fn_rootedAtThis(cm.object.*, rr.fields)) {
+// zbr:selfhost/AstWalk.zbr:1431
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:1435
+            if ((_zbr_val(cm.object.*) == .ident)) {
+// zbr:selfhost/AstWalk.zbr:1436
                 return false;
             }
-// zbr:selfhost/AstWalk.zbr:1429
+// zbr:selfhost/AstWalk.zbr:1437
             return _zbr_fn_exprHasSelfCallWith(cm.object.*, rr);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1431
+// zbr:selfhost/AstWalk.zbr:1439
             return true;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1440
+// zbr:selfhost/AstWalk.zbr:1448
 pub fn _zbr_fn_structRecvTable(decls: _ZbrList(_zbr_ty_Decl), strip_contracts: bool) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1441
+// zbr:selfhost/AstWalk.zbr:1449
     var classes: []const u8 = " ";
-// zbr:selfhost/AstWalk.zbr:1442
+// zbr:selfhost/AstWalk.zbr:1450
     var callables: []const u8 = " StringBuilder ";
-// zbr:selfhost/AstWalk.zbr:1443
+// zbr:selfhost/AstWalk.zbr:1451
     for (decls.items) |d| {
-// zbr:selfhost/AstWalk.zbr:1444
+// zbr:selfhost/AstWalk.zbr:1452
         if (_zbr_val(d) == .class_) {
             const cd_ptr = d.class_;
             const cd = cd_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1445
+// zbr:selfhost/AstWalk.zbr:1453
             classes = _str_concat(_str_concat(classes, cd.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1446
+// zbr:selfhost/AstWalk.zbr:1454
             callables = _str_concat(_str_concat(callables, cd.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
         } else {
-// zbr:selfhost/AstWalk.zbr:1447
+// zbr:selfhost/AstWalk.zbr:1455
             if (_zbr_val(d) == .struct_) {
                 const sd0_ptr = d.struct_;
                 const sd0 = sd0_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1448
+// zbr:selfhost/AstWalk.zbr:1456
                 callables = _str_concat(_str_concat(callables, sd0.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
             } else {
-// zbr:selfhost/AstWalk.zbr:1449
+// zbr:selfhost/AstWalk.zbr:1457
                 if (_zbr_val(d) == .enum_) {
                     const ed_ptr = d.enum_;
                     const ed = ed_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1450
+// zbr:selfhost/AstWalk.zbr:1458
                     callables = _str_concat(_str_concat(callables, ed.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
                 } else {
-// zbr:selfhost/AstWalk.zbr:1451
+// zbr:selfhost/AstWalk.zbr:1459
                     if (_zbr_val(d) == .union_) {
                         const ud_ptr = d.union_;
                         const ud = ud_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1452
+// zbr:selfhost/AstWalk.zbr:1460
                         callables = _str_concat(_str_concat(callables, ud.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
                     } else {
-// zbr:selfhost/AstWalk.zbr:1453
+// zbr:selfhost/AstWalk.zbr:1461
                         if (_zbr_val(d) == .method) {
                             const fd_ptr = d.method;
                             const fd = fd_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1454
+// zbr:selfhost/AstWalk.zbr:1462
                             callables = _str_concat(_str_concat(callables, fd.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
                         }
                     }
@@ -2869,1313 +2888,1313 @@ pub fn _zbr_fn_structRecvTable(decls: _ZbrList(_zbr_ty_Decl), strip_contracts: b
             }
         }
     }
-// zbr:selfhost/AstWalk.zbr:1455
+// zbr:selfhost/AstWalk.zbr:1463
     var sb = _zbr_new(_ZbrList(u8));
-// zbr:selfhost/AstWalk.zbr:1456
+// zbr:selfhost/AstWalk.zbr:1464
     sb.appendSlice(_zbr_rt._allocator, " ") catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1457
+// zbr:selfhost/AstWalk.zbr:1465
     for (decls.items) |d| {
-// zbr:selfhost/AstWalk.zbr:1458
+// zbr:selfhost/AstWalk.zbr:1466
         if (_zbr_val(d) == .struct_) {
             const sd_ptr = d.struct_;
             const sd = sd_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1459
+// zbr:selfhost/AstWalk.zbr:1467
             var own_callables: []const u8 = callables;
-// zbr:selfhost/AstWalk.zbr:1460
+// zbr:selfhost/AstWalk.zbr:1468
             for (sd.members.items) |mem| {
-// zbr:selfhost/AstWalk.zbr:1461
+// zbr:selfhost/AstWalk.zbr:1469
                 if (_zbr_val(mem) == .method) {
                     const sm_ptr = mem.method;
                     const sm = sm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1462
+// zbr:selfhost/AstWalk.zbr:1470
                     if (sm.mods.is_static) {
-// zbr:selfhost/AstWalk.zbr:1463
+// zbr:selfhost/AstWalk.zbr:1471
                         own_callables = _str_concat(_str_concat(own_callables, sm.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1464
+// zbr:selfhost/AstWalk.zbr:1472
             var rr = _zbr_ty_RecvRule.init(own_callables);
-// zbr:selfhost/AstWalk.zbr:1465
+// zbr:selfhost/AstWalk.zbr:1473
             for (sd.members.items) |mem| {
-// zbr:selfhost/AstWalk.zbr:1466
+// zbr:selfhost/AstWalk.zbr:1474
                 if (_zbr_val(mem) == .var_) {
                     const fv_ptr = mem.var_;
                     const fv = fv_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1467
+// zbr:selfhost/AstWalk.zbr:1475
                     if ((!fv.mods.is_static)) {
-// zbr:selfhost/AstWalk.zbr:1468
+// zbr:selfhost/AstWalk.zbr:1476
                         rr.fields = _intern(_str_concat(_str_concat(rr.fields, fv.name, _zbr_rt._allocator), " ", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1469
+// zbr:selfhost/AstWalk.zbr:1477
                         if (_zbr_fn_fieldCallIsFree(fv.type_, classes)) {
-// zbr:selfhost/AstWalk.zbr:1470
+// zbr:selfhost/AstWalk.zbr:1478
                             rr.free_fields = _intern(_str_concat(_str_concat(rr.free_fields, fv.name, _zbr_rt._allocator), " ", _zbr_rt._allocator));
                         }
                     }
                 } else {
-// zbr:selfhost/AstWalk.zbr:1471
+// zbr:selfhost/AstWalk.zbr:1479
                     if (_zbr_val(mem) == .method) {
                         const im_ptr = mem.method;
                         const im = im_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1472
+// zbr:selfhost/AstWalk.zbr:1480
                         if ((!im.mods.is_static)) {
-// zbr:selfhost/AstWalk.zbr:1473
+// zbr:selfhost/AstWalk.zbr:1481
                             rr.methods.put(im.name, ((im.stmts == null) and (!im.mods.is_pure))) catch @panic("OOM");
                         }
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1474
-            const has_inv: bool = (_zebra_gt(@as(i64, @intCast(sd.invariants.items.len)), 0) and (!strip_contracts));
-// zbr:selfhost/AstWalk.zbr:1475
-            var inv_mut: bool = false;
-// zbr:selfhost/AstWalk.zbr:1476
-            var changed: bool = true;
-// zbr:selfhost/AstWalk.zbr:1477
-            while (changed) {
-// zbr:selfhost/AstWalk.zbr:1478
-                changed = false;
-// zbr:selfhost/AstWalk.zbr:1479
-                if ((has_inv and (!inv_mut))) {
-// zbr:selfhost/AstWalk.zbr:1480
-                    for (sd.invariants.items) |ie| {
-// zbr:selfhost/AstWalk.zbr:1481
-                        if (_zbr_fn_exprHasSelfCallWith(ie, rr)) {
 // zbr:selfhost/AstWalk.zbr:1482
-                            inv_mut = true;
+            const has_inv: bool = (_zebra_gt(@as(i64, @intCast(sd.invariants.items.len)), 0) and (!strip_contracts));
 // zbr:selfhost/AstWalk.zbr:1483
+            var inv_mut: bool = false;
+// zbr:selfhost/AstWalk.zbr:1484
+            var changed: bool = true;
+// zbr:selfhost/AstWalk.zbr:1485
+            while (changed) {
+// zbr:selfhost/AstWalk.zbr:1486
+                changed = false;
+// zbr:selfhost/AstWalk.zbr:1487
+                if ((has_inv and (!inv_mut))) {
+// zbr:selfhost/AstWalk.zbr:1488
+                    for (sd.invariants.items) |ie| {
+// zbr:selfhost/AstWalk.zbr:1489
+                        if (_zbr_fn_exprHasSelfCallWith(ie, rr)) {
+// zbr:selfhost/AstWalk.zbr:1490
+                            inv_mut = true;
+// zbr:selfhost/AstWalk.zbr:1491
                             changed = true;
                         }
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1484
+// zbr:selfhost/AstWalk.zbr:1492
                 for (sd.members.items) |mem| {
-// zbr:selfhost/AstWalk.zbr:1485
+// zbr:selfhost/AstWalk.zbr:1493
                     if (_zbr_val(mem) == .method) {
                         const mm_ptr = mem.method;
                         const mm = mm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1486
+// zbr:selfhost/AstWalk.zbr:1494
                         if (((mm.mods.is_static or mm.mods.is_pure) or (rr.methods.get(mm.name).?))) {
                             continue;
                         }
-// zbr:selfhost/AstWalk.zbr:1488
+// zbr:selfhost/AstWalk.zbr:1496
                         var turns: bool = false;
-// zbr:selfhost/AstWalk.zbr:1489
+// zbr:selfhost/AstWalk.zbr:1497
                         if (((has_inv and inv_mut) and (!mm.mods.is_private))) {
-// zbr:selfhost/AstWalk.zbr:1490
+// zbr:selfhost/AstWalk.zbr:1498
                             turns = true;
                         } else {
-// zbr:selfhost/AstWalk.zbr:1491
+// zbr:selfhost/AstWalk.zbr:1499
                             if (mm.stmts) |mb| {
-// zbr:selfhost/AstWalk.zbr:1492
+// zbr:selfhost/AstWalk.zbr:1500
                                 turns = _zbr_fn_methodMutatesSelfWith(mb, rr);
                             }
                         }
-// zbr:selfhost/AstWalk.zbr:1493
+// zbr:selfhost/AstWalk.zbr:1501
                         if (turns) {
-// zbr:selfhost/AstWalk.zbr:1494
+// zbr:selfhost/AstWalk.zbr:1502
                             rr.methods.put(mm.name, true) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1495
+// zbr:selfhost/AstWalk.zbr:1503
                             changed = true;
                         }
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1496
+// zbr:selfhost/AstWalk.zbr:1504
             for (sd.members.items) |mem| {
-// zbr:selfhost/AstWalk.zbr:1497
+// zbr:selfhost/AstWalk.zbr:1505
                 if (_zbr_val(mem) == .method) {
                     const om_ptr = mem.method;
                     const om = om_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1498
+// zbr:selfhost/AstWalk.zbr:1506
                     if (om.mods.is_static) {
                         continue;
                     }
-// zbr:selfhost/AstWalk.zbr:1500
+// zbr:selfhost/AstWalk.zbr:1508
                     sb.appendSlice(_zbr_rt._allocator, _str_concat(_str_concat(sd.name, ".", _zbr_rt._allocator), om.name, _zbr_rt._allocator)) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1501
+// zbr:selfhost/AstWalk.zbr:1509
                     if ((rr.methods.get(om.name).?)) {
-// zbr:selfhost/AstWalk.zbr:1502
+// zbr:selfhost/AstWalk.zbr:1510
                         sb.appendSlice(_zbr_rt._allocator, "+ ") catch @panic("OOM");
                     } else {
-// zbr:selfhost/AstWalk.zbr:1504
+// zbr:selfhost/AstWalk.zbr:1512
                         sb.appendSlice(_zbr_rt._allocator, "- ") catch @panic("OOM");
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1505
+// zbr:selfhost/AstWalk.zbr:1513
             sb.appendSlice(_zbr_rt._allocator, _str_concat(sd.name, ".$inv", _zbr_rt._allocator)) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1506
+// zbr:selfhost/AstWalk.zbr:1514
             if (inv_mut) {
-// zbr:selfhost/AstWalk.zbr:1507
+// zbr:selfhost/AstWalk.zbr:1515
                 sb.appendSlice(_zbr_rt._allocator, "+ ") catch @panic("OOM");
             } else {
-// zbr:selfhost/AstWalk.zbr:1509
+// zbr:selfhost/AstWalk.zbr:1517
                 sb.appendSlice(_zbr_rt._allocator, "- ") catch @panic("OOM");
             }
         }
     }
-// zbr:selfhost/AstWalk.zbr:1510
+// zbr:selfhost/AstWalk.zbr:1518
     return (_zbr_rt._allocator.dupe(u8, sb.items) catch @panic("OOM"));
 }
 
-// zbr:selfhost/AstWalk.zbr:1517
+// zbr:selfhost/AstWalk.zbr:1525
 pub fn _zbr_fn_tsTypeKind(tr: _zbr_ty_TypeRef, types: []const u8, nonatomic: []const u8, dep_recv: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1518
+// zbr:selfhost/AstWalk.zbr:1526
     switch (_zbr_val(tr)) {
         .named => |n| {
-// zbr:selfhost/AstWalk.zbr:1520
+// zbr:selfhost/AstWalk.zbr:1528
             if (_zbr_fn_isPrimitiveTypeName(n.name)) {
-// zbr:selfhost/AstWalk.zbr:1521
+// zbr:selfhost/AstWalk.zbr:1529
                 return "a";
             }
-// zbr:selfhost/AstWalk.zbr:1522
+// zbr:selfhost/AstWalk.zbr:1530
             if (((std.mem.eql(u8, n.name, "StringBuilder") or std.mem.eql(u8, n.name, "JsonValue")) or std.mem.eql(u8, n.name, "CsvWriter"))) {
-// zbr:selfhost/AstWalk.zbr:1523
+// zbr:selfhost/AstWalk.zbr:1531
                 return "c";
             }
-// zbr:selfhost/AstWalk.zbr:1524
+// zbr:selfhost/AstWalk.zbr:1532
             if ((std.mem.indexOf(u8, types, _str_concat(_str_concat(" ", n.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1525
+// zbr:selfhost/AstWalk.zbr:1533
                 return _str_concat("t:", n.name, _zbr_rt._allocator);
             }
-// zbr:selfhost/AstWalk.zbr:1526
+// zbr:selfhost/AstWalk.zbr:1534
             if ((std.mem.indexOf(u8, dep_recv, _str_concat(_str_concat(" ", n.name, _zbr_rt._allocator), ".", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1527
+// zbr:selfhost/AstWalk.zbr:1535
                 return _str_concat("s:", n.name, _zbr_rt._allocator);
             }
-// zbr:selfhost/AstWalk.zbr:1528
+// zbr:selfhost/AstWalk.zbr:1536
             if ((std.mem.indexOf(u8, nonatomic, _str_concat(_str_concat(" ", n.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1529
+// zbr:selfhost/AstWalk.zbr:1537
                 return "n";
             }
-// zbr:selfhost/AstWalk.zbr:1530
+// zbr:selfhost/AstWalk.zbr:1538
             return "a";
         },
         .nilable => |_ptr_nb| {
             const nb = _ptr_nb.*;
-// zbr:selfhost/AstWalk.zbr:1532
+// zbr:selfhost/AstWalk.zbr:1540
             return _zbr_fn_tsTypeKind(nb, types, nonatomic, dep_recv);
         },
         .ref_to => |_ptr_rt| {
             const rt = _ptr_rt.*;
-// zbr:selfhost/AstWalk.zbr:1534
+// zbr:selfhost/AstWalk.zbr:1542
             const rk: []const u8 = _zbr_fn_tsTypeKind(rt, types, nonatomic, dep_recv);
-// zbr:selfhost/AstWalk.zbr:1535
+// zbr:selfhost/AstWalk.zbr:1543
             if (std.mem.eql(u8, rk, "a")) {
-// zbr:selfhost/AstWalk.zbr:1536
+// zbr:selfhost/AstWalk.zbr:1544
                 return "n";
             }
-// zbr:selfhost/AstWalk.zbr:1537
+// zbr:selfhost/AstWalk.zbr:1545
             return rk;
         },
         .generic => |g| {
-// zbr:selfhost/AstWalk.zbr:1539
+// zbr:selfhost/AstWalk.zbr:1547
             if ((((std.mem.eql(u8, g.name, "List") or std.mem.eql(u8, g.name, "HashMap")) or std.mem.eql(u8, g.name, "Set")) or std.mem.eql(u8, g.name, "Chan"))) {
-// zbr:selfhost/AstWalk.zbr:1540
+// zbr:selfhost/AstWalk.zbr:1548
                 return "c";
             }
-// zbr:selfhost/AstWalk.zbr:1541
+// zbr:selfhost/AstWalk.zbr:1549
             return "n";
         },
         .fn_type => {
-// zbr:selfhost/AstWalk.zbr:1543
+// zbr:selfhost/AstWalk.zbr:1551
             return "a";
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1545
+// zbr:selfhost/AstWalk.zbr:1553
             return "n";
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1549
+// zbr:selfhost/AstWalk.zbr:1557
 pub fn _zbr_fn_tsInitKind(e: _zbr_ty_Expr, types: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1550
+// zbr:selfhost/AstWalk.zbr:1558
     switch (_zbr_val(e)) {
         .int_lit => {
-// zbr:selfhost/AstWalk.zbr:1552
+// zbr:selfhost/AstWalk.zbr:1560
             return "a";
         },
         .float_lit => {
-// zbr:selfhost/AstWalk.zbr:1554
+// zbr:selfhost/AstWalk.zbr:1562
             return "a";
         },
         .string_lit => {
-// zbr:selfhost/AstWalk.zbr:1556
+// zbr:selfhost/AstWalk.zbr:1564
             return "a";
         },
         .string_interp => {
-// zbr:selfhost/AstWalk.zbr:1558
+// zbr:selfhost/AstWalk.zbr:1566
             return "a";
         },
         .bool_lit => {
-// zbr:selfhost/AstWalk.zbr:1560
+// zbr:selfhost/AstWalk.zbr:1568
             return "a";
         },
         .call => |_ptr_c| {
             const c = _ptr_c.*;
-// zbr:selfhost/AstWalk.zbr:1562
+// zbr:selfhost/AstWalk.zbr:1570
             if (_zbr_val(c.callee) == .ident) {
                 const ci = c.callee.ident;
-// zbr:selfhost/AstWalk.zbr:1563
+// zbr:selfhost/AstWalk.zbr:1571
                 if ((std.mem.indexOf(u8, types, _str_concat(_str_concat(" ", ci.name, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
-// zbr:selfhost/AstWalk.zbr:1564
+// zbr:selfhost/AstWalk.zbr:1572
                     return _str_concat("t:", ci.name, _zbr_rt._allocator);
                 }
-// zbr:selfhost/AstWalk.zbr:1565
+// zbr:selfhost/AstWalk.zbr:1573
                 if (std.mem.eql(u8, ci.name, "StringBuilder")) {
-// zbr:selfhost/AstWalk.zbr:1566
+// zbr:selfhost/AstWalk.zbr:1574
                     return "c";
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1567
+// zbr:selfhost/AstWalk.zbr:1575
             if (_zbr_val(c.callee) == .call) {
                 const cc_ptr = c.callee.call;
                 const cc = cc_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1568
+// zbr:selfhost/AstWalk.zbr:1576
                 if (_zbr_val(cc.callee) == .ident) {
                     const cci = cc.callee.ident;
-// zbr:selfhost/AstWalk.zbr:1569
+// zbr:selfhost/AstWalk.zbr:1577
                     if (((std.mem.eql(u8, cci.name, "List") or std.mem.eql(u8, cci.name, "HashMap")) or std.mem.eql(u8, cci.name, "Set"))) {
-// zbr:selfhost/AstWalk.zbr:1570
+// zbr:selfhost/AstWalk.zbr:1578
                         return "c";
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1571
+// zbr:selfhost/AstWalk.zbr:1579
             return "n";
         },
         .list_lit => {
-// zbr:selfhost/AstWalk.zbr:1573
+// zbr:selfhost/AstWalk.zbr:1581
             return "c";
         },
         .dict_lit => {
-// zbr:selfhost/AstWalk.zbr:1575
+// zbr:selfhost/AstWalk.zbr:1583
             return "c";
         },
         .set_lit => {
-// zbr:selfhost/AstWalk.zbr:1577
+// zbr:selfhost/AstWalk.zbr:1585
             return "c";
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1579
+// zbr:selfhost/AstWalk.zbr:1587
             return "n";
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1585
+// zbr:selfhost/AstWalk.zbr:1593
 pub fn _zbr_fn_toStringRefusals(decls: _ZbrList(_zbr_ty_Decl), dep_recv: []const u8, dep_nonatomic: []const u8) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1586
+// zbr:selfhost/AstWalk.zbr:1594
     var types: []const u8 = " ";
-// zbr:selfhost/AstWalk.zbr:1587
+// zbr:selfhost/AstWalk.zbr:1595
     var nonatomic: []const u8 = dep_nonatomic;
-// zbr:selfhost/AstWalk.zbr:1588
+// zbr:selfhost/AstWalk.zbr:1596
     for (decls.items) |d| {
-// zbr:selfhost/AstWalk.zbr:1589
+// zbr:selfhost/AstWalk.zbr:1597
         if (_zbr_val(d) == .class_) {
             const cd_ptr = d.class_;
             const cd = cd_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1590
+// zbr:selfhost/AstWalk.zbr:1598
             types = _str_concat(_str_concat(types, cd.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
         } else {
-// zbr:selfhost/AstWalk.zbr:1591
+// zbr:selfhost/AstWalk.zbr:1599
             if (_zbr_val(d) == .struct_) {
                 const sd_ptr = d.struct_;
                 const sd = sd_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1592
+// zbr:selfhost/AstWalk.zbr:1600
                 types = _str_concat(_str_concat(types, sd.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
             } else {
-// zbr:selfhost/AstWalk.zbr:1593
+// zbr:selfhost/AstWalk.zbr:1601
                 if (_zbr_val(d) == .union_) {
                     const ud_ptr = d.union_;
                     const ud = ud_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1594
+// zbr:selfhost/AstWalk.zbr:1602
                     nonatomic = _str_concat(_str_concat(_str_concat(nonatomic, " ", _zbr_rt._allocator), ud.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
                 }
             }
         }
     }
-// zbr:selfhost/AstWalk.zbr:1595
-    const callables: []const u8 = " ";
-// zbr:selfhost/AstWalk.zbr:1596
-    const bits = _zbr_new(_ZbrMap(bool));
-// zbr:selfhost/AstWalk.zbr:1597
-    const reasons = _zbr_new(_ZbrMap([]const u8));
-// zbr:selfhost/AstWalk.zbr:1599
-    var tnames = _zbr_new(_ZbrList([]const u8));
-// zbr:selfhost/AstWalk.zbr:1600
-    var tmembers = _zbr_new(_ZbrList(_ZbrList(_zbr_ty_Decl)));
-// zbr:selfhost/AstWalk.zbr:1601
-    var tkinds = _zbr_new(_ZbrList(_ZbrMap([]const u8)));
-// zbr:selfhost/AstWalk.zbr:1602
-    var tfields = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/AstWalk.zbr:1603
-    for (decls.items) |d| {
+    const callables: []const u8 = " ";
 // zbr:selfhost/AstWalk.zbr:1604
-        var mems: ?_ZbrList(_zbr_ty_Decl) = null;
+    const bits = _zbr_new(_ZbrMap(bool));
 // zbr:selfhost/AstWalk.zbr:1605
+    const reasons = _zbr_new(_ZbrMap([]const u8));
+// zbr:selfhost/AstWalk.zbr:1607
+    var tnames = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/AstWalk.zbr:1608
+    var tmembers = _zbr_new(_ZbrList(_ZbrList(_zbr_ty_Decl)));
+// zbr:selfhost/AstWalk.zbr:1609
+    var tkinds = _zbr_new(_ZbrList(_ZbrMap([]const u8)));
+// zbr:selfhost/AstWalk.zbr:1610
+    var tfields = _zbr_new(_ZbrList([]const u8));
+// zbr:selfhost/AstWalk.zbr:1611
+    for (decls.items) |d| {
+// zbr:selfhost/AstWalk.zbr:1612
+        var mems: ?_ZbrList(_zbr_ty_Decl) = null;
+// zbr:selfhost/AstWalk.zbr:1613
         var tn: []const u8 = "";
-// zbr:selfhost/AstWalk.zbr:1606
+// zbr:selfhost/AstWalk.zbr:1614
         if (_zbr_val(d) == .class_) {
             const cd2_ptr = d.class_;
             const cd2 = cd2_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1607
+// zbr:selfhost/AstWalk.zbr:1615
             mems = cd2.members;
-// zbr:selfhost/AstWalk.zbr:1608
+// zbr:selfhost/AstWalk.zbr:1616
             tn = cd2.name;
         } else {
-// zbr:selfhost/AstWalk.zbr:1609
+// zbr:selfhost/AstWalk.zbr:1617
             if (_zbr_val(d) == .struct_) {
                 const sd2_ptr = d.struct_;
                 const sd2 = sd2_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1610
+// zbr:selfhost/AstWalk.zbr:1618
                 mems = sd2.members;
-// zbr:selfhost/AstWalk.zbr:1611
+// zbr:selfhost/AstWalk.zbr:1619
                 tn = sd2.name;
             }
         }
-// zbr:selfhost/AstWalk.zbr:1612
+// zbr:selfhost/AstWalk.zbr:1620
         if (mems) |ms| {
-// zbr:selfhost/AstWalk.zbr:1613
+// zbr:selfhost/AstWalk.zbr:1621
             const kinds = _zbr_new(_ZbrMap([]const u8));
-// zbr:selfhost/AstWalk.zbr:1614
+// zbr:selfhost/AstWalk.zbr:1622
             var fields: []const u8 = " ";
-// zbr:selfhost/AstWalk.zbr:1615
+// zbr:selfhost/AstWalk.zbr:1623
             for (ms.items) |mem| {
-// zbr:selfhost/AstWalk.zbr:1616
+// zbr:selfhost/AstWalk.zbr:1624
                 if (_zbr_val(mem) == .var_) {
                     const fv_ptr = mem.var_;
                     const fv = fv_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1617
+// zbr:selfhost/AstWalk.zbr:1625
                     if ((!fv.mods.is_static)) {
-// zbr:selfhost/AstWalk.zbr:1618
+// zbr:selfhost/AstWalk.zbr:1626
                         fields = _str_concat(_str_concat(fields, fv.name, _zbr_rt._allocator), " ", _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1619
+// zbr:selfhost/AstWalk.zbr:1627
                         var k: []const u8 = "n";
-// zbr:selfhost/AstWalk.zbr:1620
+// zbr:selfhost/AstWalk.zbr:1628
                         if (fv.type_) |ftr| {
-// zbr:selfhost/AstWalk.zbr:1621
+// zbr:selfhost/AstWalk.zbr:1629
                             k = _zbr_fn_tsTypeKind(ftr, types, nonatomic, dep_recv);
                         } else {
-// zbr:selfhost/AstWalk.zbr:1622
+// zbr:selfhost/AstWalk.zbr:1630
                             if (fv.init_expr) |_zbr_capp_fie| {
                                 const fie = _zbr_capp_fie.*;
-// zbr:selfhost/AstWalk.zbr:1623
+// zbr:selfhost/AstWalk.zbr:1631
                                 k = _zbr_fn_tsInitKind(fie, types);
                             }
                         }
-// zbr:selfhost/AstWalk.zbr:1624
+// zbr:selfhost/AstWalk.zbr:1632
                         kinds.put(fv.name, k) catch @panic("OOM");
                     }
                 } else {
-// zbr:selfhost/AstWalk.zbr:1625
+// zbr:selfhost/AstWalk.zbr:1633
                     if (_zbr_val(mem) == .method) {
                         const fm_ptr = mem.method;
                         const fm = fm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1626
+// zbr:selfhost/AstWalk.zbr:1634
                         if ((!fm.mods.is_static)) {
-// zbr:selfhost/AstWalk.zbr:1627
+// zbr:selfhost/AstWalk.zbr:1635
                             bits.put(_str_concat(_str_concat(tn, ".", _zbr_rt._allocator), fm.name, _zbr_rt._allocator), false) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1628
+// zbr:selfhost/AstWalk.zbr:1636
                             bits.put(_str_concat(_str_concat(_str_concat(tn, ".", _zbr_rt._allocator), fm.name, _zbr_rt._allocator), "!", _zbr_rt._allocator), false) catch @panic("OOM");
                         }
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1629
+// zbr:selfhost/AstWalk.zbr:1637
             tnames.append(_zbr_rt._allocator, _intern(tn)) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1630
+// zbr:selfhost/AstWalk.zbr:1638
             tmembers.append(_zbr_rt._allocator, ms) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1631
+// zbr:selfhost/AstWalk.zbr:1639
             tkinds.append(_zbr_rt._allocator, kinds) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1632
+// zbr:selfhost/AstWalk.zbr:1640
             tfields.append(_zbr_rt._allocator, _intern(fields)) catch @panic("OOM");
         }
     }
-// zbr:selfhost/AstWalk.zbr:1633
+// zbr:selfhost/AstWalk.zbr:1641
     var changed: bool = true;
-// zbr:selfhost/AstWalk.zbr:1634
+// zbr:selfhost/AstWalk.zbr:1642
     while (changed) {
-// zbr:selfhost/AstWalk.zbr:1635
+// zbr:selfhost/AstWalk.zbr:1643
         changed = false;
-// zbr:selfhost/AstWalk.zbr:1636
+// zbr:selfhost/AstWalk.zbr:1644
         var ti: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1637
+// zbr:selfhost/AstWalk.zbr:1645
         while (_zebra_lt(ti, @as(i64, @intCast(tnames.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:1638
+// zbr:selfhost/AstWalk.zbr:1646
             const tname: []const u8 = _zbr_at(tnames.items, ti);
-// zbr:selfhost/AstWalk.zbr:1639
+// zbr:selfhost/AstWalk.zbr:1647
             for (_zbr_at(tmembers.items, ti).items) |mem2| {
-// zbr:selfhost/AstWalk.zbr:1640
+// zbr:selfhost/AstWalk.zbr:1648
                 if (_zbr_val(mem2) == .method) {
                     const mm_ptr = mem2.method;
                     const mm = mm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1641
+// zbr:selfhost/AstWalk.zbr:1649
                     if ((mm.mods.is_static or mm.mods.is_pure)) {
                         continue;
                     }
-// zbr:selfhost/AstWalk.zbr:1643
+// zbr:selfhost/AstWalk.zbr:1651
                     if (mm.stmts) |mb| {
-// zbr:selfhost/AstWalk.zbr:1644
+// zbr:selfhost/AstWalk.zbr:1652
                         var pass_i: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1645
+// zbr:selfhost/AstWalk.zbr:1653
                         while (_zebra_lt(pass_i, 2)) {
-// zbr:selfhost/AstWalk.zbr:1646
+// zbr:selfhost/AstWalk.zbr:1654
                             const deep: bool = (pass_i == 1);
-// zbr:selfhost/AstWalk.zbr:1647
+// zbr:selfhost/AstWalk.zbr:1655
                             pass_i += 1;
-// zbr:selfhost/AstWalk.zbr:1648
+// zbr:selfhost/AstWalk.zbr:1656
                             var key: []const u8 = _str_concat(_str_concat(tname, ".", _zbr_rt._allocator), mm.name, _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1649
+// zbr:selfhost/AstWalk.zbr:1657
                             if (deep) {
-// zbr:selfhost/AstWalk.zbr:1650
+// zbr:selfhost/AstWalk.zbr:1658
                                 key = _str_concat(key, "!", _zbr_rt._allocator);
                             }
-// zbr:selfhost/AstWalk.zbr:1651
+// zbr:selfhost/AstWalk.zbr:1659
                             if ((bits.get(key).?)) {
                                 continue;
                             }
-// zbr:selfhost/AstWalk.zbr:1653
+// zbr:selfhost/AstWalk.zbr:1661
                             const ts = _zbr_ty_ToStrRule.init(tname, deep, bits, reasons, _zbr_at(tkinds.items, ti), dep_recv);
-// zbr:selfhost/AstWalk.zbr:1654
+// zbr:selfhost/AstWalk.zbr:1662
                             var rr = _zbr_ty_RecvRule.init(callables);
-// zbr:selfhost/AstWalk.zbr:1655
+// zbr:selfhost/AstWalk.zbr:1663
                             rr.fields = _intern(_zbr_at(tfields.items, ti));
-// zbr:selfhost/AstWalk.zbr:1656
+// zbr:selfhost/AstWalk.zbr:1664
                             for (_zbr_at(tmembers.items, ti).items) |mem3| {
-// zbr:selfhost/AstWalk.zbr:1657
+// zbr:selfhost/AstWalk.zbr:1665
                                 if (_zbr_val(mem3) == .method) {
                                     const sib_ptr = mem3.method;
                                     const sib = sib_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1658
+// zbr:selfhost/AstWalk.zbr:1666
                                     if ((!sib.mods.is_static)) {
-// zbr:selfhost/AstWalk.zbr:1659
+// zbr:selfhost/AstWalk.zbr:1667
                                         rr.methods.put(sib.name, false) catch @panic("OOM");
                                     }
                                 }
                             }
-// zbr:selfhost/AstWalk.zbr:1660
+// zbr:selfhost/AstWalk.zbr:1668
                             rr.ts = ts;
-// zbr:selfhost/AstWalk.zbr:1661
+// zbr:selfhost/AstWalk.zbr:1669
                             if (_zbr_fn_methodMutatesSelfWith(mb, rr)) {
-// zbr:selfhost/AstWalk.zbr:1662
+// zbr:selfhost/AstWalk.zbr:1670
                                 bits.put(key, true) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1663
+// zbr:selfhost/AstWalk.zbr:1671
                                 var why: []const u8 = ts.reason;
-// zbr:selfhost/AstWalk.zbr:1664
+// zbr:selfhost/AstWalk.zbr:1672
                                 if (std.mem.eql(u8, why, "")) {
-// zbr:selfhost/AstWalk.zbr:1665
+// zbr:selfhost/AstWalk.zbr:1673
                                     why = _str_concat(_str_concat("has a statement this check cannot look inside (line ", _zbr_show(mm.span.line), _zbr_rt._allocator), ")", _zbr_rt._allocator);
                                 }
-// zbr:selfhost/AstWalk.zbr:1666
+// zbr:selfhost/AstWalk.zbr:1674
                                 reasons.put(key, why) catch @panic("OOM");
-// zbr:selfhost/AstWalk.zbr:1667
+// zbr:selfhost/AstWalk.zbr:1675
                                 changed = true;
                             }
                         }
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1668
+// zbr:selfhost/AstWalk.zbr:1676
             ti += 1;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1669
+// zbr:selfhost/AstWalk.zbr:1677
     var sb = _zbr_new(_ZbrList(u8));
-// zbr:selfhost/AstWalk.zbr:1670
+// zbr:selfhost/AstWalk.zbr:1678
     var tj: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1671
+// zbr:selfhost/AstWalk.zbr:1679
     while (_zebra_lt(tj, @as(i64, @intCast(tnames.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:1672
+// zbr:selfhost/AstWalk.zbr:1680
         for (_zbr_at(tmembers.items, tj).items) |mem4| {
-// zbr:selfhost/AstWalk.zbr:1673
+// zbr:selfhost/AstWalk.zbr:1681
             if (_zbr_val(mem4) == .method) {
                 const tsm_ptr = mem4.method;
                 const tsm = tsm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1674
+// zbr:selfhost/AstWalk.zbr:1682
                 if (((std.mem.eql(u8, tsm.name, "toString") and tsm.mods.is_cue) and (!tsm.mods.is_static))) {
-// zbr:selfhost/AstWalk.zbr:1675
+// zbr:selfhost/AstWalk.zbr:1683
                     const dkey: []const u8 = _str_concat(_zbr_at(tnames.items, tj), ".toString!", _zbr_rt._allocator);
-// zbr:selfhost/AstWalk.zbr:1676
+// zbr:selfhost/AstWalk.zbr:1684
                     if (bits.contains(dkey)) {
-// zbr:selfhost/AstWalk.zbr:1677
+// zbr:selfhost/AstWalk.zbr:1685
                         if ((bits.get(dkey).?)) {
-// zbr:selfhost/AstWalk.zbr:1678
+// zbr:selfhost/AstWalk.zbr:1686
                             sb.appendSlice(_zbr_rt._allocator, _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_zbr_show(tsm.span.line), "|", _zbr_rt._allocator), _zbr_show(tsm.span.col), _zbr_rt._allocator), "|", _zbr_rt._allocator), _zbr_at(tnames.items, tj), _zbr_rt._allocator), "|", _zbr_rt._allocator), (reasons.get(dkey).?), _zbr_rt._allocator), "\n", _zbr_rt._allocator)) catch @panic("OOM");
                         }
                     }
                 }
             }
         }
-// zbr:selfhost/AstWalk.zbr:1679
+// zbr:selfhost/AstWalk.zbr:1687
         tj += 1;
     }
-// zbr:selfhost/AstWalk.zbr:1680
+// zbr:selfhost/AstWalk.zbr:1688
     return (_zbr_rt._allocator.dupe(u8, sb.items) catch @panic("OOM"));
 }
 
-// zbr:selfhost/AstWalk.zbr:1682
+// zbr:selfhost/AstWalk.zbr:1690
 pub fn _zbr_fn_methodMutatesSelfWith(stmts: _ZbrList(_zbr_ty_Stmt), rr: ?*_zbr_ty_RecvRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1683
+// zbr:selfhost/AstWalk.zbr:1691
     for (stmts.items) |s| {
-// zbr:selfhost/AstWalk.zbr:1684
+// zbr:selfhost/AstWalk.zbr:1692
         if (_zbr_fn_stmtMutatesSelfWith(s, rr)) {
-// zbr:selfhost/AstWalk.zbr:1685
+// zbr:selfhost/AstWalk.zbr:1693
             return true;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1686
+// zbr:selfhost/AstWalk.zbr:1694
     return false;
 }
 
-// zbr:selfhost/AstWalk.zbr:1688
+// zbr:selfhost/AstWalk.zbr:1696
 pub fn _zbr_fn_stmtMutatesSelfWith(s: _zbr_ty_Stmt, rr: ?*_zbr_ty_RecvRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1689
+// zbr:selfhost/AstWalk.zbr:1697
     if ((rr != null)) {
-// zbr:selfhost/AstWalk.zbr:1693
+// zbr:selfhost/AstWalk.zbr:1701
         if (_zbr_val(s) == .assign) {
             const ra_ptr = s.assign;
             const ra = ra_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1694
+// zbr:selfhost/AstWalk.zbr:1702
             if (rr.?.ts) |_zbr_cap_ats| {
                 var ats = _zbr_cap_ats;
-// zbr:selfhost/AstWalk.zbr:1695
+// zbr:selfhost/AstWalk.zbr:1703
                 if (_zbr_fn_rootedAtThis(ra.target.*, rr.?.fields)) {
-// zbr:selfhost/AstWalk.zbr:1696
+// zbr:selfhost/AstWalk.zbr:1704
                     const af: []const u8 = _zbr_fn_tsDirectField(ra.target.*, rr.?.fields);
-// zbr:selfhost/AstWalk.zbr:1697
+// zbr:selfhost/AstWalk.zbr:1705
                     if ((!((ats.deep and !std.mem.eql(u8, af, "")) and std.mem.eql(u8, ats.kindOf(af), "a")))) {
-// zbr:selfhost/AstWalk.zbr:1698
+// zbr:selfhost/AstWalk.zbr:1706
                         ats.note(ra.span.line, _str_concat(_str_concat("assigns `", _zbr_fn_tsPlaceText(ra.target.*), _zbr_rt._allocator), "`", _zbr_rt._allocator));
-// zbr:selfhost/AstWalk.zbr:1699
+// zbr:selfhost/AstWalk.zbr:1707
                         return true;
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1700
+// zbr:selfhost/AstWalk.zbr:1708
                 return (_zbr_fn_exprHasSelfCallWith(ra.target.*, rr.?) or _zbr_fn_exprHasSelfCallWith(ra.value.*, rr.?));
             }
-// zbr:selfhost/AstWalk.zbr:1701
+// zbr:selfhost/AstWalk.zbr:1709
             if (_zbr_fn_rootedAtThis(ra.target.*, rr.?.fields)) {
-// zbr:selfhost/AstWalk.zbr:1702
+// zbr:selfhost/AstWalk.zbr:1710
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1703
+// zbr:selfhost/AstWalk.zbr:1711
             return (_zbr_fn_exprHasSelfCallWith(ra.target.*, rr.?) or _zbr_fn_exprHasSelfCallWith(ra.value.*, rr.?));
         }
-// zbr:selfhost/AstWalk.zbr:1704
+// zbr:selfhost/AstWalk.zbr:1712
         if (_zbr_val(s) == .raise_) {
             const rz_ptr = s.raise_;
             const rz = rz_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1705
+// zbr:selfhost/AstWalk.zbr:1713
             if ((rz.message != null)) {
-// zbr:selfhost/AstWalk.zbr:1706
+// zbr:selfhost/AstWalk.zbr:1714
                 if (_zbr_fn_exprHasSelfCallWith(rz.message.?.*, rr.?)) {
-// zbr:selfhost/AstWalk.zbr:1707
+// zbr:selfhost/AstWalk.zbr:1715
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1708
+// zbr:selfhost/AstWalk.zbr:1716
             if ((rz.details != null)) {
-// zbr:selfhost/AstWalk.zbr:1709
+// zbr:selfhost/AstWalk.zbr:1717
                 if (_zbr_fn_exprHasSelfCallWith(rz.details.?.*, rr.?)) {
-// zbr:selfhost/AstWalk.zbr:1710
+// zbr:selfhost/AstWalk.zbr:1718
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1711
+// zbr:selfhost/AstWalk.zbr:1719
             return false;
         }
-// zbr:selfhost/AstWalk.zbr:1712
+// zbr:selfhost/AstWalk.zbr:1720
         if (_zbr_val(s) == .try_catch) {
             const rt_ptr = s.try_catch;
             const rt = rt_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1713
+// zbr:selfhost/AstWalk.zbr:1721
             if (_zbr_fn_methodMutatesSelfWith(rt.stmts, rr.?)) {
-// zbr:selfhost/AstWalk.zbr:1714
+// zbr:selfhost/AstWalk.zbr:1722
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1715
+// zbr:selfhost/AstWalk.zbr:1723
             for (rt.clauses.items) |rcl| {
-// zbr:selfhost/AstWalk.zbr:1716
+// zbr:selfhost/AstWalk.zbr:1724
                 if (_zbr_fn_methodMutatesSelfWith(rcl.stmts, rr.?)) {
-// zbr:selfhost/AstWalk.zbr:1717
+// zbr:selfhost/AstWalk.zbr:1725
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1718
+// zbr:selfhost/AstWalk.zbr:1726
             return false;
         }
     }
-// zbr:selfhost/AstWalk.zbr:1719
+// zbr:selfhost/AstWalk.zbr:1727
     switch (_zbr_val(s)) {
         .assign => {
-// zbr:selfhost/AstWalk.zbr:1721
+// zbr:selfhost/AstWalk.zbr:1729
             return true;
         },
         .copy_out => {
-// zbr:selfhost/AstWalk.zbr:1723
+// zbr:selfhost/AstWalk.zbr:1731
             return true;
         },
         .destruct => {
-// zbr:selfhost/AstWalk.zbr:1725
+// zbr:selfhost/AstWalk.zbr:1733
             return true;
         },
         .var_ => |_ptr_n| {
             const n = _ptr_n.*;
-// zbr:selfhost/AstWalk.zbr:1727
+// zbr:selfhost/AstWalk.zbr:1735
             if ((n.init_expr != null)) {
-// zbr:selfhost/AstWalk.zbr:1728
+// zbr:selfhost/AstWalk.zbr:1736
                 return _zbr_fn_exprHasSelfCallWith(n.init_expr.?.*, rr);
             }
-// zbr:selfhost/AstWalk.zbr:1729
+// zbr:selfhost/AstWalk.zbr:1737
             return false;
         },
         .return_ => |_ptr_r| {
             const r = _ptr_r.*;
-// zbr:selfhost/AstWalk.zbr:1731
+// zbr:selfhost/AstWalk.zbr:1739
             if ((r.value != null)) {
-// zbr:selfhost/AstWalk.zbr:1732
+// zbr:selfhost/AstWalk.zbr:1740
                 if (_zbr_fn_isThisReturn(r.value.?.*)) {
-// zbr:selfhost/AstWalk.zbr:1733
+// zbr:selfhost/AstWalk.zbr:1741
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1734
+// zbr:selfhost/AstWalk.zbr:1742
                 return _zbr_fn_exprHasSelfCallWith(r.value.?.*, rr);
             }
-// zbr:selfhost/AstWalk.zbr:1735
+// zbr:selfhost/AstWalk.zbr:1743
             return false;
         },
         .expr => |_ptr_e| {
             const e = _ptr_e.*;
-// zbr:selfhost/AstWalk.zbr:1737
+// zbr:selfhost/AstWalk.zbr:1745
             return _zbr_fn_exprHasSelfCallWith(e, rr);
         },
         .print_ => |_ptr_p| {
             const p = _ptr_p.*;
-// zbr:selfhost/AstWalk.zbr:1739
+// zbr:selfhost/AstWalk.zbr:1747
             var pi: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1740
+// zbr:selfhost/AstWalk.zbr:1748
             while (_zebra_lt(pi, @as(i64, @intCast(p.args.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:1741
+// zbr:selfhost/AstWalk.zbr:1749
                 if (_zbr_fn_exprHasSelfCallWith(_zbr_at(p.args.items, pi), rr)) {
-// zbr:selfhost/AstWalk.zbr:1742
+// zbr:selfhost/AstWalk.zbr:1750
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1743
+// zbr:selfhost/AstWalk.zbr:1751
                 pi += 1;
             }
-// zbr:selfhost/AstWalk.zbr:1744
+// zbr:selfhost/AstWalk.zbr:1752
             return false;
         },
         .if_ => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:1746
-            if (_zbr_fn_exprHasSelfCallWith(si.cond.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1747
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1748
-            if (_zbr_fn_methodMutatesSelfWith(si.then_stmts, rr)) {
-// zbr:selfhost/AstWalk.zbr:1749
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1750
-            for (si.else_ifs.items) |ei| {
-// zbr:selfhost/AstWalk.zbr:1751
-                if (_zbr_fn_exprHasSelfCallWith(ei.cond, rr)) {
-// zbr:selfhost/AstWalk.zbr:1752
-                    return true;
-                }
-// zbr:selfhost/AstWalk.zbr:1753
-                if (_zbr_fn_methodMutatesSelfWith(ei.stmts, rr)) {
 // zbr:selfhost/AstWalk.zbr:1754
-                    return true;
-                }
-            }
+            if (_zbr_fn_exprHasSelfCallWith(si.cond.*, rr)) {
 // zbr:selfhost/AstWalk.zbr:1755
-            if (si.else_stmts) |se| {
+                return true;
+            }
 // zbr:selfhost/AstWalk.zbr:1756
-                if (_zbr_fn_methodMutatesSelfWith(se, rr)) {
+            if (_zbr_fn_methodMutatesSelfWith(si.then_stmts, rr)) {
 // zbr:selfhost/AstWalk.zbr:1757
-                    return true;
-                }
+                return true;
             }
 // zbr:selfhost/AstWalk.zbr:1758
+            for (si.else_ifs.items) |ei| {
+// zbr:selfhost/AstWalk.zbr:1759
+                if (_zbr_fn_exprHasSelfCallWith(ei.cond, rr)) {
+// zbr:selfhost/AstWalk.zbr:1760
+                    return true;
+                }
+// zbr:selfhost/AstWalk.zbr:1761
+                if (_zbr_fn_methodMutatesSelfWith(ei.stmts, rr)) {
+// zbr:selfhost/AstWalk.zbr:1762
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1763
+            if (si.else_stmts) |se| {
+// zbr:selfhost/AstWalk.zbr:1764
+                if (_zbr_fn_methodMutatesSelfWith(se, rr)) {
+// zbr:selfhost/AstWalk.zbr:1765
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1766
             return false;
         },
         .while_ => |_ptr_w| {
             const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:1760
+// zbr:selfhost/AstWalk.zbr:1768
             if (_zbr_fn_exprHasSelfCallWith(w.cond.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1761
+// zbr:selfhost/AstWalk.zbr:1769
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1762
+// zbr:selfhost/AstWalk.zbr:1770
             return _zbr_fn_methodMutatesSelfWith(w.stmts, rr);
         },
         .for_in => |_ptr_f| {
             const f = _ptr_f.*;
-// zbr:selfhost/AstWalk.zbr:1764
-            if (_zbr_fn_exprHasSelfCallWith(f.iter.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1765
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1766
-            if ((f.filter != null)) {
-// zbr:selfhost/AstWalk.zbr:1767
-                if (_zbr_fn_exprHasSelfCallWith(f.filter.?.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1768
-                    return true;
-                }
-            }
-// zbr:selfhost/AstWalk.zbr:1769
-            if (_zbr_fn_methodMutatesSelfWith(f.stmts, rr)) {
-// zbr:selfhost/AstWalk.zbr:1770
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1771
-            if (f.else_) |fe| {
 // zbr:selfhost/AstWalk.zbr:1772
-                if (_zbr_fn_methodMutatesSelfWith(fe, rr)) {
+            if (_zbr_fn_exprHasSelfCallWith(f.iter.*, rr)) {
 // zbr:selfhost/AstWalk.zbr:1773
-                    return true;
-                }
+                return true;
             }
 // zbr:selfhost/AstWalk.zbr:1774
+            if ((f.filter != null)) {
+// zbr:selfhost/AstWalk.zbr:1775
+                if (_zbr_fn_exprHasSelfCallWith(f.filter.?.*, rr)) {
+// zbr:selfhost/AstWalk.zbr:1776
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1777
+            if (_zbr_fn_methodMutatesSelfWith(f.stmts, rr)) {
+// zbr:selfhost/AstWalk.zbr:1778
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:1779
+            if (f.else_) |fe| {
+// zbr:selfhost/AstWalk.zbr:1780
+                if (_zbr_fn_methodMutatesSelfWith(fe, rr)) {
+// zbr:selfhost/AstWalk.zbr:1781
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1782
             return false;
         },
         .for_num => |_ptr_fnum| {
             const fnum = _ptr_fnum.*;
-// zbr:selfhost/AstWalk.zbr:1776
-            if (_zbr_fn_exprHasSelfCallWith(fnum.start.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1777
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1778
-            if (_zbr_fn_exprHasSelfCallWith(fnum.stop_.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1779
-                return true;
-            }
-// zbr:selfhost/AstWalk.zbr:1780
-            if ((fnum.step != null)) {
-// zbr:selfhost/AstWalk.zbr:1781
-                if (_zbr_fn_exprHasSelfCallWith(fnum.step.?.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1782
-                    return true;
-                }
-            }
-// zbr:selfhost/AstWalk.zbr:1783
-            if (_zbr_fn_methodMutatesSelfWith(fnum.stmts, rr)) {
 // zbr:selfhost/AstWalk.zbr:1784
+            if (_zbr_fn_exprHasSelfCallWith(fnum.start.*, rr)) {
+// zbr:selfhost/AstWalk.zbr:1785
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1785
-            if (fnum.else_) |fne| {
 // zbr:selfhost/AstWalk.zbr:1786
-                if (_zbr_fn_methodMutatesSelfWith(fne, rr)) {
+            if (_zbr_fn_exprHasSelfCallWith(fnum.stop_.*, rr)) {
 // zbr:selfhost/AstWalk.zbr:1787
-                    return true;
-                }
+                return true;
             }
 // zbr:selfhost/AstWalk.zbr:1788
+            if ((fnum.step != null)) {
+// zbr:selfhost/AstWalk.zbr:1789
+                if (_zbr_fn_exprHasSelfCallWith(fnum.step.?.*, rr)) {
+// zbr:selfhost/AstWalk.zbr:1790
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1791
+            if (_zbr_fn_methodMutatesSelfWith(fnum.stmts, rr)) {
+// zbr:selfhost/AstWalk.zbr:1792
+                return true;
+            }
+// zbr:selfhost/AstWalk.zbr:1793
+            if (fnum.else_) |fne| {
+// zbr:selfhost/AstWalk.zbr:1794
+                if (_zbr_fn_methodMutatesSelfWith(fne, rr)) {
+// zbr:selfhost/AstWalk.zbr:1795
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1796
             return false;
         },
         .branch_ => |_ptr_b| {
             const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:1790
+// zbr:selfhost/AstWalk.zbr:1798
             if (_zbr_fn_exprHasSelfCallWith(b.expr.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1791
+// zbr:selfhost/AstWalk.zbr:1799
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1792
-            for (b.cases.items) |c| {
-// zbr:selfhost/AstWalk.zbr:1793
-                for (c.values.items) |v| {
-// zbr:selfhost/AstWalk.zbr:1794
-                    if (_zbr_fn_exprHasSelfCallWith(v, rr)) {
-// zbr:selfhost/AstWalk.zbr:1795
-                        return true;
-                    }
-                }
-// zbr:selfhost/AstWalk.zbr:1796
-                for (c.guard_expr.items) |g| {
-// zbr:selfhost/AstWalk.zbr:1797
-                    if (_zbr_fn_exprHasSelfCallWith(g, rr)) {
-// zbr:selfhost/AstWalk.zbr:1798
-                        return true;
-                    }
-                }
-// zbr:selfhost/AstWalk.zbr:1799
-                if (_zbr_fn_methodMutatesSelfWith(c.stmts, rr)) {
 // zbr:selfhost/AstWalk.zbr:1800
-                    return true;
-                }
-            }
+            for (b.cases.items) |c| {
 // zbr:selfhost/AstWalk.zbr:1801
-            if (b.else_) |be| {
+                for (c.values.items) |v| {
 // zbr:selfhost/AstWalk.zbr:1802
-                if (_zbr_fn_methodMutatesSelfWith(be, rr)) {
+                    if (_zbr_fn_exprHasSelfCallWith(v, rr)) {
 // zbr:selfhost/AstWalk.zbr:1803
+                        return true;
+                    }
+                }
+// zbr:selfhost/AstWalk.zbr:1804
+                for (c.guard_expr.items) |g| {
+// zbr:selfhost/AstWalk.zbr:1805
+                    if (_zbr_fn_exprHasSelfCallWith(g, rr)) {
+// zbr:selfhost/AstWalk.zbr:1806
+                        return true;
+                    }
+                }
+// zbr:selfhost/AstWalk.zbr:1807
+                if (_zbr_fn_methodMutatesSelfWith(c.stmts, rr)) {
+// zbr:selfhost/AstWalk.zbr:1808
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1804
+// zbr:selfhost/AstWalk.zbr:1809
+            if (b.else_) |be| {
+// zbr:selfhost/AstWalk.zbr:1810
+                if (_zbr_fn_methodMutatesSelfWith(be, rr)) {
+// zbr:selfhost/AstWalk.zbr:1811
+                    return true;
+                }
+            }
+// zbr:selfhost/AstWalk.zbr:1812
             return false;
         },
         .with_ => |_ptr_w| {
             const w = _ptr_w.*;
-// zbr:selfhost/AstWalk.zbr:1806
+// zbr:selfhost/AstWalk.zbr:1814
             if (_zbr_fn_exprHasSelfCallWith(w.target.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1807
+// zbr:selfhost/AstWalk.zbr:1815
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1808
+// zbr:selfhost/AstWalk.zbr:1816
             return _zbr_fn_methodMutatesSelfWith(w.stmts, rr);
         },
         .in_scope => |_ptr_si_m| {
             const si_m = _ptr_si_m.*;
-// zbr:selfhost/AstWalk.zbr:1810
+// zbr:selfhost/AstWalk.zbr:1818
             return _zbr_fn_methodMutatesSelfWith(si_m.stmts, rr);
         },
         .allocate_ => |_ptr_al| {
             const al = _ptr_al.*;
-// zbr:selfhost/AstWalk.zbr:1812
+// zbr:selfhost/AstWalk.zbr:1820
             if (_zbr_fn_exprHasSelfCallWith(al.source, rr)) {
-// zbr:selfhost/AstWalk.zbr:1813
+// zbr:selfhost/AstWalk.zbr:1821
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1814
+// zbr:selfhost/AstWalk.zbr:1822
             return _zbr_fn_methodMutatesSelfWith(al.stmts, rr);
         },
         .assert_ => |_ptr_a| {
             const a = _ptr_a.*;
-// zbr:selfhost/AstWalk.zbr:1816
+// zbr:selfhost/AstWalk.zbr:1824
             return _zbr_fn_exprHasSelfCallWith(a.cond.*, rr);
         },
         .pass_ => {
-// zbr:selfhost/AstWalk.zbr:1818
+// zbr:selfhost/AstWalk.zbr:1826
             return false;
         },
         .break_ => {
-// zbr:selfhost/AstWalk.zbr:1820
+// zbr:selfhost/AstWalk.zbr:1828
             return false;
         },
         .continue_ => {
-// zbr:selfhost/AstWalk.zbr:1822
+// zbr:selfhost/AstWalk.zbr:1830
             return false;
         },
         .contract => {
-// zbr:selfhost/AstWalk.zbr:1824
+// zbr:selfhost/AstWalk.zbr:1832
             return false;
         },
         .yield_ => |_ptr_yl| {
             const yl = _ptr_yl.*;
-// zbr:selfhost/AstWalk.zbr:1826
+// zbr:selfhost/AstWalk.zbr:1834
             return _zbr_fn_exprHasSelfCallWith(yl.value.*, rr);
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1828
+// zbr:selfhost/AstWalk.zbr:1836
             return true;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1835
+// zbr:selfhost/AstWalk.zbr:1843
 pub fn _zbr_fn_exprHasSelfCallWith(e: _zbr_ty_Expr, rr: ?*_zbr_ty_RecvRule) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1836
+// zbr:selfhost/AstWalk.zbr:1844
     switch (_zbr_val(e)) {
         .call => |_ptr_c| {
             const c = _ptr_c.*;
-// zbr:selfhost/AstWalk.zbr:1838
+// zbr:selfhost/AstWalk.zbr:1846
             if (rr) |rrc| {
-// zbr:selfhost/AstWalk.zbr:1839
+// zbr:selfhost/AstWalk.zbr:1847
                 if (rrc.ts) |cts| {
-// zbr:selfhost/AstWalk.zbr:1840
+// zbr:selfhost/AstWalk.zbr:1848
                     return _zbr_fn_tsCallMutates(c.callee, c.args, c.span.line, rrc, cts);
                 }
-// zbr:selfhost/AstWalk.zbr:1841
+// zbr:selfhost/AstWalk.zbr:1849
                 return _zbr_fn_callMutatesWith(c.callee, c.args, rrc);
             }
-// zbr:selfhost/AstWalk.zbr:1846
+// zbr:selfhost/AstWalk.zbr:1854
             if (_zbr_val(c.callee) == .member) {
                 const cm_ptr = c.callee.member;
                 const cm = cm_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1847
+// zbr:selfhost/AstWalk.zbr:1855
                 if (_zbr_val(cm.object.*) == .ident) {
                     const ci = cm.object.*.ident;
-// zbr:selfhost/AstWalk.zbr:1848
+// zbr:selfhost/AstWalk.zbr:1856
                     if (std.mem.eql(u8, ci.name, "Math")) {
-// zbr:selfhost/AstWalk.zbr:1849
+// zbr:selfhost/AstWalk.zbr:1857
                         var ai: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1850
+// zbr:selfhost/AstWalk.zbr:1858
                         while (_zebra_lt(ai, @as(i64, @intCast(c.args.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:1851
+// zbr:selfhost/AstWalk.zbr:1859
                             if (_zbr_fn_exprHasSelfCallWith(_zbr_at(c.args.items, ai).value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1852
+// zbr:selfhost/AstWalk.zbr:1860
                                 return true;
                             }
-// zbr:selfhost/AstWalk.zbr:1853
+// zbr:selfhost/AstWalk.zbr:1861
                             ai += 1;
                         }
-// zbr:selfhost/AstWalk.zbr:1854
+// zbr:selfhost/AstWalk.zbr:1862
                         return false;
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1860
+// zbr:selfhost/AstWalk.zbr:1868
                 if (_zbr_fn_isRvalueReceiver(cm.object.*)) {
-// zbr:selfhost/AstWalk.zbr:1861
+// zbr:selfhost/AstWalk.zbr:1869
                     if (_zbr_fn_exprHasSelfCallWith(cm.object.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1862
+// zbr:selfhost/AstWalk.zbr:1870
                         return true;
                     }
-// zbr:selfhost/AstWalk.zbr:1863
+// zbr:selfhost/AstWalk.zbr:1871
                     var ri: i64 = 0;
-// zbr:selfhost/AstWalk.zbr:1864
+// zbr:selfhost/AstWalk.zbr:1872
                     while (_zebra_lt(ri, @as(i64, @intCast(c.args.items.len)))) {
-// zbr:selfhost/AstWalk.zbr:1865
+// zbr:selfhost/AstWalk.zbr:1873
                         if (_zbr_fn_exprHasSelfCallWith(_zbr_at(c.args.items, ri).value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1866
+// zbr:selfhost/AstWalk.zbr:1874
                             return true;
                         }
-// zbr:selfhost/AstWalk.zbr:1867
+// zbr:selfhost/AstWalk.zbr:1875
                         ri += 1;
                     }
-// zbr:selfhost/AstWalk.zbr:1868
+// zbr:selfhost/AstWalk.zbr:1876
                     return false;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1869
+// zbr:selfhost/AstWalk.zbr:1877
             return true;
         },
         .opt_chain => |_ptr_x| {
             const x = _ptr_x.*;
-// zbr:selfhost/AstWalk.zbr:1871
+// zbr:selfhost/AstWalk.zbr:1879
             if (x.has_args) {
-// zbr:selfhost/AstWalk.zbr:1873
+// zbr:selfhost/AstWalk.zbr:1881
                 if (rr) |orr| {
-// zbr:selfhost/AstWalk.zbr:1874
+// zbr:selfhost/AstWalk.zbr:1882
                     if (orr.ts) |ots| {
-// zbr:selfhost/AstWalk.zbr:1875
+// zbr:selfhost/AstWalk.zbr:1883
                         for (x.args.items) |oa| {
-// zbr:selfhost/AstWalk.zbr:1876
+// zbr:selfhost/AstWalk.zbr:1884
                             if (_zbr_fn_exprHasSelfCallWith(oa.value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1877
+// zbr:selfhost/AstWalk.zbr:1885
                                 return true;
                             }
                         }
-// zbr:selfhost/AstWalk.zbr:1878
+// zbr:selfhost/AstWalk.zbr:1886
                         return _zbr_fn_tsMemberCall(x.base.*, x.member, x.span.line, orr, ots);
                     }
                 }
-// zbr:selfhost/AstWalk.zbr:1879
+// zbr:selfhost/AstWalk.zbr:1887
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1880
+// zbr:selfhost/AstWalk.zbr:1888
             return _zbr_fn_exprHasSelfCallWith(x.base.*, rr);
         },
         .member => |_ptr_m| {
             const m = _ptr_m.*;
-// zbr:selfhost/AstWalk.zbr:1882
+// zbr:selfhost/AstWalk.zbr:1890
             return _zbr_fn_exprHasSelfCallWith(m.object.*, rr);
         },
         .binary => |_ptr_b| {
             const b = _ptr_b.*;
-// zbr:selfhost/AstWalk.zbr:1884
+// zbr:selfhost/AstWalk.zbr:1892
             return (_zbr_fn_exprHasSelfCallWith(b.left.*, rr) or _zbr_fn_exprHasSelfCallWith(b.right.*, rr));
         },
         .unary => |_ptr_u| {
             const u = _ptr_u.*;
-// zbr:selfhost/AstWalk.zbr:1886
+// zbr:selfhost/AstWalk.zbr:1894
             return _zbr_fn_exprHasSelfCallWith(u.operand.*, rr);
         },
         .index => |_ptr_ix| {
             const ix = _ptr_ix.*;
-// zbr:selfhost/AstWalk.zbr:1888
+// zbr:selfhost/AstWalk.zbr:1896
             return (_zbr_fn_exprHasSelfCallWith(ix.object.*, rr) or _zbr_fn_exprHasSelfCallWith(ix.index.*, rr));
         },
         .slice => |_ptr_sl| {
             const sl = _ptr_sl.*;
-// zbr:selfhost/AstWalk.zbr:1890
+// zbr:selfhost/AstWalk.zbr:1898
             if (_zbr_fn_exprHasSelfCallWith(sl.object.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1891
+// zbr:selfhost/AstWalk.zbr:1899
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1892
+// zbr:selfhost/AstWalk.zbr:1900
             if ((sl.start != null)) {
-// zbr:selfhost/AstWalk.zbr:1893
+// zbr:selfhost/AstWalk.zbr:1901
                 if (_zbr_fn_exprHasSelfCallWith(sl.start.?.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1894
+// zbr:selfhost/AstWalk.zbr:1902
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1895
+// zbr:selfhost/AstWalk.zbr:1903
             if ((sl.stop_ != null)) {
-// zbr:selfhost/AstWalk.zbr:1896
+// zbr:selfhost/AstWalk.zbr:1904
                 if (_zbr_fn_exprHasSelfCallWith(sl.stop_.?.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1897
+// zbr:selfhost/AstWalk.zbr:1905
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1898
+// zbr:selfhost/AstWalk.zbr:1906
             return false;
         },
         .cast => |_ptr_c| {
             const c = _ptr_c.*;
-// zbr:selfhost/AstWalk.zbr:1900
+// zbr:selfhost/AstWalk.zbr:1908
             return _zbr_fn_exprHasSelfCallWith(c.expr.*, rr);
         },
         .to_non_nil => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:1902
+// zbr:selfhost/AstWalk.zbr:1910
             return _zbr_fn_exprHasSelfCallWith(t.expr.*, rr);
         },
         .is_nil => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:1904
+// zbr:selfhost/AstWalk.zbr:1912
             return _zbr_fn_exprHasSelfCallWith(t.expr.*, rr);
         },
         .try_ => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:1906
+// zbr:selfhost/AstWalk.zbr:1914
             return _zbr_fn_exprHasSelfCallWith(t.expr.*, rr);
         },
         .type_check => |_ptr_t| {
             const t = _ptr_t.*;
-// zbr:selfhost/AstWalk.zbr:1908
+// zbr:selfhost/AstWalk.zbr:1916
             return _zbr_fn_exprHasSelfCallWith(t.expr.*, rr);
         },
         .old_ => |_ptr_o| {
             const o = _ptr_o.*;
-// zbr:selfhost/AstWalk.zbr:1910
+// zbr:selfhost/AstWalk.zbr:1918
             return _zbr_fn_exprHasSelfCallWith(o.operand.*, rr);
         },
         .if_expr => |_ptr_i| {
             const i = _ptr_i.*;
-// zbr:selfhost/AstWalk.zbr:1912
+// zbr:selfhost/AstWalk.zbr:1920
             return ((_zbr_fn_exprHasSelfCallWith(i.cond.*, rr) or _zbr_fn_exprHasSelfCallWith(i.then_expr.*, rr)) or _zbr_fn_exprHasSelfCallWith(i.else_expr.*, rr));
         },
         .orelse_ => |_ptr_o| {
             const o = _ptr_o.*;
-// zbr:selfhost/AstWalk.zbr:1914
+// zbr:selfhost/AstWalk.zbr:1922
             return (_zbr_fn_exprHasSelfCallWith(o.expr.*, rr) or _zbr_fn_exprHasSelfCallWith(o.fallback.*, rr));
         },
         .catch_ => |_ptr_ca| {
             const ca = _ptr_ca.*;
-// zbr:selfhost/AstWalk.zbr:1916
+// zbr:selfhost/AstWalk.zbr:1924
             return (_zbr_fn_exprHasSelfCallWith(ca.expr.*, rr) or _zbr_fn_exprHasSelfCallWith(ca.fallback.*, rr));
         },
         .except_ => |_ptr_ex| {
             const ex = _ptr_ex.*;
-// zbr:selfhost/AstWalk.zbr:1918
+// zbr:selfhost/AstWalk.zbr:1926
             if (_zbr_fn_exprHasSelfCallWith(ex.base, rr)) {
-// zbr:selfhost/AstWalk.zbr:1919
+// zbr:selfhost/AstWalk.zbr:1927
                 return true;
             }
-// zbr:selfhost/AstWalk.zbr:1920
+// zbr:selfhost/AstWalk.zbr:1928
             for (ex.fields.items) |fld| {
-// zbr:selfhost/AstWalk.zbr:1921
+// zbr:selfhost/AstWalk.zbr:1929
                 if (_zbr_fn_exprHasSelfCallWith(fld.value, rr)) {
-// zbr:selfhost/AstWalk.zbr:1922
+// zbr:selfhost/AstWalk.zbr:1930
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1923
+// zbr:selfhost/AstWalk.zbr:1931
             return false;
         },
         .chained_cmp => |_ptr_cc| {
             const cc = _ptr_cc.*;
-// zbr:selfhost/AstWalk.zbr:1925
+// zbr:selfhost/AstWalk.zbr:1933
             for (cc.operands.items) |op| {
-// zbr:selfhost/AstWalk.zbr:1926
+// zbr:selfhost/AstWalk.zbr:1934
                 if (_zbr_fn_exprHasSelfCallWith(op, rr)) {
-// zbr:selfhost/AstWalk.zbr:1927
+// zbr:selfhost/AstWalk.zbr:1935
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1928
+// zbr:selfhost/AstWalk.zbr:1936
             return false;
         },
         .list_lit => |_ptr_l| {
             const l = _ptr_l.*;
-// zbr:selfhost/AstWalk.zbr:1930
+// zbr:selfhost/AstWalk.zbr:1938
             for (l.elems.items) |el| {
-// zbr:selfhost/AstWalk.zbr:1931
+// zbr:selfhost/AstWalk.zbr:1939
                 if (_zbr_fn_exprHasSelfCallWith(el, rr)) {
-// zbr:selfhost/AstWalk.zbr:1932
+// zbr:selfhost/AstWalk.zbr:1940
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1933
+// zbr:selfhost/AstWalk.zbr:1941
             return false;
         },
         .array_lit => |_ptr_l| {
             const l = _ptr_l.*;
-// zbr:selfhost/AstWalk.zbr:1935
+// zbr:selfhost/AstWalk.zbr:1943
             for (l.elems.items) |el| {
-// zbr:selfhost/AstWalk.zbr:1936
+// zbr:selfhost/AstWalk.zbr:1944
                 if (_zbr_fn_exprHasSelfCallWith(el, rr)) {
-// zbr:selfhost/AstWalk.zbr:1937
+// zbr:selfhost/AstWalk.zbr:1945
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1938
+// zbr:selfhost/AstWalk.zbr:1946
             return false;
         },
         .tuple_lit => |_ptr_l| {
             const l = _ptr_l.*;
-// zbr:selfhost/AstWalk.zbr:1940
+// zbr:selfhost/AstWalk.zbr:1948
             for (l.elems.items) |el| {
-// zbr:selfhost/AstWalk.zbr:1941
+// zbr:selfhost/AstWalk.zbr:1949
                 if (_zbr_fn_exprHasSelfCallWith(el, rr)) {
-// zbr:selfhost/AstWalk.zbr:1942
+// zbr:selfhost/AstWalk.zbr:1950
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1943
+// zbr:selfhost/AstWalk.zbr:1951
             return false;
         },
         .set_lit => |_ptr_sl| {
             const sl = _ptr_sl.*;
-// zbr:selfhost/AstWalk.zbr:1945
+// zbr:selfhost/AstWalk.zbr:1953
             for (sl.elems.items) |se| {
-// zbr:selfhost/AstWalk.zbr:1946
+// zbr:selfhost/AstWalk.zbr:1954
                 if (_zbr_fn_exprHasSelfCallWith(se, rr)) {
-// zbr:selfhost/AstWalk.zbr:1947
+// zbr:selfhost/AstWalk.zbr:1955
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1948
+// zbr:selfhost/AstWalk.zbr:1956
             return false;
         },
         .dict_lit => |_ptr_d| {
             const d = _ptr_d.*;
-// zbr:selfhost/AstWalk.zbr:1950
+// zbr:selfhost/AstWalk.zbr:1958
             for (d.entries.items) |entry| {
-// zbr:selfhost/AstWalk.zbr:1951
+// zbr:selfhost/AstWalk.zbr:1959
                 if (_zbr_fn_exprHasSelfCallWith(entry.key.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1952
+// zbr:selfhost/AstWalk.zbr:1960
                     return true;
                 }
-// zbr:selfhost/AstWalk.zbr:1953
+// zbr:selfhost/AstWalk.zbr:1961
                 if (_zbr_fn_exprHasSelfCallWith(entry.value.*, rr)) {
-// zbr:selfhost/AstWalk.zbr:1954
+// zbr:selfhost/AstWalk.zbr:1962
                     return true;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1955
+// zbr:selfhost/AstWalk.zbr:1963
             return false;
         },
         .string_interp => |_ptr_si| {
             const si = _ptr_si.*;
-// zbr:selfhost/AstWalk.zbr:1957
+// zbr:selfhost/AstWalk.zbr:1965
             for (si.parts.items) |part| {
-// zbr:selfhost/AstWalk.zbr:1958
+// zbr:selfhost/AstWalk.zbr:1966
                 if (_zbr_val(part) == .expr_) {
                     const pe_ptr = part.expr_;
                     const pe = pe_ptr.*;
-// zbr:selfhost/AstWalk.zbr:1959
+// zbr:selfhost/AstWalk.zbr:1967
                     if (_zbr_fn_exprHasSelfCallWith(pe, rr)) {
-// zbr:selfhost/AstWalk.zbr:1960
+// zbr:selfhost/AstWalk.zbr:1968
                         return true;
                     }
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1961
+// zbr:selfhost/AstWalk.zbr:1969
             return false;
         },
         .lambda => |_ptr_lam| {
             const lam = _ptr_lam.*;
-// zbr:selfhost/AstWalk.zbr:1967
+// zbr:selfhost/AstWalk.zbr:1975
             var lam_rr: ?*_zbr_ty_RecvRule = null;
-// zbr:selfhost/AstWalk.zbr:1968
+// zbr:selfhost/AstWalk.zbr:1976
             if (rr) |lrr| {
-// zbr:selfhost/AstWalk.zbr:1969
+// zbr:selfhost/AstWalk.zbr:1977
                 if ((lrr.ts != null)) {
-// zbr:selfhost/AstWalk.zbr:1970
+// zbr:selfhost/AstWalk.zbr:1978
                     lam_rr = lrr;
                 }
             }
-// zbr:selfhost/AstWalk.zbr:1971
+// zbr:selfhost/AstWalk.zbr:1979
             switch (_zbr_val(lam.body_)) {
                 .expr_ => |le| {
-// zbr:selfhost/AstWalk.zbr:1973
+// zbr:selfhost/AstWalk.zbr:1981
                     return _zbr_fn_exprHasSelfCallWith(le, lam_rr);
                 },
                 .stmts => |ls| {
-// zbr:selfhost/AstWalk.zbr:1975
+// zbr:selfhost/AstWalk.zbr:1983
                     return _zbr_fn_methodMutatesSelfWith(ls, lam_rr);
                 },
             }
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:1977
+// zbr:selfhost/AstWalk.zbr:1985
             return false;
         },
     }
 }
 
-// zbr:selfhost/AstWalk.zbr:1981
+// zbr:selfhost/AstWalk.zbr:1989
 pub fn _zbr_fn_isComptimeModuleInit(e: _zbr_ty_Expr) bool {
     @setRuntimeSafety(true);
-// zbr:selfhost/AstWalk.zbr:1982
+// zbr:selfhost/AstWalk.zbr:1990
     switch (_zbr_val(e)) {
         .int_lit => {
-// zbr:selfhost/AstWalk.zbr:1984
-            return true;
-        },
-        .float_lit => {
-// zbr:selfhost/AstWalk.zbr:1986
-            return true;
-        },
-        .bool_lit => {
-// zbr:selfhost/AstWalk.zbr:1988
-            return true;
-        },
-        .nil_ => {
-// zbr:selfhost/AstWalk.zbr:1990
-            return true;
-        },
-        .char_lit => {
 // zbr:selfhost/AstWalk.zbr:1992
             return true;
         },
-        .string_lit => {
+        .float_lit => {
 // zbr:selfhost/AstWalk.zbr:1994
+            return true;
+        },
+        .bool_lit => {
+// zbr:selfhost/AstWalk.zbr:1996
+            return true;
+        },
+        .nil_ => {
+// zbr:selfhost/AstWalk.zbr:1998
+            return true;
+        },
+        .char_lit => {
+// zbr:selfhost/AstWalk.zbr:2000
+            return true;
+        },
+        .string_lit => {
+// zbr:selfhost/AstWalk.zbr:2002
             return true;
         },
         .unary => |_ptr_un| {
             const un = _ptr_un.*;
-// zbr:selfhost/AstWalk.zbr:1996
+// zbr:selfhost/AstWalk.zbr:2004
             if ((un.op == _zbr_ty_UnaryOp.neg)) {
-// zbr:selfhost/AstWalk.zbr:1997
+// zbr:selfhost/AstWalk.zbr:2005
                 switch (_zbr_val(un.operand.*)) {
                     .int_lit => {
-// zbr:selfhost/AstWalk.zbr:1999
+// zbr:selfhost/AstWalk.zbr:2007
                         return true;
                     },
                     .float_lit => {
-// zbr:selfhost/AstWalk.zbr:2001
+// zbr:selfhost/AstWalk.zbr:2009
                         return true;
                     },
                     else => {
-// zbr:selfhost/AstWalk.zbr:2003
+// zbr:selfhost/AstWalk.zbr:2011
                         return false;
                     },
                 }
             }
-// zbr:selfhost/AstWalk.zbr:2004
+// zbr:selfhost/AstWalk.zbr:2012
             return false;
         },
         else => {
-// zbr:selfhost/AstWalk.zbr:2006
+// zbr:selfhost/AstWalk.zbr:2014
             return false;
         },
     }

@@ -820,6 +820,14 @@ def nameEscapesStmt(name: str, stmt: Stmt): bool
                 for bcv in bc.values
                     if nameEscapesInExpr(name, bcv)
                         return true
+                # GH-152: a guard and a struct pattern's field values read names too.
+                for bcvg in bc.guard_expr
+                    if nameEscapesInExpr(name, bcvg)
+                        return true
+                if bc.struct_pat as bcvsp
+                    for bcvf in bcvsp.fields
+                        if nameEscapesInExpr(name, bcvf.value)
+                            return true
                 if nameEscapes(name, bc.stmts)
                     return true
             if b.else_ as be
@@ -948,6 +956,14 @@ def nameUsedInStmt(name: str, stmt: Stmt): bool
                 for cv in c.values
                     if nameUsedInExpr(name, cv)
                         return true
+                # GH-152: a guard and a struct pattern's field values read names too.
+                for cvg in c.guard_expr
+                    if nameUsedInExpr(name, cvg)
+                        return true
+                if c.struct_pat as cvsp
+                    for cvf in cvsp.fields
+                        if nameUsedInExpr(name, cvf.value)
+                            return true
                 if nameUsedInStmts(name, c.stmts)
                     return true
             if b.else_ as be

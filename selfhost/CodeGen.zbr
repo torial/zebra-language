@@ -14223,6 +14223,16 @@ struct Generator
         for cas in b.cases
             if cas.struct_pat != nil
                 is_struct_pat = true
+        # Detect if any case has a guard expression. GH-152: a guarded branch takes ONE
+        # lowering whatever its subject; the string and struct-pattern lowerings never
+        # read a guard.
+        var has_guard = false
+        for cas in b.cases
+            if cas.guard_expr.len > 0
+                has_guard = true
+        if has_guard
+            genBranchGuarded(b)
+            return
         if is_struct_pat
             genBranchStruct(b)
             return
@@ -14230,11 +14240,6 @@ struct Generator
         if first_case.values.len == 0
             genStmts(first_case.stmts)
             return
-        # Detect if any case has a guard expression
-        var has_guard = false
-        for cas in b.cases
-            if cas.guard_expr.len > 0
-                has_guard = true
         # Detect dispatch kind: string literal values → if/else chain
         var fv = first_case.values.at(0)
         var is_str_branch = false
@@ -14245,8 +14250,6 @@ struct Generator
                 pass
         if is_str_branch
             genBranchString(b)
-        else if has_guard
-            genBranchGuarded(b)
         else
             genBranchTagged(b)
 
@@ -14360,15 +14363,22 @@ struct Generator
         w.emit("\n")
 
     def genBranchGuarded(b: StmtBranch)
-        # Lower guarded branch to sequential ifs (Zig switch prongs cannot have guards).
-        # const _bv_N = <subject>;  var _bd_N = false;
-        # if (!_bd_N and <match>) { [const <binding> = _bv_N.<tag>;]
-        #   [if (<guard>) {] _bd_N = true; <body> [}] }
-        # if (!_bd_N) unreachable; // or else block
+        # Lower a branch with a guard to sequential ifs (Zig switch prongs cannot have guards).
+        # GH-152: EVERY guarded branch comes here -- a str subject, a struct pattern, a range
+        # arm -- because a guard taught to one lowering was missing from its siblings (a
+        # guard on a str arm was ignored; a struct pattern's guard could not read its binding).
+        #   const _bv_N = <subject>;  var _bd_N = false;
+        #   if (!_bd_N and <match>) { [const <binding> = ...;]
+        #     [if (<guard>) {] _bd_N = true; <body> [}] }
+        #   if (!_bd_N) { <else> }   // or: if (!_bd_N) unreachable;
         var is_union = false
+        var str_subject = false
         for cas in b.cases
-            if cas.binding != nil
+            if cas.binding != nil and cas.struct_pat == nil
                 is_union = true
+            for sv in cas.values
+                if sv is Expr.string_lit
+                    str_subject = true
         var uid = w.nextUid()
         var bv = "_bv_" + uid.toString()
         var bd = "_bd_" + uid.toString()
@@ -14383,10 +14393,30 @@ struct Generator
         w.emit(bd)
         w.emit(" = false;\n")
         for cas in b.cases
+            if cas.binding != nil
+                if cas.binding! != "_"
+                    .noteShadowLocal(cas.binding!)          # BUG-137, as genBranchTagged
             writeIndent()
             w.emit("if (!")
             w.emit(bd)
-            if is_union
+            if cas.struct_pat as sp
+                for spf in sp.fields
+                    w.emit(" and ")
+                    if spf.value is Expr.string_lit
+                        w.emit("std.mem.eql(u8, ")
+                        w.emit(bv)
+                        w.emit(".")
+                        w.emit(spf.name)
+                        w.emit(", ")
+                        genExpr(spf.value)
+                        w.emit(")")
+                    else
+                        w.emit(bv)
+                        w.emit(".")
+                        w.emit(spf.name)
+                        w.emit(" == ")
+                        genExpr(spf.value)
+            else if is_union
                 if cas.values.len > 0
                     var v0 = cas.values.at(0)
                     var tag_name: str = ""
@@ -14397,85 +14427,69 @@ struct Generator
                         w.emit(bv)
                         w.emit(") == .")
                         w.emit(tag_name)
-                w.emit(") {\n")
-                var ig = indented()
-                # `as _` binds nothing (Zig rejects `const _`); an unused binding is a
-                # front-end error since 2026-09-16, so the discard below fires only when
-                # the arm does not read the name -- Zig rejects a discard of a USED
-                # constant ("pointless discard"), which this path emitted unconditionally.
-                if cas.binding != nil and cas.binding! != "_"
+            else if cas.values.len > 0
+                w.emit(" and (")
+                var fv2 = true
+                for v in cas.values
+                    if not fv2
+                        w.emit(" or ")
+                    fv2 = false
+                    genGuardedValueTest(bv, v, str_subject)
+                w.emit(")")
+            w.emit(") {\n")
+            var ig = indented()
+            # `as _` binds nothing (Zig rejects `const _`). The guard is read below, so a
+            # binding only the guard reads is used; a binding read by neither is discarded.
+            if cas.binding != nil and cas.binding! != "_"
+                var bnd: str = cas.binding!
+                ig.writeIndent()
+                ig.w.emit("const ")
+                ig.w.emit(binderName(bnd))
+                ig.w.emit(" = ")
+                ig.w.emit(bv)
+                if cas.struct_pat == nil and cas.values.len > 0
+                    var v0b = cas.values.at(0)
+                    if v0b is Expr.member as mb
+                        ig.w.emit(".")
+                        ig.w.emit(mb.member)
+                        var vkb = getVariantKey(v0b)
+                        if vkb != nil
+                            if boxed_variants.contains_(vkb!)
+                                ig.w.emit(".*")
+                            bindVariantPayload(ig, bnd, vkb!)
+                ig.w.emit(";\n")
+                var bnd_used = mightUseName(bnd, cas.stmts)
+                for bg in cas.guard_expr
+                    if mightUseNameInExpr(bnd, bg)
+                        bnd_used = true
+                if not bnd_used
                     ig.writeIndent()
-                    ig.w.emit("const ")
-                    ig.w.emit(cas.binding!)
-                    ig.w.emit(" = ")
-                    ig.w.emit(bv)
-                    ig.w.emit(".")
-                    if cas.values.len > 0
-                        var v0b = cas.values.at(0)
-                        if v0b is Expr.member as mb
-                            ig.w.emit(mb.member)
+                    ig.w.emit("_ = ")
+                    ig.w.emit(binderName(bnd))
                     ig.w.emit(";\n")
-                    if cas.guard_expr.len == 0 and not mightUseName(cas.binding!, cas.stmts)
-                        ig.writeIndent()
-                        ig.w.emit("_ = ")
-                        ig.w.emit(cas.binding!)
-                        ig.w.emit(";\n")
-                if cas.guard_expr.len > 0
-                    ig.writeIndent()
-                    ig.w.emit("if (")
-                    ig.genExpr(cas.guard_expr.at(0))
-                    ig.w.emit(") {\n")
-                    var iig = ig.indented()
-                    iig.writeIndent()
-                    iig.w.emit(bd)
-                    iig.w.emit(" = true;\n")
-                    iig.genStmts(cas.stmts)
-                    ig.writeIndent()
-                    ig.w.emit("}\n")
-                else
-                    ig.writeIndent()
-                    ig.w.emit(bd)
-                    ig.w.emit(" = true;\n")
-                    ig.genStmts(cas.stmts)
+            if cas.guard_expr.len > 0
+                ig.writeIndent()
+                ig.w.emit("if (")
+                ig.genExpr(cas.guard_expr.at(0))
+                ig.w.emit(") {\n")
+                var iig = ig.indented()
+                iig.writeIndent()
+                iig.w.emit(bd)
+                iig.w.emit(" = true;\n")
+                iig.genStmts(cas.stmts)
+                ig.writeIndent()
+                ig.w.emit("}\n")
             else
-                # Non-union: match by value equality
-                if cas.values.len > 0
-                    w.emit(" and (")
-                    var fv2 = true
-                    for v in cas.values
-                        if not fv2
-                            w.emit(" or ")
-                        fv2 = false
-                        w.emit(bv)
-                        w.emit(" == ")
-                        branch v
-                            on Expr.member as m2
-                                w.emit(".")
-                                w.emit(m2.member)
-                            else
-                                genExpr(v)
-                    w.emit(")")
-                w.emit(") {\n")
-                var ig = indented()
-                if cas.guard_expr.len > 0
-                    ig.writeIndent()
-                    ig.w.emit("if (")
-                    ig.genExpr(cas.guard_expr.at(0))
-                    ig.w.emit(") {\n")
-                    var iig = ig.indented()
-                    iig.writeIndent()
-                    iig.w.emit(bd)
-                    iig.w.emit(" = true;\n")
-                    iig.genStmts(cas.stmts)
-                    ig.writeIndent()
-                    ig.w.emit("}\n")
-                else
-                    ig.writeIndent()
-                    ig.w.emit(bd)
-                    ig.w.emit(" = true;\n")
-                    ig.genStmts(cas.stmts)
+                ig.writeIndent()
+                ig.w.emit(bd)
+                ig.w.emit(" = true;\n")
+                ig.genStmts(cas.stmts)
             writeIndent()
             w.emit("}\n")
+        var all_return = true
+        for cas in b.cases
+            if not stmtsEndInReturn(cas.stmts)
+                all_return = false
         if b.else_ != nil
             writeIndent()
             w.emit("if (!")
@@ -14485,25 +14499,73 @@ struct Generator
             ig.genStmts(b.else_!)
             writeIndent()
             w.emit("}\n")
+            # GH-152: every arm and the else return, so nothing follows; without this the
+            # def was "declared to return T but can reach the end of its body".
+            if not stmtsEndInReturn(b.else_!)
+                all_return = false
         else
             writeIndent()
             w.emit("if (!")
             w.emit(bd)
             w.emit(") unreachable;\n")
-            var all_return = true
-            for cas in b.cases
-                if cas.stmts.len == 0
-                    all_return = false
-                else
-                    var last = cas.stmts.at(cas.stmts.len - 1)
-                    branch last
-                        on Stmt.return_
-                            pass
-                        else
-                            all_return = false
-            if all_return
-                writeIndent()
-                w.emit("unreachable;\n")
+        if all_return
+            writeIndent()
+            w.emit("unreachable;\n")
+
+    # GH-152: one value of a guarded arm, tested against the subject held in `bv`.
+    def genGuardedValueTest(bv: str, v: Expr, str_subject: bool)
+        if v is Expr.member as m2
+            w.emit(bv)
+            w.emit(" == .")
+            w.emit(m2.member)
+            return
+        if v is Expr.binary as rb
+            if rb.op == BinaryOp.dotdot
+                # `on 1..3` is inclusive, as the switch lowering's `1...3`.
+                w.emit("(")
+                w.emit(bv)
+                w.emit(" >= ")
+                genExpr(rb.left)
+                w.emit(" and ")
+                w.emit(bv)
+                w.emit(" <= ")
+                genExpr(rb.right)
+                w.emit(")")
+                return
+        if str_subject
+            w.emit("std.mem.eql(u8, ")
+            w.emit(bv)
+            w.emit(", ")
+            genExpr(v)
+            w.emit(")")
+            return
+        w.emit(bv)
+        w.emit(" == ")
+        genExpr(v)
+
+    def stmtsEndInReturn(stmts: List(Stmt)): bool
+        if stmts.len == 0
+            return false
+        return stmts.at(stmts.len - 1) is Stmt.return_
+
+    # The payload type of `Union.variant` bound to an arm's binding, so inferExpr types it
+    # (a print of it picks the right format), as genBranchTagged does.
+    def bindVariantPayload(g: Generator, bnd: str, vkey: str)
+        var parts = vkey.split(".")
+        if parts.len < 2
+            return
+        var uname: str = parts.at(0)
+        var vname: str = parts.at(parts.len - 1)
+        var vp_ = .module_types.variantPayload(uname, vname)
+        if vp_ == nil
+            vp_ = .dep_types.variantPayload(uname, vname)
+        if vp_ != nil
+            if g.infer_ctx != nil
+                g.infer_ctx!.bind(bnd, vp_!)
+            if isString(vp_!)
+                g.str_params.add(bnd)
+            else
+                g.str_params.removeOne(bnd)
 
     # A3: true when a union branch names every variant in its on-arms, making
     # the emitted Zig switch exhaustive — an else prong would then be
@@ -23091,28 +23153,19 @@ struct Generator
             return
         # Bit operations
         if mname == "popcount"
-            w.emit("@as(i64, @intCast(@popCount(@as(u64, @intCast(")
-            if args.len > 0
-                genExpr(args.at(0).value)
-            else
-                w.emit("0")
-            w.emit(")))))")
+            w.emit("@as(i64, @intCast(@popCount(")
+            genMathBits(args)
+            w.emit(")))")
             return
         if mname == "clz"
-            w.emit("@as(i64, @intCast(@clz(@as(u64, @intCast(")
-            if args.len > 0
-                genExpr(args.at(0).value)
-            else
-                w.emit("0")
-            w.emit(")))))")
+            w.emit("@as(i64, @intCast(@clz(")
+            genMathBits(args)
+            w.emit(")))")
             return
         if mname == "ctz"
-            w.emit("@as(i64, @intCast(@ctz(@as(u64, @intCast(")
-            if args.len > 0
-                genExpr(args.at(0).value)
-            else
-                w.emit("0")
-            w.emit(")))))")
+            w.emit("@as(i64, @intCast(@ctz(")
+            genMathBits(args)
+            w.emit(")))")
             return
         # Default: std.math.name(args). The float functions QUICKSTART documents without a
         # branch of their own (sin, cos, tan, asin, acos, atan, exp, log2, log10, round,
@@ -23161,6 +23214,24 @@ struct Generator
 
     # The documented float functions that reach the std.math pass-through (QUICKSTART's
     # Math table); every other unlisted member is passed through as written.
+    # GH-157: the bit counts read an integer as its 64-bit pattern, so a negative int counts
+    # its two's complement (`Math.popcount(-1)` is 64), as C's popcountll((uint64_t)n) does.
+    # A `uint` is already that pattern. @intCast refused a negative constant inside Zig and
+    # trapped on a negative value at run time.
+    def genMathBits(args: List(Arg))
+        if args.len == 0
+            w.emit("@as(u64, 0)")
+            return
+        var ba: Expr = args.at(0).value
+        if isUintExpr(ba)
+            w.emit("@as(u64, ")
+            genExpr(ba)
+            w.emit(")")
+        else
+            w.emit("@as(u64, @bitCast(@as(i64, ")
+            genExpr(ba)
+            w.emit(")))")
+
     def mathFloatPassThrough(nm: str): bool
         return nm == "sin" or nm == "cos" or nm == "tan" or nm == "asin" or nm == "acos" or nm == "atan" or nm == "exp" or nm == "exp2" or nm == "log2" or nm == "log10" or nm == "round" or nm == "trunc"
 

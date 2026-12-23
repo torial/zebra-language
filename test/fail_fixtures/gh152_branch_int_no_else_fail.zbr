@@ -1,0 +1,9 @@
+# GH-152: a branch on an int with no `else` can match nothing; refused at -c.
+# (Zig refused the emitted switch, "switch must handle all possibilities".)
+
+def main()
+    var v = 9
+    branch v
+        on 7
+            print("seven")
+    print("after")

@@ -1,0 +1,16 @@
+# GH-152: an enum member named only by a guarded arm is not covered (a guard can
+# fail); refused at -c. (It trapped at run time: "reached unreachable code".)
+
+enum Color
+    red
+    green
+
+def f(c: Color, flag: bool)
+    branch c
+        on Color.red if flag
+            print("red")
+        on Color.green
+            print("green")
+
+def main()
+    f(Color.red, false)

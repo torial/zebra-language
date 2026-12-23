@@ -625,6 +625,40 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-152: a `branch` arm's guard works on every subject, and a branch that can match
+  nothing is refused.** On the Zig route a guard on a `str` arm was ignored (`on "hi" if loud`
+  ran whether or not `loud` held: a wrong answer with no error), and four guarded shapes did
+  not build: a range arm, a struct pattern's guard reading its binding, a local or parameter
+  read only in a guard ("pointless discard"), and a guarded branch with an `else` whose arms
+  all return. Every guarded branch now takes one lowering (sequential tests under a flag),
+  whatever its subject, and the name-use walkers read guards and struct-pattern values.
+  Fable's 39-cell grid (five subject kinds by eleven arm features, expected lines from the
+  rule, both variants) is 78 of 78 on this compiler and 36 of 78 on the previous one.
+  The rule (agreed with the V route): a branch with no `else` must cover every value. An
+  enum or union member counts only when an UNGUARDED arm names it, and an arm naming several
+  members now counts all of them; a branch on a number, `str`, `char` or struct pattern needs
+  an `else`; a `bool` one needs `on true` and `on false`. Before, an int branch failed inside
+  Zig ("switch must handle all possibilities"), a `str` branch ran on silently and a guarded
+  one trapped. Measured over the 117 files with a `branch` in this repo, zebra-ide and the
+  GameEngine: one newly refused, `test/branch_guard_test.zbr` (an int branch, given
+  `else` / `pass`; its output unchanged). No live doc example is refused. Fixture:
+  `test/gh152_branch_guard_test.zbr`.
+- **GH-157: `Math.popcount`, `clz` and `ctz` count a negative int's 64-bit pattern.** They
+  cast the argument with `@intCast` to `u64`, so a negative constant failed inside Zig
+  ("type 'u64' cannot represent integer value '-1'") and a negative value trapped. They read
+  the two's complement now, as C's `popcountll((uint64_t)n)` does: `Math.popcount(-1)` is 64,
+  `Math.clz(-1)` and `Math.ctz(-1)` are 0, the minimum int gives 1, 0 and 63, and `0` gives 0,
+  64 and 64. A `uint` is read as it is. `Math.isPowerOfTwo` of a negative stays `false`.
+  Agreed with the V route, which pins the same values. Fixture:
+  `test/gh157_bitcount_negative_test.zbr`.
+- **GH-150: `Math.popcount`, `clz`, `ctz`, `isPowerOfTwo` and `wrap` have result types.**
+  The checker's Math table had no rows for them, so `g + Math.popcount(a)` was refused at
+  `-c` ("cannot infer the type of the result of `.popcount(...)`, an operand of `+`") and
+  only worked through a typed local. The bit counts are `int`, `isPowerOfTwo` a `bool`, and
+  `wrap` has its first argument's type. The QUICKSTART Math table now lists every member
+  the compiler accepts (it had no rows for these five or for `exp2`, `cbrt`, `hypot`, the
+  hyperbolic functions, `lerp`, `clamp`, `isNaN`/`isInf` and five constants). Fixture:
+  `test/gh150_math_int_results_test.zbr`.
 - **GH-145: `except` on a class is refused.** `except` makes a new value with fields
   replaced, which a class, a reference with no value copy, cannot have: on the Zig route
   `p except n = 5` changed `p` itself, so an `ensure` using it changed the result, while the
