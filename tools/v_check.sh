@@ -69,6 +69,7 @@
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
 # pins: on the V route Math.log2, log10, asin, acos, atan and trunc answer as the Zig route does, an int argument converted first (the math row: test/v_math_more_test.zbr)
+# pins: on the V route enum values compare and sort by declared position, a backed enum too (its values kept, never compared); a backed enum reaches an extern def as its declared value; an extern with an unbacked enum and a chain of enum comparisons are refused by name (the enum-order row: test/v_enum_order_test.zbr)
 # pins: on the V route File.copy / isDir / listDir, Dir.list / walk and sys.cwd / setenv / selfExe / writeStdout answer as the Zig route does (the fs-more row: test/v_fs_more_test.zbr)
 # pins: on the V route Terminal.write / writeln with a colour word print the text (coloured only on a terminal, never the word), and isTty / width / height answer as the Zig route does; the two runtimes' colour tables are the same nine (the terminal row: test/terminal_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
@@ -343,6 +344,39 @@ term_v=$(grep -oE "^\s+'[a-z]+' \{ '\\\\x1b\[[0-9]+m' \}" "$WT/selfhost/zebra_rt
 grep -q "zterm_print('hello', 'green', false)" "$WT/test/terminal_test_prog.v" 2>/dev/null || term_bad="$term_bad a-write-with-a-colour-is-not-the-runtime's-zterm_print"
 if [ -n "$term_bad" ]; then echo "terminal: FAILED --$term_bad"; fail=1
 else echo "terminal: ok -- a write with a colour goes through the runtime (the colour word is never printed), and the nine colour words and their escapes are the same in both runtimes"; fi
+echo "── enum values are ordered by declared position, a backed enum too (2026-12-23) ──"
+# v_enum_order: `<` `<=` `>` `>=` on two values of an enum, a bare sort of a List of them
+# and a comparator over them go by the position each value is declared at -- for a backed
+# enum too, whose values here are 5, 1, 3 (by value the answers are other ones). On the V
+# route a comparison was V's own error ("only `==` and `!=` are defined on `enum`") under
+# "nothing refused", a bare sort was refused, and a backed enum was refused whole. Beside
+# the fixture: an extern def taking a BACKED enum passes its declared value on both routes
+# (llabs of the value 7); one taking an enum with no base is refused by name (the Zig
+# route's own compiler refuses it; V would pass the position); a CHAIN of enum comparisons
+# is refused by name (the Zig route runs it: the control).
+compare v_enum_order_test "$WT" test/v_enum_order_test.zbr "$OUT/control_v_enum_order_test.txt" "$WT/test/v_enum_order_test_prog.v"
+en_bad=""
+rm -f "$OUT/en_ext.v" "$OUT/en_extp.v" "$OUT/en_chain.v"
+printf 'enum Mode(int)\n    off = 0\n    high = 7\n\nextern def llabs(n: Mode): int64\n\ndef main()\n    print(llabs(Mode.high))\n' > "$OUT/en_ext.zbr"
+printf 'enum Lvl\n    low\n    mid\n    top\n\nextern def llabs(n: Lvl): int64\n\ndef main()\n    print(llabs(Lvl.top))\n' > "$OUT/en_extp.zbr"
+printf 'enum Color\n    red\n    green\n    blue\n\ndef main()\n    var g = Color.green\n    print(Color.red < g < Color.blue, Color.blue < g < Color.red)\n' > "$OUT/en_chain.zbr"
+(cd "$OUT" && "$ZEBRA" en_ext.zbr > en_ext_zig_out.txt 2> en_ext_zig_err.txt)
+grep -qxF '7' "$OUT/en_ext_zig_out.txt" || en_bad="$en_bad NO-CONTROL(the-Zig-route-does-not-pass-a-backed-enum's-value-to-an-extern)"
+(cd "$OUT" && "$ZEBRA" en_chain.zbr > en_chain_zig_out.txt 2> en_chain_zig_err.txt)
+grep -qxF 'true false' "$OUT/en_chain_zig_out.txt" || en_bad="$en_bad NO-CONTROL(the-Zig-route-does-not-run-the-chain-of-enum-comparisons)"
+(cd "$OUT" && "$ZEBRA" -c en_extp.zbr > en_extp_c.txt 2>&1) || en_bad="$en_bad NO-CONTROL(the-extern-with-an-unbacked-enum-does-not-pass--c)"
+(cd "$OUT" && "$ZEBRA" --target v en_ext.zbr > en_ext_emit.txt 2>&1)
+(cd "$OUT" && "$ZEBRA" --target v en_extp.zbr > en_extp_emit.txt 2>&1); en_prc=$?
+(cd "$OUT" && "$ZEBRA" --target v en_chain.zbr > en_chain_emit.txt 2>&1); en_crc=$?
+if [ -f "$OUT/en_ext.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/en_ext.v" > "$OUT/en_ext_v_out.txt" 2> "$OUT/en_ext_v_err.txt")
+  grep -qxF '7' "$OUT/en_ext_v_out.txt" || en_bad="$en_bad a-backed-enum-does-not-reach-an-extern-as-its-declared-value($(head -1 "$OUT/en_ext_v_out.txt" | cut -c1-40 | tr ' ' '_'))"
+else en_bad="$en_bad the-extern-with-a-backed-enum-is-refused($(refusal_lines "$OUT/en_ext_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
+{ [ "$en_prc" != 0 ] && [ ! -f "$OUT/en_extp.v" ] && [ "$(refusal_lines "$OUT/en_extp_emit.txt" | grep -cF 'the enum type Lvl, which has no base type')" = 1 ]; } || en_bad="$en_bad an-extern-with-an-unbacked-enum-is-not-refused-by-name"
+{ [ "$en_crc" != 0 ] && [ ! -f "$OUT/en_chain.v" ] && [ "$(refusal_lines "$OUT/en_chain_emit.txt" | grep -cF 'a chained comparison of enum values')" -ge 1 ]; } || en_bad="$en_bad a-chain-of-enum-comparisons-is-not-refused-by-name"
+{ grep -q '^enum Pri as i64 {$' "$WT/test/v_enum_order_test_prog.v" && grep -qx '	hi = 5' "$WT/test/v_enum_order_test_prog.v"; } 2>/dev/null || en_bad="$en_bad a-backed-enum-is-not-written-with-its-declared-values"
+if [ -n "$en_bad" ]; then echo "enum-order: FAILED --$en_bad"; fail=1
+else echo "enum-order: ok -- a backed enum keeps its declared values and reaches an extern as one (7 on both routes); an extern with an unbacked enum and a chain of enum comparisons are refused by name"; fi
 echo "── File, Dir and sys calls that were mapped and never compared (2026-12-23) ──"
 # v_fs_more: File.copy / isDir / listDir, Dir.list / walk, sys.cwd / setenv / selfExe /
 # writeStdout. Each had a mapping on the V route and no program that ran it on both routes

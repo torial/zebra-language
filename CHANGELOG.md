@@ -23,6 +23,21 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Enum order on the V route, and backed enums.** Zebra orders enum values by the
+  position they are declared at, a backed enum included. On the V route `Color.red <
+  Color.green` was written as V's own `<`, which V does not define for an enum ("only `==`
+  and `!=` are defined on `enum`": a build failure under "nothing refused"); a bare
+  `.sort()` of a List of enum values was refused; and a backed enum (`enum Pri(int)` with
+  values) was refused whole. Now every enum gets `zr_pos()`, its declared position, and
+  `<` `<=` `>` `>=` and the bare sort are written over it, so a backed enum whose values
+  are 5, 1, 3 compares and sorts by position on both routes. A backed enum is written with
+  its declared values (`enum Pri as i64 { hi = 5 ... }`), which is what an `extern def`
+  sees: it reaches C as its integer on both routes (the row passes 7 through `llabs`).
+  Refused by name: an `extern def` taking an enum with no base type (the Zig route's own
+  compiler refuses it; V would pass the position) and a chained comparison of enum values
+  (`a < b < c`; write it with `and`). `bug609_enum_order_test` and `backed_enum_test` are
+  identical on both routes; held in `test/v_enum_order_test.zbr`. The census's refused
+  list: 60 to 59.
 - **Nine V-route mappings that no program had compared with the Zig route are now held.**
   After `Terminal.write`'s wrong answer (below), every `Namespace.method` the V emitter
   maps (96 of them) was set against the programs that run on both routes: the fixtures of

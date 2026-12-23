@@ -1505,6 +1505,7 @@ class VGen
     var iface_ix: HashMap(str, bool)
     var struct_names: List(str)   # value types: V structs by value
     var enum_names: List(str)
+    var enum_backed: HashMap(str, bool)   # the enums declared with a base type (`enum Pri(int)`)
     var union_names: List(str)    # V sum types over per-variant structs
     var sigs: HashMap(str, FnSig) # by callee name: a function, `new_<type>`, a method (a name shared across types keeps the first)
     var member_counts: HashMap(str, int)   # a union's variants, an enum's members: whether a branch over them is exhaustive (V refuses an `else` on an exhaustive match)
@@ -1686,6 +1687,7 @@ class VGen
         .iface_ix = HashMap(str, bool)()
         .struct_names = List(str)()
         .enum_names = List(str)()
+        .enum_backed = HashMap(str, bool)()
         .union_names = List(str)()
         .sigs = HashMap(str, FnSig)()
         .member_counts = HashMap(str, int)()
@@ -4418,6 +4420,8 @@ class VGen
                         .derived_eq.set(st.name, true)
                 on Decl.enum_ as en
                     .enum_names.add(en.name)
+                    if en.base != nil
+                        .enum_backed.set(en.name, true)
                     .enum_ix.set(en.name, true)
                     .member_counts.set(en.name, en.members.count())
                 on Decl.union_ as un
@@ -4783,6 +4787,7 @@ class VGen
         g.iface_ix = .iface_ix
         g.struct_names = .struct_names
         g.enum_names = .enum_names
+        g.enum_backed = .enum_backed
         g.union_names = .union_names
         g.sigs = .sigs
         g.member_counts = .member_counts
@@ -5758,6 +5763,12 @@ class VGen
                 else
                     pass
         var vt: str = .vType(t)
+        if .isEnumName(vt) and .enum_backed.get(vt) == nil
+            # A backed enum crosses to C as its integer, the declared value, on both routes
+            # (`enum Mode(int)` is V's `enum Mode as i64`). An enum with no base has no C
+            # type: the Zig route refuses it in its own compiler ("parameter of type ... not
+            # allowed in function with calling convention"), and V would pass its position.
+            .refuseOnce("an extern def with a parameter or result of the enum type " + vt + ", which has no base type (C takes an integer: declare it `enum " + vt + "(int)`)")
         if vt == "string" or vt.startsWith("&Z") or vt.startsWith("?")
             .refuseOnce("an extern def with a parameter or result of type " + vt + " (a C function takes numbers and `^T` pointers: a C string is `^byte`)")
         return vt
@@ -6192,16 +6203,40 @@ class VGen
         .line("")
 
     # ── enums ──────────────────────────────────────────────────────────────
+    # An enum, and its values' ORDER. Zebra orders enum values by the position they are
+    # declared at (`Color.red < Color.blue`; a bare sort of a List of them), and a backed
+    # enum the same: its position decides, never its value (QUICKSTART, "Order"). V has
+    # no `<` on an enum at all ("only `==` and `!=` are defined on `enum`": a comparison
+    # was V's error under "nothing refused" until 2026-12-23), so every enum gets
+    # `zr_pos()`, its declared position, and the comparisons and the sort are written
+    # over it. A backed enum (`enum Pri(int)` with values) keeps its declared values: it
+    # was refused whole. Nothing in Zebra reads a value; an extern def's parameter is
+    # where it shows, and there it crosses as its integer on both routes (externType).
     def genEnum(en: DeclEnum)
-        if en.base != nil
-            .refuse("enum " + en.name + " with a base type", en.span)
-        .line("enum " + en.name + " {")
+        var en_head: str = "enum " + en.name
+        if en.base as eb
+            var ebt: str = .vType(eb)
+            if vIntKind(ebt) == 0
+                .refuse("enum " + en.name + " with a base type that is no integer", en.span)
+            else
+                en_head = en_head + " as " + ebt
+        .line(en_head + " {")
         .depth = .depth + 1
         for mem in en.members
-            if mem.value != nil
-                .refuse("enum member " + en.name + "." + mem.name + " with a value", mem.span)
-            .line(vSafe(mem.name))
+            if mem.value as mv
+                .line(vSafe(mem.name) + " = " + .exprStr(mv))
+            else
+                .line(vSafe(mem.name))
         .depth = .depth - 1
+        .line("}")
+        .line("")
+        .line("fn (zr_e " + en.name + ") zr_pos() int {")
+        .line("\treturn match zr_e {")
+        var en_i: int = 0
+        for mem2 in en.members
+            .line("\t\t." + vSafe(mem2.name) + " { " + en_i.toString() + " }")
+            en_i = en_i + 1
+        .line("\t}")
         .line("}")
         .line("")
 
@@ -11798,6 +11833,9 @@ class VGen
                 if et == "string": return "zsort_str(mut " + obj + ")"
                 if et == "i64": return "zsort_i64(mut " + obj + ")"
                 if et == "f64": return "zsort_f64(mut " + obj + ")"
+                if .isEnumName(et)
+                    # a List of enum values: by their declared positions (see genEnum)
+                    return "zlist_sort_with(mut " + obj + ", fn (zr_a " + et + ", zr_b " + et + ") bool {\n\treturn zr_a.zr_pos() < zr_b.zr_pos()\n})"
                 .refuse("List(" + et + ").sort (the runtime sorts i64, f64 and str)", span)
                 return "zsort_str(mut " + obj + ")"
             if name == "remove" and args.count() == 1: return obj + ".remove_at(" + .argsStr(args) + ")"   # Zebra's List.remove(i) is by index
@@ -12230,6 +12268,11 @@ class VGen
         else
             r = .pairStr(b.left, b.right)
             l = .pair_l
+        if b.op == BinaryOp.lt or b.op == BinaryOp.le or b.op == BinaryOp.gt or b.op == BinaryOp.ge
+            # two values of one enum: by their declared positions (see genEnum)
+            var enl: str = .vTypeOf(b.left)
+            if .isEnumName(enl) and enl == .vTypeOf(b.right)
+                return "(" + l + ".zr_pos() " + assertCmpOpV(b.op) + " " + r + ".zr_pos())"
         if b.op == BinaryOp.mul and (isStringLit(b.left) or .vTypeOf(b.left) == "string")
             # `"ab" * 3`: the string three times over. V has no `*` on a string ("mismatched
             # types `string` and `int literal`" under "nothing refused").
@@ -12541,6 +12584,9 @@ class VGen
     # comparison had failed); until 2026-12-03 it spelled a middle operand twice.
     def chainedCmpStr(cc: ExprChainedCmp): str
         var n: int = cc.ops.count()
+        if .isEnumName(.vTypeOf(cc.operands.at(0)))
+            # (V has no `<` on an enum, and the chain is written with V's operators)
+            .refuse("a chained comparison of enum values (write its comparisons joined by `and`)", cc.span)
         var hows = List(str)()
         var i: int = 0
         while i <= n

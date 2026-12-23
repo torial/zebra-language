@@ -1,0 +1,49 @@
+# Enum values are ordered by the position they are declared at, and a backed enum the same:
+# its position decides, never its value (the values of Pri are not in declaration order, so
+# the two readings differ). `<` `<=` `>` `>=`, a bare sort of a List of them, and a sort by
+# a comparator that compares them. On the V route a comparison of enum values was V's own
+# error ("only `==` and `!=` are defined on `enum`") under "nothing refused", a bare sort of
+# a List of them was refused, and a backed enum was refused whole.
+
+enum Color
+    red
+    green
+    blue
+
+enum Pri(int)
+    hi = 5
+    mid = 1
+    lo = 3
+
+struct Job
+    var name: str
+    var pri: Pri
+
+def first(a: Pri, b: Pri): Pri
+    if a < b
+        return a
+    return b
+
+def main()
+    var r = Color.red
+    print("plain:", r < Color.green, Color.blue <= r, Color.blue > Color.green, r >= Color.red, r == Color.red, r != Color.blue)
+    var cs = [Color.blue, Color.red, Color.green]
+    cs.sort()
+    print("sorted:", cs)
+
+    print("backed:", Pri.hi < Pri.mid, Pri.mid < Pri.lo, Pri.lo > Pri.hi, Pri.hi >= Pri.hi, Pri.lo <= Pri.mid)
+    var ps = [Pri.lo, Pri.hi, Pri.mid]
+    ps.sort()
+    print("sorted by position, not by value:", ps)
+    ps.sort(def(a: Pri, b: Pri) = a > b)
+    print("by a comparator:", ps)
+
+    var least = Pri.lo
+    for p in [Pri.mid, Pri.hi]
+        if p < least
+            least = p
+    print("in a loop:", least, first(Pri.lo, Pri.mid), first(Pri.mid, Pri.lo))
+
+    var jobs = [Job("b", Pri.lo), Job("a", Pri.hi)]
+    jobs.sort(def(x: Job, y: Job) = x.pri < y.pri)
+    print("a field compared:", jobs.at(0).name, jobs.at(1).name, jobs.at(0).pri <= jobs.at(1).pri)

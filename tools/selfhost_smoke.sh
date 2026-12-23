@@ -2570,6 +2570,7 @@ smoke_run test/v_generic_instances_test.zbr "a def that takes four more is decla
 smoke_run test/v_generic_classes_test.zbr "is, with no arguments: true true false"
 smoke_run test/v_place_literal_test.zbr "assigned to a field: 0 0 0"
 smoke_run test/v_fs_more_test.zbr "gone: false"
+smoke_run test/v_enum_order_test.zbr "a field compared: a b true"
 smoke_run test/v_is_class_test.zbr "in a hole: true false"
 smoke_run test/v_json_strict_test.zbr "the one-argument parse, as before: val"
 smoke_run test/v_list_lambda_refs_test.zbr "lists sorted by length: [[2], [3, 1], [5, 5, 5]]"
