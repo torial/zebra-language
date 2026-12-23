@@ -4795,6 +4795,80 @@ pub fn zmath_iclamp(zr_x i64, zr_lo i64, zr_hi i64) i64 {
 	return math.min(math.max(zr_x, zr_lo), zr_hi)
 }
 
+// Math.gcd / lcm / isPowerOfTwo / wrap / popcount / clz / ctz, as the Zig route writes them
+fn zmath_mag(zr_x i64, zr_what string) i64 {
+	if zr_x == zmin_i64 {
+		zbr_panic('integer overflow: Math.${zr_what} of the least int')
+	}
+	return if zr_x < 0 { -zr_x } else { zr_x }
+}
+
+pub fn zmath_gcd(zr_a i64, zr_b i64) i64 {
+	mut zr_x := zmath_mag(zr_a, 'gcd')
+	mut zr_y := zmath_mag(zr_b, 'gcd')
+	for zr_y != 0 {
+		zr_t := zr_y
+		zr_y = zr_x % zr_y
+		zr_x = zr_t
+	}
+	return zr_x
+}
+
+pub fn zmath_lcm(zr_a i64, zr_b i64) i64 {
+	zr_x := zmath_mag(zr_a, 'lcm')
+	zr_y := zmath_mag(zr_b, 'lcm')
+	zr_g := zmath_gcd(zr_x, zr_y)
+	if zr_g == 0 {
+		return 0
+	}
+	return zmul(zr_x / zr_g, zr_y)
+}
+
+pub fn zmath_is_pow2(zr_x i64) bool {
+	return zr_x > 0 && (zr_x & (zr_x - 1)) == 0
+}
+
+// Math.wrap(x, m): the remainder with the divisor's sign (Zig's @mod), for a positive m
+pub fn zmath_wrap(zr_x i64, zr_m i64) i64 {
+	if zr_m <= 0 {
+		zbr_panic('Math.wrap: the modulus ${zr_m} is not positive')
+	}
+	zr_r := zr_x % zr_m
+	return if zr_r < 0 { zr_r + zr_m } else { zr_r }
+}
+
+pub fn zmath_fwrap(zr_x f64, zr_m f64) f64 {
+	zr_a := math.fmod(zr_x, zr_m)
+	if zr_x < 0 {
+		return math.fmod(zr_a + zr_m, zr_m)
+	}
+	return zr_a
+}
+
+// Math.lerp(a, b, t): a + (b - a) * t as ONE fused multiply-add (Zig's std.math.lerp)
+pub fn zmath_lerp(zr_a f64, zr_b f64, zr_t f64) f64 {
+	return math.fma(zr_b - zr_a, zr_t, zr_a)
+}
+
+fn zmath_u64(zr_x i64, zr_what string) u64 {
+	if zr_x < 0 {
+		zbr_panic('Math.${zr_what}: ${zr_x} is negative')
+	}
+	return u64(zr_x)
+}
+
+pub fn zmath_popcount(zr_x i64) i64 {
+	return i64(bits.ones_count_64(zmath_u64(zr_x, 'popcount')))
+}
+
+pub fn zmath_clz(zr_x i64) i64 {
+	return i64(bits.leading_zeros_64(zmath_u64(zr_x, 'clz')))
+}
+
+pub fn zmath_ctz(zr_x i64) i64 {
+	return i64(bits.trailing_zeros_64(zmath_u64(zr_x, 'ctz')))
+}
+
 pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }

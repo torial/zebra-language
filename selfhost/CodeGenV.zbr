@@ -1435,6 +1435,13 @@ class VGen
             else
                 return ""
 
+    # whether a Math argument is an int (a typed int, or an int literal)
+    def mathIntArg(e: Expr): bool
+        var t: str = .vTypeOf(e)
+        if t == ""
+            return isIntLit(e)
+        return vIntKind(t) != 0
+
     def lambdaHasUntyped(e: Expr): bool
         branch e
             on Expr.lambda as lam
@@ -5219,6 +5226,8 @@ class VGen
                     else
                         pass
                 var sow: str = .staticOwner(m.object)
+                if sow == "Math"
+                    return "f64"   # Math.PI, Math.E, ...: every constant is a float
                 if sow != "" and .isClassName(sow)
                     var sgm: str = .staticVarOf(sow, m.member)
                     if sgm != ""
@@ -5305,6 +5314,16 @@ class VGen
                             # checker's table: these three always a float, the rest a float
                             # for float arguments; an integer argument stays untyped here.
                             if cm.member == "pow" or cm.member == "atan2" or cm.member == "log"
+                                return "f64"
+                            if cm.member == "sinh" or cm.member == "cosh" or cm.member == "tanh" or cm.member == "asinh" or cm.member == "acosh" or cm.member == "atanh" or cm.member == "cbrt" or cm.member == "log1p" or cm.member == "expm1" or cm.member == "hypot" or cm.member == "lerp" or cm.member == "toRadians" or cm.member == "toDegrees"
+                                return "f64"
+                            if cm.member == "gcd" or cm.member == "lcm" or cm.member == "popcount" or cm.member == "clz" or cm.member == "ctz"
+                                return "i64"
+                            if cm.member == "isPowerOfTwo" or cm.member == "isNaN" or cm.member == "isInf"
+                                return "bool"
+                            if cm.member == "wrap" and c.args.count() == 2
+                                if .mathIntArg(c.args.at(0).value) and .mathIntArg(c.args.at(1).value)
+                                    return "i64"
                                 return "f64"
                             if (cm.member == "sqrt" or cm.member == "abs" or cm.member == "floor" or cm.member == "ceil" or cm.member == "round" or cm.member == "sin" or cm.member == "cos" or cm.member == "tan" or cm.member == "exp" or cm.member == "min" or cm.member == "max" or cm.member == "clamp") and .mathArgsAllFloat(c.args)
                                 return "f64"
@@ -9232,6 +9251,19 @@ class VGen
         var owner: str = .staticOwner(m.object)
         if owner == "Math" and m.member == "PI"
             return "math.pi"
+        if owner == "Math"
+            # the Zig route's std.math constants, V's under the same digits
+            .needs_math = true
+            if m.member == "E": return "math.e"
+            if m.member == "TAU": return "math.tau"
+            if m.member == "PHI": return "math.phi"
+            if m.member == "SQRT2": return "math.sqrt2"
+            if m.member == "LN2": return "math.ln2"
+            if m.member == "LN10": return "math.ln10"
+            if m.member == "INF": return "math.inf(1)"
+            if m.member == "NAN": return "math.nan()"
+            .refuse("Math." + m.member + " (the constants are PI, E, TAU, PHI, SQRT2, LN2, LN10, INF and NAN)", m.span)
+            return "0.0"
         if .isEnumName(owner)
             return owner + "." + vSafe(m.member)
         if owner != "" and .isClassName(owner)
@@ -9727,6 +9759,33 @@ class VGen
                 if args.count() == 3 and .vTypeOf(args.at(0).value) == "i64" and .vTypeOf(args.at(1).value) == "i64" and .vTypeOf(args.at(2).value) == "i64"
                     return .rtFree("zmath_iclamp(" + .argsStr(args) + ")", span)
                 return .rtFree("zmath_clamp(" + .argsStr(args) + ")", span)
+            if name == "isNaN" and args.count() == 1
+                return "math.is_nan(" + .mathFloatArgs(args) + ")"
+            if name == "isInf" and args.count() == 1
+                return "math.is_inf(" + .mathFloatArgs(args) + ", 0)"
+            # the float functions V's math has under the same name
+            if args.count() == 1 and (name == "sinh" or name == "cosh" or name == "tanh" or name == "asinh" or name == "acosh" or name == "atanh" or name == "cbrt" or name == "log1p" or name == "expm1")
+                return "math." + name + "(" + .mathFloatArgs(args) + ")"
+            if name == "hypot" and args.count() == 2
+                return "math.hypot(" + .mathFloatArgs(args) + ")"
+            # the rest are spelled out, each as the Zig route computes it: the same
+            # operations in the same order (a fused multiply-add for lerp), so the same bits
+            if (name == "toRadians" or name == "toDegrees") and args.count() == 1
+                if name == "toRadians"
+                    return "(" + .mathFloatArgs(args) + " * math.pi / 180.0)"
+                return "(" + .mathFloatArgs(args) + " * 180.0 / math.pi)"
+            if name == "lerp" and args.count() == 3
+                return .rtFree("zmath_lerp(" + .mathFloatArgs(args) + ")", span)
+            if (name == "gcd" or name == "lcm") and args.count() == 2
+                return .rtFree("zmath_" + name + "(" + .argsStr(args) + ")", span)
+            if (name == "popcount" or name == "clz" or name == "ctz") and args.count() == 1
+                return .rtFree("zmath_" + name + "(" + .argsStr(args) + ")", span)
+            if name == "isPowerOfTwo" and args.count() == 1
+                return .rtFree("zmath_is_pow2(" + .argsStr(args) + ")", span)
+            if name == "wrap" and args.count() == 2
+                if .mathIntArg(args.at(0).value) and .mathIntArg(args.at(1).value)
+                    return .rtFree("zmath_wrap(" + .argsStr(args) + ")", span)
+                return .rtFree("zmath_fwrap(" + .mathFloatArgs(args) + ")", span)
             .refuse("Math." + name, span)
             return "math." + name + "(" + .argsStr(args) + ")"
         var statics: str = .staticCall(m, args, span)

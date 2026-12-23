@@ -1,0 +1,63 @@
+# The Math functions and constants the V route refused until 2026-12-22 ("Math.sinh",
+# "Math.gcd", ...; `Math.E` was written `math_.e`, which V does not know): the hyperbolic
+# functions, cbrt / log1p / expm1 / hypot, lerp, toRadians / toDegrees, gcd / lcm, wrap,
+# isPowerOfTwo, popcount / clz / ctz, and the constants beside PI.
+#
+# The functions computed by a series (sinh ... hypot) are printed to nine places: each
+# route's is within about two units in the last place of the true value and the two are
+# not the same function to the last digit (measured 2026-12-22: of 60 arguments each,
+# hypot 23, log1p 9, cbrt 6, expm1 6 differ; so do the older tan 24, pow 31, atan2 10).
+# What is one IEEE operation after another (lerp as a fused multiply-add, toRadians,
+# the constants, every integer function) is printed whole.
+
+def show(what: str, x: float)
+    print("${what}: ${x}")
+
+def near(x: float): float
+    return Math.round(x * 1000000000.0) / 1000000000.0
+
+def main()
+    print("constants:", Math.PI, Math.E, Math.TAU, Math.PHI, Math.SQRT2, Math.LN2, Math.LN10)
+    var r: float = 2.0
+    print("in arithmetic:", Math.TAU / 2.0 == Math.PI, r * Math.SQRT2 > 2.8, Math.INF > 1.0e300, Math.isNaN(Math.NAN), Math.isNaN(r), Math.isInf(Math.INF), Math.isInf(r))
+
+    var xs: List(float) = [0.0, 0.5, 1.0, 2.5, -1.25]
+    for x in xs
+        print("sinh cosh tanh of ${x}: ${near(Math.sinh(x))} ${near(Math.cosh(x))} ${near(Math.tanh(x))}")
+        print("asinh cbrt expm1 of ${x}: ${near(Math.asinh(x))} ${near(Math.cbrt(x))} ${near(Math.expm1(x))}")
+    show("acosh 1", near(Math.acosh(1.0)))
+    show("acosh 3", near(Math.acosh(3.0)))
+    show("atanh 0.5", near(Math.atanh(0.5)))
+    show("log1p 0.25", near(Math.log1p(0.25)))
+    show("log1p small", near(Math.log1p(0.00001)))
+    show("hypot 3 4", near(Math.hypot(3.0, 4.0)))
+    show("hypot 1.5 -2.5", near(Math.hypot(1.5, -2.5)))
+    show("an int argument", near(Math.hypot(3, 4)))
+    show("cbrt 27", near(Math.cbrt(27.0)))
+
+    show("lerp", Math.lerp(10.0, 20.0, 0.25))
+    show("lerp at the ends", Math.lerp(-3.0, 7.0, 0.0) + Math.lerp(-3.0, 7.0, 1.0))
+    show("lerp past the end", Math.lerp(1.0, 2.0, 1.5))
+    show("lerp thirds", Math.lerp(0.1, 0.7, 1.0 / 3.0))
+    show("toRadians 180", Math.toRadians(180.0))
+    show("toRadians 33.3", Math.toRadians(33.3))
+    show("toDegrees pi", Math.toDegrees(Math.PI))
+    show("toDegrees 1", Math.toDegrees(1.0))
+
+    print("gcd:", Math.gcd(12, 18), Math.gcd(-12, 18), Math.gcd(0, 5), Math.gcd(5, 0), Math.gcd(0, 0), Math.gcd(17, 5))
+    print("lcm:", Math.lcm(4, 6), Math.lcm(-4, 6), Math.lcm(0, 5), Math.lcm(7, 13), Math.lcm(21, 6))
+    print("wrap:", Math.wrap(7, 5), Math.wrap(-1, 5), Math.wrap(-10, 5), Math.wrap(0, 5), Math.wrap(-7, 3))
+    print("isPowerOfTwo:", Math.isPowerOfTwo(1), Math.isPowerOfTwo(64), Math.isPowerOfTwo(0), Math.isPowerOfTwo(-8), Math.isPowerOfTwo(12))
+    print("popcount:", Math.popcount(0), Math.popcount(1), Math.popcount(255), Math.popcount(1023), Math.popcount(9223372036854775807))
+    print("clz / ctz:", Math.clz(1), Math.clz(255), Math.clz(0), Math.ctz(1), Math.ctz(8), Math.ctz(96), Math.ctz(0))
+
+    var a = 48
+    var b = 36
+    var g = Math.gcd(a, b)
+    var pc: int = Math.popcount(a)
+    var total = g + Math.lcm(a, b) + pc
+    print("results are ints: ${g} ${total} ${Math.wrap(a, 7) * 2}")
+    var h = Math.sinh(1.0) + Math.cosh(1.0)
+    print("results are floats: ${near(h)} ${Math.toRadians(90.0) * 2.0}")
+    if Math.isPowerOfTwo(a) or Math.gcd(a, b) == 12
+        print("in a condition")

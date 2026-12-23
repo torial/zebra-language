@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
 # pins: on the V route `x is T` for a class or an interface is known at emit or asked at run time, and nil is no T (the class is row: test/v_is_class_test.zbr)
@@ -308,6 +309,11 @@ echo "── any, all, find, filter, map, reduce on a list (2026-12-22) ──"
 # v_list_lambda: xs.any / all / find / filter / map / reduce with a lambda or a named def, over
 # a list of values: in order, stopping at the first answer, an untyped parameter the element.
 compare v_list_lambda_test "$WT" test/v_list_lambda_test.zbr "$OUT/control_v_list_lambda_test.txt" "$WT/test/v_list_lambda_test_prog.v"
+echo "── the rest of Math (2026-12-22) ──"
+# v_math_more: the Math functions and constants beside the first set (hyperbolic, cbrt,
+# log1p, expm1, hypot, lerp, toRadians / toDegrees, gcd / lcm, wrap, isPowerOfTwo,
+# popcount / clz / ctz, isNaN / isInf; E, TAU, PHI, SQRT2, LN2, LN10, INF, NAN).
+compare v_math_more_test "$WT" test/v_math_more_test.zbr "$OUT/control_v_math_more_test.txt" "$WT/test/v_math_more_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

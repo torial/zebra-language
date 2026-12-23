@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **The rest of `Math`, on the V route.** Refused until now ("Math.sinh", "Math.gcd", ...;
+  `Math.E` was written `math_.e`, which V does not know): `sinh` / `cosh` / `tanh` /
+  `asinh` / `acosh` / `atanh`, `cbrt`, `log1p`, `expm1`, `hypot`, `isNaN`, `isInf` (V's
+  `math`), `lerp` (one fused multiply-add, as Zig's `std.math.lerp`), `toRadians` /
+  `toDegrees`, `gcd` / `lcm`, `wrap`, `isPowerOfTwo`, `popcount` / `clz` / `ctz` (the
+  runtime's `zmath_*`, each as the Zig route computes it; a negative argument to the bit
+  counts and the least int to `gcd` / `lcm` stop by name), and the constants `E`, `TAU`,
+  `PHI`, `SQRT2`, `LN2`, `LN10`, `INF`, `NAN`; a constant is typed a float where the
+  emitter asks, and one that does not exist is refused by name. **Not the same to the last
+  digit:** the functions computed by a series are within about two units in the last
+  place of the true value on each route and are not the same function on both (of 60
+  arguments each: `hypot` 23, `log1p` 9, `cbrt` 6, `expm1` 6 print differently; so do the
+  older `tan` 24, `pow` 31, `atan2` 10, `log` 1; `sin`, `cos`, `exp`, `sqrt`, `cosh` none):
+  what the language means there is the open issue #149; the entry's test prints those to
+  nine places and everything that is one IEEE operation after another whole. `test/v_math_more_test.zbr`: 38 lines,
+  the same on both routes; `stdlib_math_test` is identical.
 - **`any`, `all`, `find`, `filter`, `map` and `reduce` on a list, on the V route.** They
   were refused ("`ZList.any_` (the emitter writes it; zebra_rt.v declares no such method)",
   ".map (needs the receiver's type or a closure: the next slices)"). They are the runtime's
