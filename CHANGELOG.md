@@ -55,7 +55,7 @@ confirmed via `tools/bootstrap_check.sh`.
   same 13 lines on both routes (it prints no map of more than one entry: a map's order is
   each route's own, as QUICKSTART says). Of the six census programs that stopped at the
   refusal, four are identical (`dict_literal_test`, `bug240`, `bug381`, `bug407`) and two
-  reach their next refusal (`is` on a class; `.map`). GH-146 is what the Zig route does not
+  reach their next refusal (`is` on a class; `.map`). The open issue #146 is what the Zig route does not
   build of the same literals (values that are objects of a class, or list literals).
 - **`extern def` on the V route (interop piece 1, the emission half).** An `extern def
   name(params): ret` is V's own declaration of a C function, `fn C.name(params) ret`, and
@@ -125,7 +125,7 @@ confirmed via `tools/bootstrap_check.sh`.
   0); V's main calls it. `test/v_dropped_forms_test.zbr` prints the same 6 lines on both
   routes and `test/v_namespace_main_test.zbr` is a row of its own; `for_else_test`,
   `bug119_once_method_test`, `atomic_test` and `namespace_main`, DIFFERS in the census,
-  are identical. (GH-139 and GH-140 are what the Zig route does not build of the same
+  are identical. (The open issues #139 and #140 are what the Zig route does not build of the same
   features.)
 - **`is` over an optional union on the V route.** `if a is U.v as x` with `a: U?` was written
   as V's `is` on the optional itself ("a is an Optional, it needs to be unwrapped first"),
@@ -133,7 +133,7 @@ confirmed via `tools/bootstrap_check.sh`.
   `zis_none`, and unwrapped where it holds a value; a name, a field and a call's result
   alike, and the expression form over a name. `test/v_opt_union_is_test.zbr` prints the
   same 5 lines on both routes; `optional_union_is_test`, which V did not build, is
-  identical on both. (The expression form does not build on the Zig route: GH-137.)
+  identical on both. (The expression form does not build on the Zig route: the open issue #137.)
 - **Math's float functions take an int on the V route** (GH-135's other half): `Math.sqrt`,
   `floor`, `ceil`, `sin`, `cos`, `tan`, `pow`, `atan2`, `exp`, `log` and `round` convert an
   integer argument to f64 and write a float argument exactly as before. V's math has no
