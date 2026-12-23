@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`extern def` on the V route (interop piece 1, the emission half).** An `extern def
+  name(params): ret` is V's own declaration of a C function, `fn C.name(params) ret`, and
+  a call of it is `C.name(...)`; a `^T` in the signature is the bare pointer `&T`
+  (`^byte` is C's `char*`). The route wrote the def as a V function with no body ("missing
+  return at end of function `abs_`") under "nothing refused": the three extern programs of
+  the census's CFAIL group (`bug265`, `bug269`, `bug270`) are identical now.
+  `test/v_extern_libc_test.zbr` calls seven of the C library's functions and prints the
+  same 6 lines on both routes (tcc and clang). A `str`, a container or an optional in an
+  extern signature is refused by name. NOT yet: `use foo` finding `foo.c` or a prebuilt
+  library on the V route (the dependency walk is the driver's; `extern_c_call_test` still
+  stops at "no cprobe_add3.zbr beside it").
 - **A type the V route has no spelling for is refused by its name.** A named type that
   is none of the program's and none of the runtime's was written out as it stood:
   `def f(req: HttpRequest)` emitted under "nothing refused" and V said "unknown type

@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route an extern def is a C function declaration and a call of it reaches the C function (the extern row: test/v_extern_libc_test.zbr)
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
@@ -247,6 +248,10 @@ if [ "$unk_ctl_rc" != 0 ] || [ ! -f "$OUT/unk_type_ctl.v" ] || [ "$(refusal_line
 elif [ "$unk_rc" = 0 ] || [ -f "$OUT/unk_type.v" ]; then echo "unknown type: FAILED -- a def that takes an HttpRequest was emitted (exit $unk_rc): V would refuse the file"; fail=1
 elif [ "$unk_named" != 1 ] || [ "$unk_other" != 0 ]; then echo "unknown type: FAILED -- the refusal does not name the type alone ($unk_named line(s) name it, $unk_other name something else): $(refusal_lines "$OUT/unk_type_emit.txt" | head -2 | cut -c1-120)"; fail=1
 else echo "unknown type: ok -- HttpRequest refused by name, nothing written; a program that names SysRunResult emits whole"; fi
+echo "── extern def reaches the C library (2026-12-22) ──"
+# v_extern_libc: `extern def` is V's declaration of a C function (`fn C.name`) and a call of
+# it `C.name(...)`; the def was written as a V function with no body, which V did not build.
+compare v_extern_libc_test "$WT" test/v_extern_libc_test.zbr "$OUT/control_v_extern_libc_test.txt" "$WT/test/v_extern_libc_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

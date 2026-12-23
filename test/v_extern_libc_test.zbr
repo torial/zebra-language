@@ -1,0 +1,37 @@
+# `extern def` on the V route: a function that lives in C is V's own declaration of a C
+# function (`fn C.name(...)`) and a call of it is `C.name(...)`. Until 2026-12-22 the def
+# was written as a V function with no body, which V did not build ("missing return at end
+# of function `abs_`"), under "nothing refused". These are the C library's own, so the
+# program needs no C file: every C compiler links them.
+
+extern def abs(n: int32): int32
+extern def llabs(n: int64): int64
+extern def toupper(c: int32): int32
+extern def isdigit(c: int32): int32
+extern def sqrt(x: float64): float64
+extern def srand(seed: uint32)
+extern def strlen(s: ^byte): uint64
+
+class Scale
+    var by: int32 = 3
+
+    def magnitude(n: int32): int32
+        return abs(n) * .by
+
+def twice(n: int32): int32
+    return abs(n) + abs(n)
+
+def main()
+    print(abs(0 - 42))
+    var n: int32 = -7
+    print(abs(n), twice(n), Scale().magnitude(n))
+    var big: int64 = -5000000000
+    print(llabs(big))
+    print(toupper(97), isdigit(53) != 0, isdigit(97) != 0)
+    print(sqrt(2.25))
+    srand(7)
+    var fs: List(int32) = [3, -4]
+    var total: int32 = 0
+    for f in fs
+        total = total + abs(f)
+    print("a result in arithmetic, a loop and a hole: ${total} ${abs(-1) + 1}")

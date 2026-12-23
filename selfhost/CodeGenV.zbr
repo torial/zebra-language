@@ -416,6 +416,7 @@ class VGen
     var ifc_helpers: List(str)           # those helpers' V text, appended after the program
     var struct_decls: HashMap(str, DeclStruct)   # BUG-840: every struct by name (its methods, for structHelper)
     var class_decls: HashMap(str, DeclClass)     # every class by name (its fields, for Json.parseStrict's parser)
+    var extern_fns: HashMap(str, bool)           # the `extern def` names: a call of one is V's `C.name(...)`
     var strict_made: HashMap(str, bool)          # the classes whose strict JSON parser is written
     var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
     var recv_table: str                  # BUG-845: every module's AstWalk.structRecvTable, " S.m+ " when S.m may change its struct
@@ -584,6 +585,7 @@ class VGen
         .ifc_helpers = List(str)()
         .struct_decls = HashMap(str, DeclStruct)()
         .class_decls = HashMap(str, DeclClass)()
+        .extern_fns = HashMap(str, bool)()
         .strict_made = HashMap(str, bool)()
         .zsm_names = HashMap(str, str)()
         .recv_table = " "
@@ -2852,6 +2854,9 @@ class VGen
                     if vHasCue(c.members, "equals")
                         .cue_equals.set(c.name, true)
                     .noteImpls(c.name, c.ifaces, c.type_params.count() > 0)
+                on Decl.method as xm
+                    if xm.mods.is_extern
+                        .extern_fns.set(xm.name, true)
                 on Decl.struct_ as st
                     .struct_names.add(st.name)
                     .struct_ix.set(st.name, true)
@@ -3313,6 +3318,7 @@ class VGen
         g.show_names = .show_names
         g.show_helpers = .show_helpers
         g.class_decls = .class_decls
+        g.extern_fns = .extern_fns
         g.strict_made = .strict_made
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
@@ -4148,7 +4154,40 @@ class VGen
         if .isSigName(vt): return " = unsafe { nil }"
         return ""
 
+    # `extern def name(params): ret` -- a function that lives in C (QUICKSTART 23a) -- is
+    # V's own declaration of a C function, `fn C.name(params) ret`, and a call of it is
+    # `C.name(...)`: the C symbol IS the Zebra name on both routes. A `^T` in the signature
+    # is the bare pointer `&T` (`^byte` is C's `char*`). Until 2026-12-22 the route wrote
+    # the def as a V function with no body ("missing return at end of function `abs_`"),
+    # under "nothing refused".
+    def genExtern(m: DeclMethod)
+        var ps: str = ""
+        for p in m.params
+            if ps != ""
+                ps = ps + ", "
+            ps = ps + vSafe(p.name) + " " + .externType(p.type_)
+        var xr: str = .externType(m.return_type)
+        if xr != ""
+            xr = " " + xr
+        .line("fn C." + m.name + "(" + ps + ")" + xr)
+        .line("")
+
+    def externType(t: TypeRef?): str
+        if t as tt
+            branch tt
+                on TypeRef.ref_to as inner
+                    return "&" + .vType(inner)
+                else
+                    pass
+        var vt: str = .vType(t)
+        if vt == "string" or vt.startsWith("&Z") or vt.startsWith("?")
+            .refuseOnce("an extern def with a parameter or result of type " + vt + " (a C function takes numbers and `^T` pointers: a C string is `^byte`)")
+        return vt
+
     def genFunction(m: DeclMethod)
+        if m.mods.is_extern
+            .genExtern(m)
+            return
         var ret = .retType(m)
         if .testAutoThrows(m) and not ret.startsWith("!")
             ret = "!" + ret
@@ -9202,6 +9241,8 @@ class VGen
         # (the Zig route's rule); it was written as the constructor, and `Widget() + 100`
         # was V's "cannot use `&Widget` as type `i64`"
         var sibling: bool = .in_method and .isMethodName(name) and not .isLocalName(name)
+        if not sibling and not .isLocalName(name) and .extern_fns.get(name) != nil
+            return "C." + name + "(" + .argsStr(args, .freeFnName(name)) + ")"   # an `extern def`: the C function itself
         if not sibling and (.isClassName(name) or .isStructName(name))
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
