@@ -382,6 +382,9 @@ class VGen
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var lam_param_hint: str           # the V type an untyped parameter of the NEXT lambda takes ("" = none): `xs.sort(def(a, b) = a > b)`
     var lam_ret_hint: str             # and the V type it returns when it declares none and its body is a block
+    var lam_plain_refs: bool = false  # the NEXT lambda is handed to a runtime helper as `fn (T) R`: a reference parameter is written `zr_p_x &T` and rebound `mut x` inside (V's `mut x T` is another function type)
+    var gp_plain: bool = false        # genParams, for that lambda: write them so
+    var gp_rebinds: List(str) = List(str)()   # and the lines that rebind them, for the lambda's body
     var loop_else: str                # the innermost loop's `else` flag ("" = it has none): a break clears it
     var bound_rn: List(str)           # the names boundName renamed: each rename ends where its binding does (popLocal)
     var captured: List(str)           # the body's lines while capturing
@@ -1364,9 +1367,6 @@ class VGen
         if et == ""
             .refuse("List." + name + " on a list whose element type the emitter does not know", span)
             return "false"
-        if et.startsWith("&")
-            .refuse("List." + name + " with a lambda over a list of references (" + et + "): the V route writes it for a list of values (numbers, strings, bools, chars, structs) so far", span)
-            return "false"
         if name == "reduce"
             var init_e: Expr = args.at(0).value
             var at: str = .vTypeOf(init_e)
@@ -1390,6 +1390,7 @@ class VGen
                 rd_i = at + "(" + rd_i + ")"
             .lam_param_hint = et
             .lam_ret_hint = at
+            .lam_plain_refs = true
             var rd_f: str = .exprStr(args.at(1).value)
             .lam_param_hint = ""
             .lam_ret_hint = ""
@@ -1397,7 +1398,9 @@ class VGen
         var rt: str = "bool"
         var named: str = .namedFnArg(args.at(0).value)
         if named != ""
-            # a free def passed by its name (`xs.map(double)`): the function itself
+            # a free def passed by its name (`xs.map(double)`): the function itself; over a
+            # list of references, through a closure of the helper's own type (the def takes
+            # `mut x T`, the helper hands a `&T`)
             if name == "map"
                 rt = ""
                 if .rets.get(named) as nrt
@@ -1405,8 +1408,12 @@ class VGen
                 if rt == "" or rt.startsWith("!")
                     .refuse("List.map with the def " + named + ", whose result the V route cannot use here (none, or one that can fail)", span)
                     return "false"
-                return "zlist_map[" + et + ", " + rt + "](" + obj + ", " + named + ")"
-            return "zlist_" + name + "[" + et + "](" + obj + ", " + named + ")"
+            var nfn: str = named
+            if et.startsWith("&")
+                nfn = "fn (zr_p &" + et.substring(1, et.len) + ") " + rt + " {\n\tmut zr_m := unsafe { zr_p }\n\treturn " + named + "(mut zr_m)\n}"
+            if name == "map"
+                return "zlist_map[" + et + ", " + rt + "](" + obj + ", " + nfn + ")"
+            return "zlist_" + name + "[" + et + "](" + obj + ", " + nfn + ")"
         if name == "map"
             rt = .lambdaRetWith(args.at(0).value, et)
             if rt == ""
@@ -1414,6 +1421,7 @@ class VGen
                 return "false"
         .lam_param_hint = et
         .lam_ret_hint = rt
+        .lam_plain_refs = true
         var lf: str = .exprStr(args.at(0).value)
         .lam_param_hint = ""
         .lam_ret_hint = ""
@@ -4321,6 +4329,7 @@ class VGen
                 out = out + ", "
             first = false
             var mut_: str = ""
+            var was_ptr: bool = false
             var pt: str = .vType(p.type_)
             if .isRefType(p.type_)
                 # `mut x T` for a reference, never `mut x &T`: V's `mut x &T` is a
@@ -4328,17 +4337,32 @@ class VGen
                 # passed on) is that slot's address, not the object
                 mut_ = "mut "
                 if pt.startsWith("&")
+                    was_ptr = true
                     pt = pt.substring(1, pt.len)   # (an interface's value is passed plain)
             if pt == "" and hint != ""
                 # an untyped lambda parameter whose type the call gives (a comparator's)
                 pt = hint
                 if pt.startsWith("&")
                     mut_ = "mut "
+                    was_ptr = true
                     pt = pt.substring(1, pt.len)
+                else if .isIfaceName(pt)
+                    mut_ = "mut "   # an interface value is a reference too: its methods take a mutable receiver
             var pn: str = vSafe(p.name)
             if .isEmittedGlobal(pn) or .prefixed_fns.contains(pn)
                 pn = pn + "_v"   # a param shadowing a module-level var / const: V master refuses it (or named as a prefixed def is: V's "ambiguous call")
                 .renames.set(p.name, pn)
+            if .gp_plain and mut_ != ""
+                # a lambda a runtime helper calls as `fn (T) R`: the reference comes in
+                # under the helper's own type and is the lambda's mutable name inside
+                if was_ptr
+                    out = out + "zr_p_" + pn + " &" + pt
+                    .gp_rebinds.add("mut " + pn + " := unsafe { zr_p_" + pn + " }")
+                else
+                    out = out + "zr_p_" + pn + " " + pt
+                    .gp_rebinds.add("mut " + pn + " := zr_p_" + pn)
+                .gp_rebinds.add("_ = " + pn)
+                continue
             out = out + mut_ + pn + " " + pt
         return out
 
@@ -8755,8 +8779,10 @@ class VGen
             oi = oi + 1
         var phint: str = .lam_param_hint   # this lambda's alone: one written inside it starts with none
         var rhint: str = .lam_ret_hint
+        var plain_refs: bool = .lam_plain_refs
         .lam_param_hint = ""
         .lam_ret_hint = ""
+        .lam_plain_refs = false
         for p in lam.params
             .uncell(p.name)
             var fpn: str = vSafe(p.name)
@@ -8782,7 +8808,13 @@ class VGen
                     pass
         if ret == ""
             ret = rhint   # a block-bodied comparator: what its caller takes
+        .gp_plain = plain_refs
+        .gp_rebinds = List(str)()
         var head = "fn " + capList + "(" + .genParams(lam.params, phint) + ")"
+        .gp_plain = false
+        var prelude: str = ""
+        for rb in .gp_rebinds
+            prelude = prelude + "\t" + rb + "\n"
         if ret != ""
             head = head + " " + ret
         var body: str = ""
@@ -8792,14 +8824,14 @@ class VGen
                 # statement holding the lambda it ran once, when the lambda was made, and
                 # could not name the lambda's parameters
                 var lam_x: str = .lazyStr(e)
-                body = "\n" + joinCaught(.lazy_lines) + "\treturn " + lam_x + "\n"
+                body = "\n" + prelude + joinCaught(.lazy_lines) + "\treturn " + lam_x + "\n"
             on LambdaBody.stmts as sts
                 # the statements through a nested writer: the lines are joined
                 var inner = .cloneContext()
                 inner.depth = 1
                 inner.genStmts(sts)
                 .absorb(inner)
-                body = "\n" + inner.sb.build()
+                body = "\n" + prelude + inner.sb.build()
         .local_names = saved_locals
         .local_types = outer_types
         .frozen = outer_frozen
@@ -10128,6 +10160,7 @@ class VGen
                 # written `fn (a , b ) bool`, which no C compiler takes)
                 .lam_param_hint = .elemOf(.vTypeOf(m.object))
                 .lam_ret_hint = "bool"
+                .lam_plain_refs = true   # (a list of class objects: the comparator takes them as the runtime hands them)
                 var cmp_s: str = .exprStr(args.at(0).value)
                 .lam_param_hint = ""
                 .lam_ret_hint = ""
@@ -10137,11 +10170,33 @@ class VGen
             if name == "reduce" and args.count() == 2 and isLambdaExpr(args.at(1).value)
                 return .listLambdaCall(name, obj, .elemOf(.vTypeOf(m.object)), args, span)
             if name == "sortBy" and args.count() == 1 and isLambdaExpr(args.at(0).value)
-                var kt: str = .lambdaRet(args.at(0).value)
-                if kt == "i64": return "zlist_sort_by_i64(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
-                if kt == "f64": return "zlist_sort_by_f64(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
-                if kt == "string": return "zlist_sort_by_str(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
-                .refuse("List.sortBy with a key of type " + kt + " (the runtime sorts by i64, f64 and str)", span)
+                # the key's type: the lambda's declared result, else its expression's with an
+                # untyped parameter read as the list's element (`xs.sortBy(def(x) = x.len)`)
+                var sb_et: str = .elemOf(rtype)
+                var kt: str = .lambdaRetWith(args.at(0).value, sb_et)
+                if lambdaArity(args.at(0).value) == 2
+                    # a comparator: `a` goes before `b` when it answers true
+                    .lam_param_hint = sb_et
+                    .lam_ret_hint = "bool"
+                    .lam_plain_refs = true
+                    var sb_c: str = .exprStr(args.at(0).value)
+                    .lam_param_hint = ""
+                    .lam_ret_hint = ""
+                    return "zlist_sort_with(mut " + obj + ", " + sb_c + ")"
+                if kt == "i64" or kt == "f64" or kt == "string"
+                    .lam_param_hint = sb_et
+                    .lam_ret_hint = kt
+                    .lam_plain_refs = true
+                    var sb_f: str = .exprStr(args.at(0).value)
+                    .lam_param_hint = ""
+                    .lam_ret_hint = ""
+                    if kt == "i64": return "zlist_sort_by_i64(mut " + obj + ", " + sb_f + ")"
+                    if kt == "f64": return "zlist_sort_by_f64(mut " + obj + ", " + sb_f + ")"
+                    return "zlist_sort_by_str(mut " + obj + ", " + sb_f + ")"
+                if kt == ""
+                    .refuse("List.sortBy with a key whose type the emitter does not know (write the lambda's return type: `def(x): int = ...`)", span)
+                else
+                    .refuse("List.sortBy with a key of type " + kt + " (the runtime sorts by i64, f64 and str)", span)
                 return "zlist_sort_by_i64(mut " + obj + ", " + .exprStr(args.at(0).value) + ")"
             if name == "sort" and args.count() == 0
                 var et: str = .elemOf(rtype)
@@ -11831,6 +11886,13 @@ def coerceRendered(s: str, want: str): str
     if want == "string": return "zjson_str(" + s + ")"
     if want == "&ZList[&ZJson]": return "zjson_list(" + s + ")"   # a Json array as a List(JsonValue)
     return s
+
+def lambdaArity(e: Expr): int
+    branch e
+        on Expr.lambda as lam
+            return lam.params.count()
+        else
+            return -1
 
 def isLambdaExpr(e: Expr): bool
     branch e

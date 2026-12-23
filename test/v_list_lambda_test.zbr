@@ -2,8 +2,8 @@
 # refused them until 2026-12-22 ("`ZList.any_` (the emitter writes it; zebra_rt.v declares
 # no such method)", ".map (needs the receiver's type or a closure: the next slices)"). In
 # the list's order; any / all / find stop at the first answer; find is nil when nothing
-# matches. An untyped parameter of the lambda is the list's element. (A list whose elements
-# are objects of a class is still refused on the V route, by name.)
+# matches. An untyped parameter of the lambda is the list's element. (Lists of class
+# objects: test/v_list_lambda_refs_test.zbr.)
 
 struct Pt
     var x: int

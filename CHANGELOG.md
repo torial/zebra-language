@@ -23,6 +23,21 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **The list helpers over class objects, and `sortBy` with a comparator, on the V
+  route.** `any` / `all` / `find` / `filter` / `map` / `reduce` over a list whose elements
+  are references (a class, an interface, a list) were refused by name, and
+  `xs.sortBy(def(a, b) = ...)` was refused as "a key of type bool". The runtime's helpers
+  take `fn (T) R` with T the reference; V writes a lambda's reference parameter `mut x T`,
+  which is another function type. So a lambda handed to one of them takes the reference as
+  the helper passes it (`zr_p_x &T`) and rebinds it as its own mutable name on its first
+  line; a free def passed by name over such a list goes through a closure of the helper's
+  type. The object the lambda sees is the list's own (a change made inside is seen after,
+  and `find` / `filter` answer the same objects). `sortBy` with two parameters is the
+  comparator sort `sort(cmp)` already had (stable, as `std.mem.sort` is); with one, the
+  key's type is the lambda's declared result or its expression's with the parameter read
+  as the element (`pts.sortBy(def(p) = p.dist())`). `test/v_list_lambda_refs_test.zbr`: 20
+  lines, the same on both routes; `sort_test` and `bug420_423_newcomer_numbers_test` are
+  identical.
 - **The `DateTime` core on the V route.** It had `DateTime.now()` alone, and a method on
   one was written through as V (`now.timestamp()`), which did not build. Now:
   `DateTime.of(y, m, d)` / `of(y, m, d, h, min, s)`, `fromEpoch(ms)`, `local()`; the fields
@@ -92,8 +107,8 @@ confirmed via `tools/bootstrap_check.sh`.
   element; `map`'s result type is the lambda's declared one or its expression's) or a free
   def passed by name. `reduce` with an untyped lambda wants its accumulator to be the
   element type (the checker's own rule); a typed lambda may fold into another type. Refused
-  by name: a list whose elements are references (a class, a container: V writes the
-  lambda's parameter `mut x T` there), a `map` whose result type is unknown. Also: `s.len`
+  by name: a `map` whose result type is unknown. (Lists of class objects: the entry
+  above.) Also: `s.len`
   / `xs.len` has a type (an int) where the emitter asks an expression's, and the runtime's
   `zcell` no longer has a parameter named `v` (a program global of that name did not
   build). `test/v_list_lambda_test.zbr` prints the same 19 lines on both routes;

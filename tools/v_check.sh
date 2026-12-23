@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route any / all / find / filter / map / reduce / sort / sortBy over a list of class objects, interface values and lists answer as the Zig route does, and sortBy takes a comparator (the list lambda refs row: test/v_list_lambda_refs_test.zbr)
 # pins: on the V route the DateTime core (of, fromEpoch, the calendar fields, weekday, add*, before / after / equals, the intervals, toIso8601, format, == and <) answers as the Zig route does (the datetime row: test/v_datetime_core_test.zbr)
 # pins: on the V route Path (dirname, basename, ext, stem, isAbsolute, absolute), File.size / isFile / writeLines, Hash.crc32 / xxHash64 and Base64 answer as the Zig route does (the path / hash / base64 row: test/v_path_hash_b64_test.zbr)
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
@@ -332,6 +333,10 @@ echo "── the DateTime core (2026-12-22) ──"
 # before / after / equals, the intervals, toIso8601, format, == and < (inZone and
 # inCalendar are refused by name).
 compare v_datetime_core_test "$WT" test/v_datetime_core_test.zbr "$OUT/control_v_datetime_core_test.txt" "$WT/test/v_datetime_core_test_prog.v"
+echo "── the list helpers over class objects; sortBy with a comparator (2026-12-22) ──"
+# v_list_lambda_refs: any / all / find / filter / map / reduce / sort / sortBy over a list of
+# class objects, interface values and lists; sortBy with a comparator.
+compare v_list_lambda_refs_test "$WT" test/v_list_lambda_refs_test.zbr "$OUT/control_v_list_lambda_refs_test.txt" "$WT/test/v_list_lambda_refs_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

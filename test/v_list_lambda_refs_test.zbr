@@ -1,0 +1,92 @@
+# any / all / find / filter / map / reduce / sort / sortBy over a list of CLASS objects on
+# the V route, which refused them ("... over a list of references") or, for sortBy with a
+# comparator, had no function to call. The runtime's helpers take `fn (T) R` with T the
+# reference; V writes a lambda's reference parameter `mut x T`, which is another function
+# type, so such a lambda takes the reference as the helper hands it and rebinds it as its
+# own mutable name. The object the lambda sees is the list's own: a change made inside is
+# seen after.
+
+class Dog
+    var name: str
+    var age: int
+    var looked: int = 0
+
+    cue init(name: str, age: int)
+        .name = name
+        .age = age
+
+    def look(): int
+        .looked = .looked + 1
+        return .age
+
+    def isOld(): bool
+        return .age > 6
+
+interface Named
+    def label(): str
+
+class Cat implements Named
+    var name: str
+    cue init(name: str)
+        .name = name
+    def label(): str
+        return "cat " + .name
+
+class Fish implements Named
+    def label(): str
+        return "a fish"
+
+def old(d: Dog): bool
+    return d.isOld()
+
+def tag(d: Dog): str
+    return "<" + d.name + ">"
+
+def main()
+    var dogs: List(Dog) = [Dog("rex", 7), Dog("ada", 3), Dog("bo", 11), Dog("cy", 3)]
+    print("any / all:", dogs.any(def(d) = d.age > 10), dogs.any(def(d) = d.age > 20), dogs.all(def(d) = d.age > 2), dogs.all(def(d) = d.isOld()))
+    var hit = dogs.find(def(d) = d.name.len == 2)
+    if hit as h
+        print("find: ${h.name} ${h.age}")
+        h.age = 4
+    print("the found object is the list's own: ${dogs[2].age}")
+    print("nothing found:", dogs.find(def(d) = d.age > 100) == nil)
+
+    var olds = dogs.filter(def(d) = d.isOld())
+    print("filter:", olds.count(), olds[0].name)
+    olds[0].name = "REX"
+    print("a filtered list holds the same objects: ${dogs[0].name}")
+    print("map:", dogs.map(def(d) = d.name), dogs.map(def(d) = d.age * 2), dogs.map(def(d: Dog): str = d.name + "!"))
+    print("reduce:", dogs.reduce(0, def(acc: int, d: Dog): int = acc + d.age), dogs.reduce("", def(acc: str, d: Dog): str = acc + d.name.substring(0, 1)))
+    print("a named def:", dogs.any(old), dogs.filter(old).count(), dogs.map(tag))
+
+    var floor = 3
+    print("reading a local:", dogs.filter(def(d) = d.age > floor).count())
+    print("a method that changes the object:", dogs.map(def(d) = d.look()), dogs[0].looked, dogs[3].looked)
+    for d in dogs
+        d.looked = 0
+
+    dogs.sortBy(def(d) = d.age)
+    print("sortBy a key:", dogs.map(def(d) = d.name))
+    dogs.sortBy(def(d) = d.name)
+    print("sortBy a string key:", dogs.map(def(d) = d.name))
+    dogs.sortBy(def(a, b) = a.age > b.age)
+    print("sortBy a comparator, ties in order:", dogs.map(def(d) = d.name))
+    dogs.sort(def(a, b) = a.name.len < b.name.len)
+    print("sort with a comparator:", dogs.map(def(d) = d.name))
+    dogs.sortBy(def(a, b)
+        if a.age == b.age
+            return a.name < b.name
+        return a.age < b.age
+    )
+    print("a block comparator:", dogs.map(def(d) = "${d.name}:${d.age}"))
+
+    var things: List(Named) = [Cat("tom"), Fish(), Cat("alf")]
+    print("over an interface:", things.map(def(t) = t.label()), things.any(def(t) = t.label() == "a fish"), things.filter(def(t) = t.label().startsWith("cat")).count())
+    things.sortBy(def(t) = t.label())
+    print("sorted:", things.map(def(t) = t.label()))
+
+    var rows: List(List(int)) = [[3, 1], [2], [5, 5, 5]]
+    print("over lists:", rows.map(def(r: List(int)) = r.count()), rows.any(def(r: List(int)) = r.count() == 1), rows.find(def(r: List(int)) = r.count() > 2) != nil)
+    rows.sortBy(def(r: List(int)) = r.count())
+    print("lists sorted by length:", rows)
