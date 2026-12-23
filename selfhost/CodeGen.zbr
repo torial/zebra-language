@@ -14486,11 +14486,17 @@ struct Generator
                 ig.genStmts(cas.stmts)
             writeIndent()
             w.emit("}\n")
+        # GH-152: when every arm (and the else) returns, the tail is an if-else whose two
+        # sides are noreturn, so zig sees the branch as noreturn: a def ending in it does not
+        # "reach the end of its body", and a statement written after it still compiles. A bare
+        # `unreachable;` here did the first and broke the second ("unreachable code").
         var all_return = true
         for cas in b.cases
-            if not stmtsEndInReturn(cas.stmts)
+            if not endsInReturn(cas.stmts)
                 all_return = false
         if b.else_ != nil
+            if not endsInReturn(b.else_!)
+                all_return = false
             writeIndent()
             w.emit("if (!")
             w.emit(bd)
@@ -14498,19 +14504,18 @@ struct Generator
             var ig = indented()
             ig.genStmts(b.else_!)
             writeIndent()
-            w.emit("}\n")
-            # GH-152: every arm and the else return, so nothing follows; without this the
-            # def was "declared to return T but can reach the end of its body".
-            if not stmtsEndInReturn(b.else_!)
-                all_return = false
+            if all_return
+                w.emit("} else unreachable;\n")
+            else
+                w.emit("}\n")
         else
             writeIndent()
             w.emit("if (!")
             w.emit(bd)
-            w.emit(") unreachable;\n")
-        if all_return
-            writeIndent()
-            w.emit("unreachable;\n")
+            if all_return
+                w.emit(") unreachable else unreachable;\n")
+            else
+                w.emit(") unreachable;\n")
 
     # GH-152: one value of a guarded arm, tested against the subject held in `bv`.
     def genGuardedValueTest(bv: str, v: Expr, str_subject: bool)
@@ -14542,11 +14547,6 @@ struct Generator
         w.emit(bv)
         w.emit(" == ")
         genExpr(v)
-
-    def stmtsEndInReturn(stmts: List(Stmt)): bool
-        if stmts.len == 0
-            return false
-        return stmts.at(stmts.len - 1) is Stmt.return_
 
     # The payload type of `Union.variant` bound to an arm's binding, so inferExpr types it
     # (a print of it picks the right format), as genBranchTagged does.

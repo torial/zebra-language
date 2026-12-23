@@ -99,6 +99,25 @@ def tone(t: Tone): str
         on Tone.warm, Tone.cool
             return "toned"
 
+# A guarded branch whose arms all return, with a statement written after it: with an
+# `else`, and exhaustive without one. The tail must be noreturn for a def that ends in
+# the branch, and must still let zig compile the statement after it.
+def after(n: int): str
+    branch n
+        on 1 if n > 0
+            return "one"
+        else
+            return "else"
+    return "unreached"
+
+def afterTone(t: Tone, hot: bool): str
+    branch t
+        on Tone.warm if hot
+            return "hot"
+        on Tone.warm, Tone.cool
+            return "mild"
+    return "unreached"
+
 def main()
     print(word("hi", true), word("hi", false), word("yo", true))
     print(size(1), size(2), size(7))
@@ -123,4 +142,6 @@ def main()
     assert count(1) == "one" and count(3) == "many", "all arms return"
     assert shape(Shape.boxed(Box(w: 2)), 5.0) == "other", "a failed guard reaches the else"
     assert yesno(false) == "no" and tone(Tone.cool) == "toned", "exhaustive without else"
+    print(after(1), after(2), afterTone(Tone.warm, true), afterTone(Tone.cool, true))
+    assert after(1) == "one" and after(2) == "else" and afterTone(Tone.warm, true) == "hot" and afterTone(Tone.warm, false) == "mild", "a statement after an all-returning guarded branch"
     print("gh152: OK")
