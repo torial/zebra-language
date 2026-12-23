@@ -294,10 +294,10 @@ text=1.5
 message=true
 name=home
 bug277: OK
-=== bug278_ensure_result_walker_test sha1=56d4600d9a0f ===
+=== bug278_ensure_result_walker_test sha1=b67025fe809a ===
 abc
 0
-1
+0
 bug278: OK
 === bug280_freed_words_test sha1=cad67dff026c ===
 11
