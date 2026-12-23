@@ -843,7 +843,10 @@ def stmtRebinds(name: str, st: Stmt): bool
             if f.else_ as fe
                 return nameReassignedIn(name, fe)
         on Stmt.for_num as fnum
-            return nameReassignedIn(name, fnum.stmts)
+            if nameReassignedIn(name, fnum.stmts)
+                return true
+            if fnum.else_ as fne     # GH-140
+                return nameReassignedIn(name, fne)
         on Stmt.branch_ as b
             for c in b.cases
                 if nameReassignedIn(name, c.stmts)

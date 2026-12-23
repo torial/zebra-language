@@ -428,6 +428,8 @@ def collectAssignedIdents(stmts: List(Stmt), out: StrSet)
                     collectAssignedIdents(fe, out)
             on Stmt.for_num as fnum
                 collectAssignedIdents(fnum.stmts, out)
+                if fnum.else_ as fne     # GH-140
+                    collectAssignedIdents(fne, out)
             on Stmt.branch_ as b
                 for c in b.cases
                     collectAssignedIdents(c.stmts, out)

@@ -1672,6 +1672,8 @@ def scanMutationsInto(stmts: List(Stmt), out: StrSet, ic: InferCtx?)
                     scanMutationsInto(fe, out, ic)
             on Stmt.for_num as fnum
                 scanMutationsInto(fnum.stmts, out, ic)
+                if fnum.else_ as fne     # GH-140: the numeric loop's else too
+                    scanMutationsInto(fne, out, ic)
             on Stmt.branch_ as b
                 scanMutationsInExpr(b.expr, out, ic)
                 for c in b.cases

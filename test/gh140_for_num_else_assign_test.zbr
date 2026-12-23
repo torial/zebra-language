@@ -1,0 +1,36 @@
+# GH-140: a local assigned ONLY in the `else` of a numeric `for` was emitted as a Zig
+# constant ("cannot assign to constant"): the mutation scans visited a `for ... in`
+# loop's else and not a numeric loop's. Expected values are worked out by hand.
+
+def noBreak(): int
+    var d = -1
+    for i in 0:5
+        if i == 30
+            break
+    else
+        d = 0                       # no break happened: the else runs
+    return d
+
+def withBreak(): int
+    var d = -1
+    for i in 0:5
+        if i == 3
+            break
+    else
+        d = 0                       # a break happened: the else does not run
+    return d
+
+def stepped(): str
+    var label = "unset"
+    for i in 0:10:3
+        if i > 100
+            break
+    else
+        label = "done"
+    return label
+
+def main()
+    print("no break: ${noBreak()}")       # 0
+    print("with break: ${withBreak()}")   # -1
+    print("stepped: ${stepped()}")        # done
+    print("gh140: OK")
