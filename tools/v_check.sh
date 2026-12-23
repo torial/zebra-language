@@ -74,7 +74,9 @@
 # pins: on the V route a dict literal is the runtime map with its entries set in the order written (the dict literal row: test/v_dict_literal_test.zbr)
 # pins: on the V route an extern def is a C function declaration and a call of it reaches the C function (the extern row: test/v_extern_libc_test.zbr)
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
-# pins: on the V route a class with type parameters is refused with the instances the program names and the V name of each, found through an alias, a return type, compound arguments and another generic class's body; a flattened name that is taken is refused by name (the generic instances row: test/v_generic_instances_test.zbr)
+# pins: on the V route a class or interface with type parameters is one plain class per instance the program names, under the V name agreed (found through an alias, a return type, compound arguments and another generic class's body); a flattened name that is taken is refused by name (the generic classes row: test/v_generic_instances_test.zbr)
+# pins: on the V route a generic class's body is written per instance with its arguments in the parameters' places (as a type and as an expression), a static var is each instance's own, `x is Name` with no arguments is true of any instance, and a print shows the Zebra spelling `Pair(str, int){...}` (the generic classes row: test/v_generic_classes_test.zbr)
+# pins: on the V route a two-name loop over a list of pairs takes each pair apart, as the Zig route does (the destructure row: test/v_destructure_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -337,19 +339,83 @@ echo "── the DateTime core (2026-12-22) ──"
 # before / after / equals, the intervals, toIso8601, format, == and < (inZone and
 # inCalendar are refused by name).
 compare v_datetime_core_test "$WT" test/v_datetime_core_test.zbr "$OUT/control_v_datetime_core_test.txt" "$WT/test/v_datetime_core_test_prog.v"
-echo "── generic classes: the instances a program names (2026-12-22) ──"
-# v_generic_instances: step 1 of generic classes on this route (the wiki's
-# project_v-route-generic-classes_2026-12-22). A class with type parameters is still refused;
-# its refusal names the instances the walk found and the V name of each. Held: the test file's
-# exact list (an alias, a return type, a class argument, an instance of an instance, an
-# optional, a tuple and a list as arguments, and Stack(int), which no line of the program
-# writes: Cache(str, int) brings it); a generic class nothing instantiates says so, and what
-# it names is said to be unbound; a program whose instance flattens to a declared name, and
-# one where two spellings flatten alike, are refused for it by name. The control is a
-# program with no generic class: no refusal of this kind at all.
+echo "── generic classes: one plain class per instance the program names (2026-12-23) ──"
+# The V route writes a class with type parameters as one plain class per instance the program
+# names (`Stack(int)` as `Stack_int`): the type parameters replaced by the instance's arguments
+# all through the signatures and the bodies, before any pass of the emitter runs (the wiki's
+# project_v-route-generic-classes_2026-12-22; CodeGenV.zbr, GxWalk / gxResolve / GxLower).
+# v_generic_instances: every way an instance can be named (an alias, a return type, a class
+# argument, an instance of an instance, an optional, a tuple and a list as arguments, and
+# Stack(int), which no line of the program writes: Cache(str, int) brings it).
+# v_generic_classes: what the rewrite must get right in a body (a constraint, the parameter
+# as a type and as an expression, a method that returns another instance of its own class,
+# a field's bare-constructor default, instances held by a plain class, `is` with no arguments).
+compare v_generic_instances_test "$WT" test/v_generic_instances_test.zbr "$OUT/control_v_generic_instances_test.txt" "$WT/test/v_generic_instances_test_prog.v"
+compare v_generic_classes_test "$WT" test/v_generic_classes_test.zbr "$OUT/control_v_generic_classes_test.txt" "$WT/test/v_generic_classes_test_prog.v"
+# Held beside them: the V file of the instances test declares exactly the nine instances by
+# the names agreed, and nothing for the generic declarations themselves or for the one the
+# program never instantiates (which is said in a comment); a static var is each instance's
+# own, and a print shows an instance by its Zebra spelling, `Pair(str, int){...}` (a V-only
+# program: the Zig route does not build a generic class's static yet, and prints the Zig
+# type names -- the open issues #154 and #155); an instance that flattens to a declared name, two
+# spellings that flatten alike, a def that names an instance by a type parameter of its own,
+# and a generic class named with no arguments are each refused by name. The control is a
+# program with no generic class: emitted whole, with no word of this kind.
 rows=$((rows + 1))
 gi_bad=""
-cp "$WT/test/v_generic_instances_test.zbr" "$OUT/gi.zbr"; cp "$WT/test/v_destructure_test.zbr" "$OUT/gi_ctl.zbr"; rm -f "$OUT/gi.v" "$OUT/gi_ctl.v" "$OUT/gi_clash.v"
+gi_v="$WT/test/v_generic_instances_test_prog.v"
+if [ -f "$gi_v" ]; then
+  for want in Stack_float Stack_str Stack_Tag Stack_Stack_Tag Stack_Tup_int_str Stack_List_int Stack_int Cache_str_int Holder_Opt_int; do
+    n=$(grep -c "^struct $want {\$" "$gi_v")
+    [ "$n" = 1 ] || gi_bad="$gi_bad $n-declaration(s)-of-$want-where-one-is-owed"
+  done
+  n=$(grep -cE '^struct (Stack|Cache|Holder|Unused)[_A-Za-z0-9]* \{$' "$gi_v")
+  [ "$n" = 9 ] || gi_bad="$gi_bad $n-classes-written-for-the-generic-declarations-where-the-nine-instances-are-owed"
+  n=$(grep -cF '// (class Unused has type parameters and the program names no instance of it: nothing is written for it)' "$gi_v")
+  [ "$n" = 1 ] || gi_bad="$gi_bad the-uninstantiated-class-is-not-said-once-in-the-file($n)"
+else gi_bad="$gi_bad NO-CONTROL(the-instances-test-left-no-V-file)"; fi
+cp "$WT/test/v_destructure_test.zbr" "$OUT/gi_ctl.zbr"; rm -f "$OUT/gi_ctl.v" "$OUT/gi_clash.v" "$OUT/gi_vonly.v" "$OUT/gi_open.v" "$OUT/gi_bare.v"
+cat > "$OUT/gi_vonly.zbr" <<'ZBR'
+class Tally(T)
+    static var made: int = 0
+    var v: T
+    cue init(v: T)
+        .v = v
+        made = made + 1
+    def count(): int
+        return made
+
+class Box(T)
+    var value: T
+    var n: int
+    cue init(v: T)
+        .value = v
+        .n = 2
+
+class Pair(L, R)
+    var left: L
+    var right: R
+    cue init(left: L, right: R)
+        .left = left
+        .right = right
+
+def main()
+    var t1 = Tally(int)(1)
+    var t2 = Tally(int)(2)
+    var t3 = Tally(str)("x")
+    print("statics:", t1.count(), t2.count(), t3.count())
+    print(Box(int)(42))
+    print(Pair(str, int)("a", 1))
+    var boxes = List(Box(str))()
+    boxes.add(Box(str)("hi"))
+    print(boxes)
+ZBR
+cat > "$OUT/gi_vonly_want.txt" <<'TXT'
+statics: 2 2 1
+Box(int){value: 42, n: 2}
+Pair(str, int){left: "a", right: 1}
+[Box(str){value: "hi", n: 2}]
+TXT
 cat > "$OUT/gi_clash.zbr" <<'ZBR'
 class Stack(T)
     var items: List(T)
@@ -383,26 +449,57 @@ def main()
     var q = Pair(Tag, Tag_Tag)()
     print(a.items.count(), b.n, p.n, q.n)
 ZBR
-(cd "$OUT" && "$ZEBRA" --target v gi.zbr > "$OUT/gi_emit.txt" 2>&1); gi_rc=$?
+cat > "$OUT/gi_open.zbr" <<'ZBR'
+class Stack(T)
+    var items: List(T)
+    cue init()
+        .items = List(T)()
+    def size(): int
+        return .items.count()
+
+def none(U)(x: U): Stack(U)?
+    return nil
+
+def main()
+    var s = Stack(int)()
+    print(s.size(), none(int)(3) == nil)
+ZBR
+cat > "$OUT/gi_bare.zbr" <<'ZBR'
+class Stack(T)
+    var items: List(T)
+    cue init()
+        .items = List(T)()
+    def size(): int
+        return .items.count()
+
+def mk(): Stack(int)
+    return Stack(int)()
+
+def main()
+    print(mk() is Stack)
+    var s: Stack = mk()
+    print(s.size())
+ZBR
 (cd "$OUT" && "$ZEBRA" --target v gi_ctl.zbr > "$OUT/gi_ctl_emit.txt" 2>&1); gi_ctl_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v gi_vonly.zbr > "$OUT/gi_vonly_emit.txt" 2>&1)
 (cd "$OUT" && "$ZEBRA" --target v gi_clash.zbr > "$OUT/gi_clash_emit.txt" 2>&1); gi_clash_rc=$?
-(cd "$OUT" && "$ZEBRA" -c gi_clash.zbr > "$OUT/gi_clash_c.txt" 2>&1) || gi_bad="$gi_bad NO-CONTROL(the-clash-program-does-not-pass--c)"
-{ [ "$gi_ctl_rc" = 0 ] && [ -f "$OUT/gi_ctl.v" ] && ! grep -q 'type parameters\|generic instances\|names a type parameter' "$OUT/gi_ctl_emit.txt"; } || gi_bad="$gi_bad NO-CONTROL(a-program-with-no-generic-class-was-not-emitted-whole-and-silent)"
-{ [ "$gi_rc" != 0 ] && [ ! -f "$OUT/gi.v" ]; } || gi_bad="$gi_bad a-generic-class-was-emitted(step-1-emits-nothing)"
-want_stack='    class Stack with type parameters (the program names 8: Stack(float) as Stack_float, Stack(str) as Stack_str, Stack(Tag) as Stack_Tag, Stack(Stack(Tag)) as Stack_Stack_Tag, Stack(int?) as Stack_Opt_int, Stack((int,str)) as Stack_Tup_int_str, Stack(List(int)) as Stack_List_int, Stack(int) as Stack_int)'
-want_cache='    class Cache with type parameters (the program names 1: Cache(str,int) as Cache_str_int)'
-want_unused='    class Unused with type parameters (the program names no instance of it)'
-want_open='    the instance Stack(T) names a type parameter nothing here binds'
-for want in "$want_stack" "$want_cache" "$want_unused" "$want_open"; do
-  n=$(refusal_lines "$OUT/gi_emit.txt" | grep -cF "$want")
-  [ "$n" = 1 ] || gi_bad="$gi_bad $n-line(s)-where-one-is-owed:$(echo "$want" | cut -c5-40 | tr ' ' '_')"
+(cd "$OUT" && "$ZEBRA" --target v gi_open.zbr > "$OUT/gi_open_emit.txt" 2>&1); gi_open_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v gi_bare.zbr > "$OUT/gi_bare_emit.txt" 2>&1); gi_bare_rc=$?
+for gi_p in gi_clash gi_open gi_bare; do
+  (cd "$OUT" && "$ZEBRA" -c "$gi_p.zbr" > "$OUT/${gi_p}_c.txt" 2>&1) || gi_bad="$gi_bad NO-CONTROL($gi_p-does-not-pass--c)"
 done
-refusal_lines "$OUT/gi_emit.txt" | grep -q 'cannot spell\|generic instances:' && gi_bad="$gi_bad the-test-file-is-said-to-have-an-unspelled-argument-or-a-clash"
+{ [ "$gi_ctl_rc" = 0 ] && [ -f "$OUT/gi_ctl.v" ] && ! grep -q 'type parameters\|generic instances\|names a type parameter' "$OUT/gi_ctl_emit.txt"; } || gi_bad="$gi_bad NO-CONTROL(a-program-with-no-generic-class-was-not-emitted-whole-and-silent)"
+if [ -f "$OUT/gi_vonly.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/gi_vonly.v" > "$OUT/gi_vonly_v_out.txt" 2> "$OUT/gi_vonly_v_err.txt")
+  diff -q "$OUT/gi_vonly_v_out.txt" "$OUT/gi_vonly_want.txt" > /dev/null || gi_bad="$gi_bad a-static-is-not-each-instance's-own-or-an-instance-is-not-printed-by-its-Zebra-spelling($(head -2 "$OUT/gi_vonly_v_out.txt" | tr '\n' '|' | cut -c1-70 | tr ' ' '_')$(grep -m1 error "$OUT/gi_vonly_v_err.txt" | cut -c1-80 | tr ' ' '_'))"
+else gi_bad="$gi_bad the-statics-and-printing-program-is-refused($(refusal_lines "$OUT/gi_vonly_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
 { [ "$gi_clash_rc" != 0 ] && [ ! -f "$OUT/gi_clash.v" ]; } || gi_bad="$gi_bad the-clash-program-was-emitted"
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Stack(int) flattens to Stack_int, a name the program declares' || gi_bad="$gi_bad a-declared-name-taken-by-an-instance-is-not-refused-by-name"
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Pair(Tag_Tag,Tag) and Pair(Tag,Tag_Tag) both flatten to the V name Pair_Tag_Tag_Tag' || gi_bad="$gi_bad two-spellings-under-one-V-name-are-not-refused-by-name"
-if [ -n "$gi_bad" ]; then echo "generic instances: FAILED --$gi_bad"; fail=1
-else echo "generic instances: ok -- the test file's 8 Stack instances and Cache(str,int) are named with their V names (Stack(int) only through Cache), an uninstantiated generic says so, both clashes are refused by name; a program with no generic class emits whole"; fi
+{ [ "$gi_open_rc" != 0 ] && [ ! -f "$OUT/gi_open.v" ] && [ "$(refusal_lines "$OUT/gi_open_emit.txt" | grep -cF 'the instance Stack(U) names a type parameter nothing here binds')" = 1 ]; } || gi_bad="$gi_bad an-instance-named-by-a-def's-own-type-parameter-is-not-refused-once-by-name"
+{ [ "$gi_bare_rc" != 0 ] && [ ! -f "$OUT/gi_bare.v" ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF 'Stack, which has type parameters, named with no type arguments')" = 1 ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF '`is Stack` on a value that is not a name, where Stack has type parameters')" = 1 ]; } || gi_bad="$gi_bad a-generic-class-named-with-no-arguments-is-not-refused-once-by-name"
+if [ -n "$gi_bad" ]; then echo "generic classes: FAILED --$gi_bad"; fail=1
+else echo "generic classes: ok -- the instances test's V file declares its nine instances by name and nothing else for them; a static is each instance's own and a print shows the Zebra spelling (V only); a taken name, two spellings under one name, an unbound parameter and a head with no arguments are each refused by name; a program with no generic class emits whole"; fi
 echo "── the list helpers over class objects; sortBy with a comparator (2026-12-22) ──"
 # v_list_lambda_refs: any / all / find / filter / map / reduce / sort / sortBy over a list of
 # class objects, interface values and lists; sortBy with a comparator.

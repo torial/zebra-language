@@ -23,6 +23,51 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Generic classes run on the V route.** A class or an interface with type parameters was
+  refused there by name. It is now written as one plain class per instance the program
+  names (`class Stack(T)` as `Stack_int` and `Stack_str`), which is what the Zig route's
+  comptime instantiation amounts to. It is done as a rewrite of the whole program before any
+  pass of the emitter runs (`GxLower` in `selfhost/CodeGenV.zbr`, after the namespaces are
+  lowered and before the statics are hoisted): each generic declaration is replaced, where
+  it stood, by its instances in the order the program first names them, the type parameters
+  replaced by the instance's arguments all through the signatures AND the bodies (as a type,
+  `var x: T`, and where an expression stands, `List(T)()`), and every use of an instance
+  anywhere in the program -- a type, a constructor `Stack(int)()` -- names the plain class.
+  No pass after it knows a generic class exists, so none can read a body under the wrong
+  instance. Step 1's walk supplies the instances (a use inside a generic body once per
+  instance of that body, to a fixed point). What follows from the shape: a `static var` is
+  each instance's own (`Tally(int)` and `Tally(str)` count separately); `x is Stack` with no
+  arguments is true of any instance (each is asked in turn; on a value that is not a name it
+  is refused, since that would evaluate the value once per instance); a constraint
+  (`T where T implements Ranked(T)`) needs nothing at run time, the call being a plain call
+  in each instance; a generic declaration nothing instantiates is written nowhere and said
+  in a comment of the V file; a print shows an instance by its Zebra spelling,
+  `Pair(str, int){left: "a", right: 1}`, never the V name. Refused by name, as before or
+  newly: a generic class named with no type arguments (`var s: Stack = ...`), an instance
+  named by a type parameter of a def's own (`def f(U)(x: U): Stack(U)?`), an instance whose
+  flattened name the program declares, two spellings under one V name, a type argument the
+  walk cannot spell. Proof that the rewrite changes nothing it should not: forced onto all
+  465 census programs, with a generic class in them or not, the 388 that emit wrote
+  byte-identical V and the 77 refused said the same words; with one copied field
+  deliberately dropped from the rewrite, 33 programs differed. `test/v_generic_classes_test.zbr`
+  and the reworked `test/v_generic_instances_test.zbr` print the same on both routes; the
+  generic classes row of `tools/v_check.sh` holds the nine instance names, the statics and
+  the printed spelling (a V-only program) and the four refusals, watched red three ways
+  (the binding dropped, the statics hoisted first, the V name printed). All nine census
+  programs refused for a generic class are identical on both routes
+  (`generic_stack_test`, `generic_iface_test`, `generic_constrained_test`, `generic_is_test`,
+  `generic_tostring_test`, `generic_invariant_test`, `bug083_generic_implements_test`,
+  `bug418_generic_hashmap_field_test`, `tc_iface_generic_match_test`); the census's refused
+  list goes from 78 to 67. Three smaller things the nine needed, each a gap of its own: a
+  field whose default is a bare constructor takes the field's type
+  (`var data: HashMap(K, V) = HashMap()`); a tuple type where an expression stands is
+  spelled (`List((int, str))()`); and a two-name loop over a list of pairs takes each pair
+  apart as the Zig route does (`for n, s in pairs` was written as index and element, a V
+  build failure under "nothing refused" once that constructor was no longer refused:
+  `loopvar_types_test`, `bug360_nested_entries_loop_test`; held in
+  `test/v_destructure_test.zbr`). Not on the Zig route yet, and so not in a both-routes
+  test: a generic class's `static var` does not build there, and a print shows Zig's type
+  names (the open issues #155 and #154).
 - **Generic classes on the V route, step 1: the instances a program names.** A class or
   an interface with type parameters is still refused on that route, and nothing new is
   emitted. What is new is the walk the rest will stand on (the plan: one concrete V class

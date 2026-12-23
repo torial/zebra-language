@@ -3039,7 +3039,7 @@ than "what do we know":
 | **program prints the right thing** | `smoke_run`/`smoke_test`, **`output_sweep`** | **358** |
 | **…and it is the RIGHT thing, per the reference** | **`boundary_check`** (intent-authored, not recorded) | 47 probes / 506 assertions | <!-- doc-gen: 47 = bash tools/corpus_ls.sh test/boundary | wc -l | tr -d ' ' --> <!-- doc-gen: 506 = cat test/boundary/*.expected | grep -c . -->
 | **a foreign symbol actually LINKS and returns** | **`ffi_lib_check`** (builds its own library + negative control) | 1 prebuilt lib |
-| **an Expr walker descends into every variant that holds exprs** (and a PNode walker into every expression-bearing parse node) | **`lint_expr_walkers`** (oracles = `Ast.zbr`'s `Expr`, `Parser.zbr`'s `PNode`) | 18 opted in; the gate prints the ratio | <!-- doc-gen: 18 = grep -rho 'expr-walker: exhaustive' selfhost/*.zbr | wc -l | tr -d ' ' -->
+| **an Expr walker descends into every variant that holds exprs** (and a PNode walker into every expression-bearing parse node) | **`lint_expr_walkers`** (oracles = `Ast.zbr`'s `Expr`, `Parser.zbr`'s `PNode`) | 19 opted in; the gate prints the ratio | <!-- doc-gen: 19 = grep -rho 'expr-walker: exhaustive' selfhost/*.zbr | wc -l | tr -d ' ' -->
 | parser survives hostile input | `fuzz/gramgen.py` | 960 derived programs |
 | static hazard classes | `lint_fallthrough` (`lint_interp_escape` retired 2026-09-15 with the bootstrap) | all `.zbr` |
 | generated docs match the compiler | `str_ownership_extract --check` | 28 operations |

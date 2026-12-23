@@ -89,5 +89,27 @@ def main()
         var (u, v) = pr
         sum = sum + u * v
     print("in a loop:", sum)
+
+    # a two-name loop over a list of PAIRS takes each pair apart (over any other list the
+    # two names are the index and the element): a class as one of the two, a name the body
+    # does not read, the constructor `List((A, B))()` that such a list is made with, and a
+    # list literal of pairs
+    var dot = 0
+    for u2, v2 in pairs
+        dot = dot + u2 * v2
+    var folk: List((str, Person)) = List((str, Person))()
+    folk.add(("first", ann))
+    folk.add(("second", Person("bob", 7)))
+    var said: str = ""
+    for label, who in folk
+        who.age = who.age + 100
+        said = said + label + "=" + who.name + " "
+    var seen = 0
+    for unread, w2 in folk
+        seen = seen + w2.age
+    var at_ix = 0
+    for lhs, rhs in [(7, 1), (9, 2)]
+        at_ix = at_ix + lhs * rhs
+    print("a loop over pairs:", dot, said.trim(), ann.age, seen, "and a literal of pairs:", at_ix)
     var (only_read_once, never_read) = minmax(8, 9)
     print("one of two read:", only_read_once)

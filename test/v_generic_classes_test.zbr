@@ -1,0 +1,110 @@
+# Generic classes on the V route, the second step: the route writes one plain class per
+# instance the program names (`Stack(int)` as `Stack_int`), the type parameters replaced by
+# the instance's arguments all through the signatures and the bodies. Each section is a way
+# that rewrite can go wrong; the program prints the same on both routes.
+# (tools/v_check.sh, the generic classes row; the instances' names: v_generic_instances_test.)
+
+interface Ranked(T)
+    def outranks(other: T): bool
+
+class Score implements Ranked(Score)
+    var value: int
+    cue init(value: int)
+        .value = value
+    def outranks(other: Score): bool
+        return .value > other.value
+
+# a constraint: checked at -c, once an instance; in the instance the call is a plain call
+class Best(T where T implements Ranked(T))
+    var top: T
+    cue init(seed: T)
+        .top = seed
+    def offer(x: T)
+        if x.outranks(.top)
+            .top = x
+
+# the body names its parameter as a type (a local's, a list's) and as an expression
+# (`List(T)()`), and returns an optional of it
+class Stack(T)
+    var items: List(T)
+    cue init()
+        .items = List(T)()
+    def push(v: T)
+        .items.add(v)
+    def pop(): T?
+        if .items.count() == 0
+            return nil
+        var last: T = .items.at(.items.count() - 1)
+        .items.remove(.items.count() - 1)
+        return last
+    def size(): int
+        return .items.count()
+
+# (A static var of a generic class is each instance's own on this route. It is not in this
+# file because the Zig route does not build one yet; the row has it as a V-only program.)
+
+# a method that returns ANOTHER instance of its own class, the arguments the other way
+# round: Pair(str, int) brings Pair(int, str), which no line of main writes
+class Pair(L, R)
+    var left: L
+    var right: R
+    cue init(left: L, right: R)
+        .left = left
+        .right = right
+    def flip(): Pair(R, L)
+        return Pair(R, L)(.right, .left)
+
+# a field whose default is a bare constructor: its type is the field's, in each instance
+class Index(K)
+    var seen: HashMap(K, int) = HashMap()
+    def note(k: K)
+        .seen.put(k, (.seen.get(k) orelse 0) + 1)
+    def times(k: K): int
+        return .seen.get(k) orelse 0
+
+# a plain class that holds instances, one in a list
+class Shelf
+    var names: Stack(str)
+    var all: List(Stack(int))
+    cue init()
+        .names = Stack(str)()
+        .all = List(Stack(int))()
+
+def total(s: Stack(int)): int
+    var sum: int = 0
+    while s.size() > 0
+        var v: int = s.pop() orelse 0
+        sum = sum + v
+    return sum
+
+def main()
+    var b = Best(Score)(Score(3))
+    b.offer(Score(9))
+    b.offer(Score(5))
+    print("constrained:", b.top.value)
+
+    var s = Stack(int)()
+    s.push(4)
+    s.push(6)
+    print("popped:", s.pop() orelse -1, "left:", s.size())
+    s.push(10)
+    print("total:", total(s), "then empty:", s.pop() == nil)
+
+    var p = Pair(str, int)("a", 1)
+    var q = p.flip()
+    print("flipped:", q.left, q.right, "and back:", q.flip().left)
+
+    var ix = Index(str)()
+    ix.note("a")
+    ix.note("a")
+    var nx = Index(int)()
+    nx.note(7)
+    print("field default:", ix.times("a"), ix.times("b"), nx.times(7))
+
+    var sh = Shelf()
+    sh.names.push("n")
+    sh.all.add(s)
+    sh.all.add(Stack(int)())
+    print("held:", sh.names.size(), sh.all.count(), sh.all.at(0).size())
+
+    print("is, with no arguments:", s is Stack, sh.names is Stack, not (s is Stack))

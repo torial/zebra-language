@@ -1,10 +1,8 @@
-# Step 1 of generic classes on the V route: FINDING the instances a program names, and the V
-# name each will be written under. Nothing is emitted yet -- a class with type parameters is
-# still refused on that route -- but its refusal now says which instances the walk found, so
-# this file is the walk's test: every way an instance can be named is here once, and the V
-# route's refusal must list exactly these (tools/v_check.sh, the generic instances row).
-#
-# On the Zig route this is an ordinary program.
+# Generic classes on the V route: FINDING the instances a program names, and the V name each
+# is written under. The route writes one plain class per instance (`Stack(int)` as
+# `Stack_int`), so this file is the walk's test: every way an instance can be named is here
+# once, and the V file must declare exactly these classes (tools/v_check.sh, the generic
+# instances row). It runs the same on both routes.
 
 class Stack(T)
     var items: List(T)
@@ -32,6 +30,17 @@ class Tag
     cue init(n: int)
         .n = n
 
+# holds one value and no container of it: the V route's containers take no optional element,
+# so an optional argument is named for this class and not for Stack
+class Holder(T)
+    var v: T
+    var n: int
+    cue init(v: T)
+        .v = v
+        .n = 1
+    def size(): int
+        return .n
+
 # named only by a type alias
 type FloatStack = Stack(float)
 
@@ -45,10 +54,11 @@ def strings(): Stack(str)
 # only, of a def's parameters: a constructor with such an argument (`Stack(List(int))()`)
 # passes -c and does not build on the Zig route, and `Stack(int?)?` loses its argument (the
 # open issue #153, both).
-def sizes(deep: Stack(Stack(Tag)), maybe: Stack(int?), pairs: Stack((int, str)), lists: Stack(List(int))): int
+def sizes(deep: Stack(Stack(Tag)), maybe: Holder(int?), pairs: Stack((int, str)), lists: Stack(List(int))): int
     return deep.size() + maybe.size() + pairs.size() + lists.size()
 
-# a generic class nothing instantiates: no instance, and what it names stays open
+# a generic class nothing instantiates: no instance, so nothing is written for it or for
+# what it names
 class Unused(T)
     var inner: Stack(T)
     cue init()
