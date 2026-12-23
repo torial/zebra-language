@@ -6697,7 +6697,7 @@ class VGen
                             # for float arguments; an integer argument stays untyped here.
                             if cm.member == "pow" or cm.member == "atan2" or cm.member == "log"
                                 return "f64"
-                            if cm.member == "sinh" or cm.member == "cosh" or cm.member == "tanh" or cm.member == "asinh" or cm.member == "acosh" or cm.member == "atanh" or cm.member == "cbrt" or cm.member == "log1p" or cm.member == "expm1" or cm.member == "hypot" or cm.member == "lerp" or cm.member == "toRadians" or cm.member == "toDegrees"
+                            if cm.member == "sinh" or cm.member == "cosh" or cm.member == "tanh" or cm.member == "asinh" or cm.member == "acosh" or cm.member == "atanh" or cm.member == "cbrt" or cm.member == "log1p" or cm.member == "expm1" or cm.member == "hypot" or cm.member == "lerp" or cm.member == "toRadians" or cm.member == "toDegrees" or cm.member == "log2" or cm.member == "log10" or cm.member == "asin" or cm.member == "acos" or cm.member == "atan" or cm.member == "trunc"
                                 return "f64"
                             if cm.member == "gcd" or cm.member == "lcm" or cm.member == "popcount" or cm.member == "clz" or cm.member == "ctz"
                                 return "i64"
@@ -11420,7 +11420,10 @@ class VGen
             if name == "isInf" and args.count() == 1
                 return "math.is_inf(" + .mathFloatArgs(args) + ", 0)"
             # the float functions V's math has under the same name
-            if args.count() == 1 and (name == "sinh" or name == "cosh" or name == "tanh" or name == "asinh" or name == "acosh" or name == "atanh" or name == "cbrt" or name == "log1p" or name == "expm1")
+            # (log2, log10, asin, acos, atan and trunc were refused by name: QUICKSTART's table
+            # has had them since the first set, and a program that took a base-2 logarithm
+            # did not emit. trunc is exact; the rest are series functions, close and no more.)
+            if args.count() == 1 and (name == "sinh" or name == "cosh" or name == "tanh" or name == "asinh" or name == "acosh" or name == "atanh" or name == "cbrt" or name == "log1p" or name == "expm1" or name == "log2" or name == "log10" or name == "asin" or name == "acos" or name == "atan" or name == "trunc")
                 return "math." + name + "(" + .mathFloatArgs(args) + ")"
             if name == "hypot" and args.count() == 2
                 return "math.hypot(" + .mathFloatArgs(args) + ")"

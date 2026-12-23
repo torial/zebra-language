@@ -51,6 +51,14 @@ def main()
     print("popcount:", Math.popcount(0), Math.popcount(1), Math.popcount(255), Math.popcount(1023), Math.popcount(9223372036854775807))
     print("clz / ctz:", Math.clz(1), Math.clz(255), Math.clz(0), Math.ctz(1), Math.ctz(8), Math.ctz(96), Math.ctz(0))
 
+    # the table's other one-argument functions: a base-2 and a base-10 logarithm, the
+    # inverse sine, cosine and tangent (close, so printed rounded) and trunc (exact,
+    # so printed whole); an int argument is converted first
+    for x in [0.25, 0.5, 1.0]
+        print("log2 log10 asin acos atan of ${x}: ${near(Math.log2(x))} ${near(Math.log10(x))} ${near(Math.asin(x))} ${near(Math.acos(x))} ${near(Math.atan(x))}")
+    print("trunc:", Math.trunc(3.9), Math.trunc(-3.9), Math.trunc(0.5), Math.trunc(-0.0), Math.trunc(1.0e300), Math.trunc(7))
+    var lg = Math.log2(8) + Math.log10(1000)
+    print("of ints, and a float result: ${near(lg)} ${near(Math.atan(1) * 4.0)}")
     var a = 48
     var b = 36
     var g = Math.gcd(a, b)

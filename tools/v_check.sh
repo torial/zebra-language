@@ -67,6 +67,7 @@
 # pins: on the V route Path (dirname, basename, ext, stem, isAbsolute, absolute), File.size / isFile / writeLines, Hash.crc32 / xxHash64 and Base64 answer as the Zig route does (the path / hash / base64 row: test/v_path_hash_b64_test.zbr)
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
+# pins: on the V route Math.log2, log10, asin, acos, atan and trunc answer as the Zig route does, an int argument converted first (the math row: test/v_math_more_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
 # pins: on the V route `x is T` for a class or an interface is known at emit or asked at run time, and nil is no T (the class is row: test/v_is_class_test.zbr)

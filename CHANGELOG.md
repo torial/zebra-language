@@ -23,6 +23,13 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Math.log2`, `log10`, `asin`, `acos`, `atan` and `trunc` on the V route.** The six were
+  refused there by name, though the `Math` table has had them from the start. Each is V's
+  function of the same name, an integer argument converted to a float first, the result a
+  float. `trunc` is exact; the other five are series functions (close, the last digit the
+  route's own). `math_test` is identical on both routes; held in
+  `test/v_math_more_test.zbr`, the series results printed rounded. The census's refused
+  list: 66 to 65.
 - **A loop over a list of triples on the V route.** `for n, s, b in triples` was refused
   by count ("for with 3 loop variables"). A loop with as many names as the tuples of the
   list it walks have values now takes each tuple apart for two names or three, `_`
