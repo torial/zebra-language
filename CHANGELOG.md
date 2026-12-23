@@ -34,7 +34,7 @@ confirmed via `tools/bootstrap_check.sh`.
   a global of V's own builtin module (`total_m`, which V counts allocations in). Such a
   binding takes a V name of its own for as long as it lasts, as a `var` and a parameter
   already did. `Math.sqrt` of an int is the root of the int as a float (V's `math.sqrt` has
-  no conversion; the Zig route does not build that call, but only when the def is reached).
+  no conversion; the Zig route did not build that call either until GH-135, below).
   `test/v_shadow_pow_test.zbr` prints the same 8 lines on both routes; `fuzzy_match`,
   `fuzzy_selfhost`, `module_var_shadow_test`, `bug320_compound_index_assign_test` and
   `crossmod_types_test`, which V did not build, are identical on both routes. Reading the
@@ -154,7 +154,8 @@ confirmed via `tools/bootstrap_check.sh`.
   implemented for signed integers", "expected type 'f64', found 'i64'"). All 32 functions
   QUICKSTART documents as returning a float did, and `asin`, `acos` and `atan` reported
   "reached unreachable code" from inside Zig. An integer value now goes through
-  `@floatFromInt`, so `Math.sqrt(16)` is `4.0` as in Python, and the V route agrees.
+  `@floatFromInt`, so `Math.sqrt(16)` is `4.0` as in Python. The V route converts the same
+  way for the 11 of them it implements and refuses the other 21 by name.
   A float argument is emitted exactly as before. Fixture: `test/gh135_math_int_args_test.zbr`.
 
 - **GH-116: four contract faults on the Zig route are fixed.** A `require` or `ensure`
