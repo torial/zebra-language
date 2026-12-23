@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`test/v_namespace_main_test.zbr` is a v_check row** (GH-138's fourth: the entry in a namespace of the root file).
+- **GH-138: four silent wrong results on the V route**, each under "nothing refused" and
+  with a V build that succeeded. **`for ... else`**: the else was dropped (`found` stayed
+  -1 where the Zig route prints 0); the loop now has a flag that a break of THAT loop
+  clears, and the else runs under it, for the for-in and the numeric form. **`@once`**: the
+  modifier was ignored and the body ran on every call (a counter read 3 for 1); the def's
+  own name is now a keeper, the body follows as `zr_o_<name>`, and the cache is two fields
+  of the instance (a def that can fail, a static one and one with ensure clauses are
+  refused by name). **`Atomic.add` / `sub`** returned the new value; they return the old
+  one, as QUICKSTART's table says and the Zig route does. **A `static def main` in a
+  namespace of the root file** was never called (the program printed nothing and exited
+  0); V's main calls it. `test/v_dropped_forms_test.zbr` prints the same 6 lines on both
+  routes and `test/v_namespace_main_test.zbr` is a row of its own; `for_else_test`,
+  `bug119_once_method_test`, `atomic_test` and `namespace_main`, DIFFERS in the census,
+  are identical. (GH-139 and GH-140 are what the Zig route does not build of the same
+  features.)
 - **`is` over an optional union on the V route.** `if a is U.v as x` with `a: U?` was written
   as V's `is` on the optional itself ("a is an Optional, it needs to be unwrapped first"),
   under "nothing refused". Nil is no variant: the optional is bound, asked through

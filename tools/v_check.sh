@@ -54,6 +54,8 @@
 # pins: GH-136 on the V route a shift past the width or by a negative count answers as the Zig route does, signed, unsigned and sized, binary and assigned (the total shifts row: test/v_shift_total_test.zbr)
 # pins: on the V route a comparator with untyped parameters and `if x as _` after `var _ = e` build and answer as the Zig route does (the untyped comparator row: test/v_untyped_cmp_test.zbr)
 # pins: on the V route `if a is U.v as x` over an optional union builds and treats nil as no variant (the optional union row: test/v_opt_union_is_test.zbr)
+# pins: GH-138 on the V route a for-else runs its else unless the loop broke, an @once def runs once an instance, Atomic add / sub return the old value (the dropped forms row: test/v_dropped_forms_test.zbr)
+# pins: GH-138 on the V route a static main in a namespace of the root file is the entry (the namespace main row: test/v_namespace_main_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -203,6 +205,15 @@ echo "── is over an optional union (2026-12-22) ──"
 # v_opt_union_is: `if a is U.v as x` over an OPTIONAL union (nil is no variant) was V's
 # "a is an Optional, it needs to be unwrapped first", under "nothing refused".
 compare v_opt_union_is_test "$WT" test/v_opt_union_is_test.zbr "$OUT/control_v_opt_union_is_test.txt" "$WT/test/v_opt_union_is_test_prog.v"
+echo "── for-else, @once, Atomic add / sub (GH-138; 2026-12-22) ──"
+# v_dropped_forms (GH-138): three silent ones, each with a V build that succeeded -- a
+# `for ... else` whose else was DROPPED, an `@once` def whose body ran on every call, and
+# Atomic add / sub returning the new value where fetch-and-add returns the old.
+compare v_dropped_forms_test "$WT" test/v_dropped_forms_test.zbr "$OUT/control_v_dropped_forms_test.txt" "$WT/test/v_dropped_forms_test_prog.v"
+echo "── the entry in a namespace (GH-138; 2026-12-22) ──"
+# v_namespace_main (GH-138): the entry is a class's static main inside a namespace of the root
+# file; V's main never called it and the program printed nothing.
+compare v_namespace_main_test "$WT" test/v_namespace_main_test.zbr "$OUT/control_v_namespace_main_test.txt" "$WT/test/v_namespace_main_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

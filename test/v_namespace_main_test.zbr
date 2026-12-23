@@ -1,0 +1,19 @@
+# The entry is a class's `static def main` inside a namespace of the root file. The V
+# route's own main never called it: the program printed nothing and exited 0, under
+# "nothing refused" (GH-138). The namespace's other members are reached from it.
+
+namespace App
+    class Greeter
+        var who: str
+
+        cue init(who: str)
+            .who = who
+
+        def line(): str
+            return "hello, ${.who}"
+
+    class Runner
+        static
+            def main
+                print("from the namespace's main")
+                print(Greeter("V route").line())

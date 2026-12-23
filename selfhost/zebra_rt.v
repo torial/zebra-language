@@ -1068,14 +1068,18 @@ pub fn (mut zr_a ZAtomic[T]) swap(zr_v T) T {
 	return zr_old
 }
 
+// add / sub: fetch-and-add, the OLD value returned (QUICKSTART's Atomic table; the Zig
+// route's fetchAdd). Until 2026-12-22 these returned the new value: `var old = c.add(3)`
+// was 8 here and 5 there.
 pub fn (mut zr_a ZAtomic[T]) add(zr_d T) T {
 	zr_a.mu.lock()
 	defer { zr_a.mu.unlock() }
 	$if T is bool {
 		return zr_a.v
 	} $else {
+		zr_old := zr_a.v
 		zr_a.v += zr_d
-		return zr_a.v
+		return zr_old
 	}
 }
 
@@ -1085,8 +1089,9 @@ pub fn (mut zr_a ZAtomic[T]) sub(zr_d T) T {
 	$if T is bool {
 		return zr_a.v
 	} $else {
+		zr_old := zr_a.v
 		zr_a.v -= zr_d
-		return zr_a.v
+		return zr_old
 	}
 }
 

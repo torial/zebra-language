@@ -382,6 +382,7 @@ class VGen
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var lam_param_hint: str           # the V type an untyped parameter of the NEXT lambda takes ("" = none): `xs.sort(def(a, b) = a > b)`
     var lam_ret_hint: str             # and the V type it returns when it declares none and its body is a block
+    var loop_else: str                # the innermost loop's `else` flag ("" = it has none): a break clears it
     var bound_rn: List(str)           # the names boundName renamed: each rename ends where its binding does (popLocal)
     var captured: List(str)           # the body's lines while capturing
     var lazy_lines: List(str)         # BUG-869: the lines the last lazyStr() caught (read before the next render)
@@ -552,6 +553,7 @@ class VGen
         .aliases = HashMap(str, TypeRef)()
         .renames = HashMap(str, str)()
         .bound_rn = List(str)()
+        .loop_else = ""
         .lam_param_hint = ""
         .lam_ret_hint = ""
         .all_field_types = HashMap(str, str)()
@@ -2266,11 +2268,32 @@ class VGen
                             on Decl.method as cm
                                 if cm.mods.is_static and cm.name == "main" and cm.params.count() == 0 and class_main == ""
                                     class_main = snakeCase(rc.name) + "_main"
-                                    class_main_throws = cm.throws_
+                                    class_main_throws = .retType(cm).startsWith("!")   # (declared, or a body that raises: GH-130)
                             else
                                 pass
                 else
                     pass
+        if not root_main and class_main == ""
+            # the entry in a NAMESPACE of the root file (`namespace App` / `class Runner` /
+            # `static def main`): the namespace is a module of its own here, so the root's
+            # declarations do not hold it. V built an exe that ran nothing and exited 0
+            # (namespace_main printed nothing), under "nothing refused".
+            var root_file: str = ms.at(last).file
+            for nm in ms
+                if class_main == "" and (.ns_file.get(moduleStem(nm.file)) orelse "") == root_file
+                    for nd in nm.decls
+                        branch nd
+                            on Decl.class_ as nrc
+                                for nmem in nrc.members
+                                    branch nmem
+                                        on Decl.method as ncm
+                                            if ncm.mods.is_static and ncm.name == "main" and ncm.params.count() == 0 and class_main == ""
+                                                class_main = snakeCase(nrc.name) + "_main"
+                                                class_main_throws = .retType(ncm).startsWith("!")
+                                        else
+                                            pass
+                            else
+                                pass
         # `zebra test`, or a root with no entry whose defs are tests (the census's
         # icons_test, 2026-10-15: V built an exe that ran nothing and exited 0)
         .test_active = .test_mode
@@ -4182,6 +4205,16 @@ class VGen
             branch mem
                 on Decl.var_ as f
                     .line(vSafe(f.name) + " " + .vType(f.type_) + .fieldDefault(f))
+                on Decl.method as omth
+                    # an `@once` method's cache, on the instance (QUICKSTART: "result is
+                    # cached on the instance"): whether it ran, and what it returned
+                    if omth.mods.is_once and not omth.mods.is_static
+                        .line("zonce_done_" + vSafe(omth.name) + " bool")
+                        var ort: str = .vType(omth.return_type)
+                        if ort.startsWith("&")
+                            .line("zonce_val_" + vSafe(omth.name) + " " + ort + " = unsafe { nil }")
+                        else if ort != ""
+                            .line("zonce_val_" + vSafe(omth.name) + " " + ort)
                 else
                     pass
         .depth = .depth - 1
@@ -5455,6 +5488,35 @@ class VGen
             head = "fn (mut self " + owner + ") zr_b_" + mname + "(" + .genParams(m.params) + ")"
             if ret != ""
                 head = head + " " + .retSpelling(ret)
+        if m.mods.is_once and not m.mods.is_static and not wrapped
+            # `@once`: the body runs at most once an instance, and its result is kept. The
+            # route IGNORED the modifier -- the body ran on every call (a counter in it read
+            # 3 where the Zig route reads 1), under "nothing refused". The def's own name is
+            # the keeper; the body follows as zr_o_<name>.
+            if ret.startsWith("!")
+                .refuseOnce("@once on a def that can fail (" + owner + "." + m.name + ": what a failed first call leaves cached is not decided on this route)")
+            .line(head + " {")
+            .depth = .depth + 1
+            .resetLocals(m.params)
+            .line("if !self.zonce_done_" + mname + " {")
+            .depth = .depth + 1
+            if ret != ""
+                .line("self.zonce_val_" + mname + " = self.zr_o_" + mname + "(" + .fwdArgs(m.params) + ")")
+            else
+                .line("self.zr_o_" + mname + "(" + .fwdArgs(m.params) + ")")
+            .line("self.zonce_done_" + mname + " = true")
+            .depth = .depth - 1
+            .line("}")
+            if ret != ""
+                .line("return self.zonce_val_" + mname)
+            .depth = .depth - 1
+            .line("}")
+            .line("")
+            head = "fn (mut self " + owner + ") zr_o_" + mname + "(" + .genParams(m.params) + ")"
+            if ret != ""
+                head = head + " " + .retSpelling(ret)
+        else if m.mods.is_once
+            .refuseOnce("@once on a static def or one with ensure clauses (" + owner + "." + m.name + ")")
         .line(head + " {")
         .depth = .depth + 1
         .current_params = m.params
@@ -6087,16 +6149,44 @@ class VGen
                     .line("}")
                 var wlb: int = .loop_region_base
                 .loop_region_base = .region_depth
+                var wel: str = .loop_else
+                .loop_else = ""   # (a while has no else: a break in it is not an outer for's)
                 .genStmts(w.stmts)
+                .loop_else = wel
                 .loop_region_base = wlb
                 .depth = .depth - 1
                 .line("}")
             on Stmt.for_in as fi
                 var filb: int = .loop_region_base
                 .loop_region_base = .region_depth
+                # `for ... else`: the else runs when the loop ended without a break (an
+                # empty loop included). V has no such form; the route DROPPED the else
+                # (found = 0 was never run: -1 printed where the Zig route prints 0), under
+                # "nothing refused". A flag a break of THIS loop clears.
+                var fiel: str = .loop_else
+                var fiflag: str = ""
+                if fi.else_ != nil
+                    .tmpN = .tmpN + 1
+                    fiflag = "zfe" + .tmpN.toString()
+                    .line("mut " + fiflag + " := true")
+                .loop_else = fiflag
                 .genForIn(fi)
+                .loop_else = fiel
                 .loop_region_base = filb
+                if fi.else_ as fies
+                    .line("if " + fiflag + " {")
+                    .depth = .depth + 1
+                    .genStmts(fies)
+                    .depth = .depth - 1
+                    .line("}")
             on Stmt.for_num as fnum
+                var fnel: str = .loop_else
+                var fnflag: str = ""
+                if fnum.else_ != nil
+                    .tmpN = .tmpN + 1
+                    fnflag = "zfe" + .tmpN.toString()
+                    .line("mut " + fnflag + " := true")   # (`for ... else`: as the for-in's)
+                .loop_else = fnflag
                 var v = vSafe(fnum.var_)
                 .local_names.add(fnum.var_)
                 .uncell(fnum.var_)
@@ -6139,6 +6229,13 @@ class VGen
                 .depth = .depth - 1
                 .line("}")
                 .popLocal(fnum.var_)
+                .loop_else = fnel
+                if fnum.else_ as fnes
+                    .line("if " + fnflag + " {")
+                    .depth = .depth + 1
+                    .genStmts(fnes)
+                    .depth = .depth - 1
+                    .line("}")
             on Stmt.return_ as r
                 if r.value as rv
                     var rvs: str = .exprStr(rv)
@@ -6210,6 +6307,8 @@ class VGen
                 .genPrint(p)
             on Stmt.break_
                 .popRegions(.loop_region_base)
+                if .loop_else != ""
+                    .line(.loop_else + " = false")   # the loop's else does not run
                 .line("break")
             on Stmt.continue_
                 .popRegions(.loop_region_base)

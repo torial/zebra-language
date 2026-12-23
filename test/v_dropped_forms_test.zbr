@@ -1,0 +1,134 @@
+# Three forms the V route got silently wrong, each under "nothing refused" and with a V
+# build that succeeded:
+#   `for ... else`   the else was DROPPED (it runs when the loop ends without a break)
+#   `@once`          the modifier was IGNORED (the body ran on every call)
+#   Atomic add / sub returned the NEW value (fetch-and-add returns the old one)
+
+class Tag
+    var name: str
+
+    cue init(name: str)
+        .name = name
+
+class Counter
+    var runs: int = 0
+    var notes: int = 0
+
+    @once
+    def expensive(): int
+        .runs = .runs + 1
+        return 42
+
+    # (an @once def that returns nothing, or takes a parameter, does not build on the Zig
+    # route: GH-139. The V route runs each once; they join this row when it builds them.)
+    def note()
+        .notes = .notes + 1
+
+    @once
+    def tag(): Tag
+        .runs = .runs + 10
+        return Tag("made once")
+
+def firstOver(xs: List(int), lim: int): int
+    var got = 0
+    for x in xs
+        if x > lim
+            got = x
+            break
+    else
+        got = -1
+    return got
+
+def main()
+    var nums: List(int) = [1, 2, 3]
+    var a = -1
+    for x in nums
+        if x == 99
+            a = x
+            break
+    else
+        a = 0
+    var b = -1
+    for x in nums
+        if x == 2
+            b = x
+            break
+    else
+        b = 0
+    var c = -1
+    var empty = List(int)()
+    for x in empty
+        c = x
+    else
+        c = 42
+    # (each is also assigned in its loop's body: a local assigned ONLY in a numeric for's
+    # else does not build on the Zig route -- GH-140)
+    var d = -1
+    for i in 0:5
+        if i == 3
+            d = 3
+            break
+    else
+        d = 0
+    var e = -1
+    for i in 0:5
+        if i == 30
+            e = 30
+            break
+    else
+        e = 0
+    print("for-else: ${a} ${b} ${c} ${d} ${e}")
+
+    # an inner loop's break is not the outer loop's
+    var outer = "no else"
+    var inner_hits = 0
+    for x in nums
+        for y in nums
+            if y == 2
+                break
+            inner_hits = inner_hits + 1
+        var k = 0
+        while k < 5
+            k = k + 1
+            if k == 2
+                break
+    else
+        outer = "else ran"
+    print("nested: ${outer} after ${inner_hits} inner passes")
+
+    # a break inside a branch arm is the loop's; an else that holds a loop of its own
+    var kind = "?"
+    for x in nums
+        branch x
+            on 2
+                kind = "broke at 2"
+                break
+            else
+                pass
+    else
+        kind = "else"
+    var tail = 0
+    for x in nums
+        pass
+    else
+        for y in nums
+            tail = tail + y
+        else
+            tail = tail + 100
+    print("branch and nested else: ${kind} ${tail} ${firstOver(nums, 1)} ${firstOver(nums, 9)}")
+
+    var cn = Counter()
+    var r1 = cn.expensive()
+    var r2 = cn.expensive()
+    cn.note()
+    var t1 = cn.tag()
+    var t2 = cn.tag()
+    print("@once: ${r1} ${r2} runs ${cn.runs} notes ${cn.notes} ${t1.name} same ${t1 == t2}")
+    var other = Counter()
+    other.expensive()
+    print("@once is the instance's: ${other.runs} beside ${cn.runs}")
+
+    var at: Atomic(int) = Atomic(int)(5)
+    var old = at.add(3)
+    var old2 = at.sub(1)
+    print("atomic: ${old} ${old2} ${at.load()} ${at.swap(0)} ${at.load()}")
