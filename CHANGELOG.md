@@ -126,6 +126,11 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-141: `if x is Union.variant as _` builds.** A discarded binding in an `is` check
+  passed `-c` and then failed inside Zig (`'_' used as an identifier`), because the payload
+  was bound as `const _ = ...`. It now binds nothing, as `on T.v as _` in a `branch` arm
+  already did. Fixture: `test/gh141_is_capture_discard_test.zbr`.
+
 - **GH-134: a loop variable named like a module var shadows it inside the loop only.**
   After the loop (or after the branch, for an `if ... as` capture) the name is the module
   var's again, as any loop variable is out of scope after its loop. A read there did not

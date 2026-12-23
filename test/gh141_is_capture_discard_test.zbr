@@ -1,0 +1,29 @@
+# GH-141: `if x is Union.variant as _` -- a type check whose payload binding is discarded --
+# passed -c and then failed inside Zig ("'_' used as an identifier without @"_" syntax"):
+# the emit bound the payload as `const _ = t.n;`. A discarded binding binds nothing, as it
+# does in a `branch` arm (`on T.n as _`).
+
+union T
+    a
+    n: int
+    s: str
+
+def kind(t: T): str
+    if t is T.a
+        return "a"
+    if t is T.n as _
+        return "n"
+    if t is T.s as _
+        return "s"
+    return "?"
+
+def optKind(t: T?): str
+    if t is T.n as _
+        return "opt n"
+    return "opt other"
+
+def main()
+    print(kind(T.a) + kind(T.n(3)) + kind(T.s("x")))
+    print(optKind(T.n(1)))
+    print(optKind(nil))
+    print("gh141: OK")
