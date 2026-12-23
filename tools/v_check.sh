@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route `x is T` for a class or an interface is known at emit or asked at run time, and nil is no T (the class is row: test/v_is_class_test.zbr)
 # pins: on the V route `use foo` that finds foo.c hands it to the C compiler and forces a prototype for exactly the functions it defines (the C dependency row: test/v_c_dep_test.zbr)
 # pins: on the V route a dict literal is the runtime map with its entries set in the order written (the dict literal row: test/v_dict_literal_test.zbr)
 # pins: on the V route an extern def is a C function declaration and a call of it reaches the C function (the extern row: test/v_extern_libc_test.zbr)
@@ -293,6 +294,10 @@ elif [ "$cdep_nf" = 0 ] || [ -f "$OUT/cdep/nf.v" ] || ! grep -q 'module not foun
 elif [ "$cdep_zg" = 0 ] || [ -f "$OUT/cdep/zg.v" ] || ! grep -q "found v_cdep_onlyzig.zig, and this is the V route" "$OUT/cdep/zg.txt"; then echo "C dependency: FAILED -- a .zig dependency (exit $cdep_zg) was not refused by name: $(tail -1 "$OUT/cdep/zg.txt" | cut -c1-140)"; fail=1
 elif [ "$cdep_hd" = 0 ] || [ -f "$OUT/cdep/hd.v" ] || ! grep -q 'has a header beside it (v_cdep_hdr.h)' "$OUT/cdep/hd.txt"; then echo "C dependency: FAILED -- a C source with a header beside it (exit $cdep_hd) was not refused by name: $(tail -1 "$OUT/cdep/hd.txt" | cut -c1-140)"; fail=1
 else echo "C dependency: ok -- a prototype forced for the 3 functions the source defines and for none it calls, the 4 it found no definition for named in a note; a missing module, a .zig and a C source with a header each refused by name, nothing written"; fi
+echo "── is on a class or an interface (2026-12-22) ──"
+# v_is_class: `x is T` for a class or an interface: known at emit when x's class is known,
+# asked at run time (`bool(x is T)`) when x is an interface value; nil is no T.
+compare v_is_class_test "$WT" test/v_is_class_test.zbr "$OUT/control_v_is_class_test.txt" "$WT/test/v_is_class_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

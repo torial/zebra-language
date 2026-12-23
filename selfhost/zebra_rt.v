@@ -537,6 +537,14 @@ pub fn zis_none[T](zr_x ?T) bool {
 	return zr_x == none
 }
 
+// `x is T` whose answer the emitter knows (x's class is known where it is written): the
+// answer, through a call that names x -- a local read only by such a test is "unused
+// variable" to V, a notice in a plain build and an error under -prod
+@[inline]
+pub fn zis_known[T](zr_x T, zr_answer bool) bool {
+	return zr_answer
+}
+
 // a def that is nilable AND throws returns this (V has no `!?T`): the
 // emitter wraps its returns and unwraps a `?`-call back to V's option
 pub struct ZOpt[T] {

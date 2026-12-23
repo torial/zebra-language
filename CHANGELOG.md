@@ -23,6 +23,25 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`x is T` for a class, a struct or an interface on the V route.** The route answered
+  `is` for a union variant only ("`is` on a class (not a union variant)": six census
+  programs). When x's class is known the answer is known at emit and written as `true` /
+  `false` (the same class; a class that implements the interface), through the runtime's
+  `zis_known(x, answer)` so that x is still read: a local read only by such a test is
+  V's "unused variable", an error under `-prod`. When x is an interface
+  value it is asked when the program runs, a class behind it or another interface alike,
+  written `bool(x is T)`: as the direct condition of an `if`, V takes a bare `x is T` for a
+  smart cast and refuses a mutable x. Over an optional, nil is no T; `if x is C as y` over
+  an optional C is the nilable's own binding. Refused by name: an operand that is not a
+  name, a type the emitter does not know, an interface a class with type parameters
+  implements, and `if x is C as y` where x is not an optional C. `test/v_is_class_test.zbr`
+  prints the same 14 lines on both routes; `bug274_this_in_expr_variants_test`,
+  `if_unwrap_test`, `interface_is_test`, `interface_rtti_test`, `is_not_class_test` and
+  `type_check_test` are identical. (The open issue #147 is what the Zig route does not
+  build of the same form: `is` on a struct, and on an optional class as an expression.)
+- **A type parameter is not an unknown type on the V route.** The refusal for a type nobody
+  declares fired for `T` in front of the refusal that names the real reason ("class Box
+  with type parameters"): ten census programs read the wrong first refusal for a day.
 - **`use foo` reaches a C source or a prebuilt library on the V route** (interop piece 1,
   the driver's half). The V walk looked for a `.zbr` only and stopped at "no foo.zbr beside
   it"; it now asks the one resolution order (`MultiCompiler.useTarget`, what a Zig-route

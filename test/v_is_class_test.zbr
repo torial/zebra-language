@@ -1,0 +1,98 @@
+# `x is T` where T is a class, a struct or an interface, on the V route. Until 2026-12-22
+# the route refused every one ("`is` on a class (not a union variant)": six programs of the
+# census). The answer is known at emit when x's class is known, and asked when the program
+# runs when x is an interface value: a class behind it, or another interface it implements.
+
+interface Named
+    def name(): str
+
+interface Loud
+    def volume(): int
+
+class Dog implements Named, Loud
+    var n: str
+    cue init(n: str)
+        .n = n
+    def name(): str
+        return .n
+    def volume(): int
+        return 9
+
+class Cat implements Named
+    var n: str
+    cue init(n: str)
+        .n = n
+    def name(): str
+        return .n
+
+class Rock
+    var w: int = 3
+
+class Kennel
+    var pet: Named
+    var spare: Dog?
+    cue init(pet: Named)
+        .pet = pet
+    def holdsDog(): bool
+        return .pet is Dog
+    def loud(): bool
+        return this.pet is Loud
+    def isKennel(): bool
+        return this is Kennel
+
+def kind(a: Named): str
+    if a is Dog
+        return "dog"
+    else if a is Cat
+        return "cat"
+    return "other"
+
+def maybeDog(yes: bool): Dog?
+    if yes
+        return Dog("Maybe")
+    return nil
+
+def main()
+    var d = Dog("Rex")
+    var c = Cat("Tom")
+    var r = Rock()
+    print("a class of its own:", d is Dog, d is Cat, r is Rock)
+    print("a class and an interface:", d is Named, d is Loud, c is Loud, r is Named)
+    print("is not:", d is not Dog, d is not Cat, c is not Loud)
+
+    var a: Named = d
+    var b: Named = c
+    print("behind an interface value:", a is Dog, a is Cat, b is Cat, b is Dog)
+    print("another interface:", a is Loud, b is Loud, a is Named)
+    print("is not, behind an interface:", a is not Dog, b is not Dog, b is not Loud)
+    print("in an if chain:", kind(a), kind(b))
+
+    var n = 0
+    for pet in [a, b, a]
+        if pet is Dog and pet is Loud
+            n = n + 1
+        if pet is Cat or pet is Loud
+            n = n + 10
+    print("and / or in a loop: ${n}")
+
+    var turns = 0
+    while a is Dog and turns < 2
+        turns = turns + 1
+    print("a while condition: ${turns}")
+
+    var k = Kennel(b)
+    print("a field:", k.holdsDog(), k.loud(), k.isKennel(), k.pet is Cat)
+    k.pet = a
+    print("the field, set again:", k.holdsDog(), k.loud())
+
+    var some = maybeDog(true)
+    var none_ = maybeDog(false)
+    # (the expression form over an optional, `some is Dog`, and `is` on a struct do not
+    # build on the Zig route: the open issue #147. The V route answers both.)
+    if some is Dog as sd
+        print("bound: " + sd.name())
+    if none_ is Dog as nd
+        print("bound: " + nd.name())
+    else
+        print("nil is no Dog")
+    print("in a hole: ${a is Dog} ${b is not Cat}")

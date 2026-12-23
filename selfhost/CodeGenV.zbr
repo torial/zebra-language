@@ -2844,6 +2844,71 @@ class VGen
                 else
                     pass
 
+    # `x is T` where T is a class, a struct or an interface (not a union variant).
+    #   x's class is known (a class or struct value): the answer is known here -- the same
+    #     class, or a class that implements the interface -- and is written as true / false
+    #     (the Zig route's compile-time answer; the operand is a name, so nothing is lost
+    #     by not evaluating it);
+    #   x is an interface value: what is behind it is known only when the program runs, and
+    #     V asks it, a class (`x is Dog`) or another interface (`x is Drawable`) alike. The
+    #     test is written `bool(x is T)`: as the direct condition of an `if`, V takes a bare
+    #     `x is T` for a smart cast and refuses a mutable x ("smart casting a mutable
+    #     interface value requires `if mut s is ...`");
+    #   x is optional: nil is no T (asked through zis_none, as the union form does).
+    # Anything else is refused by what it is.
+    def isTypeStr(tc: ExprTypeCheck): str
+        var tname: str = tc.type_name
+        var target_iface: bool = .isIfaceName(tname)
+        if not (target_iface or .isClassName(tname) or .isStructName(tname))
+            .refuse("`is " + tname + "` (the V route answers `is` for a union variant, a class, a struct and an interface)", tc.span)
+            return "true"
+        if not isNameExpr(tc.expr)
+            .refuse("`is " + tname + "` on an expression that is not a name (bind it to a local first)", tc.span)
+            return "true"
+        var et: str = .vTypeOf(tc.expr)
+        var opt: bool = et.startsWith("?")
+        var bare: str = et
+        if opt
+            bare = bare.substring(1, bare.len)
+        if bare.startsWith("&")
+            bare = bare.substring(1, bare.len)
+        var subj: str = .exprStr(tc.expr)
+        var held: str = subj
+        if opt
+            held = "(" + subj + " or { panic('unreachable: asked through zis_none') })"
+        var answer: str = ""
+        if .isIfaceName(bare)
+            if bare == tname
+                answer = "true"
+            else
+                answer = "bool(" + held + " is " + tname + ")"
+        else if .isClassName(bare) or .isStructName(bare)
+            if target_iface
+                if .iface_generic_impl.get(tname) != nil
+                    .refuse("`is " + tname + "`, an interface a class with type parameters implements", tc.span)
+                    return "true"
+                answer = "false"
+                if .implementsIface(bare, tname)
+                    answer = "true"
+            else
+                answer = "false"
+                if bare == tname
+                    answer = "true"
+        else
+            .refuse("`is " + tname + "` on an expression whose type the emitter does not know (`" + et + "`)", tc.span)
+            return "true"
+        if not opt
+            if answer == "true" or answer == "false"
+                # the known answer, through a call that names x: a local read only here is
+                # "unused variable" to V, which -prod makes an error
+                return "zis_known(" + subj + ", " + answer + ")"
+            return answer
+        if answer == "false"
+            return "(!zis_none(" + subj + ") && false)"
+        if answer == "true"
+            return "(!zis_none(" + subj + "))"
+        return "(!zis_none(" + subj + ") && " + answer + ")"
+
     # whether a value of V type `vt` (a class `&C` or a struct `S`) implements `iface`
     def implementsIface(vt: str, iface: str): bool
         var bare: str = vt
@@ -7186,7 +7251,12 @@ class VGen
                         if .needsMut(pt)
                             lead = "mut "
                     return lead + vSafe(cap) + " := " + subj + ".payload" + .unbox(tc.type_name + "_" + vn)
-                .refuse("`is` on a class (not a union variant)", tc.span)
+                # `if x is C as y` over an optional C (or an optional of an interface, asked for
+                # that interface) is the nilable's own binding: `if x as y`
+                var cap_t: str = .vTypeOf(tc.expr)
+                if cap_t == "?&" + tc.type_name or cap_t == "?" + tc.type_name
+                    return .genIfCapture(cap, tc.expr)
+                .refuse("`if x is " + tc.type_name + " as name` where x is not an optional " + tc.type_name + " (`" + cap_t + "`: the V route binds a union variant's payload and an optional's value)", tc.span)
                 .line("if true {")
                 return ""
             else
@@ -7989,8 +8059,7 @@ class VGen
                         var tce: str = .exprStr(tc.expr)
                         return "(!zis_none(" + tce + ") && (" + tce + " or { panic('unreachable: asked through zis_none') }) is " + tc.type_name + "_" + vn + ")"
                     return "(" + .exprStr(tc.expr) + " is " + tc.type_name + "_" + vn + ")"
-                .refuse("`is` on a class (not a union variant)", tc.span)
-                return "true"
+                return .isTypeStr(tc)
             on Expr.nil_
                 return "none"
             on Expr.orelse_ as oe
