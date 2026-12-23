@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Terminal` on the V route: a colour word is no longer printed.**
+  `Terminal.write("hello", "green")` was written there as `print('hello' + 'green')`, the
+  text and then the WORD green, and the two-argument `writeln` as a `println` of two
+  arguments, which V refuses; both under "nothing refused". `isTty`, `width` and `height`
+  were refused by name. Now a write with a colour goes through the runtime's `zterm_print`,
+  which does what the Zig route's `_term_print` does: the colour's escape before the text
+  and a reset after it only when standard output is a terminal and a colour word was
+  given, the bare text otherwise. `isTty` asks whether standard output is a terminal;
+  `width` and `height` are 80 and 24, the Zig route's own answers (it does not ask the
+  terminal). `terminal_test` is identical on both routes. A pipe cannot show the colour
+  itself, so the terminal row of `tools/v_check.sh` also holds the two runtimes' tables of
+  nine colour words and escapes against each other (watched red with one escape changed).
+  The census's refused list: 61 to 60.
 - **Tuples of four and five on the V route.** The runtime spelled a tuple of two and of
   three, and the route refused any other ("a tuple of 5 (the runtime spells 2 and 3)").
   It now spells two to five: shown whole, read by index (`t.4`), taken apart

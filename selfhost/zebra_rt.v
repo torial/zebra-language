@@ -5318,6 +5318,42 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Terminal ────────────────────────────────────────────────────────────────
+// Terminal.isTty: is standard output a terminal (false under a pipe or a file)
+pub fn zterm_is_tty() bool {
+	return os.is_atty(1) > 0
+}
+
+// the escape of one of Terminal's nine colour names; '' for any other word
+fn zterm_ansi(zr_color string) string {
+	return match zr_color {
+		'red' { '\x1b[31m' }
+		'green' { '\x1b[32m' }
+		'yellow' { '\x1b[33m' }
+		'blue' { '\x1b[34m' }
+		'magenta' { '\x1b[35m' }
+		'cyan' { '\x1b[36m' }
+		'white' { '\x1b[37m' }
+		'dim' { '\x1b[2m' }
+		'bold' { '\x1b[1m' }
+		else { '' }
+	}
+}
+
+// Terminal.write / writeln with a colour, as the Zig route's _term_print: the colour's
+// escape before the text and a reset after it only when standard output is a terminal and
+// a colour word was given; the bare text otherwise (a pipe or a file never gets an escape)
+pub fn zterm_print(zr_msg string, zr_color string, zr_newline bool) {
+	if zr_color.len > 0 && zterm_is_tty() {
+		print(zterm_ansi(zr_color) + zr_msg + '\x1b[0m')
+	} else {
+		print(zr_msg)
+	}
+	if zr_newline {
+		print('\n')
+	}
+}
+
 // ── File / Path (over V's os) ──────────────────────────────────────────────
 pub fn zfile_exists(zr_p string) bool {
 	return os.exists(zr_p)

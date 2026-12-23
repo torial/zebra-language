@@ -6759,6 +6759,10 @@ class VGen
                             return "i64"
                         if jowner == "File" and cm.member == "isFile"
                             return "bool"
+                        if jowner == "Terminal" and cm.member == "isTty"
+                            return "bool"
+                        if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
+                            return "i64"
                         if jowner == "Path" and cm.member == "isAbsolute"
                             return "bool"
                         if jowner == "Path" and (cm.member == "ext" or cm.member == "extension" or cm.member == "absolute" or cm.member == "stem" or cm.member == "basename" or cm.member == "dirname" or cm.member == "join")
@@ -11945,11 +11949,22 @@ class VGen
             .refuse("Dir." + name, span)
             return "zdir_" + snakeCase(name) + "(" + a + ")"
         if ns == "Terminal"
-            if name == "write" and args.count() == 2
-                var wr_b: str = .pairStr(args.at(0).value, args.at(1).value)
-                return "print(" + .pair_l + " + " + wr_b + ")"
-            if name == "write": return "print(" + a + ")"
-            if name == "writeln": return "println(" + a + ")"
+            # write / writeln with a colour word: the runtime's zterm_print, which colours
+            # only a terminal. Until 2026-12-23 `Terminal.write("hello", "green")` was
+            # written `print('hello' + 'green')` -- the text and then the WORD green -- and
+            # the two-argument writeln as a println of two arguments, which V refuses:
+            # both under "nothing refused".
+            if (name == "write" or name == "writeln") and args.count() == 2
+                var wr_nl: str = "false"
+                if name == "writeln"
+                    wr_nl = "true"
+                return "zterm_print(" + a + ", " + wr_nl + ")"
+            if name == "write" and args.count() == 1: return "print(" + a + ")"
+            if name == "writeln" and args.count() == 1: return "println(" + a + ")"
+            if name == "isTty" and args.count() == 0: return "zterm_is_tty()"
+            # (the Zig route does not ask the terminal for its size: 80 by 24, always)
+            if name == "width" and args.count() == 0: return "i64(80)"
+            if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
         if ns == "Arg"

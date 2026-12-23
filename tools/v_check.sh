@@ -69,6 +69,7 @@
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
 # pins: on the V route Math.log2, log10, asin, acos, atan and trunc answer as the Zig route does, an int argument converted first (the math row: test/v_math_more_test.zbr)
+# pins: on the V route Terminal.write / writeln with a colour word print the text (coloured only on a terminal, never the word), and isTty / width / height answer as the Zig route does; the two runtimes' colour tables are the same nine (the terminal row: test/terminal_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
@@ -323,6 +324,24 @@ echo "── any, all, find, filter, map, reduce on a list (2026-12-22) ──"
 # v_list_lambda: xs.any / all / find / filter / map / reduce with a lambda or a named def, over
 # a list of values: in order, stopping at the first answer, an untyped parameter the element.
 compare v_list_lambda_test "$WT" test/v_list_lambda_test.zbr "$OUT/control_v_list_lambda_test.txt" "$WT/test/v_list_lambda_test_prog.v"
+echo "── Terminal: a colour word colours a terminal and is never printed (2026-12-23) ──"
+# terminal: `Terminal.write("hello", "green")` was written `print('hello' + 'green')` on the
+# V route -- the text and then the WORD green -- and the two-argument writeln as a println
+# of two arguments, both under "nothing refused"; isTty / width / height were refused.
+# Held: test/terminal_test.zbr prints the same lines on both routes (under a pipe: the
+# bare text). What a pipe cannot show is the colour itself, so the two tables are held
+# against each other: the nine words and their escapes in the V runtime are the nine of
+# the Zig runtime, read from both files (NO-CONTROL when either reads as fewer than nine).
+compare terminal_test "$WT" test/terminal_test.zbr "$OUT/control_terminal_test.txt" "$WT/test/terminal_test_prog.v"
+term_bad=""
+term_zig=$(grep -oE 'color, "[a-z]+"\)\) +return "\\x1b\[[0-9]+m"' "$WT/selfhost/stdlib_preamble.zig" | sed -E 's/color, "([a-z]+)"\)\) +return "(.*)"/\1 \2/' | LC_ALL=C sort)
+term_v=$(grep -oE "^\s+'[a-z]+' \{ '\\\\x1b\[[0-9]+m' \}" "$WT/selfhost/zebra_rt.v" | sed -E "s/^\s+'([a-z]+)' \{ '(.*)' \}/\1 \2/" | LC_ALL=C sort)
+[ "$(printf '%s\n' "$term_zig" | grep -c .)" = 9 ] || term_bad="$term_bad NO-CONTROL(the-Zig-runtime's-colour-table-reads-as-$(printf '%s\n' "$term_zig" | grep -c .)-words-not-nine)"
+[ "$(printf '%s\n' "$term_v" | grep -c .)" = 9 ] || term_bad="$term_bad NO-CONTROL(the-V-runtime's-colour-table-reads-as-$(printf '%s\n' "$term_v" | grep -c .)-words-not-nine)"
+[ "$term_zig" = "$term_v" ] || term_bad="$term_bad the-two-runtimes'-colour-tables-differ"
+grep -q "zterm_print('hello', 'green', false)" "$WT/test/terminal_test_prog.v" 2>/dev/null || term_bad="$term_bad a-write-with-a-colour-is-not-the-runtime's-zterm_print"
+if [ -n "$term_bad" ]; then echo "terminal: FAILED --$term_bad"; fail=1
+else echo "terminal: ok -- a write with a colour goes through the runtime (the colour word is never printed), and the nine colour words and their escapes are the same in both runtimes"; fi
 echo "── a literal takes the type of its place (2026-12-23) ──"
 # v_place_literal: `[]` and the bare `List()` / `HashMap()` as a return value, an argument,
 # a named field of a constructor and assigned to a field take the place's type. Outside a
