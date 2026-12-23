@@ -1,0 +1,60 @@
+# A literal with no type of its own takes the type of the place it is written into: `[]`
+# and the bare `List()` / `HashMap()` as a return value, as an argument, as a
+# named field of a constructor and assigned to a field. A typed `var` did this already on
+# the V route; these places were refused there ("a list literal without an element type",
+# "an untyped HashMap() where the emitter does not know the target's type").
+
+struct Holder
+    var items: List(str)
+    var seen: HashMap(str, int)
+
+class Shelf
+    var names: List(str)
+    var ids: Set(int)
+    cue init(names: List(str))
+        .names = names
+        .ids = Set(int)()
+
+def none(): List(str)
+    return []
+
+def noneMade(): List(int)
+    return List()
+
+def emptyMap(): HashMap(str, int)
+    return HashMap()
+
+def emptySet(): Set(str)
+    return Set(str)()
+
+def countOf(xs: List(str)): int
+    return xs.count()
+
+def sizeOf(m: HashMap(str, int), s: Set(str)): int
+    return m.count() + s.count()
+
+def main()
+    var a = none()
+    a.add("x")
+    var b = noneMade()
+    b.add(4)
+    var m = emptyMap()
+    m.set("k", 2)
+    var s = emptySet()
+    s.add("one")
+    print("returned:", a, b, m, s.count())
+
+    print("as arguments:", countOf([]), countOf(List()), sizeOf(HashMap(), Set(str)()), countOf(["p", "q"]))
+
+    var h = Holder(items: [], seen: HashMap())
+    h.items.add("i")
+    h.seen.set("s", 1)
+    var sh = Shelf([])
+    sh.names.add("n")
+    sh.ids.add(7)
+    print("as fields:", h.items, h.seen, sh.names, sh.ids.count())
+
+    h.items = []
+    sh.names = List()
+    h.seen = HashMap()
+    print("assigned to a field:", h.items.count(), sh.names.count(), h.seen.count())

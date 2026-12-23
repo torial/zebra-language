@@ -23,6 +23,15 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A literal takes the type of its place on the V route.** `[]` and the bare `List()` /
+  `HashMap()` have no type of their own; a typed `var` and a field's default gave them one,
+  and everywhere else the route refused them ("a list literal without an element type",
+  "an untyped HashMap() where the emitter does not know the target's type"). They now
+  take the type of the place they are written into as a return value (`return []`), an
+  argument (`countOf([])`), a named field of a constructor (`Holder(items: [])`) and a
+  field assigned (`h.items = []`). `bug239_empty_list_literal_test` and
+  `hashmap_init_patterns_test` are identical on both routes; held in
+  `test/v_place_literal_test.zbr`. The census's refused list: 65 to 63.
 - **`Math.log2`, `log10`, `asin`, `acos`, `atan` and `trunc` on the V route.** The six were
   refused there by name, though the `Math` table has had them from the start. Each is V's
   function of the same name, an integer argument converted to a float first, the result a

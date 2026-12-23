@@ -8078,7 +8078,9 @@ class VGen
                     .line("}")
             on Stmt.return_ as r
                 if r.value as rv
-                    var rvs: str = .exprStr(rv)
+                    var rvs: str = .placeLit(rv, .current_ret)   # `return []`, `return HashMap()`: the def's return type
+                    if rvs == ""
+                        rvs = .exprStr(rv)
                     if .region_depth > .fn_region_base and not isNilLit(rv)
                         # a value returned from inside an allocate block is computed
                         # and copied out BEFORE the pops free the block (a string or
@@ -11099,9 +11101,38 @@ class VGen
         .seqCut(mark)
         return out
 
+    # A literal with no type of its own, written into a place that has one: `[]` (or a
+    # list literal whose elements do not say their type), and the bare `List()` /
+    # `HashMap()` / `Set()`, take the place's type. "" when `e` is not such a literal
+    # or the place is no container. A typed `var` and a field's default did this
+    # already; a return value, an argument and a named field of a constructor were
+    # refused ("a list literal without an element type", "an untyped HashMap()").
+    def placeLit(e: Expr, want: str): str
+        var w: str = want
+        if w.startsWith("!")
+            w = w.substring(1, w.len)
+        if w.startsWith("?")
+            w = w.substring(1, w.len)
+        var is_list: bool = w.startsWith("&ZList[")
+        if not (is_list or w.startsWith("&ZMap[") or w.startsWith("&ZSet["))
+            return ""
+        if isBareCtor(e)
+            return .zeroOf(w)
+        if is_list
+            branch e
+                on Expr.list_lit as ll
+                    if .listLitElemType(ll) == ""
+                        return .listLitWith(e, w.substring(7, w.len - 1))
+                else
+                    pass
+        return ""
+
     # an expression rendered for a place of a known type: a Json value
     # converts (Zebra's `var n: int = j["n"]?` reads by the receiving type)
     def coerced(e: Expr, want: str): str
+        var as_lit: str = .placeLit(e, want)
+        if as_lit != ""
+            return as_lit
         var want0: str = want
         if want0.startsWith("?")
             want0 = want0.substring(1, want0.len)
