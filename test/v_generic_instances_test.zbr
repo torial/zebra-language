@@ -1,0 +1,71 @@
+# Step 1 of generic classes on the V route: FINDING the instances a program names, and the V
+# name each will be written under. Nothing is emitted yet -- a class with type parameters is
+# still refused on that route -- but its refusal now says which instances the walk found, so
+# this file is the walk's test: every way an instance can be named is here once, and the V
+# route's refusal must list exactly these (tools/v_check.sh, the generic instances row).
+#
+# On the Zig route this is an ordinary program.
+
+class Stack(T)
+    var items: List(T)
+    cue init()
+        .items = List(T)()
+    def push(v: T)
+        .items.add(v)
+    def size(): int
+        return .items.count()
+
+# a generic class that names an instance of another by its own parameter: Cache(str, int)
+# brings Stack(int), and nothing in the program writes `Stack(int)` for it
+class Cache(K, V)
+    var keys: List(K)
+    var recent: Stack(V)
+    cue init()
+        .keys = List(K)()
+        .recent = Stack(V)()
+    def put(k: K, v: V)
+        .keys.add(k)
+        .recent.push(v)
+
+class Tag
+    var n: int
+    cue init(n: int)
+        .n = n
+
+# named only by a type alias
+type FloatStack = Stack(float)
+
+# named only by a return type, and reached by inference at the call
+def strings(): Stack(str)
+    var s = Stack(str)()
+    s.push("a")
+    return s
+
+# an instance of an instance, an optional, a tuple and a list as arguments. Named as TYPES
+# only, of a def's parameters: a constructor with such an argument (`Stack(List(int))()`)
+# passes -c and does not build on the Zig route, and `Stack(int?)?` loses its argument (the
+# open issue #153, both).
+def sizes(deep: Stack(Stack(Tag)), maybe: Stack(int?), pairs: Stack((int, str)), lists: Stack(List(int))): int
+    return deep.size() + maybe.size() + pairs.size() + lists.size()
+
+# a generic class nothing instantiates: no instance, and what it names stays open
+class Unused(T)
+    var inner: Stack(T)
+    cue init()
+        .inner = Stack(T)()
+
+def main()
+    var c = Cache(str, int)()
+    c.put("a", 1)
+    c.put("b", 2)
+    print("cache:", c.keys.count(), c.recent.size())
+    var f: FloatStack = Stack(float)()
+    f.push(1.5)
+    print("alias:", f.size())
+    var inferred = strings()
+    print("inferred:", inferred.size())
+    var tags = Stack(Tag)()
+    tags.push(Tag(7))
+    print("a class as the argument:", tags.size())
+    var nested = Stack(Tag)()
+    print("a def that takes four more is declared:", nested.size())

@@ -74,6 +74,7 @@
 # pins: on the V route a dict literal is the runtime map with its entries set in the order written (the dict literal row: test/v_dict_literal_test.zbr)
 # pins: on the V route an extern def is a C function declaration and a call of it reaches the C function (the extern row: test/v_extern_libc_test.zbr)
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
+# pins: on the V route a class with type parameters is refused with the instances the program names and the V name of each, found through an alias, a return type, compound arguments and another generic class's body; a flattened name that is taken is refused by name (the generic instances row: test/v_generic_instances_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -336,6 +337,72 @@ echo "── the DateTime core (2026-12-22) ──"
 # before / after / equals, the intervals, toIso8601, format, == and < (inZone and
 # inCalendar are refused by name).
 compare v_datetime_core_test "$WT" test/v_datetime_core_test.zbr "$OUT/control_v_datetime_core_test.txt" "$WT/test/v_datetime_core_test_prog.v"
+echo "── generic classes: the instances a program names (2026-12-22) ──"
+# v_generic_instances: step 1 of generic classes on this route (the wiki's
+# project_v-route-generic-classes_2026-12-22). A class with type parameters is still refused;
+# its refusal names the instances the walk found and the V name of each. Held: the test file's
+# exact list (an alias, a return type, a class argument, an instance of an instance, an
+# optional, a tuple and a list as arguments, and Stack(int), which no line of the program
+# writes: Cache(str, int) brings it); a generic class nothing instantiates says so, and what
+# it names is said to be unbound; a program whose instance flattens to a declared name, and
+# one where two spellings flatten alike, are refused for it by name. The control is a
+# program with no generic class: no refusal of this kind at all.
+rows=$((rows + 1))
+gi_bad=""
+cp "$WT/test/v_generic_instances_test.zbr" "$OUT/gi.zbr"; cp "$WT/test/v_destructure_test.zbr" "$OUT/gi_ctl.zbr"; rm -f "$OUT/gi.v" "$OUT/gi_ctl.v" "$OUT/gi_clash.v"
+cat > "$OUT/gi_clash.zbr" <<'ZBR'
+class Stack(T)
+    var items: List(T)
+    cue init()
+        .items = List(T)()
+
+class Pair(L, R)
+    var n: int
+    cue init()
+        .n = 0
+
+class Stack_int
+    var n: int
+    cue init()
+        .n = 1
+
+class Tag_Tag
+    var n: int
+    cue init()
+        .n = 2
+
+class Tag
+    var n: int
+    cue init()
+        .n = 3
+
+def main()
+    var a = Stack(int)()
+    var b = Stack_int()
+    var p = Pair(Tag_Tag, Tag)()
+    var q = Pair(Tag, Tag_Tag)()
+    print(a.items.count(), b.n, p.n, q.n)
+ZBR
+(cd "$OUT" && "$ZEBRA" --target v gi.zbr > "$OUT/gi_emit.txt" 2>&1); gi_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v gi_ctl.zbr > "$OUT/gi_ctl_emit.txt" 2>&1); gi_ctl_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v gi_clash.zbr > "$OUT/gi_clash_emit.txt" 2>&1); gi_clash_rc=$?
+(cd "$OUT" && "$ZEBRA" -c gi_clash.zbr > "$OUT/gi_clash_c.txt" 2>&1) || gi_bad="$gi_bad NO-CONTROL(the-clash-program-does-not-pass--c)"
+{ [ "$gi_ctl_rc" = 0 ] && [ -f "$OUT/gi_ctl.v" ] && ! grep -q 'type parameters\|generic instances\|names a type parameter' "$OUT/gi_ctl_emit.txt"; } || gi_bad="$gi_bad NO-CONTROL(a-program-with-no-generic-class-was-not-emitted-whole-and-silent)"
+{ [ "$gi_rc" != 0 ] && [ ! -f "$OUT/gi.v" ]; } || gi_bad="$gi_bad a-generic-class-was-emitted(step-1-emits-nothing)"
+want_stack='    class Stack with type parameters (the program names 8: Stack(float) as Stack_float, Stack(str) as Stack_str, Stack(Tag) as Stack_Tag, Stack(Stack(Tag)) as Stack_Stack_Tag, Stack(int?) as Stack_Opt_int, Stack((int,str)) as Stack_Tup_int_str, Stack(List(int)) as Stack_List_int, Stack(int) as Stack_int)'
+want_cache='    class Cache with type parameters (the program names 1: Cache(str,int) as Cache_str_int)'
+want_unused='    class Unused with type parameters (the program names no instance of it)'
+want_open='    the instance Stack(T) names a type parameter nothing here binds'
+for want in "$want_stack" "$want_cache" "$want_unused" "$want_open"; do
+  n=$(refusal_lines "$OUT/gi_emit.txt" | grep -cF "$want")
+  [ "$n" = 1 ] || gi_bad="$gi_bad $n-line(s)-where-one-is-owed:$(echo "$want" | cut -c5-40 | tr ' ' '_')"
+done
+refusal_lines "$OUT/gi_emit.txt" | grep -q 'cannot spell\|generic instances:' && gi_bad="$gi_bad the-test-file-is-said-to-have-an-unspelled-argument-or-a-clash"
+{ [ "$gi_clash_rc" != 0 ] && [ ! -f "$OUT/gi_clash.v" ]; } || gi_bad="$gi_bad the-clash-program-was-emitted"
+refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Stack(int) flattens to Stack_int, a name the program declares' || gi_bad="$gi_bad a-declared-name-taken-by-an-instance-is-not-refused-by-name"
+refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Pair(Tag_Tag,Tag) and Pair(Tag,Tag_Tag) both flatten to the V name Pair_Tag_Tag_Tag' || gi_bad="$gi_bad two-spellings-under-one-V-name-are-not-refused-by-name"
+if [ -n "$gi_bad" ]; then echo "generic instances: FAILED --$gi_bad"; fail=1
+else echo "generic instances: ok -- the test file's 8 Stack instances and Cache(str,int) are named with their V names (Stack(int) only through Cache), an uninstantiated generic says so, both clashes are refused by name; a program with no generic class emits whole"; fi
 echo "── the list helpers over class objects; sortBy with a comparator (2026-12-22) ──"
 # v_list_lambda_refs: any / all / find / filter / map / reduce / sort / sortBy over a list of
 # class objects, interface values and lists; sortBy with a comparator.

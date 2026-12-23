@@ -23,6 +23,26 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Generic classes on the V route, step 1: the instances a program names.** A class or
+  an interface with type parameters is still refused on that route, and nothing new is
+  emitted. What is new is the walk the rest will stand on (the plan: one concrete V class
+  per instance, agreed with the Zebra seat): every type and every constructor call in every
+  module is read for `Name(args)` of a generic declaration; a use inside a generic body is
+  taken once per instance of that body, to a fixed point (`Cache(str, int)` holding a
+  `Stack(V)` brings `Stack(int)`); each instance is known by its Zebra spelling and given a
+  flattened V name (`Stack(List(int))` is `Stack_List_int`, `Stack(int?)` is
+  `Stack_Opt_int`, `Stack((int, str))` is `Stack_Tup_int_str`). The refusal of a generic
+  class now says what was found: "class Stack with type parameters (the program names 2:
+  Stack(int) as Stack_int, Stack(str) as Stack_str)", or that the program names no instance
+  of it. Refused by name beside it: an instance whose flattened name the program already
+  declares, two spellings that flatten to one name, an instance that still names a type
+  parameter nothing binds, and a type argument the walk cannot spell. Never renamed
+  silently. `test/v_generic_instances_test.zbr` (an ordinary program on the Zig route) and
+  the generic instances row of `tools/v_check.sh`, watched red with the fixed point off.
+  Over the nine generic programs of the census the walk names 15 instances. (Found on the
+  way, the open issue #153: a constructor with a compound type argument does not build on
+  the Zig route, `Name(T?)?` loses its argument, and `-c` does not compare two instances'
+  arguments.)
 - **The static `Random.*` on the V route is the Zig route's stream.** `Random.seed`,
   `randFloat`, `randBool`, `bytes`, `choice`, `shuffle`, `weighted`, `gaussian()` with its
   defaults, and the instance methods `rng.nextBool()` / `rng.bytes(n)` were refused by

@@ -87,6 +87,685 @@ class VResult
         .unchecked_arith = unchecked_arith
 
 # "setAnimate" -> "set_animate"; "winDist" -> "win_dist"; "x" -> "x"
+# ── generic classes: the instances a program names ──────────────────────────────
+# The V route writes a class with type parameters as one concrete class per instance the
+# program names (wiki project_v-route-generic-classes_2026-12-22; agreed with the Zebra seat).
+# This is the first step: FINDING the instances, and naming them. Nothing is emitted from it
+# yet; a generic class is still refused, and its refusal says which instances were found.
+#
+# An instance is known by its ZEBRA spelling with no spaces -- `Stack(int)`,
+# `Cache(str,List(int))`, `Box(Tag?)`, `Pair((int,str),bool)` -- which is unambiguous, and
+# is written in V under a flattened name (gxMangle: `Stack_int`, `Cache_str_List_int`,
+# `Box_Opt_Tag`, `Pair_Tup_int_str_bool`), which is not: two spellings can flatten alike, and
+# that is refused by name, never renamed (gxResolve).
+
+# `Mod.Name` is `Name` in the one V file
+def gxBare(name: str): str
+    var segs: List(str) = name.split(".")
+    return segs.at(segs.count() - 1)
+
+# a type's spelling; "" for one an instance cannot be named by here (a stream, an error
+# union, a function type, a reference, an applied alias)
+def gxSpellType(t: TypeRef): str
+    branch t
+        on TypeRef.named as n
+            return gxBare(n.name)
+        on TypeRef.nilable as inner
+            var si: str = gxSpellType(inner)
+            if si == ""
+                return ""
+            return si + "?"
+        on TypeRef.generic as g
+            var out: str = gxBare(g.name) + "("
+            var i: int = 0
+            for a in g.args
+                var sa: str = gxSpellType(a)
+                if sa == ""
+                    return ""
+                if i > 0
+                    out = out + ","
+                out = out + sa
+                i = i + 1
+            return out + ")"
+        on TypeRef.tuple as tt
+            var tout: str = "("
+            var ti: int = 0
+            for el in tt.elems
+                var se: str = gxSpellType(el)
+                if se == ""
+                    return ""
+                if ti > 0
+                    tout = tout + ","
+                tout = tout + se
+                ti = ti + 1
+            return tout + ")"
+        else
+            return ""
+
+# a type written where an expression stands (a constructor's argument: `Stack(int)()`,
+# `Cache(str, List(int))()`); "" for anything that is not a type's name
+def gxSpellExpr(e: Expr): str
+    branch e
+        on Expr.ident as id
+            return id.name
+        on Expr.member as m
+            return m.member
+        on Expr.call as c
+            var head: str = gxSpellExpr(c.callee)
+            if head == "" or head.contains("(")
+                return ""
+            var out: str = head + "("
+            var i: int = 0
+            for a in c.args
+                var sa: str = gxSpellExpr(a.value)
+                if sa == ""
+                    return ""
+                if i > 0
+                    out = out + ","
+                out = out + sa
+                i = i + 1
+            return out + ")"
+        on Expr.try_ as tr
+            # `Stack(int?)()`: where an expression stands, `T?` parses as the propagation `?`
+            var st: str = gxSpellExpr(tr.expr)
+            if st == ""
+                return ""
+            return st + "?"
+        on Expr.tuple_lit as tl
+            var tout: str = "("
+            var ti: int = 0
+            for el in tl.elems
+                var se: str = gxSpellExpr(el)
+                if se == ""
+                    return ""
+                if ti > 0
+                    tout = tout + ","
+                tout = tout + se
+                ti = ti + 1
+            return tout + ")"
+        else
+            return ""
+
+# the parts of `a,b(c,d),e` at depth 0
+def gxSplitTop(s: str): List(str)
+    var out = List(str)()
+    var cur: str = ""
+    var depth: int = 0
+    for ch in s.chars()
+        if ch == '('
+            depth = depth + 1
+        if ch == ')'
+            depth = depth - 1
+        if ch == ',' and depth == 0
+            out.add(cur)
+            cur = ""
+        else
+            cur = cur + ch.toString()
+    if cur != "" or out.count() > 0
+        out.add(cur)
+    return out
+
+# `Stack(int)` -> "Stack"; a spelling with no arguments is its own head
+def gxHead(canon: str): str
+    var pos: int = canon.indexOf("(")
+    if pos <= 0
+        return canon
+    return canon.substring(0, pos)
+
+# `Cache(str,List(int))` -> ["str", "List(int)"]
+def gxArgs(canon: str): List(str)
+    var pos: int = canon.indexOf("(")
+    if pos <= 0 or not canon.endsWith(")")
+        return List(str)()
+    return gxSplitTop(canon.substring(pos + 1, canon.len - 1))
+
+# the V name of an instance, from its spelling
+def gxMangle(canon: str): str
+    if canon.endsWith("?")
+        return "Opt_" + gxMangle(canon.substring(0, canon.len - 1))
+    if canon.startsWith("(") and canon.endsWith(")")
+        var tout: str = "Tup"
+        for p in gxSplitTop(canon.substring(1, canon.len - 1))
+            tout = tout + "_" + gxMangle(p)
+        return tout
+    if not canon.contains("(")
+        return canon
+    var out: str = gxHead(canon)
+    for a in gxArgs(canon)
+        out = out + "_" + gxMangle(a)
+    return out
+
+def gxIdentChar(ch: char): bool
+    return (ch >= 'a' and ch <= 'z') or (ch >= 'A' and ch <= 'Z') or (ch >= '0' and ch <= '9') or ch == '_'
+
+# a spelling with each whole name in `names` replaced by the spelling beside it in `with_`
+def gxSubst(canon: str, names: List(str), with_: List(str)): str
+    var out: str = ""
+    var word: str = ""
+    for ch in (canon + " ").chars()
+        if gxIdentChar(ch)
+            word = word + ch.toString()
+        else
+            if word != ""
+                var rep: str = word
+                var i: int = 0
+                while i < names.count()
+                    if names.at(i) == word and i < with_.count()
+                        rep = with_.at(i)
+                    i = i + 1
+                out = out + rep
+                word = ""
+            if ch != ' '
+                out = out + ch.toString()
+    return out
+
+# does the spelling name any of `names` as a whole word?
+def gxMentions(canon: str, names: List(str)): bool
+    var word: str = ""
+    for ch in (canon + " ").chars()
+        if gxIdentChar(ch)
+            word = word + ch.toString()
+        else
+            if word != "" and names.contains(word)
+                return true
+            word = ""
+    return false
+
+# The walk: every place a program can name an instance of a generic class or interface --
+# a type (a field's, a parameter's, a return's, a local's, an alias's base, an implements
+# list, a union's payload, a catch's, a cast's, a lambda's, a list literal's) and a
+# constructor or static call (`Stack(int)()`, `Stack(int).make()`). Each use is kept with
+# the generic declaration it was met in ("" outside one), whose type parameters it may name.
+class GxWalk
+    var gen: HashMap(str, bool)      # the generic classes' and interfaces' names
+    var uses: List(str)              # the spellings met, in order
+    var owners: List(str)            # beside each use: the generic declaration it stands in, "" for none
+    var unspelled: List(str)         # a use whose arguments could not be spelled: the head's name
+    var owner: str
+    var loose: List(str)             # type parameters of the def being walked (a generic def's)
+    var open: List(str)              # uses that name one of those: nothing here can bind them
+
+    cue init(gen: HashMap(str, bool))
+        .gen = gen
+        .uses = List(str)()
+        .owners = List(str)()
+        .unspelled = List(str)()
+        .owner = ""
+        .loose = List(str)()
+        .open = List(str)()
+
+    def note(canon: str, head: str)
+        if canon == ""
+            if not .unspelled.contains(head)
+                .unspelled.add(head)
+            return
+        if .loose.count() > 0 and gxMentions(canon, .loose)
+            if not .open.contains(canon)
+                .open.add(canon)
+            return
+        var i: int = 0
+        while i < .uses.count()
+            if .uses.at(i) == canon and .owners.at(i) == .owner
+                return
+            i = i + 1
+        .uses.add(canon)
+        .owners.add(.owner)
+
+    def type_(t: TypeRef)
+        branch t
+            on TypeRef.named
+                pass
+            on TypeRef.nilable as inner
+                .type_(inner)
+            on TypeRef.stream as inner
+                .type_(inner)
+            on TypeRef.error_union as inner
+                .type_(inner)
+            on TypeRef.ref_to as inner
+                .type_(inner)
+            on TypeRef.generic as g
+                for a in g.args
+                    .type_(a)
+                if .gen.get(gxBare(g.name)) != nil
+                    .note(gxSpellType(t), gxBare(g.name))
+            on TypeRef.void_
+                pass
+            on TypeRef.tuple as tt
+                for el in tt.elems
+                    .type_(el)
+            on TypeRef.alias_applied as aa
+                for ae in aa.args
+                    .expr(ae)
+            on TypeRef.fn_type as ft
+                for fp in ft.params
+                    .type_(fp)
+                .type_(ft.ret)
+
+    def typeOpt(t: TypeRef?)
+        if t as tt
+            .type_(tt)
+
+    def params(ps: List(Param))
+        for p in ps
+            .typeOpt(p.type_)
+            if p.default_ as pd
+                .expr(pd)
+
+    def exprs(es: List(Expr))
+        for e in es
+            .expr(e)
+
+    # expr-walker: exhaustive
+    # expr-walker-ok: int_lit, float_lit, bool_lit, char_lit, string_lit, nil_, this_, ident,
+    #   result_ -- leaves: a bare name is no instance (an instance is `Name(args)`, a call).
+    # expr-walker-ok: zig_lit -- raw Zig text: an instance named only there is the Zig
+    #   route's own business, and a program with a zig literal is refused on this route.
+    # expr-walker-ok: type_check -- `x is Name` carries a type NAME (a str), not a TypeRef:
+    #   no arguments, so no instance.
+    def expr(e: Expr)
+        branch e
+            on Expr.int_lit
+                pass
+            on Expr.float_lit
+                pass
+            on Expr.bool_lit
+                pass
+            on Expr.char_lit
+                pass
+            on Expr.string_lit
+                pass
+            on Expr.string_interp as si
+                for part in si.parts
+                    branch part
+                        on StringPart.expr_ as pe
+                            .expr(pe)
+                        else
+                            pass
+            on Expr.nil_
+                pass
+            on Expr.this_
+                pass
+            on Expr.ident
+                pass
+            on Expr.member as m
+                .expr(m.object)
+            on Expr.call as c
+                # `Stack(int)` as a callee (`Stack(int)()`), a receiver (`Stack(int).make()`)
+                # or a constructor's own argument (`Cache(str, Stack(int))()`)
+                if c.callee is Expr.ident as cid
+                    if .gen.get(cid.name) != nil
+                        .note(gxSpellExpr(e), cid.name)
+                if c.callee is Expr.member as cm
+                    if .gen.get(cm.member) != nil and cm.object is Expr.ident
+                        .note(gxSpellExpr(e), cm.member)   # `Mod.Stack(int)`
+                .expr(c.callee)
+                for a in c.args
+                    .expr(a.value)
+            on Expr.index as ix
+                .expr(ix.object)
+                .expr(ix.index)
+            on Expr.slice as sl
+                .expr(sl.object)
+                if sl.start as ss
+                    .expr(ss)
+                if sl.stop_ as se
+                    .expr(se)
+            on Expr.binary as b
+                .expr(b.left)
+                .expr(b.right)
+            on Expr.unary as u
+                .expr(u.operand)
+            on Expr.cast as ca
+                .expr(ca.expr)
+                .type_(ca.target)
+            on Expr.to_non_nil as tn
+                .expr(tn.expr)
+            on Expr.is_nil as isn
+                .expr(isn.expr)
+            on Expr.orelse_ as oe
+                .expr(oe.expr)
+                .expr(oe.fallback)
+            on Expr.catch_ as ct
+                .expr(ct.expr)
+                .expr(ct.fallback)
+            on Expr.if_expr as ie
+                .expr(ie.cond)
+                .expr(ie.then_expr)
+                .expr(ie.else_expr)
+            on Expr.lambda as lam
+                .params(lam.params)
+                .typeOpt(lam.return_type)
+                for cap in lam.captures
+                    .typeOpt(cap.type_)
+                    if cap.init_expr as ci
+                        .expr(ci)
+                branch lam.body_
+                    on LambdaBody.expr_ as le
+                        .expr(le)
+                    on LambdaBody.stmts as ls
+                        .stmts(ls)
+            on Expr.list_lit as ll
+                .typeOpt(ll.elem_type)
+                .exprs(ll.elems)
+            on Expr.dict_lit as dl
+                for en in dl.entries
+                    .expr(en.key)
+                    .expr(en.value)
+            on Expr.set_lit as sl2
+                .typeOpt(sl2.elem_type)
+                .exprs(sl2.elems)
+            on Expr.array_lit as al
+                .exprs(al.elems)
+            on Expr.zig_lit
+                pass
+            on Expr.try_ as tr
+                .expr(tr.expr)
+            on Expr.tuple_lit as tl
+                .exprs(tl.elems)
+            on Expr.type_check as tc
+                .expr(tc.expr)
+            on Expr.chained_cmp as cc
+                .exprs(cc.operands)
+            on Expr.except_ as ex
+                .expr(ex.base)
+                for xf in ex.fields
+                    .expr(xf.value)
+            on Expr.old_ as ol
+                .expr(ol.operand)
+            on Expr.result_
+                pass
+            on Expr.opt_chain as oc
+                .expr(oc.base)
+                for oa in oc.args
+                    .expr(oa.value)
+
+    def stmtsOpt(ss: List(Stmt)?)
+        if ss as s2
+            .stmts(s2)
+
+    def stmts(ss: List(Stmt))
+        for s in ss
+            .stmt(s)
+
+    def local(v: DeclVar)
+        .typeOpt(v.type_)
+        if v.init_expr as ie
+            .expr(ie)
+
+    # stmt-walker: exhaustive
+    def stmt(s: Stmt)
+        branch s
+            on Stmt.if_ as i
+                .expr(i.cond)
+                .stmts(i.then_stmts)
+                for ei in i.else_ifs
+                    .expr(ei.cond)
+                    .stmts(ei.stmts)
+                .stmtsOpt(i.else_stmts)
+            on Stmt.while_ as w
+                .expr(w.cond)
+                .stmts(w.stmts)
+            on Stmt.for_in as fi
+                .expr(fi.iter)
+                if fi.filter as ff
+                    .expr(ff)
+                .stmts(fi.stmts)
+                .stmtsOpt(fi.else_)
+            on Stmt.for_num as fn_
+                .expr(fn_.start)
+                .expr(fn_.stop_)
+                if fn_.step as fs
+                    .expr(fs)
+                .stmts(fn_.stmts)
+                .stmtsOpt(fn_.else_)
+            on Stmt.branch_ as b
+                .expr(b.expr)
+                for arm in b.cases
+                    .exprs(arm.values)
+                    .exprs(arm.guard_expr)
+                    if arm.struct_pat as sp
+                        for spf in sp.fields
+                            .expr(spf.value)
+                    .stmts(arm.stmts)
+                .stmtsOpt(b.else_)
+            on Stmt.return_ as r
+                if r.value as rv
+                    .expr(rv)
+            on Stmt.assert_ as a
+                .expr(a.cond)
+                if a.message as am
+                    .expr(am)
+            on Stmt.pass_
+                pass
+            on Stmt.break_
+                pass
+            on Stmt.continue_
+                pass
+            on Stmt.assign as asg
+                .expr(asg.target)
+                .expr(asg.value)
+            on Stmt.var_ as v
+                .local(v)
+            on Stmt.expr as e
+                .expr(e)
+            on Stmt.with_ as ww
+                .expr(ww.target)
+                .stmts(ww.stmts)
+            on Stmt.in_scope as si
+                .expr(si.expr)
+                .stmts(si.stmts)
+            on Stmt.raise_ as ra
+                if ra.message as rm
+                    .expr(rm)
+                if ra.details as rd
+                    .expr(rd)
+            on Stmt.try_catch as tc
+                .stmts(tc.stmts)
+                for cl in tc.clauses
+                    .typeOpt(cl.type_)
+                    .stmts(cl.stmts)
+            on Stmt.destruct as d
+                .expr(d.init_expr)
+            on Stmt.allocate_ as al
+                .expr(al.source)
+                .stmts(al.stmts)
+            on Stmt.copy_out as co
+                .expr(co.target)
+                .expr(co.value)
+            on Stmt.print_ as p
+                .exprs(p.args)
+            on Stmt.contract as ct
+                .exprs(ct.exprs)
+            on Stmt.yield_ as y
+                .expr(y.value)
+
+    def method(m: DeclMethod)
+        # a def with type parameters of its own: what it names by them cannot be resolved
+        # from here (generic defs are another group); said as unspelled, by the head
+        var saved: List(str) = .loose
+        if m.type_params.count() > 0
+            .loose = m.type_params
+        .params(m.params)
+        .typeOpt(m.return_type)
+        .stmtsOpt(m.stmts)
+        .exprs(m.require_)
+        .exprs(m.ensure_)
+        .loose = saved
+
+    def members(ms: List(Decl))
+        for d in ms
+            .decl(d)
+
+    def decl(d: Decl)
+        branch d
+            on Decl.use_
+                pass
+            on Decl.namespace_ as ns
+                .members(ns.decls)
+            on Decl.class_ as c
+                var saved: str = .owner
+                if c.type_params.count() > 0
+                    .owner = c.name
+                    for tp in c.type_params
+                        if tp.constraint as con
+                            # `T where T implements Comparable(T)`: the constraint names an
+                            # instance of a generic interface, by a string
+                            var cs: str = con.replace(" ", "")
+                            if cs.contains("(") and .gen.get(gxHead(cs)) != nil
+                                .note(cs, gxHead(cs))
+                for it in c.ifaces
+                    .type_(it)
+                for mx in c.mixins
+                    .type_(mx)
+                .members(c.members)
+                .exprs(c.invariants)
+                .owner = saved
+            on Decl.interface_ as i
+                var isaved: str = .owner
+                if i.type_params.count() > 0
+                    .owner = i.name
+                for ib in i.ifaces
+                    .type_(ib)
+                .members(i.members)
+                .owner = isaved
+            on Decl.struct_ as st
+                for sit in st.ifaces
+                    .type_(sit)
+                .members(st.members)
+                .exprs(st.invariants)
+            on Decl.mixin_ as mxn
+                .members(mxn.members)
+            on Decl.enum_ as en
+                .typeOpt(en.base)
+            on Decl.method as m
+                .method(m)
+            on Decl.var_ as v
+                .local(v)
+            on Decl.init as ini
+                .params(ini.params)
+                .stmtsOpt(ini.stmts)
+                .exprs(ini.require_)
+                .exprs(ini.ensure_)
+            on Decl.extend_ as ex
+                .type_(ex.target)
+                .members(ex.members)
+            on Decl.union_ as un
+                for uv in un.variants
+                    .typeOpt(uv.payload)
+            on Decl.sig_ as sg
+                .params(sg.params)
+                .typeOpt(sg.return_type)
+            on Decl.type_alias_ as ta
+                .params(ta.params)
+                .type_(ta.base)
+                if ta.constraint as tac
+                    .expr(tac)
+
+# What the walk found, resolved: every CONCRETE instance of each generic declaration, in
+# the order first named. A use inside a generic declaration names its type parameters, so
+# it is an instance only once per instance of that declaration (`Cache(K, V)` holding a
+# `Stack(V)`: `Cache(str,int)` brings `Stack(int)`), to a fixed point.
+class GxFound
+    var insts: List(str)                     # concrete spellings, in order
+    var mangled: HashMap(str, str)           # spelling -> V name
+    var clashes: List(str)                   # "A and B both flatten to N", "A flattens to the declared name N"
+    var unspelled: List(str)                 # heads named with an argument that could not be spelled
+    var open: List(str)                      # uses that still name a type parameter (a generic def's, or of a declaration nothing instantiates)
+
+    cue init()
+        .insts = List(str)()
+        .mangled = HashMap(str, str)()
+        .clashes = List(str)()
+        .unspelled = List(str)()
+        .open = List(str)()
+
+    def of(head: str): List(str)
+        var out = List(str)()
+        for c in .insts
+            if gxHead(c) == head
+                out.add(c)
+        return out
+
+    # the refusal's tail for a generic declaration: which instances the program names
+    def said(head: str): str
+        var mine: List(str) = .of(head)
+        if mine.count() == 0
+            return " (the program names no instance of it)"
+        var out: str = " (the program names " + mine.count().toString() + ": "
+        var i: int = 0
+        for c in mine
+            if i > 0
+                out = out + ", "
+            out = out + c + " as " + (.mangled.get(c) orelse "?")
+            i = i + 1
+        return out + ")"
+
+# `tparams`: each generic declaration's type parameter names; `taken`: every name the
+# program declares a type under (a flattened name must not be one of them)
+def gxResolve(w: GxWalk, tparams: HashMap(str, List(str)), taken: HashMap(str, bool)): GxFound
+    var f = GxFound()
+    for u in w.unspelled
+        f.unspelled.add(u)
+    for o in w.open
+        f.open.add(o)
+    var all_params = List(str)()
+    for gname in tparams.keys()
+        for tp in (tparams.get(gname) orelse List(str)())
+            if not all_params.contains(tp)
+                all_params.add(tp)
+    # the uses outside any generic declaration are instances as they stand
+    var i: int = 0
+    while i < w.uses.count()
+        if w.owners.at(i) == ""
+            var cu: str = w.uses.at(i)
+            if gxMentions(cu, all_params)
+                if not f.open.contains(cu)
+                    f.open.add(cu)   # names a type parameter with nothing to bind it (a generic def's body)
+            else if not f.insts.contains(cu)
+                f.insts.add(cu)
+        i = i + 1
+    # each instance brings the uses its declaration's body makes, with its arguments in
+    # the parameters' places; `done` walks the growing list once
+    var done: int = 0
+    while done < f.insts.count()
+        var inst: str = f.insts.at(done)
+        done = done + 1
+        if done > 10000
+            f.clashes.add("more than 10000 instances from " + inst + " (a generic class that names a larger instance of itself?)")
+            break
+        var head: str = gxHead(inst)
+        var names: List(str) = tparams.get(head) orelse List(str)()
+        var args: List(str) = gxArgs(inst)
+        if names.count() != args.count()
+            f.clashes.add(inst + " gives " + args.count().toString() + " type argument(s) where " + head + " takes " + names.count().toString())
+            continue
+        var j: int = 0
+        while j < w.uses.count()
+            if w.owners.at(j) == head
+                var sub: str = gxSubst(w.uses.at(j), names, args)
+                if not f.insts.contains(sub)
+                    f.insts.add(sub)
+            j = j + 1
+    # a use inside a declaration nothing instantiates stays open
+    var k: int = 0
+    while k < w.uses.count()
+        var ow: str = w.owners.at(k)
+        if ow != "" and f.of(ow).count() == 0 and not f.open.contains(w.uses.at(k))
+            f.open.add(w.uses.at(k))
+        k = k + 1
+    # the V names, and the two ways one can be taken already
+    var by_name = HashMap(str, str)()
+    for c in f.insts
+        var mn: str = gxMangle(c)
+        f.mangled.set(c, mn)
+        if by_name.get(mn) as other
+            f.clashes.add(other + " and " + c + " both flatten to the V name " + mn)
+        else
+            by_name.set(mn, c)
+        if taken.get(mn) != nil
+            f.clashes.add(c + " flattens to " + mn + ", a name the program declares")
+    return f
+
 def snakeCase(name: str): str
     if isAllCaps(name)
         return name.lower()   # CUE_NAMES -> cue_names
@@ -421,6 +1100,8 @@ class VGen
     var class_decls: HashMap(str, DeclClass)     # every class by name (its fields, for Json.parseStrict's parser)
     var extern_fns: HashMap(str, bool)           # the `extern def` names: a call of one is V's `C.name(...)`
     var tparam_names: HashMap(str, bool)         # every type parameter's name, of a class, an interface or a def (vNamed)
+    var gx: GxFound                              # the instances of generic classes and interfaces the program names (gxResolve)
+    var gx_said: bool
     var c_defined: HashMap(str, bool)            # those of them the program's own C dependencies define (the driver's vCDefined)
     var strict_made: HashMap(str, bool)          # the classes whose strict JSON parser is written
     var zsm_names: HashMap(str, str)     # BUG-840: "Struct.method" -> its by-value call helper's name ("" when it has none)
@@ -593,6 +1274,8 @@ class VGen
         .extern_fns = HashMap(str, bool)()
         .c_defined = HashMap(str, bool)()
         .tparam_names = HashMap(str, bool)()
+        .gx = GxFound()
+        .gx_said = false
         .strict_made = HashMap(str, bool)()
         .zsm_names = HashMap(str, str)()
         .recv_table = " "
@@ -2409,6 +3092,49 @@ class VGen
             return .globalName(sg)
         return ""
 
+    # the generic classes' and interfaces' instances, over every module (GxWalk, gxResolve)
+    def findInstances(ms: List(Module)): GxFound
+        var gen = HashMap(str, bool)()
+        var tparams = HashMap(str, List(str))()
+        var taken = HashMap(str, bool)()
+        for m in ms
+            for d in m.decls
+                branch d
+                    on Decl.class_ as c
+                        taken.set(c.name, true)
+                        if c.type_params.count() > 0
+                            gen.set(c.name, true)
+                            var cn = List(str)()
+                            for tp in c.type_params
+                                cn.add(tp.name)
+                            tparams.set(c.name, cn)
+                    on Decl.interface_ as i
+                        taken.set(i.name, true)
+                        if i.type_params.count() > 0
+                            gen.set(i.name, true)
+                            var inn = List(str)()
+                            for itp in i.type_params
+                                inn.add(itp.name)
+                            tparams.set(i.name, inn)
+                    on Decl.struct_ as st
+                        taken.set(st.name, true)
+                    on Decl.enum_ as en
+                        taken.set(en.name, true)
+                    on Decl.union_ as un
+                        taken.set(un.name, true)
+                    on Decl.sig_ as sg
+                        taken.set(sg.name, true)
+                    on Decl.type_alias_ as ta
+                        taken.set(ta.name, true)
+                    else
+                        pass
+        var w = GxWalk(gen)
+        if gen.count() > 0
+            for m in ms
+                for d in m.decls
+                    w.decl(d)
+        return gxResolve(w, tparams, taken)
+
     def genModules(ms: List(Module)): str
         for m in ms
             for d in m.decls
@@ -2420,6 +3146,7 @@ class VGen
                         .plugin_ifaces.add(pi)
                     else
                         pass
+        .gx = .findInstances(ms)
         for m in ms
             .noteTypeNames(m)
             # (the checker's own call: BUG-844 refuses by this table at -c, so the two agree)
@@ -3583,6 +4310,8 @@ class VGen
         g.extern_fns = .extern_fns
         g.c_defined = .c_defined
         g.tparam_names = .tparam_names
+        g.gx = .gx
+        g.gx_said = .gx_said
         g.strict_made = .strict_made
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
@@ -4529,11 +5258,26 @@ class VGen
             .line("")
 
     # ── classes ────────────────────────────────────────────────────────────
+    # what the instance walk could not settle, said once a program beside the first generic
+    # declaration's refusal: an argument it could not spell, a use that still names a type
+    # parameter, two instances under one V name
+    def gxSayOnce()
+        if .gx_said
+            return
+        .gx_said = true
+        for u in .gx.unspelled
+            .refused.add("an instance of " + u + " named with a type argument this route cannot spell (a stream, an error union, a function type, a reference, or an expression that is not a type's name)")
+        for o in .gx.open
+            .refused.add("the instance " + o + " names a type parameter nothing here binds (a def with type parameters of its own, or a generic declaration the program never instantiates)")
+        for cl in .gx.clashes
+            .refused.add("generic instances: " + cl + " (rename one: the V route never renames an instance silently)")
+
     def genClass(c: DeclClass)
         if c.export_sym != nil
             .plugin_classes.add(c)   # its table is emitted after every module (genPluginTables)
         if c.type_params.count() > 0
-            .refuse("class " + c.name + " with type parameters", c.span)
+            .refuse("class " + c.name + " with type parameters" + .gx.said(c.name), c.span)
+            .gxSayOnce()
         if c.mixins.count() > 0
             .refuse("class " + c.name + " mixes in (mixins are outside the subset)", c.span)
         # (implements: nothing to emit -- V's interfaces are structural)
@@ -4696,7 +5440,8 @@ class VGen
     # ── interfaces: V's, every method under mut: (a class's methods are mut self) ──
     def genInterface(i: DeclInterface)
         if i.type_params.count() > 0
-            .refuse("interface " + i.name + " with type parameters", i.span)
+            .refuse("interface " + i.name + " with type parameters" + .gx.said(i.name), i.span)
+            .gxSayOnce()
         .line("interface " + i.name + " {")
         for base in i.ifaces
             .line("\t" + .vType(base))   # an embedded interface
