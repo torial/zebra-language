@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Tuples of four and five on the V route.** The runtime spelled a tuple of two and of
+  three, and the route refused any other ("a tuple of 5 (the runtime spells 2 and 3)").
+  It now spells two to five: shown whole, read by index (`t.4`), taken apart
+  (`var (a, b, c, d) = quad()`), and a list of them walked by a loop of as many names.
+  `bug253_tuple_index_high_test` is identical on both routes; held in
+  `test/v_destructure_test.zbr`. One cost, said by name when met: the two new tuples are
+  written over two more of V's one-letter parameters, so a `class`, `struct` or `sig` named
+  `G` or `H` is refused on this route as `A`, `B` and `D` already were (vlang/v#33210; no
+  program of the corpus has one). The type-letter row of `tools/v_check.sh` holds the
+  runtime's letters against the emitter's list and refuses a runtime that gains one
+  unlisted. The census's refused list: 62 to 61.
 - **`m.entries()` as a value on the V route.** Only the two-name loop over it was written
   there; `var e = m.entries()` had no type, and what was then done with `e` was refused
   (".sort (needs the receiver's type or a closure)"). It is now the pairs as a list of

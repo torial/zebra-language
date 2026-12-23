@@ -2087,6 +2087,23 @@ pub mut:
 	f2 D
 }
 
+pub struct ZTuple4[A, B, D, G] {
+pub mut:
+	f0 A
+	f1 B
+	f2 D
+	f3 G
+}
+
+pub struct ZTuple5[A, B, D, G, H] {
+pub mut:
+	f0 A
+	f1 B
+	f2 D
+	f3 G
+	f4 H
+}
+
 pub const zbr_version = 'zebra (V backend, proof of concept)'
 
 pub fn zsort_i64(mut zr_l ZList[i64]) {

@@ -79,6 +79,7 @@
 # pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
 # pins: on the V route a class or interface with type parameters is one plain class per instance the program names, under the V name agreed (found through an alias, a return type, compound arguments and another generic class's body); a flattened name that is taken is refused by name (the generic classes row: test/v_generic_instances_test.zbr)
 # pins: on the V route a generic class's body is written per instance with its arguments in the parameters' places (as a type and as an expression), a static var is each instance's own, `x is Name` with no arguments is true of any instance, and a print shows the Zebra spelling `Pair(str, int){...}` (the generic classes row: test/v_generic_classes_test.zbr)
+# pins: on the V route a tuple has two to five values: shown whole, read by index, taken apart, and a list of them walked by a loop of as many names (the destructure row: test/v_destructure_test.zbr)
 # pins: on the V route a loop with two or three names over a list of pairs or triples takes each tuple apart, `_` skipping a value, as the Zig route does (the destructure row: test/v_destructure_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
@@ -5281,8 +5282,9 @@ rt_letters=$(LC_ALL=C grep -oE '^(pub )?fn (\([^)]*\) )?[a-z_0-9]+\[[A-Z](, [A-Z
 all_letters=$(LC_ALL=C grep -oE '\[[A-Z](, [A-Z])*\]' "$WT/selfhost/zebra_rt.v" | tr -d '[], ' | fold -w1 | LC_ALL=C sort -u | tr -d '\n')
 em_letters=$(grep -A1 '^def runtimeGenericLetters' "$WT/selfhost/CodeGenV.zbr" | grep -oE '"[A-Z]+"' | tr -d '"')
 { [ -n "$rt_letters" ] && [ "$rt_letters" = "$em_letters" ]; } || tl_bad="$tl_bad the-emitter-holds-the-letters-[$em_letters]-and-zebra_rt.v's-generic-functions-are-written-over-[$rt_letters]"
-[ "$all_letters" = "ABDKTV" ] || tl_bad="$tl_bad zebra_rt.v-writes-generics-over-[$all_letters]-where-the-row-knows-ABDKTV(put-the-new-letter-in-tl_abd-or-in-the-emitter's-list)"
-# `struct A`, `class B`, `struct D` (the letters of the runtime's TUPLES): refused by name. V
+[ "$all_letters" = "ABDGHKTV" ] || tl_bad="$tl_bad zebra_rt.v-writes-generics-over-[$all_letters]-where-the-row-knows-ABDGHKTV(put-the-new-letter-in-tl_abd-or-in-the-emitter's-list)"
+# `struct A`, `class B`, `struct D`, and `struct G`, `struct H` since tuples of four and five
+# (2026-12-23) (the letters of the runtime's TUPLES): refused by name. V
 # reads a type of the name where the generic struct's parameter stands (vlang/v#33210), so
 # beside them a tuple of OTHER types fails where an element is used by its type: `print(q.0)`
 # was a C error under "nothing refused". (2026-12-02: these three were let through for a
@@ -5303,6 +5305,12 @@ class B
 struct D
     var n: int
 
+struct G
+    var n: int
+
+struct H
+    var n: int
+
 def other(): (int, str)
     return (4, "x")
 
@@ -5319,6 +5327,8 @@ def main()
     var a = A(1)
     var b = B(2)
     var d = D(3)
+    var g4 = G(4)
+    var h5 = H(5)
     var q = other()
     var r = other3()
     print(q.0)
@@ -5341,17 +5351,17 @@ def main()
     print(f)
     print(g)
     print(h)
-    print("k ${a.n} ${b.n} ${d.n}")
+    print("k ${a.n} ${b.n} ${d.n} ${g4.n} ${h5.n}")
 ZBR
 rm -f "$OUT/tl_abd.v"
 (cd "$OUT" && "$ZEBRA" --target v tl_abd.zbr > tl_abd_emit.txt 2>&1); tlbrc=$?
 tlbn=$(refusal_lines "$OUT/tl_abd_emit.txt" | grep -cF 'a name the runtime of this route writes a parameter of its tuples under')
-{ [ "$tlbrc" = 1 ] && [ ! -f "$OUT/tl_abd.v" ] && [ "$tlbn" = 3 ] && [ "$(refusal_lines "$OUT/tl_abd_emit.txt" | wc -l | tr -d ' ')" = 3 ] && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct A: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'class B: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct D: '; } || tl_bad="$tl_bad struct-A-class-B-struct-D-are-not-refused-by-name(exit-$tlbrc,$tlbn-of-3)"
+{ [ "$tlbrc" = 1 ] && [ ! -f "$OUT/tl_abd.v" ] && [ "$tlbn" = 5 ] && [ "$(refusal_lines "$OUT/tl_abd_emit.txt" | wc -l | tr -d ' ')" = 5 ] && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct A: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'class B: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct D: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct G: ' && refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'struct H: '; } || tl_bad="$tl_bad struct-A-class-B-struct-D-are-not-refused-by-name(exit-$tlbrc,$tlbn-of-3)"
 refusal_lines "$OUT/tl_abd_emit.txt" | grep -qF 'vlang/v#33210' || tl_bad="$tl_bad the-tuple-letter-refusal-does-not-name-the-V-issue"
-sed -E 's/\bA\b/Aaa/g; s/\bB\b/Bee/g; s/\bD\b/Dee/g' "$OUT/tl_abd.zbr" > "$OUT/tl_abd_long.zbr"
-{ grep -q '^struct Aaa$' "$OUT/tl_abd_long.zbr" && grep -q '^class Bee$' "$OUT/tl_abd_long.zbr" && grep -q '^struct Dee$' "$OUT/tl_abd_long.zbr"; } || tl_bad="$tl_bad the-sed-did-not-lengthen-A-B-D"
+sed -E 's/\bA\b/Aaa/g; s/\bB\b/Bee/g; s/\bD\b/Dee/g; s/\bG\b/Gee/g; s/\bH\b/Hee/g' "$OUT/tl_abd.zbr" > "$OUT/tl_abd_long.zbr"
+{ grep -q '^struct Aaa$' "$OUT/tl_abd_long.zbr" && grep -q '^class Bee$' "$OUT/tl_abd_long.zbr" && grep -q '^struct Dee$' "$OUT/tl_abd_long.zbr" && grep -q '^struct Gee$' "$OUT/tl_abd_long.zbr" && grep -q '^struct Hee$' "$OUT/tl_abd_long.zbr"; } || tl_bad="$tl_bad the-sed-did-not-lengthen-A-B-D"
 compare tl_abd_long "$OUT" tl_abd_long.zbr "$OUT/control_tl_abd_long.txt" "$OUT/tl_abd_long.v"
-printf '4\nx\n6\nl [4, 6] ["x", "y"] true true\nc 8 x! 4 1 true true true\no 4 x 4\n4\nx\n6\nk 1 2 3\n' > "$OUT/tl_abd_want.txt"
+printf '4\nx\n6\nl [4, 6] ["x", "y"] true true\nc 8 x! 4 1 true true true\no 4 x 4\n4\nx\n6\nk 1 2 3 4 5\n' > "$OUT/tl_abd_want.txt"
 diff -q "$OUT/control_tl_abd_long.txt" "$OUT/tl_abd_want.txt" > /dev/null 2>&1 || tl_bad="$tl_bad NO-CONTROL(the-Zig-route-does-not-print-the-ten-lines-of-the-lengthened-A-B-D-file)"
 if [ -f "$OUT/tl_abd_long.v" ]; then
   (cd "$OUT/scratch" && "$V" -gc boehm -enable-globals run "$OUT/tl_abd_long.v" > "$OUT/tl_abd_long_boehm_v_out.txt" 2> "$OUT/tl_abd_long_boehm_v_err.txt")
@@ -5386,13 +5396,13 @@ grep -qxF 'sig 6' "$OUT/tl_sig_zig_out.txt" || tl_bad="$tl_bad NO-CONTROL(the-Zi
 tlsn=$(refusal_lines "$OUT/tl_sig_emit.txt" | wc -l | tr -d ' ')
 { [ "$tlsrc" = 1 ] && [ ! -f "$OUT/tl_sig.v" ] && [ "$tlsn" = 2 ] && refusal_lines "$OUT/tl_sig_emit.txt" | grep -qF 'sig T: a name the runtime of this route' && refusal_lines "$OUT/tl_sig_emit.txt" | grep -qF 'sig K: a name the runtime of this route'; } || tl_bad="$tl_bad sig-T-and-sig-K-are-not-refused-by-name(exit-$tlsrc,$tlsn-refusals)"
 # (`sig C`: V keeps `C` for its C namespace where a type is declared -- "expected name")
-sed -E 's/\bT\b/C/g; s/\bK\b/G/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigc.zbr"
+sed -E 's/\bT\b/C/g; s/\bK\b/J/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigc.zbr"
 rm -f "$OUT/tl_sigc.v"
 (cd "$OUT" && "$ZEBRA" --target v tl_sigc.zbr > tl_sigc_emit.txt 2>&1); tlcrc=$?
 { [ "$tlcrc" = 1 ] && [ ! -f "$OUT/tl_sigc.v" ] && [ "$(refusal_lines "$OUT/tl_sigc_emit.txt" | wc -l | tr -d ' ')" = 1 ] && refusal_lines "$OUT/tl_sigc_emit.txt" | grep -qF 'sig C: the name V keeps for its C namespace'; } || tl_bad="$tl_bad sig-C-is-not-refused-by-name(exit-$tlcrc)"
-sed -E 's/\bT\b/F/g; s/\bK\b/G/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigf.zbr"
+sed -E 's/\bT\b/F/g; s/\bK\b/J/g' "$OUT/tl_sig.zbr" > "$OUT/tl_sigf.zbr"   # (J: G became a tuple's letter on 2026-12-23)
 compare tl_sigf "$OUT" tl_sigf.zbr "$OUT/control_tl_sigf.txt" "$OUT/tl_sigf.v"
-grep -qxF 'sig 6' "$OUT/control_tl_sigf.txt" || tl_bad="$tl_bad NO-CONTROL(sig-F-and-sig-G-do-not-run-on-the-Zig-route)"
+grep -qxF 'sig 6' "$OUT/control_tl_sigf.txt" || tl_bad="$tl_bad NO-CONTROL(sig-F-and-sig-J-do-not-run-on-the-Zig-route)"
 # ... and V takes a type's name only with a capital first, where Zebra takes any: refused by
 # name for every kind V writes a type for (a `type n = int` is written away, and builds)
 printf 'enum tone\n    low\n    high\n\nstruct pt\n    var n: int = 1\n\nclass box\n    var n: int\n    cue init()\n        .n = 2\n\ninterface shape\n    def area(): int\n\nunion val\n    num: int\n    word: str\n\nsig fn1(x: int): int\n\ntype n = int\n\ndef main()\n    var p = pt()\n    var b = box()\n    var k: n = 3\n    var v = val.num(4)\n    var f: fn1 = def(x: int): int = x + 1\n    branch v\n        on val.num as i\n            print("lower ${p.n} ${b.n} ${k} ${i} ${f(4)} ${tone.low == tone.low}")\n        else\n            print("else")\n' > "$OUT/tl_lower.zbr"
@@ -5403,7 +5413,7 @@ grep -qxF 'lower 1 2 3 4 5 true' "$OUT/tl_lower_zig_out.txt" || tl_bad="$tl_bad 
 tlln=$(refusal_lines "$OUT/tl_lower_emit.txt" | grep -cF 'a type name that does not begin with a capital letter')
 { [ "$tllrc" = 1 ] && [ ! -f "$OUT/tl_lower.v" ] && [ "$tlln" = 6 ] && [ "$(refusal_lines "$OUT/tl_lower_emit.txt" | wc -l | tr -d ' ')" = 6 ]; } || tl_bad="$tl_bad the-six-lowercase-types-are-not-refused-by-name(exit-$tllrc,$tlln-of-6)"
 if [ -n "$tl_bad" ]; then echo "type-letter: FAILED --$tl_bad"; fail=1
-else echo "type-letter: ok -- struct T, class K, enum E, union U and interface I are refused by name (five, and not struct S); the same file with the names lengthened is its Zig run's under both collectors; sig T, sig K and sig C are refused and sig F, sig G build; struct A, class B, struct D and sig A, sig B, sig D (the letters of the runtime's tuples, vlang/v#33210) are refused by name, and the struct file with the three names lengthened prints its ten lines under both collectors; six types named without a capital first are refused by name (an alias is not); the emitter's letters [$em_letters] are the runtime's$tl_note"; fi
+else echo "type-letter: ok -- struct T, class K, enum E, union U and interface I are refused by name (five, and not struct S); the same file with the names lengthened is its Zig run's under both collectors; sig T, sig K and sig C are refused and sig F, sig J build; struct A, class B, struct D, struct G, struct H and sig A, sig B, sig D (the letters of the runtime's tuples, vlang/v#33210) are refused by name, and the struct file with the five names lengthened prints its ten lines under both collectors; six types named without a capital first are refused by name (an alias is not); the emitter's letters [$em_letters] are the runtime's$tl_note"; fi
 echo "── a default argument is written in its DECLARATION's scope (the ruling of 2026-12-02; this route's half) ──"
 # A default is part of the signature: its names are the declaration's -- the callee's module (a
 # namespace's own), its class's statics -- never the caller's. It is written at the call, and

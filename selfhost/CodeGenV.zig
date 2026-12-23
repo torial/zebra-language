@@ -3195,7 +3195,7 @@ pub fn _zbr_fn_runtimeGenericLetters() []const u8 {
 pub fn _zbr_fn_runtimeTupleLetters() []const u8 {
     @setRuntimeSafety(true);
 // zbr:selfhost/CodeGenV.zbr:1463
-    return "ABD";
+    return "ABDGH";
 }
 
 // zbr:selfhost/CodeGenV.zbr:1466
@@ -5018,9 +5018,9 @@ pub const _zbr_ty_VGen = struct {
             },
             .tuple => |tt| {
 // zbr:selfhost/CodeGenV.zbr:2451
-                if ((_zebra_lt(@as(i64, @intCast(tt.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tt.elems.items.len)), 3))) {
+                if ((_zebra_lt(@as(i64, @intCast(tt.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tt.elems.items.len)), 5))) {
 // zbr:selfhost/CodeGenV.zbr:2452
-                    self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("a tuple of ", _zbr_show(@as(i64, @intCast(tt.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 and 3)", _zbr_rt._allocator))) catch @panic("OOM");
+                    self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("a tuple of ", _zbr_show(@as(i64, @intCast(tt.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 to 5)", _zbr_rt._allocator))) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:2453
                     return "voidptr";
                 }
@@ -18236,7 +18236,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:9092
         var tup_t: []const u8 = "";
 // zbr:selfhost/CodeGenV.zbr:9093
-        if (((tup_n == 2) or (tup_n == 3))) {
+        if ((_zebra_ge(tup_n, 2) and _zebra_le(tup_n, 5))) {
 // zbr:selfhost/CodeGenV.zbr:9094
             tup_t = self.vTypeOf(fi.iter.*);
         }
@@ -19835,9 +19835,9 @@ pub const _zbr_ty_VGen = struct {
             .tuple_lit => |_ptr_tl| {
                 const tl = _ptr_tl.*;
 // zbr:selfhost/CodeGenV.zbr:9938
-                if ((_zebra_lt(@as(i64, @intCast(tl.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tl.elems.items.len)), 3))) {
+                if ((_zebra_lt(@as(i64, @intCast(tl.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tl.elems.items.len)), 5))) {
 // zbr:selfhost/CodeGenV.zbr:9939
-                    self.refuse(_str_concat(_str_concat("a tuple literal of ", _zbr_show(@as(i64, @intCast(tl.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 and 3)", _zbr_rt._allocator), tl.span);
+                    self.refuse(_str_concat(_str_concat("a tuple literal of ", _zbr_show(@as(i64, @intCast(tl.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 to 5)", _zbr_rt._allocator), tl.span);
 // zbr:selfhost/CodeGenV.zbr:9940
                     return "0";
                 }
@@ -22573,9 +22573,9 @@ pub const _zbr_ty_VGen = struct {
             .tuple_lit => |_ptr_tl| {
                 const tl = _ptr_tl.*;
 // zbr:selfhost/CodeGenV.zbr:11359
-                if ((_zebra_lt(@as(i64, @intCast(tl.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tl.elems.items.len)), 3))) {
+                if ((_zebra_lt(@as(i64, @intCast(tl.elems.items.len)), 2) or _zebra_gt(@as(i64, @intCast(tl.elems.items.len)), 5))) {
 // zbr:selfhost/CodeGenV.zbr:11360
-                    self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("a tuple of ", _zbr_show(@as(i64, @intCast(tl.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 and 3)", _zbr_rt._allocator))) catch @panic("OOM");
+                    self.refused.append(_zbr_rt._allocator, _intern(_str_concat(_str_concat("a tuple of ", _zbr_show(@as(i64, @intCast(tl.elems.items.len))), _zbr_rt._allocator), " (the runtime spells 2 to 5)", _zbr_rt._allocator))) catch @panic("OOM");
 // zbr:selfhost/CodeGenV.zbr:11361
                     return "voidptr";
                 }

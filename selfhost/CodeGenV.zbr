@@ -1460,7 +1460,7 @@ def runtimeGenericLetters(): str
 # of any `(int, str)` printed as `fn (i64) i64`, without a word; beside `struct A`,
 # `print(t.0)` of one failed in the C compiler ("struct or union expected").
 def runtimeTupleLetters(): str
-    return "ABD"
+    return "ABDGH"
 
 # a class's or a struct's constructor: `new_<name>`, moved off a builtin's private name
 def ctorName(name: str): str
@@ -2447,9 +2447,9 @@ class VGen
                     return s
                 return "&" + s
             on TypeRef.tuple as tt
-                # a tuple is the runtime's ZTuple2 / ZTuple3: fields f0, f1, f2
-                if tt.elems.count() < 2 or tt.elems.count() > 3
-                    .refused.add("a tuple of " + tt.elems.count().toString() + " (the runtime spells 2 and 3)")
+                # a tuple is the runtime's ZTuple2 .. ZTuple5: fields f0, f1, f2, ...
+                if tt.elems.count() < 2 or tt.elems.count() > 5
+                    .refused.add("a tuple of " + tt.elems.count().toString() + " (the runtime spells 2 to 5)")
                     return "voidptr"
                 var parts: str = ""
                 for et in tt.elems
@@ -9090,7 +9090,7 @@ class VGen
         # itself refused (two corpus programs); three names were refused by count.
         var tup_n: int = fi.vars.count()
         var tup_t: str = ""
-        if tup_n == 2 or tup_n == 3
+        if tup_n >= 2 and tup_n <= 5
             tup_t = .vTypeOf(fi.iter)
         if tup_t.startsWith("&ZList[ZTuple" + tup_n.toString() + "[")
             var tpt: str = tup_t.substring(7, tup_t.len - 1)
@@ -9935,8 +9935,8 @@ class VGen
             on Expr.lambda as lam
                 return .lambdaStr(lam)
             on Expr.tuple_lit as tl
-                if tl.elems.count() < 2 or tl.elems.count() > 3
-                    .refuse("a tuple literal of " + tl.elems.count().toString() + " (the runtime spells 2 and 3)", tl.span)
+                if tl.elems.count() < 2 or tl.elems.count() > 5
+                    .refuse("a tuple literal of " + tl.elems.count().toString() + " (the runtime spells 2 to 5)", tl.span)
                     return "0"
                 var fields: str = ""
                 var fi: int = 0
@@ -11356,8 +11356,8 @@ class VGen
             on Expr.tuple_lit as tl
                 # a tuple type where an expression stands: `List((int, str))()`, and a generic
                 # class's `List(T)()` written for an instance whose T is a tuple
-                if tl.elems.count() < 2 or tl.elems.count() > 3
-                    .refused.add("a tuple of " + tl.elems.count().toString() + " (the runtime spells 2 and 3)")
+                if tl.elems.count() < 2 or tl.elems.count() > 5
+                    .refused.add("a tuple of " + tl.elems.count().toString() + " (the runtime spells 2 to 5)")
                     return "voidptr"
                 var tparts: str = ""
                 for te in tl.elems

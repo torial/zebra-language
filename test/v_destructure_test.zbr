@@ -44,6 +44,12 @@ def oneField(who: Person)
         var {age} = who
         print("one field:", age)
 
+def quad(n: int): (int, str, bool, float)
+    return (n, "q", n > 1, 0.5)
+
+def five(): (int, int, int, int, str)
+    return (1, 2, 3, 4, "e")
+
 def main()
     var (lo, hi) = minmax(7, 3)
     print("a tuple:", lo, hi, lo + hi)
@@ -122,5 +128,16 @@ def main()
     for pn, _ in pairs if pn > 1
         tsaid = tsaid + " " + pn.toString()
     print("three names, a skipped one, a filter:", tsaid)
+    # tuples of four and five: shown whole, read by index, taken apart, and a list of
+    # them walked by a loop of as many names
+    var q4 = quad(2)
+    var f5 = five()
+    var (qa, qb, qc, qd) = quad(1)
+    var quads: List((int, str, bool, float)) = [quad(3), (4, "r", false, 1.5)]
+    var qsum: float = 0.0
+    for qn, _, qflag, qf in quads
+        if qflag
+            qsum = qsum + qf + qn
+    print("four and five:", q4, f5, f5.4, q4.3, qa, qb, qc, qd, qsum)
     var (only_read_once, never_read) = minmax(8, 9)
     print("one of two read:", only_read_once)
