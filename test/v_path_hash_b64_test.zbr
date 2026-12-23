@@ -1,0 +1,50 @@
+# Path.ext / extension / isAbsolute / absolute, File.size / isFile / writeLines, Hash.crc32 /
+# xxHash64 and Base64 on the V route, which refused them until 2026-12-22 ("Path.ext",
+# "`zfile_size` (the emitter writes it; zebra_rt.v does not define it)", "the V runtime has
+# no Base64 yet"); and Path.dirname / basename / stem, which answered V's os.dir / os.base
+# (dirname("file.txt") was "." where the Zig route says "", and stem(".bashrc") was "").
+# The path cases are the portable ones of Zig's own std.fs.path tables: a `/` path means the
+# same on Windows and Linux.
+
+def show(p: str)
+    print("[${p}] dir [${Path.dirname(p)}] base [${Path.basename(p)}] ext [${Path.ext(p)}] stem [${Path.stem(p)}] abs ${Path.isAbsolute(p)}")
+
+def main()
+    var paths: List(str) = ["", "/", "/a", "/a/b/c", "/a/b/c///", "a", "a/", "a//", "a/b", "file.txt", "/dir/basename.ext", "basename.ext//", "/aaa/", "archive.tar.gz", "Makefile", ".bashrc", "dir/.hidden", "a.", "a.b/c", "rel/path", ".", "..", "/a/b/doc.md"]
+    for p in paths
+        show(p)
+    print("extension is ext:", Path.extension("x/y.zbr") == Path.ext("x/y.zbr"), Path.extension("x/y.zbr"))
+    var here = Path.absolute(".")
+    print("absolute:", Path.isAbsolute(here), here.len > 1, Path.absolute("a/../b") == Path.join(here, "b"), Path.basename(Path.absolute("zz/../q.txt")))
+
+    var f = "_v_path_hash_b64_tmp.txt"
+    File.write(f, "twelve bytes")
+    print("size / isFile:", File.size(f), File.isFile(f), File.isFile("."), File.isFile("_v_no_such_file"), File.size("_v_no_such_file"))
+    var lines: List(str) = ["one", "", "three"]
+    File.writeLines(f, lines)
+    print("writeLines:", File.size(f), File.readLines(f).count(), File.read(f).endsWith("three\n"))
+    File.writeLines(f, List(str)())
+    print("no lines:", File.size(f))
+    File.delete(f)
+
+    print("crc32:", Hash.crc32(""), Hash.crc32("a"), Hash.crc32("hello"), Hash.crc32("The quick brown fox jumps over the lazy dog"))
+    print("xxHash64:", Hash.xxHash64(""), Hash.xxHash64("a"), Hash.xxHash64("hello"), Hash.xxHash64("abcdefg"), Hash.xxHash64("abcdefgh"), Hash.xxHash64("abcdefghijkl"))
+    var long = "0123456789abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ-_"
+    print("xxHash64, 31 / 32 / 33 / 64 / 71 bytes:", Hash.xxHash64(long.substring(0, 31)), Hash.xxHash64(long.substring(0, 32)), Hash.xxHash64(long.substring(0, 33)), Hash.xxHash64(long), Hash.xxHash64(long + "seven!!"))
+    var c: int = Hash.crc32("x") + 1
+    print("results are ints: ${c} ${Hash.xxHash64("x") % 1000}")
+
+    var words: List(str) = ["", "f", "fo", "foo", "foob", "fooba", "foobar", "hello", "\u{00ff}\u{00fe}?>"]
+    for w in words
+        var e = Base64.encode(w)
+        var u = Base64.encodeUrl(w)
+        var back = Base64.decode(e) orelse "<nil>"
+        var back_u = Base64.decodeUrl(u) orelse "<nil>"
+        print("[${w}] -> ${e} / ${u} -> ${back == w} ${back_u == w}")
+    var bad: List(str) = ["aGVsbG8", "aGVsbG8=", "aGVs bG8=", "aGVsbG9=", "a", "====", "aGVsbG8*", "Zm9v", "Zg==", "Zh=="]
+    for b in bad
+        print("decode [${b}]: [${Base64.decode(b) orelse "<nil>"}] url: [${Base64.decodeUrl(b) orelse "<nil>"}]")
+    print("as string methods:", "hello".encodeBase64(), "aGVsbG8=".decodeBase64() orelse "<nil>", "not base64!".decodeBase64() orelse "<nil>")
+    var d = Base64.decode("Zm9vYmFy")
+    if d as text
+        print("in an if: ${text} ${text.len}")

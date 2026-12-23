@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Path`, `File.size` / `isFile` / `writeLines`, `Hash.crc32` / `xxHash64` and `Base64`
+  on the V route.** Refused until now ("Path.ext", "`zfile_size` (the emitter writes it;
+  zebra_rt.v does not define it)", "the V runtime has no Base64 yet"). `Path.ext` /
+  `extension` / `isAbsolute` / `absolute` are new there. **Changed:** `Path.dirname`,
+  `basename` and `stem` were V's `os.dir` / `os.base` / `file_name`, which are other
+  functions (`dirname("file.txt")` was `.` where the Zig route says `""`; `stem(".bashrc")`
+  was `""`); they are the runtime's own now, after `std.fs.path`'s root and components (a
+  leading separator; on Windows also a drive with the separator after it, a UNC share, a
+  device prefix). `Hash.crc32` is the IEEE CRC-32 and `Hash.xxHash64` XXH64 with seed 0,
+  both written out in `zebra_rt.v` (the known values: `crc32("hello")` 907060870, XXH64 of
+  `""` 0xef46db3751d8e999). `Base64.encode` / `decode` are the padded standard alphabet and
+  `encodeUrl` / `decodeUrl` the unpadded URL-safe one; a decode is nil for a character
+  outside the alphabet, a wrong length or padding and leftover bits that are not zero, as
+  `std.base64`'s is (V's `encoding.base64` decodes garbage without a word, so it is not
+  used); `s.encodeBase64()` / `s.decodeBase64()` are the same functions.
+  `test/v_path_hash_b64_test.zbr`: 53 lines, the same on both routes (the path cases are the
+  portable ones of Zig's own tables); `stdlib_path_test` and `file_io_test` are identical.
 - **QUICKSTART says which of `Math` is exact** (the open issue #149; agreed between the
   two seats). Exact, the same double on every route, C compiler and platform: `sqrt`,
   `abs`, `floor`, `ceil`, `round`, `min`, `max`, `clamp`, `lerp`, `toRadians` /

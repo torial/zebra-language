@@ -4901,16 +4901,328 @@ pub fn zfile_list_dir(zr_p string) &ZList[string] {
 	}
 }
 
+// Path.dirname / basename / ext / stem, as Zig's std.fs.path: a path is a root (a leading
+// separator; on Windows also a drive `C:` with the separator after it when there is one, a
+// UNC `\\server\share\`, a device `\\.\`) and the components after it. dirname is the
+// path up to the end of the component before the last, the root when there is only one,
+// and "" when there is nothing above ("file.txt", "/", "C:\"): V's os.dir answered ".".
+// basename is the last component ("" for a bare root). A separator is `/`, and on Windows
+// `\` too.
+@[inline]
+fn zpath_sep(zr_c u8) bool {
+	return zr_c == `/` || (zos_windows() && zr_c == `\\`)
+}
+
+fn zos_windows() bool {
+	$if windows {
+		return true
+	}
+	return false
+}
+
+fn zpath_root_len(zr_p string) int {
+	if zr_p.len == 0 {
+		return 0
+	}
+	if !zos_windows() {
+		return if zr_p[0] == `/` { 1 } else { 0 }
+	}
+	if zr_p.len >= 2 && zpath_sep(zr_p[0]) && zpath_sep(zr_p[1]) {
+		if zr_p.len >= 3 && (zr_p[2] == `.` || zr_p[2] == `?`) && (zr_p.len == 3 || zpath_sep(zr_p[3])) {
+			return if zr_p.len < 4 { zr_p.len } else { 4 }
+		}
+		mut zr_i := 2
+		for zr_i < zr_p.len && !zpath_sep(zr_p[zr_i]) {
+			zr_i++
+		}
+		if zr_i < zr_p.len {
+			zr_i++
+		}
+		for zr_i < zr_p.len && !zpath_sep(zr_p[zr_i]) {
+			zr_i++
+		}
+		if zr_i < zr_p.len {
+			zr_i++
+		}
+		return zr_i
+	}
+	if zpath_sep(zr_p[0]) {
+		return 1
+	}
+	if zr_p.len >= 2 && zr_p[1] == `:` && ((zr_p[0] >= `a` && zr_p[0] <= `z`) || (zr_p[0] >= `A` && zr_p[0] <= `Z`)) {
+		return if zr_p.len >= 3 && zpath_sep(zr_p[2]) { 3 } else { 2 }
+	}
+	return 0
+}
+
+// the last component's [start, end) and the end of the one before it (-1 when none)
+fn zpath_last_span(zr_p string) (int, int, int) {
+	zr_root := zpath_root_len(zr_p)
+	mut zr_end := zr_p.len
+	for zr_end > zr_root && zpath_sep(zr_p[zr_end - 1]) {
+		zr_end--
+	}
+	mut zr_start := zr_end
+	for zr_start > zr_root && !zpath_sep(zr_p[zr_start - 1]) {
+		zr_start--
+	}
+	mut zr_prev := zr_start
+	for zr_prev > zr_root && zpath_sep(zr_p[zr_prev - 1]) {
+		zr_prev--
+	}
+	if zr_prev == zr_root {
+		zr_prev = -1
+	}
+	return zr_start, zr_end, zr_prev
+}
+
 pub fn zpath_dirname(zr_p string) string {
-	return os.dir(zr_p)
+	zr_start, zr_end, zr_prev := zpath_last_span(zr_p)
+	if zr_start == zr_end {
+		return ''
+	}
+	if zr_prev < 0 {
+		return zr_p[..zpath_root_len(zr_p)]
+	}
+	return zr_p[..zr_prev]
 }
 
 pub fn zpath_basename(zr_p string) string {
-	return os.base(zr_p)
+	zr_start, zr_end, _ := zpath_last_span(zr_p)
+	return zr_p[zr_start..zr_end]
 }
 
+// Path.ext / extension: of the LAST component, from its last '.', the dot included; "" when
+// it has none or begins with its only dot (".bashrc")
+pub fn zpath_ext(zr_p string) string {
+	zr_name := zpath_basename(zr_p)
+	zr_dot := zr_name.last_index_u8(`.`)
+	if zr_dot <= 0 {
+		return ''
+	}
+	return zr_name[zr_dot..]
+}
+
+// Path.stem: the last component less its extension (".bashrc" is its own stem)
 pub fn zpath_stem(zr_p string) string {
-	return os.file_name(zr_p).all_before_last('.')
+	zr_name := zpath_basename(zr_p)
+	return zr_name[..zr_name.len - zpath_ext(zr_name).len]
+}
+
+// Path.isAbsolute, as std.fs.path.isAbsolute: a leading separator, or on Windows a drive
+// letter, a colon and a separator ("C:foo" is relative to a drive's directory)
+pub fn zpath_is_absolute(zr_p string) bool {
+	zr_root := zpath_root_len(zr_p)
+	if zr_root == 0 {
+		return false
+	}
+	// a drive with no separator after it ("C:foo") is relative to that drive's directory
+	return !(zr_root == 2 && zr_p[1] == `:`)
+}
+
+// Path.absolute: the path resolved against the working directory ("." and ".." taken out)
+pub fn zpath_absolute(zr_p string) string {
+	return os.abs_path(zr_p)
+}
+
+// File.size: the file's bytes, -1 when there is none to ask
+pub fn zfile_size(zr_p string) i64 {
+	zr_st := os.stat(zr_p) or { return -1 }
+	return i64(zr_st.size)
+}
+
+pub fn zfile_is_file(zr_p string) bool {
+	return os.is_file(zr_p)
+}
+
+// File.writeLines: each line and a newline after it
+pub fn zfile_write_lines(zr_p string, zr_lines &ZList[string]) {
+	mut zr_sb := []u8{}
+	for zr_l in zr_lines.items {
+		zr_sb << zr_l.bytes()
+		zr_sb << `\n`
+	}
+	os.write_file_array(zr_p, zr_sb) or {}
+}
+
+// Hash.crc32: CRC-32 (IEEE 802.3, reflected, the zip / png one), as std.hash.Crc32
+pub fn zhash_crc32(zr_s string) i64 {
+	mut zr_c := u32(0xffffffff)
+	for zr_b in zr_s.bytes() {
+		zr_c ^= u32(zr_b)
+		for _ in 0 .. 8 {
+			zr_c = if zr_c & 1 != 0 { (zr_c >> 1) ^ u32(0xedb88320) } else { zr_c >> 1 }
+		}
+	}
+	return i64(zr_c ^ u32(0xffffffff))
+}
+
+// Hash.xxHash64: XXH64 with seed 0, as std.hash.XxHash64.hash(0, s); the 64 bits as an int
+const zxx_p1 = u64(0x9E3779B185EBCA87)
+const zxx_p2 = u64(0xC2B2AE3D27D4EB4F)
+const zxx_p3 = u64(0x165667B19E3779F9)
+const zxx_p4 = u64(0x85EBCA77C2B2AE63)
+const zxx_p5 = u64(0x27D4EB2F165667C5)
+
+@[inline]
+fn zxx_rotl(zr_x u64, zr_r u32) u64 {
+	return (zr_x << zr_r) | (zr_x >> (u32(64) - zr_r))
+}
+
+@[inline]
+fn zxx_le64(zr_b []u8, zr_i int) u64 {
+	return u64(zr_b[zr_i]) | (u64(zr_b[zr_i + 1]) << 8) | (u64(zr_b[zr_i + 2]) << 16) | (u64(zr_b[
+		zr_i + 3]) << 24) | (u64(zr_b[zr_i + 4]) << 32) | (u64(zr_b[zr_i + 5]) << 40) | (u64(zr_b[
+		zr_i + 6]) << 48) | (u64(zr_b[zr_i + 7]) << 56)
+}
+
+@[inline]
+fn zxx_round(zr_acc u64, zr_in u64) u64 {
+	return zxx_rotl(zr_acc + zr_in * zxx_p2, 31) * zxx_p1
+}
+
+pub fn zhash_xxhash64(zr_s string) i64 {
+	zr_b := zr_s.bytes()
+	zr_n := zr_b.len
+	mut zr_i := 0
+	mut zr_h := u64(0)
+	if zr_n >= 32 {
+		mut zr_v1 := zxx_p1 + zxx_p2
+		mut zr_v2 := zxx_p2
+		mut zr_v3 := u64(0)
+		mut zr_v4 := u64(0) - zxx_p1
+		for zr_i + 32 <= zr_n {
+			zr_v1 = zxx_round(zr_v1, zxx_le64(zr_b, zr_i))
+			zr_v2 = zxx_round(zr_v2, zxx_le64(zr_b, zr_i + 8))
+			zr_v3 = zxx_round(zr_v3, zxx_le64(zr_b, zr_i + 16))
+			zr_v4 = zxx_round(zr_v4, zxx_le64(zr_b, zr_i + 24))
+			zr_i += 32
+		}
+		zr_h = zxx_rotl(zr_v1, 1) + zxx_rotl(zr_v2, 7) + zxx_rotl(zr_v3, 12) + zxx_rotl(zr_v4, 18)
+		zr_h = (zr_h ^ zxx_round(0, zr_v1)) * zxx_p1 + zxx_p4
+		zr_h = (zr_h ^ zxx_round(0, zr_v2)) * zxx_p1 + zxx_p4
+		zr_h = (zr_h ^ zxx_round(0, zr_v3)) * zxx_p1 + zxx_p4
+		zr_h = (zr_h ^ zxx_round(0, zr_v4)) * zxx_p1 + zxx_p4
+	} else {
+		zr_h = zxx_p5
+	}
+	zr_h += u64(zr_n)
+	for zr_i + 8 <= zr_n {
+		zr_h ^= zxx_round(0, zxx_le64(zr_b, zr_i))
+		zr_h = zxx_rotl(zr_h, 27) * zxx_p1 + zxx_p4
+		zr_i += 8
+	}
+	if zr_i + 4 <= zr_n {
+		zr_w := u64(zr_b[zr_i]) | (u64(zr_b[zr_i + 1]) << 8) | (u64(zr_b[zr_i + 2]) << 16) | (u64(zr_b[
+			zr_i + 3]) << 24)
+		zr_h ^= zr_w * zxx_p1
+		zr_h = zxx_rotl(zr_h, 23) * zxx_p2 + zxx_p3
+		zr_i += 4
+	}
+	for zr_i < zr_n {
+		zr_h ^= u64(zr_b[zr_i]) * zxx_p5
+		zr_h = zxx_rotl(zr_h, 11) * zxx_p1
+		zr_i++
+	}
+	zr_h ^= zr_h >> 33
+	zr_h *= zxx_p2
+	zr_h ^= zr_h >> 29
+	zr_h *= zxx_p3
+	zr_h ^= zr_h >> 32
+	return i64(zr_h)
+}
+
+// Base64.encode / decode (the standard alphabet, padded) and encodeUrl / decodeUrl (the
+// URL-safe alphabet, unpadded), as std.base64's standard and url_safe_no_pad: decode is
+// nil for a character outside the alphabet, a wrong length or padding, and leftover bits
+// that are not zero.
+const zb64_std = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/'
+const zb64_url = 'ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789-_'
+
+fn zb64_enc(zr_s string, zr_abc string, zr_pad bool) string {
+	zr_b := zr_s.bytes()
+	mut zr_out := []u8{cap: (zr_b.len + 2) / 3 * 4}
+	mut zr_i := 0
+	for zr_i + 3 <= zr_b.len {
+		zr_w := (u32(zr_b[zr_i]) << 16) | (u32(zr_b[zr_i + 1]) << 8) | u32(zr_b[zr_i + 2])
+		zr_out << zr_abc[int((zr_w >> 18) & 63)]
+		zr_out << zr_abc[int((zr_w >> 12) & 63)]
+		zr_out << zr_abc[int((zr_w >> 6) & 63)]
+		zr_out << zr_abc[int(zr_w & 63)]
+		zr_i += 3
+	}
+	zr_rest := zr_b.len - zr_i
+	if zr_rest == 1 {
+		zr_w := u32(zr_b[zr_i]) << 16
+		zr_out << zr_abc[int((zr_w >> 18) & 63)]
+		zr_out << zr_abc[int((zr_w >> 12) & 63)]
+		if zr_pad {
+			zr_out << `=`
+			zr_out << `=`
+		}
+	} else if zr_rest == 2 {
+		zr_w := (u32(zr_b[zr_i]) << 16) | (u32(zr_b[zr_i + 1]) << 8)
+		zr_out << zr_abc[int((zr_w >> 18) & 63)]
+		zr_out << zr_abc[int((zr_w >> 12) & 63)]
+		zr_out << zr_abc[int((zr_w >> 6) & 63)]
+		if zr_pad {
+			zr_out << `=`
+		}
+	}
+	return zr_out.bytestr()
+}
+
+fn zb64_dec(zr_s string, zr_abc string, zr_pad bool) ?string {
+	mut zr_n := zr_s.len
+	if zr_pad {
+		if zr_n % 4 != 0 {
+			return none
+		}
+		if zr_n > 0 && zr_s[zr_n - 1] == `=` {
+			zr_n--
+			if zr_s[zr_n - 1] == `=` {
+				zr_n--
+			}
+		}
+	}
+	if zr_n % 4 == 1 {
+		return none
+	}
+	mut zr_out := []u8{cap: zr_n / 4 * 3 + 2}
+	mut zr_acc := u32(0)
+	mut zr_bits := 0
+	for zr_i in 0 .. zr_n {
+		zr_v := zr_abc.index_u8(zr_s[zr_i])
+		if zr_v < 0 {
+			return none
+		}
+		zr_acc = (zr_acc << 6) | u32(zr_v)
+		zr_bits += 6
+		if zr_bits >= 8 {
+			zr_bits -= 8
+			zr_out << u8((zr_acc >> u32(zr_bits)) & 0xff)
+		}
+	}
+	if zr_acc & ((u32(1) << u32(zr_bits)) - 1) != 0 {
+		return none
+	}
+	return zr_out.bytestr()
+}
+
+pub fn zbase64_encode(zr_s string) string {
+	return zb64_enc(zr_s, zb64_std, true)
+}
+
+pub fn zbase64_decode(zr_s string) ?string {
+	return zb64_dec(zr_s, zb64_std, true)
+}
+
+pub fn zbase64_encode_url(zr_s string) string {
+	return zb64_enc(zr_s, zb64_url, false)
+}
+
+pub fn zbase64_decode_url(zr_s string) ?string {
+	return zb64_dec(zr_s, zb64_url, false)
 }
 
 pub fn zpath_join(zr_a string, zr_b string) string {

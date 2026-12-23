@@ -5364,6 +5364,20 @@ class VGen
                             return "&ZList[string]"
                         if jowner == "File" and (cm.member == "listDir" or cm.member == "readLines")
                             return "&ZList[string]"
+                        if jowner == "File" and cm.member == "size"
+                            return "i64"
+                        if jowner == "File" and cm.member == "isFile"
+                            return "bool"
+                        if jowner == "Path" and cm.member == "isAbsolute"
+                            return "bool"
+                        if jowner == "Path" and (cm.member == "ext" or cm.member == "extension" or cm.member == "absolute" or cm.member == "stem" or cm.member == "basename" or cm.member == "dirname" or cm.member == "join")
+                            return "string"
+                        if jowner == "Hash" and (cm.member == "crc32" or cm.member == "xxHash64")
+                            return "i64"
+                        if jowner == "Base64" and (cm.member == "encode" or cm.member == "encodeUrl")
+                            return "string"
+                        if jowner == "Base64" and (cm.member == "decode" or cm.member == "decodeUrl")
+                            return "?string"
                         if jowner == "Http" and (cm.member == "get" or cm.member == "post")
                             return "?ZHttpResponse"
                         if jowner == "Net" and cm.member == "resolve"
@@ -10149,13 +10163,31 @@ class VGen
             if name == "tryDelete": return "zfile_try_delete(" + a + ")"
             if name == "copy": return "os.cp(" + a + ") or {}"
             if name == "readLines": return "zstr_lines(zfile_read(" + a + "))"
+            if name == "size" and args.count() == 1: return "zfile_size(" + a + ")"
+            if name == "isFile" and args.count() == 1: return "zfile_is_file(" + a + ")"
+            if name == "writeLines" and args.count() == 2
+                var wl_t: str = .vTypeOf(args.at(1).value)
+                if wl_t == "&ZList[string]" or wl_t == ""
+                    return "zfile_write_lines(" + a + ")"   # (untyped here: V checks it against &ZList[string])
+                .refuse("File.writeLines whose lines are not a List(str) the emitter can type", span)
+                return "zfile_write(" + .exprStr(args.at(0).value) + ", '')"
             .refuse("File." + name, span)
             return "zfile_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Base64"
+            if name == "encode" and args.count() == 1: return "zbase64_encode(" + a + ")"
+            if name == "decode" and args.count() == 1: return "zbase64_decode(" + a + ")"
+            if name == "encodeUrl" and args.count() == 1: return "zbase64_encode_url(" + a + ")"
+            if name == "decodeUrl" and args.count() == 1: return "zbase64_decode_url(" + a + ")"
+            .refuse("Base64." + name + " (encode, decode, encodeUrl and decodeUrl are mapped)", span)
+            return "zbase64_encode('')"
         if ns == "Path"
             if name == "dirname": return "zpath_dirname(" + a + ")"
             if name == "basename": return "zpath_basename(" + a + ")"
             if name == "stem": return "zpath_stem(" + a + ")"
             if name == "join": return "zpath_join(" + a + ")"
+            if (name == "ext" or name == "extension") and args.count() == 1: return "zpath_ext(" + a + ")"
+            if name == "isAbsolute" and args.count() == 1: return "zpath_is_absolute(" + a + ")"
+            if name == "absolute" and args.count() == 1: return "zpath_absolute(" + a + ")"
             .refuse("Path." + name, span)
             return "zpath_" + snakeCase(name) + "(" + a + ")"
         if ns == "sys"
@@ -10252,7 +10284,9 @@ class VGen
             if name == "sha512": return "zhash_sha512(" + a + ")"
             if name == "blake3": return "zhash_blake3(" + a + ")"
             if name == "hmac512": return "zhash_hmac512(" + a + ")"
-            .refuse("Hash." + name + " (sha256, sha512, md5, blake3, hmac256, hmac512 and fnv64 are mapped)", span)
+            if name == "crc32" and args.count() == 1: return "zhash_crc32(" + a + ")"
+            if name == "xxHash64" and args.count() == 1: return "zhash_xxhash64(" + a + ")"
+            .refuse("Hash." + name + " (sha256, sha512, md5, blake3, hmac256, hmac512, fnv64, crc32 and xxHash64 are mapped)", span)
             return "zhash_" + snakeCase(name) + "(" + a + ")"
         if ns == "Crypto"
             # the runtime's crypto section (inlined with its imports only when a
@@ -11549,6 +11583,8 @@ def vStrAsciiMethod(name: str, argc: int): str
         if name == "isPrintable": return "zstr_is_printable"
         if name == "toHex": return "zstr_to_hex"
         if name == "fromHex": return "zstr_from_hex"
+        if name == "encodeBase64": return "zbase64_encode"
+        if name == "decodeBase64": return "zbase64_decode"
     if argc == 1
         if name == "startsWithIgnoreCase": return "zstr_starts_with_ic"
         if name == "endsWithIgnoreCase": return "zstr_ends_with_ic"
@@ -11566,9 +11602,9 @@ def vStringMethodRet(name: str, argc: int): str
         return "?i64"
     if argc == 1 and name == "toIntBase"
         return "i64"
-    if argc == 0 and name == "fromHex"
+    if argc == 0 and (name == "fromHex" or name == "decodeBase64")
         return "?string"
-    if argc == 0 and name == "toHex"
+    if argc == 0 and (name == "toHex" or name == "encodeBase64")
         return "string"
     if argc == 1 and (name == "indexOf" or name == "lastIndexOf" or name == "count")
         return "i64"
@@ -11905,7 +11941,7 @@ def rtBaseType(t: str): str
     return identPrefix(s)
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
