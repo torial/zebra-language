@@ -1,0 +1,13 @@
+# A type the V route has no spelling for is REFUSED by its name at emit: until 2026-12-22
+# `def f(req: HttpRequest)` was written out as it stood and V said "unknown type
+# `HttpRequest`", under "nothing refused" (bug276_http_request_str_test, CFAIL in the census
+# of 2026-12-20). The Zig route runs this program: HttpRequest is its runtime's.
+# tools/v_check.sh emits it and wants the one refusal, by name, and no file written.
+
+def classify(req: HttpRequest): str
+    if req.method == "GET"
+        return "get"
+    return "other"
+
+def main()
+    print(classify(HttpRequest("GET", "/")))

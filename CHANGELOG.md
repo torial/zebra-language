@@ -23,6 +23,17 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A type the V route has no spelling for is refused by its name.** A named type that
+  is none of the program's and none of the runtime's was written out as it stood:
+  `def f(req: HttpRequest)` emitted under "nothing refused" and V said "unknown type
+  `HttpRequest`" (`bug276_http_request_str_test`, CFAIL in the census). It is now `the type
+  HttpRequest (neither the program nor the V runtime declares it)` and nothing is written.
+  Two result types a program may name are mapped where they were passed through:
+  `SysRunResult` and `HttpResponse` (unseen until now because the declared type of an
+  initialised local is not written out). Measured on the census's 316 IDENTICAL and CFAIL
+  programs by an emit-only run before and after: 0 refused before, 1 after, the intended
+  one. `test/v_unknown_type_test.zbr` and a v_check row hold it, with `sys_run_test` as the
+  control that must emit whole.
 - **`Json.parse(T, src)` and `Json.parseStrict(T, src)` on the V route.** The two-argument
   parse was written `zjson_parse(point, '...')`, which V did not build ("undefined
   variable: point"), under "nothing refused"; `parseStrict` was refused. Each

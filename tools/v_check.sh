@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route a type neither the program nor the runtime declares is refused by its name at emit, and a runtime type a program may name (SysRunResult) is not (the unknown type row: test/v_unknown_type_test.zbr)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -231,6 +232,21 @@ echo "── Json.parse(T, src) and Json.parseStrict (2026-12-22) ──"
 # from JSON text or answer nil, by the Zig route's rules (the two-argument parse did not
 # build on V; parseStrict was refused).
 compare v_json_strict_test "$WT" test/v_json_strict_test.zbr "$OUT/control_v_json_strict_test.txt" "$WT/test/v_json_strict_test_prog.v"
+echo "── a type the route has no spelling for is refused by name (2026-12-22) ──"
+# v_unknown_type: `def f(req: HttpRequest)` was written out as it stood and V said "unknown
+# type", under "nothing refused". The emit must fail, write nothing, and name the type in
+# every refusal. The control is a program that NAMES a type the runtime does have
+# (`var r: SysRunResult = sys.run(argv)`): it must emit whole.
+rows=$((rows + 1))
+cp "$WT/test/v_unknown_type_test.zbr" "$OUT/unk_type.zbr"; cp "$WT/test/sys_run_test.zbr" "$OUT/unk_type_ctl.zbr"; rm -f "$OUT/unk_type.v" "$OUT/unk_type_ctl.v"
+(cd "$OUT" && "$ZEBRA" --target v unk_type.zbr > "$OUT/unk_type_emit.txt" 2>&1); unk_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v unk_type_ctl.zbr > "$OUT/unk_type_ctl_emit.txt" 2>&1); unk_ctl_rc=$?
+unk_named=$(refusal_lines "$OUT/unk_type_emit.txt" | grep -c '^    the type HttpRequest (neither the program nor the V runtime declares it)')
+unk_other=$(refusal_lines "$OUT/unk_type_emit.txt" | grep -vc 'HttpRequest')
+if [ "$unk_ctl_rc" != 0 ] || [ ! -f "$OUT/unk_type_ctl.v" ] || [ "$(refusal_lines "$OUT/unk_type_ctl_emit.txt" | wc -l)" != 0 ]; then echo "unknown type: FAILED -- NO CONTROL: a program that names SysRunResult was not emitted whole (exit $unk_ctl_rc): $(refusal_lines "$OUT/unk_type_ctl_emit.txt" | head -1 | cut -c1-120)"; fail=1
+elif [ "$unk_rc" = 0 ] || [ -f "$OUT/unk_type.v" ]; then echo "unknown type: FAILED -- a def that takes an HttpRequest was emitted (exit $unk_rc): V would refuse the file"; fail=1
+elif [ "$unk_named" != 1 ] || [ "$unk_other" != 0 ]; then echo "unknown type: FAILED -- the refusal does not name the type alone ($unk_named line(s) name it, $unk_other name something else): $(refusal_lines "$OUT/unk_type_emit.txt" | head -2 | cut -c1-120)"; fail=1
+else echo "unknown type: ok -- HttpRequest refused by name, nothing written; a program that names SysRunResult emits whole"; fi
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its

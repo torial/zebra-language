@@ -1272,9 +1272,19 @@ class VGen
         if name == "SqliteRow": return "&ZSqliteRow"
         if name == "Random": return "&ZRandom"
         if name == "DateTime": return "ZDateTime"
+        # the two result types a program may NAME (`var r: SysRunResult = sys.run(argv)`):
+        # they were passed through as written, which V knows nothing of -- unseen while the
+        # declared type of an initialised local is not written out
+        if name == "SysRunResult": return "ZRunResult"
+        if name == "HttpResponse": return "ZHttpResponse"
         for cn in .class_names
             if cn == name
                 return "&" + name
+        # A name that is none of the program's types and none of the runtime's is refused,
+        # not passed through: `def f(req: HttpRequest)` was written as it stood and V said
+        # "unknown type `HttpRequest`", under "nothing refused" (bug276, 2026-12-22).
+        if startsUpper(name) and not (.isStructName(name) or .isEnumName(name) or .isUnionName(name) or .isIfaceName(name) or .rt_types.get(name) != nil or .sig_names.contains(name) or name == "Gui" or name == "CodeEditor")
+            .refuseOnce("the type " + name + " (neither the program nor the V runtime declares it)")
         return name
 
     def isStructName(name: str): bool
