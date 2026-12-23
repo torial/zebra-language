@@ -1,0 +1,103 @@
+# An inline function type, `def(P): R` written where a type stands: a parameter, a return
+# type, a typed local, a field, an element of a List and a value of a HashMap, with no
+# parameters and with no result, nested, and beside a named `sig` of the same shape. On the
+# V route it is V's own anonymous function type; it was refused ("a type the subset does
+# not spell").
+
+sig Step(n: int): int
+
+class Machine
+    var op: def(int): int
+    var log: def(str): void
+    cue init(op: def(int): int, log: def(str): void)
+        .op = op
+        .log = log
+    def run(n: int): int
+        .log("run " + n.toString())
+        var got: int = .op(n)
+        return got + 1
+
+def twice(f: def(int): int, n: int): int
+    return f(f(n))
+
+def adder(k: int): def(int): int
+    return def(n: int): int = n + k
+
+def constant(): def(): str
+    return def(): str = "c"
+
+# (a closure a function RETURNS cannot read a function-typed name on the Zig route, so the
+# two are applied here and not composed into a third)
+def both(f: def(int): int, g: def(int): int, n: int): int
+    return g(f(n))
+
+def viaSig(s: Step, n: int): int
+    return s(n)
+
+def apply2(h: def(def(int): int, int): int, f: def(int): int): int
+    return h(f, 3)
+
+sig Ratio(n: int): float
+
+class Pt
+    var x: int = 0
+    cue init(x: int)
+        .x = x
+
+def mkPt(n: int): Pt
+    return Pt(n)
+
+def upTo(n: int): List(int)
+    var out = List(int)()
+    for i in 0 .. n
+        out.add(i)
+    return out
+
+def halfOf(n: int): float
+    return n.toFloat() / 2.0
+
+def say(s: str)
+    print("said:", s)
+
+def main()
+    var inc: def(int): int = def(n: int): int = n + 1
+    var add5 = adder(5)
+    print("a parameter and a result:", twice(inc, 1), twice(add5, 1), adder(2)(40))
+    var name: def(): str = constant()
+    var text = name() + "!"
+    var num = inc(1) * 2
+    print("called, and the result typed:", text, text.len, num, num + inc(0))
+    print("one after the other:", both(inc, add5, 1), both(add5, add5, 0))
+    # (in a container the Zig route takes plain functions, not ones that captured a value)
+    var triple: def(int): int = def(n: int): int = n * 3
+    var fs: List(def(int): int) = [inc, triple, inc]
+    var total: int = 0
+    for f in fs
+        total = total + f(10)
+    var table: HashMap(str, def(int): int) = HashMap()
+    table.set("inc", inc)
+    table.set("triple", triple)
+    var got: int = -1
+    if table.get("triple") as tf
+        got = tf(1)
+    print("in a list and a map:", total, fs.count(), got)
+    var st: Step = def(n: int): int = n * 3
+    print("beside a sig of the same shape:", viaSig(st, 2), viaSig(inc, 2), twice(st, 1))
+    print("nested:", apply2(twice, inc), apply2(def(f: def(int): int, n: int): int = f(n) * 10, add5))
+    # a float a function value gives is printed as a float (the type of the call is known)
+    var hf: def(int): float = halfOf
+    var rt: Ratio = halfOf
+    print("a float result:", hf(4), rt(3), "${hf(8)}", hf(1) + rt(1))
+    # what a function value gives is shown as its type is shown: a class, a list, a str's length
+    var mk: def(int): Pt = mkPt
+    var ls: def(int): List(int) = upTo
+    var made = mk(3)
+    var listed = ls(3)
+    print("a class and a list:", mk(7), made, made.x, ls(2), listed.count(), name().len)
+    var m = Machine(add5, say)
+    print("fields:", m.run(1), m.op(0))
+    var quiet: def(str): void = def(s: str)
+        pass
+    quiet("unheard")
+    m.log = quiet
+    print("no result:", m.run(2))

@@ -68,6 +68,7 @@
 # pins: on the V route Path (dirname, basename, ext, stem, isAbsolute, absolute), File.size / isFile / writeLines, Hash.crc32 / xxHash64 and Base64 answer as the Zig route does (the path / hash / base64 row: test/v_path_hash_b64_test.zbr)
 # pins: the Math functions QUICKSTART calls exact (sqrt, abs, floor, ceil, round, min, max, clamp, lerp, toRadians, toDegrees, the constants) give the same double on both routes for 400 arguments each (the exact-math row: test/v_math_exact_test.zbr)
 # pins: on the V route the rest of Math (hyperbolic, cbrt, log1p, expm1, hypot, lerp, toRadians, gcd, lcm, wrap, isPowerOfTwo, popcount, clz, ctz and the constants) answers as the Zig route does, the series functions to nine places (the math row: test/v_math_more_test.zbr)
+# pins: on the V route an inline function type `def(P): R` is V's anonymous function type wherever a type stands, a call through a function value or a sig has its result's type, and a call on a call's result is written (the fn type row: test/v_fn_type_test.zbr)
 # pins: on the V route Math.log2, log10, asin, acos, atan and trunc answer as the Zig route does, an int argument converted first (the math row: test/v_math_more_test.zbr)
 # pins: on the V route enum values compare and sort by declared position, a backed enum too (its values kept, never compared); a backed enum reaches an extern def as its declared value; an extern with an unbacked enum and a chain of enum comparisons are refused by name (the enum-order row: test/v_enum_order_test.zbr)
 # pins: on the V route File.copy / isDir / listDir, Dir.list / walk and sys.cwd / setenv / selfExe / writeStdout answer as the Zig route does (the fs-more row: test/v_fs_more_test.zbr)
@@ -384,6 +385,13 @@ echo "── File, Dir and sys calls that were mapped and never compared (2026-1
 # fixtures of this script and the census's identical programs). All nine agree; this
 # keeps them so.
 compare v_fs_more_test "$WT" test/v_fs_more_test.zbr "$OUT/control_v_fs_more_test.txt" "$WT/test/v_fs_more_test_prog.v"
+echo "── an inline function type, and a call through a function value (2026-12-23) ──"
+# v_fn_type: `def(P): R` written where a type stands (a parameter, a result, a typed local, a
+# field, a List's element, a HashMap's value, nested, with no result) is V's own anonymous
+# function type; it was refused ("a type the subset does not spell"). A call through a value
+# of one, or of a named sig, has its result's type (it had none: a float so given was shown
+# by V's own rules), and `adder(2)(40)`, a call on a call's result, is written.
+compare v_fn_type_test "$WT" test/v_fn_type_test.zbr "$OUT/control_v_fn_type_test.txt" "$WT/test/v_fn_type_test_prog.v"
 echo "── a literal takes the type of its place (2026-12-23) ──"
 # v_place_literal: `[]` and the bare `List()` / `HashMap()` as a return value, an argument,
 # a named field of a constructor and assigned to a field take the place's type. Outside a

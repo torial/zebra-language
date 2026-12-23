@@ -23,6 +23,24 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **Inline function types on the V route, and a call through a function value.** `def(P): R`
+  written where a type stands (a parameter, a result, a typed local, a field, a List's
+  element, a HashMap's value, nested inside another, with no result) is now V's own
+  anonymous function type `fn (P) R`; it was refused ("a type the subset does not spell").
+  A call through a value of a function type or of a named `sig` -- a local, a parameter, a
+  field -- now has its result's type on the V route. It had none, for a sig as well, so a
+  class such a call gave was printed by V's own dump (`&Pt{...}`) where the Zig route
+  prints `Pt{x: 7}`: a wrong answer, found by the row's red. And `adder(2)(40)`, a call on
+  a call's result, is written when the inner call gives a function (the inner call runs
+  before the arguments, as on the Zig route: `fab`, not `abf`, in a logged probe). Held in
+  `test/v_fn_type_test.zbr` (identical on both routes under V 0.5.3 and c4dee97; `-prod
+  -check` under both collectors; optimised clang). Five census programs leave the refused
+  list and run identically (fn_type_annotation / infer / nested, bug233, toplevel name
+  collision): 59 to 54. Met on the Zig route while writing the fixture, and worked round
+  in it: a closure a function returns cannot read a function-typed name ("whose type is
+  not known here"), and a function that captured a value does not go into a List or a
+  HashMap of a function type.
+
 - **Enum order on the V route, and backed enums.** Zebra orders enum values by the
   position they are declared at, a backed enum included. On the V route `Color.red <
   Color.green` was written as V's own `<`, which V does not define for an enum ("only `==`

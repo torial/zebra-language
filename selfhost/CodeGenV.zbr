@@ -1591,6 +1591,7 @@ class VGen
     var var_globals: HashMap(str, bool)           # a module-level name that some module declares as a VAR (a const is in global_modules too)
     var iface_names: List(str)        # the interfaces: V interfaces, their values pointers to classes
     var sig_names: List(str)          # the sig types: a lambda passed as one is cast to its name
+    var sig_rets: HashMap(str, TypeRef)   # a sig's result type (none for a sig with no result)
     var emitted_globals: List(str)    # every module-level const / var as emitted: a local of that name is renamed (V's one namespace)
     var sig_canon: HashMap(str, str)  # a sig's name -> the first-declared sig of its V shape (vlang/v#30282: one instantiation per shape)
     var sig_shapes: HashMap(str, str) # a V shape (param types with mut, the return) -> the first sig declared with it
@@ -1775,6 +1776,7 @@ class VGen
         .var_globals = HashMap(str, bool)()
         .iface_names = List(str)()
         .sig_names = List(str)()
+        .sig_rets = HashMap(str, TypeRef)()
         .emitted_globals = List(str)()
         .sig_canon = HashMap(str, str)()
         .sig_shapes = HashMap(str, str)()
@@ -2459,8 +2461,19 @@ class VGen
                         parts = parts + ", "
                     parts = parts + .vType(et)
                 return "ZTuple" + tt.elems.count().toString() + "[" + parts + "]"
+            on TypeRef.fn_type as ft
+                # `def(P): R` written where a type stands: V's own anonymous function type
+                var fps: str = ""
+                for fp in ft.params
+                    if fps != ""
+                        fps = fps + ", "
+                    fps = fps + .vType(fp)
+                var frt: str = .vType(ft.ret)
+                if frt != ""
+                    return "fn (" + fps + ") " + frt
+                return "fn (" + fps + ")"
             else
-                .refused.add("a type the subset does not spell (stream, error union, fn)")
+                .refused.add("a type the subset does not spell (stream, error union)")
                 return "voidptr"
 
     def vNamed(qualified: str): str
@@ -4440,6 +4453,8 @@ class VGen
                     .iface_decls.set(di.name, di)
                 on Decl.sig_ as sgn
                     .sig_names.add(sgn.name)
+                    if sgn.return_type as sgr
+                        .sig_rets.set(sgn.name, sgr)
                 on Decl.type_alias_ as ta
                     if ta.params.count() == 0 and ta.constraint == nil
                         .aliases.set(ta.name, ta.base)
@@ -4856,6 +4871,7 @@ class VGen
         g.cell_rebound = .cell_rebound
         g.cells = .cells
         g.sig_names = .sig_names
+        g.sig_rets = .sig_rets
         g.sig_canon = .sig_canon
         g.emitted_globals = .emitted_globals
         g.aliases = .aliases
@@ -4978,9 +4994,11 @@ class VGen
                 if .current_class != "" and .isStaticName(id.name)
                     if .rets.get(.current_class + "." + id.name) as sr
                         return sr
+                if .isLocalName(id.name)
+                    return .fnRetType(.vTypeOf(c.callee))   # a call through a local of a function type
                 if .rets.get(.freeFnName(id.name)) as r
                     return r
-                return ""
+                return .fnRetType(.vTypeOf(c.callee))
             on Expr.member as m
                 var owner: str = .staticOwner(m.object)
                 if .isClassName(owner) or .isStructName(owner)
@@ -4993,9 +5011,35 @@ class VGen
                         return mr2   # `Mod.name(...)`: the module's own, by its emitted name
                 if .rets.get(m.member) as r
                     return r
-                return ""
+                return .fnRetType(.vTypeOf(c.callee))   # `.op(n)`: a field of a function type, called
             else
-                return ""
+                return .fnRetType(.vTypeOf(c.callee))   # `adder(2)(40)`: what the function a call gave gives
+
+    # What a value of a function type gives when it is called: the result type of V's
+    # `fn (A, B) R` (an inline `def(A, B): R`) or of a named sig. "" for a type that is
+    # neither, and for a function with no result. Until 2026-12-23 a call through a local,
+    # a parameter or a field had no type at all here, for a sig as well: its result was
+    # then written by V's own rules wherever the route asks the type (a float printed in
+    # V's format, a class by V's dump).
+    def fnRetType(vt: str): str
+        if vt.startsWith("fn (")
+            var depth: int = 0
+            var i: int = 3
+            while i < vt.len
+                var ch = vt[i]
+                if ch == '('
+                    depth = depth + 1
+                if ch == ')'
+                    depth = depth - 1
+                    if depth == 0
+                        if i + 2 < vt.len
+                            return vt.substring(i + 2, vt.len)
+                        return ""
+                i = i + 1
+            return ""
+        if .sig_rets.get(vt) as sr
+            return .vType(sr)
+        return ""
 
     def noteFieldTypes(m: Module)
         for d in m.decls
@@ -11283,6 +11327,18 @@ class VGen
                             return "zatomic_new[" + .typeArgStr(inner.args.at(0).value) + "](" + .exprStr(c.args.at(0).value) + ")"
                     else
                         pass
+                var cot: str = .vTypeOf(c.callee)
+                if cot.startsWith("fn (") or .isSigName(cot)
+                    # `adder(2)(40)`: the function a call gave, called. The inner call runs
+                    # before the arguments (opened as the effect it is: an argument that
+                    # reads or changes anything binds it to a temporary first).
+                    var cc_s: str = .exprStr(c.callee)
+                    var cc_k: int = .seqOpen(cc_s, "")
+                    var cc_a: str = .argsStr(c.args)
+                    .seqSee(.argsHow(c.args))
+                    cc_s = .seqText(cc_k)
+                    .seqCut(cc_k)
+                    return cc_s + "(" + cc_a + ")"
                 .refuse("a call on a call's result", c.span)
                 return .exprStr(c.callee) + "(" + .argsStr(c.args) + ")"
             else
