@@ -56,8 +56,9 @@ confirmed via `tools/bootstrap_check.sh`.
   [i, len), `weighted` walks one float draw down the weights. The defaults are the Zig
   route's (`randInt(0, 100)`, `bytes(16)`, `seed(0)`, `gaussian(0.0, 1.0)`). `gaussian`
   goes through sqrt, log and cos, so its last digit is the route's own (the open issue
-  #149's rule); the test prints it to six places. One difference stays: the Zig route keeps
-  a stream a thread, this route one a program. `test/v_random_seeded_test.zbr`: 17 lines,
+  #149's rule); the test prints it to six places. One difference stays, and QUICKSTART's
+  `Random` section says it: the Zig route keeps a stream a thread, this route one a program
+  (under a lock: concurrent draws interleave, they do not race). `test/v_random_seeded_test.zbr`: 17 lines,
   the same on both routes; `random_test`, `random_instance_test` and `stdlib_misc_test`
   are identical.
 - **A `branch` arm with a guard, and one with a struct pattern, on the V route.**

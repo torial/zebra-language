@@ -751,6 +751,7 @@ __global (
 	zr_sweep_mu    sync.Mutex
 	zr_sweep_q     []voidptr
 	zr_rng_g       &ZRandom = unsafe { nil } // the static Random.* stream (zrandom_static)
+	zr_rng_mu      sync.Mutex // guards it: one stream a program, drawn from by any thread
 )
 
 fn C.GC_base(voidptr) voidptr
@@ -3937,7 +3938,8 @@ pub fn (zr_r &ZSqliteRow) is_null(zr_col string) bool {
 // (ZRandom: Zig's DefaultPrng and its draws). Seeded by the system on first use, or by
 // `Random.seed(n)`, after which every draw is the Zig route's draw: the same integers, floats,
 // bools, bytes, choices and shuffles in the same order. (The Zig route keeps one stream a
-// THREAD; here it is one a program.)
+// THREAD; here it is one a program, under a mutex, so concurrent draws do not race but do
+// interleave.)
 fn zrandom_static() &ZRandom {
 	if isnil(zr_rng_g) {
 		zr_rng_g = zrandom_new(i64(rand.u64()))
@@ -3946,25 +3948,43 @@ fn zrandom_static() &ZRandom {
 }
 
 pub fn zrandom_seed(zr_seed i64) {
+	zr_rng_mu.lock()
 	zr_rng_g = zrandom_new(zr_seed)
+	zr_rng_mu.unlock()
 }
 
 pub fn zrandom_int(zr_lo i64, zr_hi i64) i64 {
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	return zr_g.next_int(zr_lo, zr_hi)
 }
 
 pub fn zrandom_float() f64 {
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	return zr_g.next_float()
 }
 
 pub fn zrandom_bool() bool {
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	return zr_g.next_bool()
 }
 
 pub fn zrandom_bytes(zr_n i64) string {
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	return zr_g.bytes(zr_n)
 }
@@ -3972,6 +3992,10 @@ pub fn zrandom_bytes(zr_n i64) string {
 // Random.gaussian(mean, stddev): one normal deviate by Box-Muller from two uniform draws, as
 // the Zig route's _random_gaussian (its last digit is the route's own: a series function)
 pub fn zrandom_gaussian(zr_mean f64, zr_sd f64) f64 {
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	zr_u1 := zr_g.next_float()
 	zr_u2 := zr_g.next_float()
@@ -3984,6 +4008,10 @@ pub fn zrandom_choice[T](zr_xs &ZList[T]) T {
 	if zr_xs.items.len == 0 {
 		zbr_panic('Random.choice of an empty list')
 	}
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
+	}
 	mut zr_g := zrandom_static()
 	return zr_xs.items[int(zr_g.uint_less_than(u64(zr_xs.items.len)))]
 }
@@ -3993,6 +4021,10 @@ pub fn zrandom_shuffle[T](mut zr_xs ZList[T]) {
 	zr_n := zr_xs.items.len
 	if zr_n < 2 {
 		return
+	}
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
 	}
 	mut zr_g := zrandom_static()
 	for zr_i in 0 .. zr_n - 1 {
@@ -4011,6 +4043,10 @@ pub fn zrandom_weighted(zr_items &ZList[string], zr_weights &ZList[f64]) string 
 	mut zr_total := f64(0.0)
 	for zr_w in zr_weights.items {
 		zr_total += zr_w
+	}
+	zr_rng_mu.lock()
+	defer {
+		zr_rng_mu.unlock()
 	}
 	mut zr_g := zrandom_static()
 	mut zr_r := zr_g.next_float() * zr_total

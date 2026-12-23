@@ -4764,6 +4764,13 @@ are stable across releases. Neither is the hash a `HashMap` uses internally. `fl
 Process-global statics (backed by a thread-local PRNG, so concurrent
 `sys.go`/`ThreadPool` tasks don't race):
 
+After `Random.seed(n)` the statics draw the same values in the same order on both routes
+(the same generator and the same reductions, transcribed: `test/v_random_seeded_test.zbr`).
+One difference between the routes: on the Zig route each THREAD has its own stream, so
+`Random.seed` seeds the calling thread's; on the V route the program has one stream, under
+a lock, and draws from several threads interleave in it. A program that needs a repeatable
+sequence on a worker gives the worker its own `Random.new(seed)`, which is the same on both.
+
 | Call                              | Returns | Notes                              |
 |-----------------------------------|---------|-------------------------------------|
 | `Random.randInt(low, high)`       | int     | `[low, high]`, inclusive            |
