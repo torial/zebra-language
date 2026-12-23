@@ -1,0 +1,61 @@
+# A str's and a char's ASCII methods on the V route, which had no mapping for any of
+# them until 2026-12-22 ("no mapping for `isAlpha` on a V rune: the emitter would guess
+# V's spelling": twelve programs of the census): a char's five predicates and two cases; a
+# str's isAlpha / isAlphanumeric / isPrintable, the four case-blind searches, indexOfFrom,
+# toIntBase, tokenize, toHex / fromHex. Each is the Zig route's std.ascii definition over
+# bytes. Also `sep.join(list)` and a char as the fill of padLeft / padRight.
+
+def flags(c: char): str
+    var out = ""
+    if c.isAlpha()
+        out = out + "A"
+    if c.isDigit()
+        out = out + "D"
+    if c.isWhitespace()
+        out = out + "W"
+    if c.isUpper()
+        out = out + "U"
+    if c.isLower()
+        out = out + "L"
+    return out
+
+def main()
+    var line = ""
+    for c in "aZ5 _é".chars()
+        line = line + "[" + flags(c) + "]"
+    print("char predicates: ${line}")
+    var cased = ""
+    for c in "aZ5é".chars()
+        cased = cased + c.toUpper().toString() + c.toLower().toString()
+    print("char cases: ${cased}")
+    var tab = "\t".chars()
+    print("a tab is white space:", tab.at(0).isWhitespace(), tab.at(0).isAlpha())
+
+    print("isAlpha:", "abc".isAlpha(), "ab1".isAlpha(), "".isAlpha(), "héllo".isAlpha())
+    print("isAlphanumeric:", "ab1".isAlphanumeric(), "ab 1".isAlphanumeric(), "".isAlphanumeric())
+    print("isPrintable:", "a b~".isPrintable(), "a\tb".isPrintable(), "".isPrintable(), "é".isPrintable())
+
+    var s = "Hello World"
+    print("case-blind ends:", s.startsWithIgnoreCase("hELLo"), s.startsWithIgnoreCase("world"), s.endsWithIgnoreCase("WORLD"), s.endsWithIgnoreCase("hello world!"))
+    print("case-blind search:", s.containsIgnoreCase("O W"), s.containsIgnoreCase("xyz"), s.indexOfIgnoreCase("WORLD") orelse -1, s.indexOfIgnoreCase("nope") orelse -1, s.indexOfIgnoreCase("") orelse -1)
+
+    var t = "abcabc"
+    print("indexOfFrom:", t.indexOfFrom("bc", 0) orelse -1, t.indexOfFrom("bc", 2) orelse -1, t.indexOfFrom("bc", 5) orelse -1, t.indexOfFrom("bc", 99) orelse -1, t.indexOfFrom("", 3) orelse -1)
+
+    print("toIntBase:", "ff".toIntBase(16), "-FF".toIntBase(16), "+101".toIntBase(2), "zz".toIntBase(36), "12".toIntBase(2), "".toIntBase(10), "-".toIntBase(10))
+    print("underscores:", "1_000".toIntBase(10), "_1".toIntBase(10), "1_".toIntBase(10))
+    print("base 0 reads a prefix:", "0x1f".toIntBase(0), "0b101".toIntBase(0), "0o17".toIntBase(0), "42".toIntBase(0), "0x".toIntBase(0), "-0x10".toIntBase(0))
+    print("the ends of an int:", "9223372036854775807".toIntBase(10), "9223372036854775808".toIntBase(10), "-9223372036854775808".toIntBase(10), "-9223372036854775809".toIntBase(10))
+
+    var toks = "a,b;;c, d".tokenize(",; ")
+    print("tokenize:", toks, toks.count(), "".tokenize(",").count(), ",,,".tokenize(",").count(), "abc".tokenize(""))
+    var n = 0
+    for w in "one two  three".tokenize(" ")
+        n = n + w.len
+    print("tokens in a loop: ${n}")
+
+    print("hex:", "hi".toHex(), "[" + "".toHex() + "]", "6869".fromHex() orelse "nil", "4A4b".fromHex() orelse "nil", "abc".fromHex() orelse "nil", "zz".fromHex() orelse "nil", "[" + ("".fromHex() orelse "nil") + "]")
+
+    var words = ["one", "two", "three"]
+    print("a separator's join:", ", ".join(words), "".join(words))
+    print("a char as the fill:", "hi".padLeft(6, '*'), "hi".padRight(6, '.'))

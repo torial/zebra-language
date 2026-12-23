@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A str's and a char's ASCII methods on the V route** (twelve census programs stopped at
+  "no mapping for `isAlpha` on a V rune" and its neighbours). A char: `isAlpha`, `isDigit`,
+  `isWhitespace`, `isUpper`, `isLower`, `toUpper`, `toLower`. A str: `isAlpha`,
+  `isAlphanumeric`, `isPrintable` (false for the empty str), `startsWithIgnoreCase`,
+  `endsWithIgnoreCase`, `containsIgnoreCase`, `indexOfIgnoreCase`, `indexOfFrom`,
+  `toIntBase` (Zig's parseInt: a sign, `_` between digits, base 0 reading a 0b / 0o / 0x
+  prefix, and 0 where it fails or the value is past an int), `tokenize` (any of the
+  delimiter bytes, empty runs left out), `toHex`, `fromHex`. Each is the Zig route's
+  std.ascii definition over bytes, in the runtime (`zstr_*`, `zchar_*`). Two more in the
+  same programs: `sep.join(list)` (the separator was written as the list) and a char as the
+  fill of `padLeft` / `padRight`. `test/v_str_ascii_test.zbr` prints the same 18 lines on
+  both routes; `bug116_char_methods_test`, `for_in_elem_test`, `unicode_test`,
+  `bug226_tokenize_forheader_test`, `bug227_tokenize_any_test`, `stdlib_arity_ok_test`,
+  `stdlib_str_test` and `string_methods_test` are identical. One difference is left, on
+  purpose: a char past U+00FF is none of the predicates and its own case here, where the
+  Zig route asks its low byte (the open issue #148).
 - **`x is T` for a class, a struct or an interface on the V route.** The route answered
   `is` for a union variant only ("`is` on a class (not a union variant)": six census
   programs). When x's class is known the answer is known at emit and written as `true` /

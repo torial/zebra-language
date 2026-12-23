@@ -5283,6 +5283,10 @@ class VGen
                         if ot == "rune" and c.args.count() == 0
                             if cm.member == "escapedByte"
                                 return "?i64"
+                            if cm.member == "toUpper" or cm.member == "toLower"
+                                return "rune"
+                            if vCharMethod(cm.member) != ""
+                                return "bool"
                             if cm.member == "toString"
                                 return "string"
                         if ot == "string" and c.args.count() == 0
@@ -5290,7 +5294,7 @@ class VGen
                                 return "i64"
                             if cm.member == "isValidUtf8"
                                 return "bool"
-                        if (cm.member == "lines" and c.args.count() == 0) or (cm.member == "split" and c.args.count() == 1)
+                        if (cm.member == "lines" and c.args.count() == 0) or (cm.member == "split" and c.args.count() == 1) or (cm.member == "tokenize" and c.args.count() == 1 and (ot == "string" or ot == ""))
                             return "&ZList[string]"
                         if cm.member == "chars" and c.args.count() == 0
                             return "&ZList[rune]"
@@ -9712,6 +9716,17 @@ class VGen
             return "zr_s(zchar_str(" + obj + "))"   # the char's text; an escape char's is its original byte (BUG-703)
         if rtype == "rune" and name == "escapedByte" and args.count() == 0
             return "zchar_escaped_byte(" + obj + ")"
+        # a char's ASCII predicates and cases (the runtime's zchar_*: the Zig route's std.ascii)
+        if rtype == "rune" and args.count() == 0 and vCharMethod(name) != ""
+            return vCharMethod(name) + "(" + obj + ")"
+        # a str's ASCII predicates, case-blind searches, indexOfFrom, toIntBase, tokenize, hex
+        if rtype == "string" and vStrAsciiMethod(name, args.count()) != ""
+            var sam_m: int = .seq_texts.count()
+            var sam_o: str = .opStr(obj, m.object)
+            var sam_a: str = ""
+            if args.count() > 0
+                sam_a = ", " + .argsStr(args)
+            return .opsDone(vStrAsciiMethod(name, args.count()) + "(" + sam_o + sam_a + ")", sam_m)
         if rtype == "u8" and name == "toString" and args.count() == 0
             return obj + ".str()"   # a byte's toString is its number, as on the Zig route (until BUG-712 this route's char WAS a u8 and this printed the character)
         if vIntKind(rtype) != 0 and args.count() == 0
@@ -10113,6 +10128,16 @@ class VGen
         if name == "center" and args.count() == 1: return "zr_s(zstr_center(" + obj + ", " + .argsStr(args) + ", ' '))"
         if name == "center" and args.count() == 2: return "zr_s(zstr_center(" + obj + ", " + .argsStr(args) + "))"
         if name == "bytes" and args.count() == 0: return "zlist_of[u8](" + obj + ".bytes())"   # Zebra's List(byte), the same
+        if name == "join" and args.count() == 1 and rtype == "string"
+            # `sep.join(list)`: the separator is the receiver (it was written as the list:
+            # "literal argument cannot be passed as reference parameter"). In source order.
+            var sj_m: int = .seq_texts.count()
+            var sj_sep: str = obj
+            var sj_el: str = .elemOf(.vTypeOf(args.at(0).value))
+            var sj_list: str = .opStr(.exprStr(args.at(0).value), args.at(0).value)
+            if sj_el != "" and sj_el != "string"
+                return .opsDone("zjoin_with(" + sj_list + ", " + sj_sep + ", " + .showFn(sj_el, false) + ")", sj_m)
+            return .opsDone("zjoin(" + sj_list + ", " + sj_sep + ")", sj_m)
         if name == "join" and args.count() == 1
             var jel: str = .elemOf(rtype)
             if jel != "" and jel != "string"
@@ -10124,6 +10149,16 @@ class VGen
             # GH-75: the byte at i, as `s[i]` is on both routes (refused here until
             # 2026-12-13); out of range stops with the Zig route's words for both
             return .rtFree("zstr_at(" + obj + ", " + .argsStr(args) + ")", span)
+        if (name == "padLeft" or name == "padRight") and args.count() == 2 and .vTypeOf(args.at(1).value) == "rune"
+            # the fill given as a char (`s.padLeft(8, '*')`): its text
+            var pf_m: int = .seq_texts.count()
+            var pf_o: str = obj
+            var pf_w: str = .opStr(.exprStr(args.at(0).value), args.at(0).value)
+            var pf_c: str = .opStr(.exprStr(args.at(1).value), args.at(1).value)
+            var pf_fn: str = "zstr_pad_left"
+            if name == "padRight"
+                pf_fn = "zstr_pad_right"
+            return .opsDone(pf_fn + "(" + pf_o + ", " + pf_w + ", zchar_str(" + pf_c + "))", pf_m)
         if name == "padLeft" and args.count() == 2: return "zstr_pad_left(" + obj + ", " + .argsStr(args) + ")"
         if name == "padRight" and args.count() == 2: return "zstr_pad_right(" + obj + ", " + .argsStr(args) + ")"
         if name == "tryInt" and args.count() == 0: return "zstr_try_int(" + obj + ")"
@@ -11279,7 +11314,46 @@ def specSignCode(sign: str): str
 # a string's method with a scalar result, where no row above typed it: the runtime's
 # own signatures (zstr_index_of, zstr_last_index_of, V's count cast, zstr_try_int,
 # zstr_try_float). "" for the rest: unknown, never another declaration's type.
+# a char's method -> the runtime function that answers it ("" when it is none of these)
+def vCharMethod(name: str): str
+    if name == "isAlpha": return "zchar_is_alpha"
+    if name == "isDigit": return "zchar_is_digit"
+    if name == "isWhitespace": return "zchar_is_whitespace"
+    if name == "isUpper": return "zchar_is_upper"
+    if name == "isLower": return "zchar_is_lower"
+    if name == "toUpper": return "zchar_to_upper"
+    if name == "toLower": return "zchar_to_lower"
+    return ""
+
+# a str's method of the 2026-12-22 batch -> its runtime function, by name and argument count
+def vStrAsciiMethod(name: str, argc: int): str
+    if argc == 0
+        if name == "isAlpha": return "zstr_is_alpha"
+        if name == "isAlphanumeric": return "zstr_is_alphanumeric"
+        if name == "isPrintable": return "zstr_is_printable"
+        if name == "toHex": return "zstr_to_hex"
+        if name == "fromHex": return "zstr_from_hex"
+    if argc == 1
+        if name == "startsWithIgnoreCase": return "zstr_starts_with_ic"
+        if name == "endsWithIgnoreCase": return "zstr_ends_with_ic"
+        if name == "containsIgnoreCase": return "zstr_contains_ic"
+        if name == "indexOfIgnoreCase": return "zstr_index_of_ic"
+        if name == "toIntBase": return "zstr_to_int_base"
+        if name == "tokenize": return "zstr_tokenize"
+    if argc == 2 and name == "indexOfFrom": return "zstr_index_of_from"
+    return ""
+
 def vStringMethodRet(name: str, argc: int): str
+    if argc == 2 and name == "indexOfFrom"
+        return "?i64"
+    if argc == 1 and name == "indexOfIgnoreCase"
+        return "?i64"
+    if argc == 1 and name == "toIntBase"
+        return "i64"
+    if argc == 0 and name == "fromHex"
+        return "?string"
+    if argc == 0 and name == "toHex"
+        return "string"
     if argc == 1 and (name == "indexOf" or name == "lastIndexOf" or name == "count")
         return "i64"
     if argc == 1 and name == "charAt"

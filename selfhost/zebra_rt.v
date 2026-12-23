@@ -4060,6 +4060,269 @@ pub fn zstr_is_numeric(zr_s string) bool {
 	return true
 }
 
+// ── the ASCII predicates and searches of a str and a char (2026-12-22) ──────
+// The Zig route's own definitions (std.ascii over the BYTES of a str; a str with no
+// byte is not alpha, not alphanumeric and not printable). A char's predicate asks the
+// code point itself: one past 127 is none of these and is its own upper and lower case.
+fn zascii_alpha(zr_c u8) bool {
+	return (zr_c >= `a` && zr_c <= `z`) || (zr_c >= `A` && zr_c <= `Z`)
+}
+
+fn zascii_digit(zr_c u8) bool {
+	return zr_c >= `0` && zr_c <= `9`
+}
+
+fn zascii_lower(zr_c u8) u8 {
+	if zr_c >= `A` && zr_c <= `Z` {
+		return zr_c + 32
+	}
+	return zr_c
+}
+
+pub fn zstr_is_alpha(zr_s string) bool {
+	if zr_s.len == 0 {
+		return false
+	}
+	for zr_c in zr_s {
+		if !zascii_alpha(zr_c) {
+			return false
+		}
+	}
+	return true
+}
+
+pub fn zstr_is_alphanumeric(zr_s string) bool {
+	if zr_s.len == 0 {
+		return false
+	}
+	for zr_c in zr_s {
+		if !zascii_alpha(zr_c) && !zascii_digit(zr_c) {
+			return false
+		}
+	}
+	return true
+}
+
+pub fn zstr_is_printable(zr_s string) bool {
+	if zr_s.len == 0 {
+		return false
+	}
+	for zr_c in zr_s {
+		if zr_c < 0x20 || zr_c > 0x7e {
+			return false
+		}
+	}
+	return true
+}
+
+// whether zr_p stands in zr_s at byte zr_at, ASCII case aside (the caller has checked the room)
+fn zstr_eql_ic_at(zr_s string, zr_at int, zr_p string) bool {
+	for zr_i in 0 .. zr_p.len {
+		if zascii_lower(zr_s[zr_at + zr_i]) != zascii_lower(zr_p[zr_i]) {
+			return false
+		}
+	}
+	return true
+}
+
+pub fn zstr_starts_with_ic(zr_s string, zr_p string) bool {
+	return zr_s.len >= zr_p.len && zstr_eql_ic_at(zr_s, 0, zr_p)
+}
+
+pub fn zstr_ends_with_ic(zr_s string, zr_p string) bool {
+	return zr_s.len >= zr_p.len && zstr_eql_ic_at(zr_s, zr_s.len - zr_p.len, zr_p)
+}
+
+pub fn zstr_index_of_ic(zr_s string, zr_p string) ?i64 {
+	mut zr_i := 0
+	for zr_i + zr_p.len <= zr_s.len {
+		if zstr_eql_ic_at(zr_s, zr_i, zr_p) {
+			return i64(zr_i)
+		}
+		zr_i++
+	}
+	return none
+}
+
+pub fn zstr_contains_ic(zr_s string, zr_p string) bool {
+	return !zis_none(zstr_index_of_ic(zr_s, zr_p))
+}
+
+// s.indexOfFrom(sub, start): the first place at or after byte `start`, or nil (a start
+// past the end finds nothing; a negative one is the Zig route's failed cast)
+pub fn zstr_index_of_from(zr_s string, zr_sub string, zr_start i64) ?i64 {
+	if zr_start < 0 {
+		zbr_panic('indexOfFrom: the start ${zr_start} is negative')
+	}
+	if zr_sub.len > zr_s.len {
+		return none
+	}
+	zr_end := i64(zr_s.len - zr_sub.len)
+	mut zr_i := zr_start
+	for zr_i <= zr_end {
+		if unsafe { vmemcmp(zr_s.str + int(zr_i), zr_sub.str, zr_sub.len) } == 0 {
+			return zr_i
+		}
+		zr_i++
+	}
+	return none
+}
+
+// s.toIntBase(base): Zig's std.fmt.parseInt, and 0 where it fails -- a sign, digits of
+// the base with `_` between them (never first or last), base 0 reading a 0b / 0o / 0x
+// prefix; a digit the base does not have, an empty text and a value past an int are 0.
+pub fn zstr_to_int_base(zr_text string, zr_base_in i64) i64 {
+	if zr_base_in < 0 || zr_base_in > 255 {
+		zbr_panic('toIntBase: the base ${zr_base_in} is not a byte (0..255)')
+	}
+	mut zr_s := zr_text
+	mut zr_neg := false
+	if zr_s.len == 0 {
+		return 0
+	}
+	if zr_s[0] == `+` || zr_s[0] == `-` {
+		zr_neg = zr_s[0] == `-`
+		zr_s = zr_s[1..]
+	}
+	if zr_s.len == 0 {
+		return 0
+	}
+	mut zr_base := u64(zr_base_in)
+	if zr_base == 0 {
+		zr_base = 10
+		if zr_s.len > 2 && zr_s[0] == `0` {
+			zr_p := zascii_lower(zr_s[1])
+			if zr_p == `b` || zr_p == `o` || zr_p == `x` {
+				zr_base = if zr_p == `b` { u64(2) } else if zr_p == `o` { u64(8) } else { u64(16) }
+				zr_s = zr_s[2..]
+			}
+		}
+	}
+	if zr_s[0] == `_` || zr_s[zr_s.len - 1] == `_` {
+		return 0
+	}
+	zr_limit := if zr_neg { u64(9223372036854775808) } else { u64(9223372036854775807) }
+	mut zr_acc := u64(0)
+	for zr_c in zr_s {
+		if zr_c == `_` {
+			continue
+		}
+		mut zr_d := u64(255)
+		if zascii_digit(zr_c) {
+			zr_d = u64(zr_c - `0`)
+		} else if zascii_alpha(zr_c) {
+			zr_d = u64(zascii_lower(zr_c) - `a`) + 10
+		}
+		if zr_d >= zr_base {
+			return 0
+		}
+		if zr_acc > (zr_limit - zr_d) / zr_base {
+			return 0
+		}
+		zr_acc = zr_acc * zr_base + zr_d
+	}
+	if zr_neg {
+		if zr_acc == u64(9223372036854775808) {
+			return i64(-9223372036854775807) - 1
+		}
+		return -i64(zr_acc)
+	}
+	return i64(zr_acc)
+}
+
+// s.tokenize(delims): the runs between any of the delimiter BYTES, the empty ones left out
+pub fn zstr_tokenize(zr_s string, zr_delims string) &ZList[string] {
+	mut zr_out := new_zlist[string]()
+	mut zr_from := -1
+	for zr_i in 0 .. zr_s.len {
+		if zr_delims.index_u8(zr_s[zr_i]) >= 0 {
+			if zr_from >= 0 {
+				zr_out.items << zr_s[zr_from..zr_i]
+				zr_from = -1
+			}
+		} else if zr_from < 0 {
+			zr_from = zr_i
+		}
+	}
+	if zr_from >= 0 {
+		zr_out.items << zr_s[zr_from..]
+	}
+	return zr_out
+}
+
+// s.toHex(): two lower-case hex digits a byte; s.fromHex(): the bytes back, or nil for an
+// odd length or a character that is no hex digit
+pub fn zstr_to_hex(zr_s string) string {
+	zr_digits := '0123456789abcdef'
+	mut zr_out := []u8{cap: zr_s.len * 2}
+	for zr_c in zr_s {
+		zr_out << zr_digits[zr_c >> 4]
+		zr_out << zr_digits[zr_c & 15]
+	}
+	return zr_out.bytestr()
+}
+
+fn zhex_val(zr_c u8) int {
+	if zascii_digit(zr_c) {
+		return int(zr_c - `0`)
+	}
+	zr_l := zascii_lower(zr_c)
+	if zr_l >= `a` && zr_l <= `f` {
+		return int(zr_l - `a`) + 10
+	}
+	return -1
+}
+
+pub fn zstr_from_hex(zr_s string) ?string {
+	if zr_s.len % 2 != 0 {
+		return none
+	}
+	mut zr_out := []u8{cap: zr_s.len / 2}
+	for zr_i := 0; zr_i < zr_s.len; zr_i += 2 {
+		zr_hi := zhex_val(zr_s[zr_i])
+		zr_lo := zhex_val(zr_s[zr_i + 1])
+		if zr_hi < 0 || zr_lo < 0 {
+			return none
+		}
+		zr_out << u8(zr_hi * 16 + zr_lo)
+	}
+	return zr_out.bytestr()
+}
+
+pub fn zchar_is_alpha(zr_c rune) bool {
+	return zr_c < 128 && zascii_alpha(u8(zr_c))
+}
+
+pub fn zchar_is_digit(zr_c rune) bool {
+	return zr_c < 128 && zascii_digit(u8(zr_c))
+}
+
+pub fn zchar_is_whitespace(zr_c rune) bool {
+	return zr_c == ` ` || (zr_c >= 9 && zr_c <= 13)
+}
+
+pub fn zchar_is_upper(zr_c rune) bool {
+	return zr_c >= `A` && zr_c <= `Z`
+}
+
+pub fn zchar_is_lower(zr_c rune) bool {
+	return zr_c >= `a` && zr_c <= `z`
+}
+
+pub fn zchar_to_upper(zr_c rune) rune {
+	if zr_c >= `a` && zr_c <= `z` {
+		return zr_c - 32
+	}
+	return zr_c
+}
+
+pub fn zchar_to_lower(zr_c rune) rune {
+	if zr_c >= `A` && zr_c <= `Z` {
+		return zr_c + 32
+	}
+	return zr_c
+}
+
 pub fn zstr_last_index_of(zr_s string, zr_sub string) i64 {
 	return i64(zr_s.last_index(zr_sub) or { -1 })
 }

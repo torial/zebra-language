@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
 # pins: on the V route `x is T` for a class or an interface is known at emit or asked at run time, and nil is no T (the class is row: test/v_is_class_test.zbr)
 # pins: on the V route `use foo` that finds foo.c hands it to the C compiler and forces a prototype for exactly the functions it defines (the C dependency row: test/v_c_dep_test.zbr)
 # pins: on the V route a dict literal is the runtime map with its entries set in the order written (the dict literal row: test/v_dict_literal_test.zbr)
@@ -298,6 +299,10 @@ echo "── is on a class or an interface (2026-12-22) ──"
 # v_is_class: `x is T` for a class or an interface: known at emit when x's class is known,
 # asked at run time (`bool(x is T)`) when x is an interface value; nil is no T.
 compare v_is_class_test "$WT" test/v_is_class_test.zbr "$OUT/control_v_is_class_test.txt" "$WT/test/v_is_class_test_prog.v"
+echo "── the ASCII methods of a str and a char (2026-12-22) ──"
+# v_str_ascii: a char's ASCII predicates and cases, a str's isAlpha / isAlphanumeric /
+# isPrintable, the case-blind searches, indexOfFrom, toIntBase, tokenize, toHex / fromHex.
+compare v_str_ascii_test "$WT" test/v_str_ascii_test.zbr "$OUT/control_v_str_ascii_test.txt" "$WT/test/v_str_ascii_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its
