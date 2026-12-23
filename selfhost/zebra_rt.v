@@ -5318,6 +5318,76 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Mime ────────────────────────────────────────────────────────────────────
+// Mime.fromExt: the type of an extension written with its dot, in lower case, as the Zig
+// route's _mime_from_ext has it (the same pairs: tools/v_check.sh's mime row reads both
+// files); any other text, another letter case and the empty text included, is
+// 'application/octet-stream'
+pub fn zmime_from_ext(zr_ext string) string {
+	return match zr_ext {
+		'.html' { 'text/html' }
+		'.htm' { 'text/html' }
+		'.css' { 'text/css' }
+		'.js' { 'text/javascript' }
+		'.mjs' { 'text/javascript' }
+		'.ts' { 'text/typescript' }
+		'.json' { 'application/json' }
+		'.xml' { 'application/xml' }
+		'.txt' { 'text/plain' }
+		'.csv' { 'text/csv' }
+		'.md' { 'text/markdown' }
+		'.png' { 'image/png' }
+		'.jpg' { 'image/jpeg' }
+		'.jpeg' { 'image/jpeg' }
+		'.gif' { 'image/gif' }
+		'.svg' { 'image/svg+xml' }
+		'.ico' { 'image/x-icon' }
+		'.webp' { 'image/webp' }
+		'.pdf' { 'application/pdf' }
+		'.zip' { 'application/zip' }
+		'.gz' { 'application/gzip' }
+		'.tar' { 'application/x-tar' }
+		'.mp3' { 'audio/mpeg' }
+		'.mp4' { 'video/mp4' }
+		'.wav' { 'audio/wav' }
+		'.ogg' { 'audio/ogg' }
+		'.webm' { 'video/webm' }
+		'.wasm' { 'application/wasm' }
+		'.ttf' { 'font/ttf' }
+		'.woff' { 'font/woff' }
+		'.woff2' { 'font/woff2' }
+		else { 'application/octet-stream' }
+	}
+}
+
+// Mime.toExt: the extension of a type, as the Zig route's _mime_to_ext has it; '' for a
+// type the table does not carry (the fonts, the archives' x-tar, audio/ogg among them)
+pub fn zmime_to_ext(zr_mime string) string {
+	return match zr_mime {
+		'text/html' { '.html' }
+		'text/css' { '.css' }
+		'text/javascript' { '.js' }
+		'text/plain' { '.txt' }
+		'text/csv' { '.csv' }
+		'text/markdown' { '.md' }
+		'application/json' { '.json' }
+		'application/xml' { '.xml' }
+		'application/pdf' { '.pdf' }
+		'application/zip' { '.zip' }
+		'application/gzip' { '.gz' }
+		'application/wasm' { '.wasm' }
+		'image/png' { '.png' }
+		'image/jpeg' { '.jpg' }
+		'image/gif' { '.gif' }
+		'image/svg+xml' { '.svg' }
+		'image/webp' { '.webp' }
+		'audio/mpeg' { '.mp3' }
+		'audio/wav' { '.wav' }
+		'video/mp4' { '.mp4' }
+		else { '' }
+	}
+}
+
 // ── Terminal ────────────────────────────────────────────────────────────────
 // Terminal.isTty: is standard output a terminal (false under a pipe or a file)
 pub fn zterm_is_tty() bool {

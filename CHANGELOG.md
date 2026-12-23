@@ -23,6 +23,19 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`Mime` on the V route.** `Mime.fromExt(".png")` and `Mime.toExt("image/png")` answer
+  as on the Zig route: the V runtime has the Zig runtime's two tables (31 extensions, 20
+  types), and what the tables do not hold answers the same too (another letter case, an
+  extension without its dot and the empty text are `application/octet-stream`; a type with
+  no extension in the second table, `font/ttf` among them, is `""`). Until 2026-12-23 any
+  use of `Mime` was refused ("the V runtime has no Mime yet"). Held by `tools/v_check.sh`'s
+  mime row: `test/mime_test.zbr` and the new `test/v_mime_test.zbr` (every pair of both
+  tables by name) print the same lines on both routes, and the two runtimes' tables are
+  read from both files and must be the same pairs, so a pair added to one runtime alone is
+  refused by the row though no fixture names it. Watched red three ways (a pair's type
+  changed, a pair only the V runtime has, the unknown type's answer changed). The census's
+  refused list by an emit sweep: 53 to 52.
+
 - **Generic defs on the V route.** `def identity(T)(x: T): T`, called `identity(int)(42)`,
   is now one plain def per instance the program names (`identity_int`, `identity_str`,
   `pair_up_int_str`), by the rewrite that makes a generic class one plain class per

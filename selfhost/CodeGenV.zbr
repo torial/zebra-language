@@ -6897,6 +6897,8 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Mime" and (cm.member == "fromExt" or cm.member == "toExt")
+                            return "string"
                         if jowner == "Path" and cm.member == "isAbsolute"
                             return "bool"
                         if jowner == "Path" and (cm.member == "ext" or cm.member == "extension" or cm.member == "absolute" or cm.member == "stem" or cm.member == "basename" or cm.member == "dirname" or cm.member == "join")
@@ -12116,6 +12118,13 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Mime"
+            # the runtime's two tables, which are the Zig runtime's (the mime row of
+            # tools/v_check.sh reads both files): refused whole until 2026-12-23
+            if name == "fromExt" and args.count() == 1: return "zmime_from_ext(" + a + ")"
+            if name == "toExt" and args.count() == 1: return "zmime_to_ext(" + a + ")"
+            .refuse("Mime." + name, span)
+            return "zmime_" + snakeCase(name) + "(" + a + ")"
         if ns == "Arg"
             if name == "parse": return "zarg_parse()"
             .refuse("Arg." + name, span)
@@ -13862,7 +13871,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e

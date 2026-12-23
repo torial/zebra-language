@@ -1,0 +1,31 @@
+# Mime.fromExt / Mime.toExt on the V route (2026-12-23): every pair of both tables, by
+# name, so a table that differs between the two runtimes prints a different line. Until
+# this date any use of Mime was refused on the V route ("the V runtime has no Mime yet").
+# The last lines are what the tables do NOT hold: an unknown extension and type, another
+# letter case, an extension without its dot, the empty text, and a type whose extension
+# the second table does not carry (font/ttf gives "").
+
+def main()
+    var exts: List(str) = [".html", ".htm", ".css", ".js", ".mjs", ".ts", ".json", ".xml", ".txt", ".csv", ".md", ".png", ".jpg", ".jpeg", ".gif", ".svg", ".ico", ".webp", ".pdf", ".zip", ".gz", ".tar", ".mp3", ".mp4", ".wav", ".ogg", ".webm", ".wasm", ".ttf", ".woff", ".woff2"]
+    for e in exts
+        var t: str = Mime.fromExt(e)
+        print("${e} is ${t}")
+    var types: List(str) = ["text/html", "text/css", "text/javascript", "text/plain", "text/csv", "text/markdown", "application/json", "application/xml", "application/pdf", "application/zip", "application/gzip", "application/wasm", "image/png", "image/jpeg", "image/gif", "image/svg+xml", "image/webp", "audio/mpeg", "audio/wav", "video/mp4"]
+    for m in types
+        var x: str = Mime.toExt(m)
+        print("${m} has ${x}")
+    var unknown: str = Mime.fromExt(".zbr")
+    var none: str = Mime.toExt("application/x-unknown")
+    print("not in the tables: ${unknown} [${none}] ${none.len}")
+    var upper: str = Mime.fromExt(".PNG")
+    var bare: str = Mime.fromExt("png")
+    var empty: str = Mime.fromExt("")
+    print("another case, no dot, nothing: ${upper} ${bare} ${empty}")
+    var jpeg: str = Mime.toExt(Mime.fromExt(".jpeg"))
+    var htm: str = Mime.toExt(Mime.fromExt(".htm"))
+    var ttf: str = Mime.toExt(Mime.fromExt(".ttf"))
+    print("there and back: ${jpeg} ${htm} [${ttf}]")
+    print("as a value: ${Mime.fromExt(e2()).startsWith("application/")} ${Mime.fromExt(e2()).len}")
+
+def e2(): str
+    return ".gz"

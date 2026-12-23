@@ -74,6 +74,7 @@
 # pins: on the V route enum values compare and sort by declared position, a backed enum too (its values kept, never compared); a backed enum reaches an extern def as its declared value; an extern with an unbacked enum and a chain of enum comparisons are refused by name (the enum-order row: test/v_enum_order_test.zbr)
 # pins: on the V route File.copy / isDir / listDir, Dir.list / walk and sys.cwd / setenv / selfExe / writeStdout answer as the Zig route does (the fs-more row: test/v_fs_more_test.zbr)
 # pins: on the V route Terminal.write / writeln with a colour word print the text (coloured only on a terminal, never the word), and isTty / width / height answer as the Zig route does; the two runtimes' colour tables are the same nine (the terminal row: test/terminal_test.zbr)
+# pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
 # pins: on the V route the ASCII methods of a str and a char, indexOfFrom, toIntBase, tokenize and hex answer as the Zig route does (the str / char methods row: test/v_str_ascii_test.zbr)
@@ -346,6 +347,31 @@ term_v=$(grep -oE "^\s+'[a-z]+' \{ '\\\\x1b\[[0-9]+m' \}" "$WT/selfhost/zebra_rt
 grep -q "zterm_print('hello', 'green', false)" "$WT/test/terminal_test_prog.v" 2>/dev/null || term_bad="$term_bad a-write-with-a-colour-is-not-the-runtime's-zterm_print"
 if [ -n "$term_bad" ]; then echo "terminal: FAILED --$term_bad"; fail=1
 else echo "terminal: ok -- a write with a colour goes through the runtime (the colour word is never printed), and the nine colour words and their escapes are the same in both runtimes"; fi
+echo "── Mime: the two tables are the Zig runtime's (2026-12-23) ──"
+# mime: any use of Mime was refused on the V route ("the V runtime has no Mime yet").
+# Held: test/mime_test.zbr and test/v_mime_test.zbr (every pair of both tables by name,
+# and what the tables do not hold: another letter case, no dot, the empty text, a type
+# with no extension) print the same lines on both routes. The fixture names the pairs it
+# was written with, so a pair ADDED to one runtime alone would pass it: the two tables are
+# also read from both files and must be the same pairs (NO-CONTROL when either reads as
+# fewer than twenty and fifteen, which is fewer than either has ever held).
+compare mime_test "$WT" test/mime_test.zbr "$OUT/control_mime_test.txt" "$WT/test/mime_test_prog.v"
+compare v_mime_test "$WT" test/v_mime_test.zbr "$OUT/control_v_mime_test.txt" "$WT/test/v_mime_test_prog.v"
+mime_bad=""
+mime_zig_from=$(sed -n '/^pub fn _mime_from_ext(/,/^pub fn _mime_to_ext(/p' "$WT/selfhost/stdlib_preamble.zig" | grep -oE '\.\{ "[^"]+", +"[^"]+" *\}' | sed -E 's/\.\{ "([^"]+)", +"([^"]+)" *\}/\1 \2/' | LC_ALL=C sort)
+mime_zig_to=$(sed -n '/^pub fn _mime_to_ext(/,/^pub const TimerHandle/p' "$WT/selfhost/stdlib_preamble.zig" | grep -oE '\.\{ "[^"]+", +"[^"]+" *\}' | sed -E 's/\.\{ "([^"]+)", +"([^"]+)" *\}/\1 \2/' | LC_ALL=C sort)
+mime_v_from=$(sed -n '/^pub fn zmime_from_ext(/,/^}/p' "$WT/selfhost/zebra_rt.v" | grep -oE "'[^']+' \{ '[^']+' \}" | sed -E "s/'([^']+)' \{ '([^']+)' \}/\1 \2/" | LC_ALL=C sort)
+mime_v_to=$(sed -n '/^pub fn zmime_to_ext(/,/^}/p' "$WT/selfhost/zebra_rt.v" | grep -oE "'[^']+' \{ '[^']+' \}" | sed -E "s/'([^']+)' \{ '([^']+)' \}/\1 \2/" | LC_ALL=C sort)
+[ "$(printf '%s\n' "$mime_zig_from" | grep -c .)" -ge 20 ] || mime_bad="$mime_bad NO-CONTROL(the-Zig-runtime's-fromExt-table-reads-as-$(printf '%s\n' "$mime_zig_from" | grep -c .)-pairs)"
+[ "$(printf '%s\n' "$mime_zig_to" | grep -c .)" -ge 15 ] || mime_bad="$mime_bad NO-CONTROL(the-Zig-runtime's-toExt-table-reads-as-$(printf '%s\n' "$mime_zig_to" | grep -c .)-pairs)"
+[ "$(printf '%s\n' "$mime_v_from" | grep -c .)" -ge 20 ] || mime_bad="$mime_bad NO-CONTROL(the-V-runtime's-fromExt-table-reads-as-$(printf '%s\n' "$mime_v_from" | grep -c .)-pairs)"
+[ "$(printf '%s\n' "$mime_v_to" | grep -c .)" -ge 15 ] || mime_bad="$mime_bad NO-CONTROL(the-V-runtime's-toExt-table-reads-as-$(printf '%s\n' "$mime_v_to" | grep -c .)-pairs)"
+[ "$mime_zig_from" = "$mime_v_from" ] || mime_bad="$mime_bad the-two-runtimes'-fromExt-tables-differ"
+[ "$mime_zig_to" = "$mime_v_to" ] || mime_bad="$mime_bad the-two-runtimes'-toExt-tables-differ"
+grep -q "zmime_from_ext('.png')" "$WT/test/mime_test_prog.v" 2>/dev/null || mime_bad="$mime_bad fromExt-is-not-the-runtime's-zmime_from_ext"
+grep -q "zmime_to_ext('image/png')" "$WT/test/mime_test_prog.v" 2>/dev/null || mime_bad="$mime_bad toExt-is-not-the-runtime's-zmime_to_ext"
+if [ -n "$mime_bad" ]; then echo "mime: FAILED --$mime_bad"; fail=1
+else echo "mime: ok -- fromExt and toExt go through the runtime, and both tables are the same pairs in the two runtimes ($(printf '%s\n' "$mime_v_from" | grep -c .) and $(printf '%s\n' "$mime_v_to" | grep -c .))"; fi
 echo "── enum values are ordered by declared position, a backed enum too (2026-12-23) ──"
 # v_enum_order: `<` `<=` `>` `>=` on two values of an enum, a bare sort of a List of them
 # and a comparator over them go by the position each value is declared at -- for a backed
