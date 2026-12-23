@@ -126,6 +126,14 @@ confirmed via `tools/bootstrap_check.sh`.
   the def's. `test/v_opt_catch_test.zbr` prints the same on both routes (a plain value, nil, a
   value already optional, a raise of its own, a propagated one; an int, a str and a class
   behind the `?`; a method), as the `v_opt_catch_test` row of `tools/v_check.sh`.
+- **GH-135: a Math float function takes an integer argument.** `Math.sqrt(n)` on an `int`
+  (or any sized or unsigned integer) passed `-c` and then failed inside Zig ("sqrt not
+  implemented for signed integers", "expected type 'f64', found 'i64'"). All 32 functions
+  QUICKSTART documents as returning a float did, and `asin`, `acos` and `atan` reported
+  "reached unreachable code" from inside Zig. An integer value now goes through
+  `@floatFromInt`, so `Math.sqrt(16)` is `4.0` as in Python, and the V route agrees.
+  A float argument is emitted exactly as before. Fixture: `test/gh135_math_int_args_test.zbr`.
+
 - **GH-116: four contract faults on the Zig route are fixed.** A `require` or `ensure`
   clause, and an `old` snapshot, now read the parameter or field they name even when the body
   declares a local of the same name later (the clause sits above the body, and used to read

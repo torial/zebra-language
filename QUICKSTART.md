@@ -4610,10 +4610,13 @@ var present  = args.contains("--dry-run")    # bool
 | `Math.sqrt/exp/log/log2/log10(x)` | float  |
 | `Math.floor/ceil/round/trunc(x)` | float   |
 | `Math.pow(x, y)`                | float    |
+
 | `Math.abs(x)`                   | numeric; the result has the type of `x` (an `int8` stays an `int8`), and at that type's minimum it traps naming the type (`Math.abs(-128_i8)`: "does not fit in int8"). Unsigned is the identity |
 | `Math.min(a, b)` / `Math.max(a, b)` | numeric |
 | `Math.gcd(a, b)` / `Math.lcm(a, b)` | int |
 | `Math.PI`, `Math.E`, `Math.TAU` | float constants |
+
+The float functions take an integer argument too, converted to a float first: `Math.sqrt(16)` is `4.0` (GH-135).
 
 ### `Json` — JSON values
 

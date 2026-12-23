@@ -1,0 +1,52 @@
+# GH-135: a Math function documented to return a float, given an integer VALUE (not a
+# literal), passed -c and then failed inside Zig ("sqrt not implemented for signed
+# integers", "expected type 'f64', found 'i64'"); all 32 float functions did. Each call
+# below takes its argument from a parameter so it is a runtime integer, and each expected
+# value is worked out by hand, not recorded from a run.
+
+def root(n: int): float
+    return Math.sqrt(n)
+
+def check(a: int, b: int, small: int8, big: uint, n2: int)
+    assert root(a) == 4.0                       # sqrt(16)
+    assert Math.exp(b - b) == 1.0               # exp(0)
+    assert Math.log(b - b + 1) == 0.0           # ln(1)
+    assert Math.log2(b) == 3.0                  # log2(8)
+    assert Math.log10(a * 0 + 1000) == 3.0      # log10(1000)
+    assert Math.floor(a) == 16.0
+    assert Math.ceil(a) == 16.0
+    assert Math.round(b) == 8.0
+    assert Math.trunc(b) == 8.0
+    assert Math.pow(b / 4, b + 2) == 1024.0     # 2 ** 10
+    assert Math.hypot(b - 5, b - 4) == 5.0      # hypot(3, 4)
+    assert Math.atan2(b - b, b) == 0.0          # atan2(0, 8)
+    assert Math.sin(b - b) == 0.0
+    assert Math.cos(b - b) == 1.0
+    assert Math.tan(b - b) == 0.0
+    assert Math.asin(b - b) == 0.0
+    assert Math.acos(b - 7) == 0.0              # acos(1)
+    assert Math.atan(b - b) == 0.0
+    assert Math.sinh(b - b) == 0.0
+    assert Math.cosh(b - b) == 1.0
+    assert Math.tanh(b - b) == 0.0
+    assert Math.asinh(b - b) == 0.0
+    assert Math.acosh(b - 7) == 0.0             # acosh(1)
+    assert Math.atanh(b - b) == 0.0
+    assert Math.cbrt(b) == 2.0                  # cbrt(8)
+    assert Math.log1p(b - b) == 0.0
+    assert Math.expm1(b - b) == 0.0
+    assert Math.toDegrees(b - b) == 0.0
+    assert Math.toRadians(b - b) == 0.0
+    assert Math.lerp(b - b, a, b / 8) == 16.0   # lerp(0, 16, 1)
+    assert not Math.isNaN(b)
+    assert not Math.isInf(b)
+    assert Math.sqrt(small) == 3.0              # an int8: sqrt(9)
+    assert Math.sqrt(big) == 5.0                # a uint: sqrt(25)
+    assert Math.sqrt(big + 1) == Math.sqrt(26.0)  # a uint's root is not the integer root (5)
+    assert Math.exp(big - big) == 1.0           # a uint: exp(0)
+    assert Math.sqrt(n2) + Math.exp(n2 - n2) == 3.0   # an int result typed float in `+`
+    print("sqrt of an int is a float: ${root(a)}")
+
+def main()
+    check(16, 8, 9_i8, 25_u, 4)
+    print("gh135: OK")

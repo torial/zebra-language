@@ -4982,13 +4982,19 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                     return Type_.bool_
                                 if mm == "gcd" or mm == "lcm"
                                     return Type_.int_
-                                # f64 only for a float argument: @floor / @ceil and std.math's
-                                # generic functions return their argument's type (sqrt of an
-                                # integer is an integer), and the open namespace passes the
-                                # rest through to std.math.<name>.
-                                if mm == "floor" or mm == "ceil" or mm == "round" or mm == "trunc" or mm == "sqrt" or mm == "sin" or mm == "cos" or mm == "tan" or mm == "asin" or mm == "acos" or mm == "atan" or mm == "exp" or mm == "exp2" or mm == "log2" or mm == "log10" or mm == "clamp"
+                                # GH-135: these convert an integer argument to f64 first
+                                # (genMathFloat), so the result is f64 for any numeric argument.
+                                # It was unknown for an int, and `Math.sqrt(n) + Math.exp(n)`
+                                # was refused at emit while -c passed.
+                                if mm == "floor" or mm == "ceil" or mm == "round" or mm == "trunc" or mm == "sqrt" or mm == "sin" or mm == "cos" or mm == "tan" or mm == "asin" or mm == "acos" or mm == "atan" or mm == "exp" or mm == "exp2" or mm == "log2" or mm == "log10"
                                     var mf_t: Type_ = inferExpr(c.args.at(0).value, ctx)
-                                    if mf_t is Type_.float_
+                                    if mf_t is Type_.float_ or isMathIntArg(mf_t)
+                                        return Type_.float_
+                                # clamp is std.math.clamp, passed through: its result has its
+                                # argument's type, so f64 only for a float argument.
+                                if mm == "clamp"
+                                    var mc_t: Type_ = inferExpr(c.args.at(0).value, ctx)
+                                    if mc_t is Type_.float_
                                         return Type_.float_
                             if bname == "Hash"
                                 if mem.member == "crc32" or mem.member == "fnv64" or mem.member == "xxHash64"
@@ -6653,6 +6659,18 @@ def bindDestructNames(sds: StmtDestruct, ctx: InferCtx)
             if ft as ft2
                 ftype = ft2
         ctx.bind(nm_s, ftype)
+
+# GH-135: an integer of any width or sign, which the Math float functions convert to f64.
+def isMathIntArg(t: Type_): bool
+    branch t
+        on Type_.int_ return true
+        on Type_.uint_ return true
+        on Type_.int_n as _
+            return true
+        on Type_.uint_n as _
+            return true
+        else
+            return false
 
 def walkStmts(stmts: List(Stmt), ctx: InferCtx)
     # EARLY-EXIT NARROWING (Sean, 2026-09-30): after `if a == nil` whose body always

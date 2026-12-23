@@ -22821,7 +22821,7 @@ struct Generator
     def genMathCall(mname: str, args: List(Arg))
         if mname == "sqrt"
             w.emit("std.math.sqrt(")
-            genArgList(args)
+            genMathFloatArgs(args)
             w.emit(")")
             return
         if mname == "abs"
@@ -22843,12 +22843,12 @@ struct Generator
             return
         if mname == "floor"
             w.emit("@floor(")
-            genArgList(args)
+            genMathFloatArgs(args)
             w.emit(")")
             return
         if mname == "ceil"
             w.emit("@ceil(")
-            genArgList(args)
+            genMathFloatArgs(args)
             w.emit(")")
             return
         if mname == "max"
@@ -22863,7 +22863,7 @@ struct Generator
             return
         if mname == "pow"
             w.emit("std.math.pow(f64, ")
-            genArgList(args)
+            genMathFloatArgs(args)
             w.emit(")")
             return
         if mname == "PI"
@@ -22878,7 +22878,7 @@ struct Generator
             w.emit(mname)
             w.emit("(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22889,7 +22889,7 @@ struct Generator
             w.emit(mname)
             w.emit("(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22898,12 +22898,12 @@ struct Generator
         if mname == "hypot"
             w.emit("std.math.hypot(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("), @as(f64, ")
             if args.len >= 2
-                genExpr(args.at(1).value)
+                genMathFloat(args.at(1).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22913,12 +22913,12 @@ struct Generator
         if mname == "atan2"
             w.emit("std.math.atan2(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("), @as(f64, ")
             if args.len >= 2
-                genExpr(args.at(1).value)
+                genMathFloat(args.at(1).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22930,7 +22930,7 @@ struct Generator
         if mname == "log"
             w.emit("std.math.log(f64, std.math.e, @as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22938,7 +22938,7 @@ struct Generator
         if mname == "isNaN"
             w.emit("std.math.isNan(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22946,7 +22946,7 @@ struct Generator
         if mname == "isInf"
             w.emit("std.math.isInf(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -22955,17 +22955,17 @@ struct Generator
         if mname == "lerp"
             w.emit("std.math.lerp(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit("), @as(f64, ")
             if args.len >= 2
-                genExpr(args.at(1).value)
+                genMathFloat(args.at(1).value)
             else
                 w.emit("0")
             w.emit("), @as(f64, ")
             if args.len >= 3
-                genExpr(args.at(2).value)
+                genMathFloat(args.at(2).value)
             else
                 w.emit("0")
             w.emit("))")
@@ -23001,7 +23001,7 @@ struct Generator
         if mname == "toRadians"
             w.emit("(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit(") * std.math.pi / 180.0)")
@@ -23009,7 +23009,7 @@ struct Generator
         if mname == "toDegrees"
             w.emit("(@as(f64, ")
             if args.len > 0
-                genExpr(args.at(0).value)
+                genMathFloat(args.at(0).value)
             else
                 w.emit("0")
             w.emit(") * 180.0 / std.math.pi)")
@@ -23062,12 +23062,55 @@ struct Generator
                 w.emit("0")
             w.emit(")))))")
             return
-        # Default: std.math.name(args)
+        # Default: std.math.name(args). The float functions QUICKSTART documents without a
+        # branch of their own (sin, cos, tan, asin, acos, atan, exp, log2, log10, round,
+        # trunc) take an integer argument through genMathFloat, as the branches above do.
         w.emit("std.math.")
         w.emit(mname)
         w.emit("(")
-        genArgList(args)
+        if mathFloatPassThrough(mname)
+            genMathFloatArgs(args)
+        else
+            genArgList(args)
         w.emit(")")
+
+    # GH-135: an argument to a Math function documented to take and return a float.
+    # `@as(f64, n)` converts an integer LITERAL but not an integer VALUE, and the std.math
+    # functions refuse a signed integer, so `Math.sqrt(n)` on an `int` passed -c and then
+    # failed inside Zig (all 32 float functions did). A value of an integer type goes
+    # through @floatFromInt; anything else is emitted exactly as before.
+    def genMathFloat(e: Expr)
+        if isIntExpr(e) or isUintExpr(e)
+            w.emit("@as(f64, @floatFromInt(")
+            genExpr(e)
+            w.emit("))")
+        else
+            genExpr(e)
+
+    # GH-135: an unsigned integer too -- std.math.sqrt of a u64 is the INTEGER root.
+    def isUintExpr(e: Expr): bool
+        if .infer_ctx == nil
+            return false
+        var t: Type_ = inferExpr(e, .infer_ctx!)
+        branch t
+            on Type_.uint_ return true
+            on Type_.uint_n as _
+                return true
+            else
+                return false
+
+    def genMathFloatArgs(args: List(Arg))
+        var i = 0
+        while i < args.len
+            if i > 0
+                w.emit(", ")
+            genMathFloat(args.at(i).value)
+            i = i + 1
+
+    # The documented float functions that reach the std.math pass-through (QUICKSTART's
+    # Math table); every other unlisted member is passed through as written.
+    def mathFloatPassThrough(nm: str): bool
+        return nm == "sin" or nm == "cos" or nm == "tan" or nm == "asin" or nm == "acos" or nm == "atan" or nm == "exp" or nm == "exp2" or nm == "log2" or nm == "log10" or nm == "round" or nm == "trunc"
 
     # BUG-463: `[]` with no elements and no element type -- its type can only come from
     # where it is going.
