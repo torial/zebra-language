@@ -1768,13 +1768,277 @@ pub fn zshow_u64(zr_x u64) string {
 
 // the compiler's own version string (`zig"_zbr_version"` on the Zig backend)
 // Zebra's DateTime: the epoch milliseconds (the Zig backend's _DateTime)
+// DateTime: an instant (epoch_ms, milliseconds since the Unix epoch, UTC) and the UTC offset
+// of the wall clock it is read on, in minutes (0 unless it came from DateTime.local()). The
+// calendar fields, format and toIso8601 read the wall clock (epoch_ms + offset); equality,
+// ordering, timestamp and the intervals read the instant. A transcription of the Zig
+// route's _dt_* (stdlib_preamble.zig), the same integer arithmetic step for step.
 pub struct ZDateTime {
 pub:
-	epoch_ms i64
+	epoch_ms       i64
+	offset_minutes i64
+}
+
+// equality and order are the INSTANT's (two values for one moment in two zones are equal)
+fn (zr_a ZDateTime) == (zr_b ZDateTime) bool {
+	return zr_a.epoch_ms == zr_b.epoch_ms
+}
+
+fn (zr_a ZDateTime) < (zr_b ZDateTime) bool {
+	return zr_a.epoch_ms < zr_b.epoch_ms
+}
+
+// what print shows, as the Zig route's
+pub fn (zr_d ZDateTime) str() string {
+	return '_DateTime{epoch_ms: ${zr_d.epoch_ms}, offsetMinutes: ${zr_d.offset_minutes}}'
 }
 
 pub fn zdatetime_now() ZDateTime {
-	return ZDateTime{epoch_ms: time.now().unix_milli()}
+	return ZDateTime{
+		epoch_ms: time.now().unix_milli()
+	}
+}
+
+// DateTime.local(): now, with the machine's own UTC offset
+pub fn zdatetime_local() ZDateTime {
+	return ZDateTime{
+		epoch_ms:       time.now().unix_milli()
+		offset_minutes: i64(time.offset()) / 60
+	}
+}
+
+pub fn zdatetime_from_epoch(zr_ms i64) ZDateTime {
+	return ZDateTime{
+		epoch_ms: zr_ms
+	}
+}
+
+// floor division and its remainder (the divisor is positive everywhere here)
+@[inline]
+fn zdt_fdiv(zr_a i64, zr_b i64) i64 {
+	zr_q := zr_a / zr_b
+	return if zr_a % zr_b != 0 && zr_a < 0 { zr_q - 1 } else { zr_q }
+}
+
+@[inline]
+fn zdt_fmod(zr_a i64, zr_b i64) i64 {
+	zr_r := zr_a % zr_b
+	return if zr_r < 0 { zr_r + zr_b } else { zr_r }
+}
+
+struct ZDtG {
+	year   i64
+	month  i64
+	day    i64
+	hour   i64
+	minute i64
+	second i64
+}
+
+fn zdt_local_ms(zr_d ZDateTime) i64 {
+	return zr_d.epoch_ms + zr_d.offset_minutes * 60000
+}
+
+fn zdt_is_leap(zr_y i64) bool {
+	return zdt_fmod(zr_y, 4) == 0 && (zdt_fmod(zr_y, 100) != 0 || zdt_fmod(zr_y, 400) == 0)
+}
+
+fn zdt_days_in_month(zr_y i64, zr_m i64) i64 {
+	if zr_m == 2 && zdt_is_leap(zr_y) {
+		return 29
+	}
+	return [i64(31), 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][int(zr_m - 1)]
+}
+
+// Fliegel-Van Flandern: the Julian day number to the civil Gregorian date
+fn zdt_to_gregorian(zr_ms i64) ZDtG {
+	zr_s := zdt_fdiv(zr_ms, 1000)
+	zr_days := zdt_fdiv(zr_s, 86400)
+	zr_rem := zdt_fmod(zr_s, 86400)
+	zr_jd := zr_days + 2440588
+	mut zr_l := zr_jd + 68569
+	zr_n := zdt_fdiv(4 * zr_l, 146097)
+	zr_l = zr_l - zdt_fdiv(146097 * zr_n + 3, 4)
+	zr_ii := zdt_fdiv(4000 * (zr_l + 1), 1461001)
+	zr_l = zr_l - zdt_fdiv(1461 * zr_ii, 4) + 31
+	zr_jj := zdt_fdiv(80 * zr_l, 2447)
+	zr_day := zr_l - zdt_fdiv(2447 * zr_jj, 80)
+	zr_l = zdt_fdiv(zr_jj, 11)
+	zr_month := zr_jj + 2 - 12 * zr_l
+	zr_year := 100 * (zr_n - 49) + zr_ii + zr_l
+	return ZDtG{
+		year:   zr_year
+		month:  zr_month
+		day:    zr_day
+		hour:   zdt_fdiv(zr_rem, 3600)
+		minute: zdt_fdiv(zdt_fmod(zr_rem, 3600), 60)
+		second: zdt_fmod(zr_rem, 60)
+	}
+}
+
+// DateTime.of(y, m, d, h, min, s), by Richards' algorithm: the civil date to the day number
+pub fn zdatetime_of(zr_y i64, zr_mo i64, zr_d i64, zr_h i64, zr_mi i64, zr_s i64) ZDateTime {
+	zr_a := zdt_fdiv(14 - zr_mo, 12)
+	zr_yy := zr_y + 4800 - zr_a
+	zr_m := zr_mo + 12 * zr_a - 3
+	zr_jdn := zr_d + zdt_fdiv(153 * zr_m + 2, 5) + 365 * zr_yy + zdt_fdiv(zr_yy, 4) - zdt_fdiv(zr_yy, 100) +
+		zdt_fdiv(zr_yy, 400) - 32045
+	zr_days := zr_jdn - 2440588
+	return ZDateTime{
+		epoch_ms: (zr_days * 86400 + zr_h * 3600 + zr_mi * 60 + zr_s) * 1000
+	}
+}
+
+// the calendar fields by number: 0 year, 1 month, 2 day, 3 hour, 4 minute, 5 second
+pub fn zdt_field(zr_d ZDateTime, zr_which int) i64 {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	return match zr_which {
+		0 { zr_g.year }
+		1 { zr_g.month }
+		2 { zr_g.day }
+		3 { zr_g.hour }
+		4 { zr_g.minute }
+		else { zr_g.second }
+	}
+}
+
+// Monday 1 ... Sunday 7 (day 0 of the epoch was a Thursday)
+pub fn zdt_weekday(zr_d ZDateTime) i64 {
+	return zdt_fmod(zdt_fdiv(zdt_local_ms(zr_d), 86400000) + 3, 7) + 1
+}
+
+pub fn zdt_add_ms(zr_d ZDateTime, zr_ms i64) ZDateTime {
+	return ZDateTime{
+		epoch_ms:       zr_d.epoch_ms + zr_ms
+		offset_minutes: zr_d.offset_minutes
+	}
+}
+
+fn zdt_from_local(zr_local ZDateTime, zr_off i64) ZDateTime {
+	return ZDateTime{
+		epoch_ms:       zr_local.epoch_ms - zr_off * 60000
+		offset_minutes: zr_off
+	}
+}
+
+// addMonths / addYears work on the wall clock; a day the new month lacks is its last day
+pub fn zdt_add_months(zr_d ZDateTime, zr_months i64) ZDateTime {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	zr_total := (zr_g.month - 1) + zr_months
+	zr_ny := zr_g.year + zdt_fdiv(zr_total, 12)
+	zr_nm := zdt_fmod(zr_total, 12) + 1
+	zr_max := zdt_days_in_month(zr_ny, zr_nm)
+	zr_nd := if zr_g.day > zr_max { zr_max } else { zr_g.day }
+	return zdt_from_local(zdatetime_of(zr_ny, zr_nm, zr_nd, zr_g.hour, zr_g.minute, zr_g.second),
+		zr_d.offset_minutes)
+}
+
+pub fn zdt_add_years(zr_d ZDateTime, zr_years i64) ZDateTime {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	zr_ny := zr_g.year + zr_years
+	zr_max := zdt_days_in_month(zr_ny, zr_g.month)
+	zr_nd := if zr_g.day > zr_max { zr_max } else { zr_g.day }
+	return zdt_from_local(zdatetime_of(zr_ny, zr_g.month, zr_nd, zr_g.hour, zr_g.minute, zr_g.second),
+		zr_d.offset_minutes)
+}
+
+fn zdt_pad(zr_n i64, zr_w int) string {
+	mut zr_s := zr_n.str()
+	for zr_s.len < zr_w {
+		zr_s = '0' + zr_s
+	}
+	return zr_s
+}
+
+// 2024-03-15T14:30:45Z; a wall clock off UTC is labelled with its own offset (+05:30)
+pub fn zdt_iso8601(zr_d ZDateTime) string {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	mut zr_zone := 'Z'
+	if zr_d.offset_minutes != 0 {
+		zr_a := if zr_d.offset_minutes < 0 { -zr_d.offset_minutes } else { zr_d.offset_minutes }
+		zr_sign := if zr_d.offset_minutes < 0 { '-' } else { '+' }
+		zr_zone = zr_sign + zdt_pad(zr_a / 60, 2) + ':' + zdt_pad(zr_a % 60, 2)
+	}
+	return zdt_pad(zr_g.year, 4) + '-' + zdt_pad(zr_g.month, 2) + '-' + zdt_pad(zr_g.day, 2) + 'T' +
+		zdt_pad(zr_g.hour, 2) + ':' + zdt_pad(zr_g.minute, 2) + ':' + zdt_pad(zr_g.second, 2) + zr_zone
+}
+
+const zdt_short_months = ['', 'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov',
+	'Dec']
+const zdt_long_months = ['', 'January', 'February', 'March', 'April', 'May', 'June', 'July', 'August',
+	'September', 'October', 'November', 'December']
+const zdt_short_days = ['', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat', 'Sun']
+const zdt_long_days = ['', 'Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday', 'Sunday']
+
+// dt.format(pattern): runs of y M d H m s E are the field, every other byte is itself
+// (yyyy / yy; MMMM March, MMM Mar, MM 03, M 3; dd / d; HH mm ss always two digits; EEEE
+// Friday, E Fri)
+pub fn zdt_format(zr_d ZDateTime, zr_pattern string) string {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	mut zr_out := []u8{}
+	mut zr_i := 0
+	for zr_i < zr_pattern.len {
+		zr_c := zr_pattern[zr_i]
+		mut zr_cnt := 1
+		for zr_i + zr_cnt < zr_pattern.len && zr_pattern[zr_i + zr_cnt] == zr_c {
+			zr_cnt++
+		}
+		match zr_c {
+			`y` {
+				if zr_cnt >= 4 {
+					zr_out << zdt_pad(zr_g.year, 4).bytes()
+				} else {
+					zr_out << zdt_pad(zr_g.year % 100, 2).bytes()
+				}
+			}
+			`M` {
+				if zr_cnt >= 4 {
+					zr_out << zdt_long_months[int(zr_g.month)].bytes()
+				} else if zr_cnt >= 3 {
+					zr_out << zdt_short_months[int(zr_g.month)].bytes()
+				} else if zr_cnt >= 2 {
+					zr_out << zdt_pad(zr_g.month, 2).bytes()
+				} else {
+					zr_out << zr_g.month.str().bytes()
+				}
+			}
+			`d` {
+				if zr_cnt >= 2 {
+					zr_out << zdt_pad(zr_g.day, 2).bytes()
+				} else {
+					zr_out << zr_g.day.str().bytes()
+				}
+			}
+			`H` {
+				zr_out << zdt_pad(zr_g.hour, 2).bytes()
+			}
+			`m` {
+				zr_out << zdt_pad(zr_g.minute, 2).bytes()
+			}
+			`s` {
+				zr_out << zdt_pad(zr_g.second, 2).bytes()
+			}
+			`E` {
+				zr_wd := int(zdt_weekday(zr_d))
+				zr_out << (if zr_cnt >= 4 { zdt_long_days[zr_wd] } else { zdt_short_days[zr_wd] }).bytes()
+			}
+			else {
+				for _ in 0 .. zr_cnt {
+					zr_out << zr_c
+				}
+			}
+		}
+		zr_i += zr_cnt
+	}
+	return zr_out.bytestr()
+}
+
+pub fn zdt_days_between(zr_a ZDateTime, zr_b ZDateTime) i64 {
+	return zdt_fdiv(zr_b.epoch_ms - zr_a.epoch_ms, 86400000)
+}
+
+pub fn zdt_seconds_between(zr_a ZDateTime, zr_b ZDateTime) i64 {
+	return zdt_fdiv(zr_b.epoch_ms - zr_a.epoch_ms, 1000)
 }
 
 // BUG-841: a local its function shares with a lambda (QUICKSTART §19). A V closure holds a
@@ -3644,6 +3908,17 @@ pub fn (zr_r &ZSqliteRow) is_null(zr_col string) bool {
 // == sqlite end ==
 
 // ── Random, Hash, Http ────────────────────────────────────────────────────
+// Random.gaussian(mean, stddev): one normal deviate by Box-Muller from two uniform ones, as
+// the Zig route's _random_gaussian (the unseeded generator: no two runs alike on either)
+pub fn zrandom_gaussian(zr_mean f64, zr_sd f64) f64 {
+	mut zr_u1 := rand.f64()
+	if zr_u1 <= 0.0 {
+		zr_u1 = 5e-324
+	}
+	zr_u2 := rand.f64()
+	return zr_mean + zr_sd * (math.sqrt(-2.0 * math.log(zr_u1)) * math.cos(2.0 * math.pi * zr_u2))
+}
+
 pub fn zrandom_int(zr_lo i64, zr_hi i64) i64 {
 	return rand.i64_in_range(zr_lo, zr_hi + 1) or { zr_lo }
 }

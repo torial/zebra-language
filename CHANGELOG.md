@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **The `DateTime` core on the V route.** It had `DateTime.now()` alone, and a method on
+  one was written through as V (`now.timestamp()`), which did not build. Now:
+  `DateTime.of(y, m, d)` / `of(y, m, d, h, min, s)`, `fromEpoch(ms)`, `local()`; the fields
+  `year`, `month`, `day`, `hour`, `minute`, `second`, `weekday`, `epoch_ms`,
+  `offsetMinutes`; `addDays` / `addHours` / `addMinutes` / `addSeconds` / `addMonths` /
+  `addYears`; `before` / `after` / `equals` / `daysBetween` / `secondsBetween` (the other
+  moment is now when none is given); `timestamp`, `toEpoch`, `toIso8601`, `format`; `==`
+  and `<` and their kin by the instant. A transcription of the Zig route's `_dt_*` into
+  `zebra_rt.v`, the same integer arithmetic step for step (floor division throughout, so
+  a moment before 1970 reads right). `print(dt)` shows what the Zig route shows.
+  `dt.inZone(...)` and `dt.inCalendar(...)` are refused by name (zones and calendars are
+  not on the V route yet), and so is a member a DateTime does not have.
+  `test/v_datetime_core_test.zbr`: 48 lines, the same on both routes (year 1 to 9999, the
+  leap years 1900 / 2000 / 2024 / 2100, month ends, ten format patterns);
+  `stdlib_additions_test` is identical (it also wanted `Random.gaussian`, new here: one
+  Box-Muller deviate from the unseeded generator, as the Zig route's).
 - **`Path`, `File.size` / `isFile` / `writeLines`, `Hash.crc32` / `xxHash64` and `Base64`
   on the V route.** Refused until now ("Path.ext", "`zfile_size` (the emitter writes it;
   zebra_rt.v does not define it)", "the V runtime has no Base64 yet"). `Path.ext` /

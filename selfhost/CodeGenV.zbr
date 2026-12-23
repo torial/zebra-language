@@ -1442,6 +1442,38 @@ class VGen
             return isIntLit(e)
         return vIntKind(t) != 0
 
+    # a method of a DateTime value: the runtime's zdt_* (the Zig route's _dt_*)
+    def dateTimeCall(obj: str, name: str, args: List(Arg), span: Span): str
+        var a: str = .argsStr(args)
+        if args.count() == 0
+            if name == "timestamp": return "zdt_fdiv(" + obj + ".epoch_ms, 1000)"
+            if name == "toEpoch": return obj + ".epoch_ms"
+            if name == "toIso8601": return "zdt_iso8601(" + obj + ")"
+            if name == "toString": return obj + ".str()"
+        if args.count() == 1
+            if name == "addDays": return "zdt_add_ms(" + obj + ", zmul(" + a + ", 86400000))"
+            if name == "addHours": return "zdt_add_ms(" + obj + ", zmul(" + a + ", 3600000))"
+            if name == "addMinutes": return "zdt_add_ms(" + obj + ", zmul(" + a + ", 60000))"
+            if name == "addSeconds": return "zdt_add_ms(" + obj + ", zmul(" + a + ", 1000))"
+            if name == "addMonths": return "zdt_add_months(" + obj + ", " + a + ")"
+            if name == "addYears": return "zdt_add_years(" + obj + ", " + a + ")"
+            if name == "format": return "zdt_format(" + obj + ", " + a + ")"
+        if args.count() <= 1
+            # with no argument the other moment is now, as on the Zig route
+            var other: str = a
+            if args.count() == 0
+                other = "zdatetime_now()"
+            if name == "before": return "(" + obj + ".epoch_ms < " + other + ".epoch_ms)"
+            if name == "after": return "(" + obj + ".epoch_ms > " + other + ".epoch_ms)"
+            if name == "equals": return "(" + obj + ".epoch_ms == " + other + ".epoch_ms)"
+            if name == "daysBetween": return "zdt_days_between(" + obj + ", " + other + ")"
+            if name == "secondsBetween": return "zdt_seconds_between(" + obj + ", " + other + ")"
+        if name == "inZone" or name == "inCalendar"
+            .refuse("DateTime." + name + " (zones and calendars are not on the V route yet)", span)
+            return obj
+        .refuse("DateTime." + name + " (no such method of a DateTime with " + args.count().toString() + " argument(s) on the V route)", span)
+        return obj
+
     def lambdaHasUntyped(e: Expr): bool
         branch e
             on Expr.lambda as lam
@@ -5237,6 +5269,8 @@ class VGen
                     ot = ot.substring(1, ot.len)
                 if ot.startsWith("ZTuple") and isDigits(m.member)
                     return tupleElemType(ot, m.member)
+                if ot == "ZDateTime"
+                    return "i64"   # year ... second, weekday, epoch_ms, offsetMinutes
                 # `s.len`, `xs.len`: an int (a lambda's result is typed by its expression:
                 # `words.map(def(w: str) = w.len)` had no result type)
                 if (m.member == "len" or m.member == "length") and (ot == "string" or ot.startsWith("ZList[") or ot.startsWith("ZMap[") or ot.startsWith("ZSet["))
@@ -5296,6 +5330,8 @@ class VGen
                             return "ZArgs"
                         if jowner == "Random" and cm.member == "new"
                             return "&ZRandom"
+                        if jowner == "Random" and cm.member == "gaussian"
+                            return "f64"
                         if jowner == "Timer" and cm.member == "start"
                             return "ZTimer"
                         if jowner == "DynLib" and cm.member == "open"
@@ -5336,8 +5372,17 @@ class VGen
                                 return "f64"
                             if cm.member == "elapsedMicros"
                                 return "i64"
-                        if jowner == "DateTime" and cm.member == "now"
+                        if jowner == "DateTime" and (cm.member == "now" or cm.member == "local" or cm.member == "fromEpoch" or cm.member == "of")
                             return "ZDateTime"
+                        if ot == "ZDateTime"
+                            if cm.member == "addDays" or cm.member == "addHours" or cm.member == "addMinutes" or cm.member == "addSeconds" or cm.member == "addMonths" or cm.member == "addYears"
+                                return "ZDateTime"
+                            if cm.member == "timestamp" or cm.member == "toEpoch" or cm.member == "daysBetween" or cm.member == "secondsBetween"
+                                return "i64"
+                            if cm.member == "before" or cm.member == "after" or cm.member == "equals"
+                                return "bool"
+                            if cm.member == "format" or cm.member == "toIso8601" or cm.member == "toString"
+                                return "string"
                         if jowner == "Sqlite" and cm.member == "open"
                             return "?&ZSqliteDb"
                         if ot == "&ZSqliteDb" and cm.member == "query"
@@ -9303,6 +9348,16 @@ class VGen
         var ot: str = .vTypeOf(m.object)
         if isDigits(m.member)
             return obj + ".f" + m.member   # a tuple's element by position
+        if ot == "ZDateTime"
+            # a DateTime's calendar fields are read off its wall clock, not stored
+            var dtf: int = dateTimeField(m.member)
+            if dtf >= 0
+                return "zdt_field(" + obj + ", " + dtf.toString() + ")"
+            if m.member == "weekday": return "zdt_weekday(" + obj + ")"
+            if m.member == "epoch_ms": return obj + ".epoch_ms"
+            if m.member == "offsetMinutes": return obj + ".offset_minutes"
+            .refuse("DateTime." + m.member + " (a DateTime has year, month, day, hour, minute, second, weekday, epoch_ms and offsetMinutes)", m.span)
+            return "i64(0)"
         if .isUnionName(ot) and .union_payloads.get(ot + "_" + m.member) != nil
             return "(" + obj + " as " + ot + "_" + m.member + ").payload" + .unbox(ot + "_" + m.member)   # Zebra's payload access by the variant's name
         if m.member == "len"
@@ -9836,6 +9891,8 @@ class VGen
                             return pcall + ")"
         var obj = .exprStr(m.object)
         var rtype: str = .vTypeOf(m.object)
+        if rtype == "ZDateTime"
+            return .dateTimeCall(obj, name, args, span)
         if rtype == "&ZDynLib"
             # DynLib on the V route, host side (pluginHostLookup / genPluginHosts). Before the
             # arguments are rendered: lookup's first argument is an interface's NAME, no value.
@@ -10268,11 +10325,18 @@ class VGen
             return "zsqlite_" + snakeCase(name) + "(" + a + ")"
         if ns == "DateTime"
             if name == "now": return "zdatetime_now()"
-            .refuse("DateTime." + name, span)
+            if name == "local" and args.count() == 0: return "zdatetime_local()"
+            if name == "fromEpoch" and args.count() == 1: return "zdatetime_from_epoch(" + a + ")"
+            if name == "of" and args.count() == 3: return "zdatetime_of(" + a + ", 0, 0, 0)"
+            if name == "of" and args.count() == 6: return "zdatetime_of(" + a + ")"
+            .refuse("DateTime." + name + " (now, local, fromEpoch(ms), of(y, m, d) and of(y, m, d, h, min, s) are mapped)", span)
             return "zdatetime_now()"
         if ns == "Random"
             if name == "randInt": return "zrandom_int(" + a + ")"
             if name == "new": return "zrandom_new(" + a + ")"
+            if name == "gaussian" and args.count() == 2
+                .needs_math = true
+                return "zrandom_gaussian(" + .mathFloatArgs(args) + ")"
             .refuse("Random." + name, span)
             return "zrandom_" + snakeCase(name) + "(" + a + ")"
         if ns == "Hash"
@@ -11939,6 +12003,16 @@ def rtBaseType(t: str): str
     while s.startsWith("&") or s.startsWith("?")
         s = s.substring(1, s.len)
     return identPrefix(s)
+
+# a DateTime's calendar field by the number zdt_field reads it under (-1: not one)
+def dateTimeField(name: str): int
+    if name == "year": return 0
+    if name == "month": return 1
+    if name == "day": return 2
+    if name == "hour": return 3
+    if name == "minute": return 4
+    if name == "second": return 5
+    return -1
 
 def isBuiltinNs(ns: str): bool
     return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"

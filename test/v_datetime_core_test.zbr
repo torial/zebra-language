@@ -1,0 +1,70 @@
+# The DateTime core on the V route, which had only DateTime.now() until 2026-12-22 (a
+# method on one was written `now.timestamp()`, which the V runtime does not have, and did
+# not build): of, fromEpoch, the calendar fields, weekday, the add* methods, before / after
+# / equals, the intervals, toIso8601, format, and ==, < on two of them. Zones (inZone) and
+# calendars (inCalendar) are refused by name there. Nothing here reads the clock but the
+# last lines, which print only what holds at any time.
+
+def line(what: str, d: DateTime)
+    print("${what}: ${d.year}-${d.month}-${d.day} ${d.hour}:${d.minute}:${d.second} wd ${d.weekday} ms ${d.epoch_ms} off ${d.offsetMinutes} iso ${d.toIso8601()}")
+
+def main()
+    var epoch = DateTime.fromEpoch(0)
+    var dt = DateTime.of(2024, 3, 15)
+    var dt2 = DateTime.of(2024, 3, 15, 14, 30, 45)
+    line("the epoch", epoch)
+    line("a date", dt)
+    line("a date and time", dt2)
+    line("before the epoch", DateTime.fromEpoch(-1))
+    line("1969", DateTime.of(1969, 7, 20, 20, 17, 40))
+    line("1900", DateTime.of(1900, 3, 1))
+    line("year 1", DateTime.of(1, 1, 1))
+    line("far ahead", DateTime.of(9999, 12, 31, 23, 59, 59))
+    line("a millisecond", DateTime.fromEpoch(1710513045999))
+
+    var years: List(int) = [1900, 2000, 2023, 2024, 2100]
+    for y in years
+        var feb = DateTime.of(y, 2, 28).addDays(1)
+        print("the day after Feb 28, ${y}: ${feb.month}/${feb.day}  Jan 1 is weekday ${DateTime.of(y, 1, 1).weekday}")
+
+    line("addDays 10", dt.addDays(10))
+    line("addDays -400", dt.addDays(-400))
+    line("addHours 30", dt2.addHours(30))
+    line("addMinutes -45", dt2.addMinutes(-45))
+    line("addSeconds 86400", dt2.addSeconds(86400))
+    line("Jan 31 + 1 month, a leap year", DateTime.of(2024, 1, 31).addMonths(1))
+    line("Jan 31 + 1 month", DateTime.of(2023, 1, 31).addMonths(1))
+    line("+ 13 months", dt2.addMonths(13))
+    line("- 3 months", dt2.addMonths(-3))
+    line("- 15 months", dt2.addMonths(-15))
+    line("Feb 29 + 1 year", DateTime.of(2024, 2, 29).addYears(1))
+    line("Feb 29 + 4 years", DateTime.of(2024, 2, 29).addYears(4))
+    line("- 30 years", dt2.addYears(-30))
+    line("a chain", DateTime.of(2024, 12, 31, 23, 59, 59).addSeconds(1).addMonths(2).addDays(-1))
+
+    var a = DateTime.of(2020, 1, 1)
+    var b = DateTime.of(2021, 1, 1)
+    print("before / after / equals:", a.before(b), b.before(a), a.after(b), b.after(a), a.equals(b), a.equals(DateTime.of(2020, 1, 1)))
+    print("== and <:", a == b, a != b, a < b, a > b, a <= a, a >= b, a == DateTime.fromEpoch(a.epoch_ms))
+    print("intervals:", a.daysBetween(b), b.daysBetween(a), a.secondsBetween(b), DateTime.of(2024, 1, 1, 0, 0, 0).secondsBetween(DateTime.of(2024, 1, 1, 0, 0, 30)), DateTime.fromEpoch(0).daysBetween(DateTime.fromEpoch(-1)))
+    print("timestamp / toEpoch:", dt2.timestamp(), dt2.toEpoch(), DateTime.fromEpoch(-1).timestamp(), DateTime.fromEpoch(1999).timestamp())
+
+    var patterns: List(str) = ["yyyy-MM-dd", "yy/M/d", "HH:mm:ss", "EEEE, MMMM d, yyyy", "E MMM dd", "yyyy-MM-dd'T'HH:mm:ss", "d.M.yy (E)", "", "no fields: !?", "yyyyy MMMMM ddd"]
+    for p in patterns
+        print("format [${p}]: [${dt2.format(p)}] [${DateTime.of(2001, 9, 9, 1, 46, 40).format(p)}]")
+
+    print("printed:", dt2, epoch)
+    print("in a hole: ${dt2}")
+    var when: List(DateTime) = [b, a, dt2]
+    var earliest = when[0]
+    for w in when
+        if w < earliest
+            earliest = w
+    print("the earliest of three: ${earliest.toIso8601()} of ${when.count()}")
+    var total = dt2.year * 10000 + dt2.month * 100 + dt2.day
+    print("fields are ints: ${total} ${dt2.weekday + 1} ${dt2.hour * 60 + dt2.minute}")
+
+    var now = DateTime.now()
+    var here = DateTime.local()
+    print("now:", now.year >= 2024, now.offsetMinutes, now.timestamp() > 1700000000, now.before(now.addSeconds(1)), DateTime.of(2000, 1, 1).before(), DateTime.of(2000, 1, 1).after(), DateTime.of(2000, 1, 1).daysBetween() > 9000)
+    print("local:", here.offsetMinutes % 15 == 0, here.secondsBetween(now) <= 1, here.toIso8601().len >= 20)
