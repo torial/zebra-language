@@ -7085,17 +7085,159 @@ class VGen
     # `branch x` as V's `match` on a bound temporary (V smart-casts an
     # identifier, not an expression); a union arm's binding reads the
     # variant's payload; an `else` is always present (V wants exhaustiveness)
+    # one arm's test in a branch written as a chain of ifs (genBranchChain): a union variant
+    # is `t is U_v`, a struct pattern its fields each compared, any other value compared with
+    # the subject through the emitter's own `==` (a string, a class, an enum member), a range
+    # `lo..hi` by its two ends; several values are alternatives.
+    def armTest(arm: BranchOn, t: str): str
+        var subj: Expr = Expr.ident(ExprIdent(arm.span, t))
+        if arm.struct_pat as sp
+            # (one test stands bare: V refuses `if (expr) {` under -prod)
+            var parts: str = ""
+            var np: int = 0
+            for f in sp.fields
+                var fld: Expr = Expr.member(ExprMember(arm.span, subj, f.name))
+                var ft: str = .exprStr(Expr.binary(ExprBinary(arm.span, BinaryOp.eq, fld, f.value)))
+                if np == 0
+                    parts = ft
+                else if np == 1
+                    parts = "(" + parts + ") && (" + ft + ")"
+                else
+                    parts = parts + " && (" + ft + ")"
+                np = np + 1
+            if np == 0
+                return "true"
+            return parts
+        var alts: str = ""
+        var na: int = 0
+        for v in arm.values
+            var one: str = ""
+            var done: bool = false
+            if v is Expr.member as m
+                var owner: str = .staticOwner(m.object)
+                if .isUnionName(owner)
+                    one = t + " is " + owner + "_" + m.member
+                    done = true
+            if not done
+                if v is Expr.binary as rb
+                    if rb.op == BinaryOp.dotdot
+                        var lo: Expr = Expr.binary(ExprBinary(arm.span, BinaryOp.ge, subj, rb.left))
+                        var hi: Expr = Expr.binary(ExprBinary(arm.span, BinaryOp.le, subj, rb.right))
+                        one = "(" + .exprStr(lo) + ") && (" + .exprStr(hi) + ")"
+                        done = true
+            if not done
+                one = .exprStr(Expr.binary(ExprBinary(arm.span, BinaryOp.eq, subj, v)))
+            if na == 0
+                alts = one
+            else if na == 1
+                alts = "(" + alts + ") || (" + one + ")"
+            else
+                alts = alts + " || (" + one + ")"
+            na = na + 1
+        if na == 0
+            return "true"
+        return alts
+
+    # a branch with a guard (`on 7 if x > 5`, `on Shape.circle as r if r > 5.0`) or a struct
+    # pattern (`on Point(x: 0)`): V's match has neither, so the arms are tried in order as
+    # ifs under a flag, as the Zig route lowers them (genBranchGuarded / genBranchStruct). A
+    # guard that fails leaves the flag down and the next arm is tried; the binding is bound
+    # before its guard reads it.
+    def genBranchChain(b: StmtBranch)
+        .matchN = .matchN + 1
+        var t = "zm" + .matchN.toString()
+        var flag = "zmd" + .matchN.toString()
+        var st: str = .vTypeOf(b.expr)
+        if st.startsWith("&")
+            # an object: the subject is the object itself, as a plain local of it is (V
+            # copies a `mut` parameter's struct on `t := a`, and an arm's `as d` would
+            # then change the copy)
+            .genLocal(DeclVar(b.span, Modifiers(), t, nil, b.expr, false))
+            .line("_ = " + t)
+        else
+            .line(t + " := " + .exprStr(b.expr))
+            .local_names.add(t)
+            if st != ""
+                .local_types.set(t, st)
+        .line("mut " + flag + " := false")
+        var all_jump: bool = true
+        for arm in b.cases
+            if not endsWithJump(arm.stmts)
+                all_jump = false
+            .line("if !" + flag + " {")
+            .depth = .depth + 1
+            .line("if " + condStr(.armTest(arm, t)) + " {")
+            .depth = .depth + 1
+            var saved_ln = .local_names.copy()
+            var saved_rn = .renames.copy()
+            if arm.binding as bnd
+                if bnd != "_"
+                    .local_names.add(bnd)
+                    .uncell(bnd)
+                    var lead: str = ""
+                    var src: str = t
+                    var whole: bool = true   # the binding is the subject itself (a struct pattern)
+                    if arm.struct_pat == nil and arm.values.count() == 1
+                        var vk: str = .armValueStr(arm.values.at(0))
+                        if .union_payloads.get(vk) as pt
+                            .local_types.set(bnd, pt)
+                            if .needsMut(pt)
+                                lead = "mut "
+                            src = t + ".payload" + .unbox(vk)
+                            whole = false
+                    if whole
+                        # as `var d = subject` declares it: an object stays the object
+                        .genLocal(DeclVar(arm.span, Modifiers(), bnd, nil, Expr.ident(ExprIdent(arm.span, t)), false))
+                    else
+                        .line(lead + vSafe(bnd) + " := " + src)
+                    var read: bool = mightUseName(bnd, arm.stmts)
+                    for g in arm.guard_expr
+                        if mightUseNameInExpr(bnd, g)
+                            read = true
+                    if not read
+                        .line("_ = " + .localName(bnd))
+            if arm.guard_expr.count() > 0
+                .line("if " + condStr(.exprStr(arm.guard_expr.at(0))) + " {")
+                .depth = .depth + 1
+                .line(flag + " = true")
+                .genStmts(arm.stmts)
+                .depth = .depth - 1
+                .line("}")
+            else
+                .line(flag + " = true")
+                .genStmts(arm.stmts)
+            .local_names = saved_ln
+            .renames = saved_rn
+            .depth = .depth - 1
+            .line("}")
+            .depth = .depth - 1
+            .line("}")
+        if b.else_ as es
+            if not endsWithJump(es)
+                all_jump = false
+            .line("if !" + flag + " {")
+            .depth = .depth + 1
+            .genStmts(es)
+            .depth = .depth - 1
+            .line("}")
+        else
+            # no arm matched and there is no else: the Zig route's `unreachable`
+            .line("if !" + flag + " { zbr_panic('reached unreachable code') }")
+        if all_jump
+            # every arm leaves the function or the loop: V cannot see that through the flag
+            .line("zbr_panic('reached unreachable code')")
+
     def genBranch(b: StmtBranch)
+        for chk in b.cases
+            if chk.guard_expr.count() > 0 or chk.struct_pat != nil
+                .genBranchChain(b)
+                return
         .matchN = .matchN + 1
         var t = "zm" + .matchN.toString()   # (V refuses a name beginning with `_`)
         .line(t + " := " + .exprStr(b.expr))
         .line("match " + t + " {")
         .depth = .depth + 1
         for arm in b.cases
-            if arm.guard_expr.count() > 0
-                .refuse("a branch arm with a guard", arm.span)
-            if arm.struct_pat != nil
-                .refuse("a branch arm with a struct pattern", arm.span)
             var vals: str = ""
             var first: bool = true
             for v in arm.values

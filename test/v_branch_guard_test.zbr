@@ -1,0 +1,161 @@
+# A branch arm with a guard (`on 7 if x > 5`, `on Shape.circle as r if r > 5.0`) and an arm
+# with a struct pattern (`on Point(x: 0)`), which the V route refused by name. V's match has
+# neither: the arms are tried in order as ifs under a flag, as the Zig route lowers them. A
+# guard that fails passes the value on to the next arm.
+
+union Shape
+    circle: float
+    rect: (float, float)
+    named: str
+    point
+
+enum Level
+    low
+    mid
+    high
+
+struct Point
+    var x: int
+    var y: int
+
+class Pet
+    var kind: str
+    var legs: int
+    var name: str
+    cue init(kind: str, legs: int, name: str)
+        .kind = kind
+        .legs = legs
+        .name = name
+
+def describe(s: Shape): str
+    branch s
+        on Shape.circle as r if r > 5.0
+            return "big circle"
+        on Shape.circle as r if r > 1.0
+            return "circle ${r}"
+        on Shape.circle
+            return "dot"
+        on Shape.rect as wh if wh.0 == wh.1
+            return "square ${wh.0}"
+        on Shape.rect as wh
+            return "rect ${wh.0} by ${wh.1}"
+        on Shape.named as n if n.len > 3
+            return "long name " + n
+        on Shape.named as n
+            return "name " + n
+        on Shape.point
+            return "point"
+
+def size(n: int): str
+    branch n
+        on 0
+            return "none"
+        on 1, 2, 3 if n % 2 == 1
+            return "small odd"
+        on 1, 2, 3
+            return "small even"
+        on 4, 5, 6, 7, 8, 9 if n > 6
+            return "upper"
+        on 4, 5, 6, 7, 8, 9
+            return "lower"
+        else
+            return "many"
+    return "unreached"
+
+def rank(l: Level, boost: int): int
+    var out = 0
+    branch l
+        on Level.low if boost > 0
+            out = 10 + boost
+        on Level.low
+            out = 1
+        on Level.mid
+            out = 2
+        on Level.high if boost > 100
+            out = 999
+        else
+            out = 3
+    return out
+
+def place(p: Point): str
+    branch p
+        on Point(x: 0, y: 0)
+            return "origin"
+        on Point(x: 0) as q if p.y < 0
+            return "below on the y axis at ${q.y}"
+        on Point(x: 0) as q
+            return "y axis at ${q.y}"
+        on Point(y: 0)
+            return "x axis"
+        else
+            return "elsewhere"
+    return "unreached"
+
+def pet(a: Pet): str
+    branch a
+        on Pet(kind: "dog", legs: 4)
+            return "a dog, " + a.name
+        on Pet(kind: "dog") as d
+            d.name = d.name + "!"
+            return "a dog with ${d.legs} legs"
+        on Pet(legs: 0)
+            return "no legs: " + a.kind
+        else
+            return "a " + a.kind
+    return "unreached"
+
+def main()
+    print(describe(Shape.circle(8.0)), "|", describe(Shape.circle(3.0)), "|", describe(Shape.circle(0.5)))
+    print(describe(Shape.rect((2.0, 2.0))), "|", describe(Shape.rect((2.0, 3.0))))
+    print(describe(Shape.named("al")), "|", describe(Shape.named("albert")), "|", describe(Shape.point()))
+    var sizes = List(str)()
+    for n in 0..12
+        sizes.add(size(n))
+    print(sizes)
+    print(rank(Level.low, 5), rank(Level.low, 0), rank(Level.mid, 9), rank(Level.high, 200), rank(Level.high, 1))
+    print(place(Point(x: 0, y: 0)), "|", place(Point(x: 0, y: -3)), "|", place(Point(x: 0, y: 3)), "|", place(Point(x: 2, y: 0)), "|", place(Point(x: 2, y: 2)))
+    var rex = Pet("dog", 3, "rex")
+    print(pet(Pet("dog", 4, "bo")), "|", pet(rex), "|", rex.name, "|", pet(Pet("fish", 0, "f")), "|", pet(Pet("cat", 4, "c")))
+
+    # in a loop: an arm may continue or break it
+    var seen = 0
+    var total = 0
+    for i in 0..20
+        branch i
+            on 0, 1, 2, 3, 4 if i % 2 == 0
+                continue
+            on 15
+                break
+            else
+                pass
+        seen = seen + 1
+        total = total + i
+    print("a loop:", seen, total)
+
+    # the subject is evaluated once
+    var calls = 0
+    var bump = def(): int
+        calls = calls + 1
+        return calls
+    branch bump()
+        on 1 if calls > 5
+            print("no")
+        on 2
+            print("no")
+        on 1
+            print("once:", calls)
+        else
+            print("no")
+
+    # a guard that reads another local, and arms that fall out of the branch
+    var limit = 10
+    var label = "unset"
+    var v = 7
+    branch v
+        on 7 if v > limit
+            label = "over"
+        on 7 if v * 2 > limit
+            label = "double over"
+        on 7
+            label = "plain"
+    print(label, limit)

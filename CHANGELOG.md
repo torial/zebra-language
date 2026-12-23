@@ -23,6 +23,22 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A `branch` arm with a guard, and one with a struct pattern, on the V route.**
+  `on 7 if x > 5`, `on Shape.circle as r if r > 5.0` and `on Point(x: 0) as q` were refused
+  by name. V's `match` has neither form, so a branch that uses one is written as the Zig
+  route lowers it: the subject once, then each arm as an `if` under a flag, in order. A
+  guard that fails leaves the flag down and the next arm is tried; a binding is bound
+  before its guard reads it; several values are alternatives and a range is its two ends;
+  an arm's test goes through the emitter's own `==` (a string, an enum member). A subject
+  that is an object stays the object (V copies a `mut` parameter's struct on `t := a`, and
+  `as d` would then change the copy). With no `else` and no arm matched it panics, as the
+  Zig lowering's `unreachable` traps. `test/v_branch_guard_test.zbr`: 10 lines, the same on
+  both routes; `branch_guard_test`, `branch_struct_test`, `bug268_branch_int_test` and
+  `crossmod_struct_pat_test` are identical. (Five shapes are left out of the test because
+  the ZIG route gets them wrong or does not build them, the open issue #152: a guard on a
+  string arm, a range arm beside a guard, a struct-pattern guard that reads its binding, a
+  local read only in a guard, and a guarded branch with an `else` whose arms all return.
+  The V route runs all five.)
 - **Destructuring on the V route.** `var (lo, hi) = f()` (a tuple's positions) and
   `var {x, y} = p` (a struct's or a class's fields by name) were refused ("a statement kind
   the subset does not spell (destructure, contract, yield)"). The value is written once,

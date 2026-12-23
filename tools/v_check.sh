@@ -59,6 +59,7 @@
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
+# pins: on the V route a branch arm with a guard and one with a struct pattern choose the arm the Zig route chooses, a failed guard passing the value to the next arm (the branch guard row: test/v_branch_guard_test.zbr)
 # pins: on the V route `var (a, b) = f()` and `var {x, y} = p` declare their names as the Zig route does, the value evaluated once (the destructure row: test/v_destructure_test.zbr)
 # pins: on the V route any / all / find / filter / map / reduce / sort / sortBy over a list of class objects, interface values and lists answer as the Zig route does, and sortBy takes a comparator (the list lambda refs row: test/v_list_lambda_refs_test.zbr)
 # pins: on the V route the DateTime core (of, fromEpoch, the calendar fields, weekday, add*, before / after / equals, the intervals, toIso8601, format, == and <) answers as the Zig route does (the datetime row: test/v_datetime_core_test.zbr)
@@ -342,6 +343,10 @@ echo "── destructuring (2026-12-22) ──"
 # v_destructure: `var (lo, hi) = f()` and `var {x, y} = p`: the value once, each name a
 # local as a plain `var` declares it (`_` skips a position).
 compare v_destructure_test "$WT" test/v_destructure_test.zbr "$OUT/control_v_destructure_test.txt" "$WT/test/v_destructure_test_prog.v"
+echo "── branch arms with a guard or a struct pattern (2026-12-22) ──"
+# v_branch_guard: a branch arm with a guard or a struct pattern, tried in order as ifs
+# under a flag (V's match has neither).
+compare v_branch_guard_test "$WT" test/v_branch_guard_test.zbr "$OUT/control_v_branch_guard_test.txt" "$WT/test/v_branch_guard_test_prog.v"
 echo "── an untyped const is its value's type; Math.clamp of ints; Hash.md5 / sha512 / blake3 / hmac512 (2026-12-18) ──"
 # v_untyped_const: `const WIDTH = 60` was V's int, so Math.min(WIDTH, left) did not build.
 # v_hashes: digests of fixed inputs, asserted against published vectors and printed; its
