@@ -23,6 +23,23 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **The static `Random.*` on the V route is the Zig route's stream.** `Random.seed`,
+  `randFloat`, `randBool`, `bytes`, `choice`, `shuffle`, `weighted`, `gaussian()` with its
+  defaults, and the instance methods `rng.nextBool()` / `rng.bytes(n)` were refused by
+  name (or, for `nextBool`, written and not declared), and `Random.randInt` drew from V's
+  own generator, so a seeded program could not print the same on both routes. The statics
+  now share one `ZRandom` (the generator `Random.new` already handed out: Xoshiro256++
+  seeded as Zig's DefaultPrng), seeded by the system on first use or by `Random.seed(n)`,
+  and every draw is transcribed from Zig's std: `boolean` is a draw's lowest bit, `bytes`
+  is `Xoshiro256.fill` (whole draws low byte first, one more draw for a remainder),
+  `choice` indexes by `uintLessThan(len)`, `shuffle` swaps each i but the last with a j in
+  [i, len), `weighted` walks one float draw down the weights. The defaults are the Zig
+  route's (`randInt(0, 100)`, `bytes(16)`, `seed(0)`, `gaussian(0.0, 1.0)`). `gaussian`
+  goes through sqrt, log and cos, so its last digit is the route's own (the open issue
+  #149's rule); the test prints it to six places. One difference stays: the Zig route keeps
+  a stream a thread, this route one a program. `test/v_random_seeded_test.zbr`: 17 lines,
+  the same on both routes; `random_test`, `random_instance_test` and `stdlib_misc_test`
+  are identical.
 - **A `branch` arm with a guard, and one with a struct pattern, on the V route.**
   `on 7 if x > 5`, `on Shape.circle as r if r > 5.0` and `on Point(x: 0) as q` were refused
   by name. V's `match` has neither form, so a branch that uses one is written as the Zig

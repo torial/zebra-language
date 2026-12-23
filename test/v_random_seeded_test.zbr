@@ -1,0 +1,80 @@
+# The static Random.* on the V route, and the instance methods it lacked (nextBool, bytes).
+# After Random.seed(n) the stream is the Zig route's draw for draw -- the same generator
+# (Xoshiro256++), the same range reduction, float construction, byte order, choice index and
+# shuffle -- so a seeded program prints the same on both routes. Until now the V route
+# refused seed / randFloat / randBool / bytes / choice / shuffle / weighted by name and drew
+# randInt from V's own generator.
+
+def near(x: float): float
+    return Math.round(x * 1000000.0) / 1000000.0
+
+def main()
+    Random.seed(42)
+    var ints = List(int)()
+    for i in 0..8
+        ints.add(Random.randInt(1, 100))
+    print("randInt:", ints)
+    print("randInt, wide and negative:", Random.randInt(-1000000, 1000000), Random.randInt(-5, -5), Random.randInt(0, 1))
+    var fs = List(float)()
+    for i in 0..4
+        fs.add(Random.randFloat())
+    print("randFloat:", fs)
+    var bs = List(bool)()
+    for i in 0..10
+        bs.add(Random.randBool())
+    print("randBool:", bs)
+    print("bytes:", Random.bytes(1), Random.bytes(8), Random.bytes(11), Random.bytes(16), "[" + Random.bytes(0) + "]")
+    var fruits = ["apple", "banana", "cherry", "date", "elder"]
+    var picks = List(str)()
+    for i in 0..6
+        picks.add(Random.choice(fruits))
+    print("choice:", picks)
+    var nums = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]
+    Random.shuffle(nums)
+    print("shuffle:", nums)
+    Random.shuffle(nums)
+    print("again:", nums)
+    var one = [7]
+    Random.shuffle(one)
+    print("a list of one:", one)
+    var keys = ["rare", "common", "usual"]
+    var weights = [1.0, 6.0, 3.0]
+    var drawn = List(str)()
+    for i in 0..8
+        drawn.add(Random.weighted(keys, weights))
+    print("weighted:", drawn)
+    print("gaussian, to six places:", near(Random.gaussian()), near(Random.gaussian(10.0, 2.0)))
+
+    # the same seed, the same stream
+    Random.seed(42)
+    var again = List(int)()
+    for i in 0..8
+        again.add(Random.randInt(1, 100))
+    print("seeded again:", again == ints)
+    Random.seed(43)
+    print("another seed:", Random.randInt(1, 1000000), Random.randInt(1, 1000000))
+
+    # an instance is its own stream, and the static one does not move it
+    var rng = Random.new(7)
+    var a = rng.nextInt(1, 1000)
+    var skipped = Random.randInt(1, 1000)
+    var b = rng.nextBool()
+    var c = rng.bytes(5)
+    var d = rng.nextFloat()
+    var rng2 = Random.new(7)
+    print("an instance:", a, b, c, d, skipped > 0)
+    print("its twin:", rng2.nextInt(1, 1000), rng2.nextBool(), rng2.bytes(5), rng2.nextFloat())
+    var flips = 0
+    for i in 0..1000
+        if rng.nextBool()
+            flips = flips + 1
+    print("heads of a thousand:", flips)
+
+    # unseeded: in range, whatever it is
+    var u = Random.new(1)
+    var ok = true
+    for i in 0..200
+        var n = u.nextInt(-3, 3)
+        if n < -3 or n > 3
+            ok = false
+    print("in range:", ok)

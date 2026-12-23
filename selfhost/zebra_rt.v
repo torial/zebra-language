@@ -750,6 +750,7 @@ __global (
 	zr_show_paths     map[u64][]voidptr // the classes each thread is printing, outermost first (zshow_enter)
 	zr_sweep_mu    sync.Mutex
 	zr_sweep_q     []voidptr
+	zr_rng_g       &ZRandom = unsafe { nil } // the static Random.* stream (zrandom_static)
 )
 
 fn C.GC_base(voidptr) voidptr
@@ -3477,6 +3478,30 @@ fn (mut zr_r ZRandom) uint_less_than(zr_less_than u64) u64 {
 	return zr_hi
 }
 
+// Zig's boolean(): int(u1), one draw's lowest bit
+pub fn (mut zr_r ZRandom) next_bool() bool {
+	return (zr_r.next_u64() & 1) != 0
+}
+
+// rng.bytes(n): n bytes as hex -- Zig's Xoshiro256.fill: whole draws low byte first, and
+// one more draw for a remainder (its unused bytes are dropped)
+pub fn (mut zr_r ZRandom) bytes(zr_n i64) string {
+	zr_len := if zr_n < 0 { 0 } else { int(zr_n) }
+	mut zr_buf := []u8{len: zr_len}
+	mut zr_i := 0
+	for zr_i < zr_len {
+		mut zr_d := zr_r.next_u64()
+		mut zr_j := 0
+		for zr_j < 8 && zr_i < zr_len {
+			zr_buf[zr_i] = u8(zr_d & 0xFF)
+			zr_d >>= 8
+			zr_i++
+			zr_j++
+		}
+	}
+	return zr_buf.hex()
+}
+
 // Random.nextInt(lo, hi): inclusive both ends -- Zig's intRangeAtMost(i64):
 // lo +% uintAtMost(u64, hi -% lo); a draw is consumed even for lo == hi
 pub fn (mut zr_r ZRandom) next_int(zr_lo i64, zr_hi i64) i64 {
@@ -3908,19 +3933,96 @@ pub fn (zr_r &ZSqliteRow) is_null(zr_col string) bool {
 // == sqlite end ==
 
 // ── Random, Hash, Http ────────────────────────────────────────────────────
-// Random.gaussian(mean, stddev): one normal deviate by Box-Muller from two uniform ones, as
-// the Zig route's _random_gaussian (the unseeded generator: no two runs alike on either)
-pub fn zrandom_gaussian(zr_mean f64, zr_sd f64) f64 {
-	mut zr_u1 := rand.f64()
-	if zr_u1 <= 0.0 {
-		zr_u1 = 5e-324
+// The static Random.*: one stream for the program, the generator `Random.new` hands out
+// (ZRandom: Zig's DefaultPrng and its draws). Seeded by the system on first use, or by
+// `Random.seed(n)`, after which every draw is the Zig route's draw: the same integers, floats,
+// bools, bytes, choices and shuffles in the same order. (The Zig route keeps one stream a
+// THREAD; here it is one a program.)
+fn zrandom_static() &ZRandom {
+	if isnil(zr_rng_g) {
+		zr_rng_g = zrandom_new(i64(rand.u64()))
 	}
-	zr_u2 := rand.f64()
-	return zr_mean + zr_sd * (math.sqrt(-2.0 * math.log(zr_u1)) * math.cos(2.0 * math.pi * zr_u2))
+	return zr_rng_g
+}
+
+pub fn zrandom_seed(zr_seed i64) {
+	zr_rng_g = zrandom_new(zr_seed)
 }
 
 pub fn zrandom_int(zr_lo i64, zr_hi i64) i64 {
-	return rand.i64_in_range(zr_lo, zr_hi + 1) or { zr_lo }
+	mut zr_g := zrandom_static()
+	return zr_g.next_int(zr_lo, zr_hi)
+}
+
+pub fn zrandom_float() f64 {
+	mut zr_g := zrandom_static()
+	return zr_g.next_float()
+}
+
+pub fn zrandom_bool() bool {
+	mut zr_g := zrandom_static()
+	return zr_g.next_bool()
+}
+
+pub fn zrandom_bytes(zr_n i64) string {
+	mut zr_g := zrandom_static()
+	return zr_g.bytes(zr_n)
+}
+
+// Random.gaussian(mean, stddev): one normal deviate by Box-Muller from two uniform draws, as
+// the Zig route's _random_gaussian (its last digit is the route's own: a series function)
+pub fn zrandom_gaussian(zr_mean f64, zr_sd f64) f64 {
+	mut zr_g := zrandom_static()
+	zr_u1 := zr_g.next_float()
+	zr_u2 := zr_g.next_float()
+	zr_z := math.sqrt(-2.0 * math.log(zr_u1)) * math.cos(2.0 * math.pi * zr_u2)
+	return zr_mean + zr_sd * zr_z
+}
+
+// Random.choice(xs): Zig's uintLessThan(usize, len) as the index
+pub fn zrandom_choice[T](zr_xs &ZList[T]) T {
+	if zr_xs.items.len == 0 {
+		zbr_panic('Random.choice of an empty list')
+	}
+	mut zr_g := zrandom_static()
+	return zr_xs.items[int(zr_g.uint_less_than(u64(zr_xs.items.len)))]
+}
+
+// Random.shuffle(xs): Zig's shuffle -- for each i but the last, a j in [i, len) and a swap
+pub fn zrandom_shuffle[T](mut zr_xs ZList[T]) {
+	zr_n := zr_xs.items.len
+	if zr_n < 2 {
+		return
+	}
+	mut zr_g := zrandom_static()
+	for zr_i in 0 .. zr_n - 1 {
+		zr_j := zr_i + int(zr_g.uint_less_than(u64(zr_n - zr_i)))
+		zr_t := zr_xs.items[zr_i]
+		zr_xs.items[zr_i] = zr_xs.items[zr_j]
+		zr_xs.items[zr_j] = zr_t
+	}
+}
+
+// Random.weighted(items, weights): one float draw times the weights' sum, walked down
+pub fn zrandom_weighted(zr_items &ZList[string], zr_weights &ZList[f64]) string {
+	if zr_items.items.len == 0 {
+		return ''
+	}
+	mut zr_total := f64(0.0)
+	for zr_w in zr_weights.items {
+		zr_total += zr_w
+	}
+	mut zr_g := zrandom_static()
+	mut zr_r := zr_g.next_float() * zr_total
+	for zr_i, zr_item in zr_items.items {
+		if zr_i < zr_weights.items.len {
+			zr_r -= zr_weights.items[zr_i]
+		}
+		if zr_r <= 0.0 {
+			return zr_item
+		}
+	}
+	return zr_items.items[zr_items.items.len - 1]
 }
 
 pub fn zhash_sha256(zr_s string) string {

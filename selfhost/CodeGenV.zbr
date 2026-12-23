@@ -5354,8 +5354,20 @@ class VGen
                             return "ZArgs"
                         if jowner == "Random" and cm.member == "new"
                             return "&ZRandom"
-                        if jowner == "Random" and cm.member == "gaussian"
-                            return "f64"
+                        if jowner == "Random"
+                            if cm.member == "gaussian" or cm.member == "randFloat": return "f64"
+                            if cm.member == "randInt": return "i64"
+                            if cm.member == "randBool": return "bool"
+                            if cm.member == "bytes" or cm.member == "weighted": return "string"
+                            if cm.member == "choice" and c.args.count() == 1
+                                var chel: str = .elemOf(.vTypeOf(c.args.at(0).value))
+                                if chel != ""
+                                    return chel
+                        if ot == "&ZRandom"
+                            if cm.member == "nextInt": return "i64"
+                            if cm.member == "nextFloat": return "f64"
+                            if cm.member == "nextBool": return "bool"
+                            if cm.member == "bytes": return "string"
                         if jowner == "Timer" and cm.member == "start"
                             return "ZTimer"
                         if jowner == "DynLib" and cm.member == "open"
@@ -10561,12 +10573,30 @@ class VGen
             .refuse("DateTime." + name + " (now, local, fromEpoch(ms), of(y, m, d) and of(y, m, d, h, min, s) are mapped)", span)
             return "zdatetime_now()"
         if ns == "Random"
-            if name == "randInt": return "zrandom_int(" + a + ")"
+            # the defaults are the Zig route's (genRandomCall): randInt(0, 100), bytes(16),
+            # seed(0), gaussian(0.0, 1.0)
+            if name == "randInt"
+                if args.count() == 2: return "zrandom_int(" + a + ")"
+                if args.count() == 1: return "zrandom_int(" + a + ", 100)"
+                if args.count() == 0: return "zrandom_int(0, 100)"
             if name == "new": return "zrandom_new(" + a + ")"
-            if name == "gaussian" and args.count() == 2
+            if name == "randFloat" and args.count() == 0: return "zrandom_float()"
+            if name == "randBool" and args.count() == 0: return "zrandom_bool()"
+            if name == "bytes"
+                if args.count() == 1: return "zrandom_bytes(" + a + ")"
+                if args.count() == 0: return "zrandom_bytes(16)"
+            if name == "seed"
+                if args.count() == 1: return "zrandom_seed(" + a + ")"
+                if args.count() == 0: return "zrandom_seed(0)"
+            if name == "choice" and args.count() == 1: return "zrandom_choice(" + a + ")"
+            if name == "shuffle" and args.count() == 1: return "zrandom_shuffle(mut " + a + ")"
+            if name == "weighted" and args.count() == 2: return "zrandom_weighted(" + a + ")"
+            if name == "gaussian"
                 .needs_math = true
-                return "zrandom_gaussian(" + .mathFloatArgs(args) + ")"
-            .refuse("Random." + name, span)
+                if args.count() == 2: return "zrandom_gaussian(" + .mathFloatArgs(args) + ")"
+                if args.count() == 1: return "zrandom_gaussian(" + .mathFloatArgs(args) + ", 1.0)"
+                if args.count() == 0: return "zrandom_gaussian(0.0, 1.0)"
+            .refuse("Random." + name + " with " + args.count().toString() + " argument(s) (new, seed, randInt, randFloat, randBool, bytes, choice, shuffle, weighted and gaussian are mapped)", span)
             return "zrandom_" + snakeCase(name) + "(" + a + ")"
         if ns == "Hash"
             if name == "sha256": return "zhash_sha256(" + a + ")"
