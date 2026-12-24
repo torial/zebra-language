@@ -2278,6 +2278,13 @@ pub mut:
 	stderr    string
 }
 
+// a SysRunResult as text: the Zig route's `SysRunResult{exit_code: 0, stdout: "...", stderr: ""}`
+// (the streams between quotes as they are, a line end included)
+pub fn zshow_run(zr_r ZRunResult) string {
+	return 'SysRunResult{exit_code: ' + zr_r.exit_code.str() + ', stdout: ' + zshow_q_str(zr_r.stdout) +
+		', stderr: ' + zshow_q_str(zr_r.stderr) + '}'
+}
+
 // sys.run(argv): the program run to completion, its streams captured
 pub fn zsys_run(zr_argv &ZList[string]) ZRunResult {
 	if zr_argv.count() == 0 {
@@ -5668,6 +5675,13 @@ pub mut:
 	path   string
 	query  string
 	port   i64
+}
+
+// a UriResult as text (print, a hole, toString(), an element of a printed container): the
+// Zig route's `UriResult{scheme: "http", host: "h", path: "/p", query: "q", port: 8}`
+pub fn zshow_uri(zr_u ZUriResult) string {
+	return 'UriResult{scheme: ' + zshow_q_str(zr_u.scheme) + ', host: ' + zshow_q_str(zr_u.host) + ', path: ' +
+		zshow_q_str(zr_u.path) + ', query: ' + zshow_q_str(zr_u.query) + ', port: ' + zr_u.port.str() + '}'
 }
 
 // a scheme as std.Uri reads one: an ASCII letter, then letters, digits, '+', '-' and '.'

@@ -79,6 +79,7 @@
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (V side only until zebra-language#158), and a level or stream that is not one of the literal words is refused by name (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr)
+# pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a runtime handle (CsvTable, CsvWriter, StringBuilder) is refused by name (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once per handle with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
@@ -380,6 +381,35 @@ grep -qF "a,<LF>b => 2x2 [a|][b]" "$OUT/control_v_csv_test.txt" 2>/dev/null || c
 grep -qF '"ab"c,d => 1x2 [abc|d]' "$OUT/control_v_csv_test.txt" 2>/dev/null || csv_bad="$csv_bad NO-CONTROL(the-Zig-route-does-not-join-text-after-a-closing-quote-to-its-field)"
 if [ -n "$csv_bad" ]; then echo "csv: FAILED --$csv_bad"; fail=1
 else echo "csv: ok -- Csv.parse and CsvWriter go through the runtime, and the rows read and the text written are the Zig route's"; fi
+echo "── a runtime value as text (2026-12-23) ──"
+# rtext: print, a hole and toString() of a UriResult or a SysRunResult were V's own dump of
+# the runtime's struct (ZUriResult{ and a field a line; Option(ZUriResult{...}) for the
+# optional Uri.parse returns), under "nothing refused". Held: test/v_runtime_text_test.zbr
+# prints the same lines on both routes (the value, the optional as nil or the value, a hole,
+# toString(), an element of a printed list and map). The text of a runtime HANDLE (a
+# CsvTable, a CsvWriter, a StringBuilder) is the runtime's own record on the Zig route and
+# was V's dump of another on this one: test/v_runtime_handle_text_test.zbr must be refused,
+# each handle once by its name, and nothing written. NO-CONTROL when the Zig route does not
+# print the lines the comparison stands on, or does not run the handle program.
+compare v_runtime_text_test "$WT" test/v_runtime_text_test.zbr "$OUT/control_v_runtime_text_test.txt" "$WT/test/v_runtime_text_test_prog.v"
+rows=$((rows + 1))
+rtext_bad=""
+grep -q "zshow_uri(" "$WT/test/v_runtime_text_test_prog.v" 2>/dev/null || rtext_bad="$rtext_bad a-UriResult's-text-is-not-the-runtime's-zshow_uri"
+grep -q "zshow_run(" "$WT/test/v_runtime_text_test_prog.v" 2>/dev/null || rtext_bad="$rtext_bad a-SysRunResult's-text-is-not-the-runtime's-zshow_run"
+grep -qF 'a hole: UriResult{scheme: "http", host: "host", path: "/a/b", query: "x=1&y=2", port: 8080} and after' "$OUT/control_v_runtime_text_test.txt" 2>/dev/null || rtext_bad="$rtext_bad NO-CONTROL(the-Zig-route-does-not-print-a-UriResult-in-a-hole-as-the-fixture-has-it)"
+grep -qF 'refused: nil' "$OUT/control_v_runtime_text_test.txt" 2>/dev/null || rtext_bad="$rtext_bad NO-CONTROL(the-Zig-route-does-not-print-a-nil-UriResult-as-nil)"
+grep -qF 'a hole: SysRunResult{exit_code: 0, stdout: "from the child' "$OUT/control_v_runtime_text_test.txt" 2>/dev/null || rtext_bad="$rtext_bad NO-CONTROL(the-Zig-route-does-not-print-a-SysRunResult-in-a-hole-as-the-fixture-has-it)"
+cp "$WT/test/v_runtime_handle_text_test.zbr" "$OUT/rtext_handle.zbr"; rm -f "$OUT/rtext_handle.v" "$OUT/rtext_handle.exe"
+(cd "$OUT" && "$ZEBRA" rtext_handle.zbr > "$OUT/rtext_handle_zig.txt" 2> "$OUT/rtext_handle_zig_err.txt"); rtext_zig_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v rtext_handle.zbr > "$OUT/rtext_handle_emit.txt" 2>&1); rtext_rc=$?
+[ "$rtext_zig_rc" = 0 ] && grep -qF "v_runtime_handle_text_test: ran" "$OUT/rtext_handle_zig.txt" || rtext_bad="$rtext_bad NO-CONTROL(the-handle-program-does-not-run-on-the-Zig-route:-exit-$rtext_zig_rc)"
+if [ "$rtext_rc" = 0 ] || [ -f "$OUT/rtext_handle.v" ]; then rtext_bad="$rtext_bad a-program-that-prints-runtime-handles-was-emitted(exit-$rtext_rc)"; fi
+for rtext_h in CsvTable CsvWriter StringBuilder; do
+  [ "$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -c "^    the text of a $rtext_h (print, a ")" = 1 ] || rtext_bad="$rtext_bad the-text-of-a-$rtext_h-is-not-refused-once-by-name"
+done
+[ "$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -vc '^    the text of a ')" = 0 ] || rtext_bad="$rtext_bad the-handle-program-is-refused-for-something-else:$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -v '^    the text of a ' | head -1 | cut -c1-80 | tr ' ' '-')"
+if [ -n "$rtext_bad" ]; then echo "runtime text: FAILED --$rtext_bad"; fail=1
+else echo "runtime text: ok -- a UriResult and a SysRunResult print as on the Zig route (value, optional, hole, toString, container); a CsvTable, a CsvWriter and a StringBuilder are each refused by name where their text is asked for"; fi
 echo "── Shell.run: standard output, then standard error (2026-12-23) ──"
 # shell: any use of Shell was refused on the V route ("the V runtime has no Shell yet").
 # Held: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr and

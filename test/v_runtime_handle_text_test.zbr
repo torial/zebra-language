@@ -1,0 +1,20 @@
+# The text of a runtime handle. print, a `${}` hole or a printed container of a CsvTable, a
+# CsvWriter or a StringBuilder is the runtime's own record on the Zig route
+# (`_CsvTable{rows: ...}`, `_CsvWriterState{buf: []}`, a builder's bytes as numbers), which
+# is no part of the language. The V route wrote V's dump of ITS record there, under "nothing
+# refused"; since 2026-12-23 it refuses each by name and writes nothing (tools/v_check.sh,
+# the runtime-text row). On the Zig route this program runs: what it prints is the runtime's
+# and is compared with nothing.
+
+def main()
+    var t = Csv.parse("a,b")
+    print(t)
+    var w = CsvWriter()
+    print("a writer: ${w}")
+    var sb = StringBuilder()
+    sb.append("x")
+    print(sb)
+    var ts: List(CsvTable) = []
+    ts.add(t)
+    print(ts)
+    print("v_runtime_handle_text_test: ran")

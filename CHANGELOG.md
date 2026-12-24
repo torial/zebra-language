@@ -23,6 +23,8 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V route: a runtime value as text.** `print(x)`, a `${x}` hole and `x.toString()` of a `UriResult` or a `SysRunResult` were V's own dump of the runtime's struct (`ZUriResult{` and a field a line; `Option(ZUriResult{...})` for the optional `Uri.parse` returns) while the emit said nothing was refused. They are now the Zig route's text, `UriResult{scheme: "http", host: "h", path: "/p", query: "q", port: 8}`, with `nil` for an optional that is nil, also as an element of a printed list or map. The text of a runtime HANDLE (`CsvTable`, `CsvWriter`, `StringBuilder`, `Timer`, `Random`, `SqliteDb`, `SqliteRow`, `DynLib`, `SysProcess`, `HttpResponse`) is refused by name at emit: the Zig route writes the runtime's own record there (`_CsvTable{rows: ...}`, a builder's bytes as numbers), which is no part of the language, and the V route wrote a different record. `test/v_runtime_text_test.zbr` is compared on both routes; `test/v_runtime_handle_text_test.zbr` must be refused once per handle (three of the ten are in it).
+
 - **GH-159: `Csv.parse` kept no empty field before a line's end, and put text after a
   closing quote in the wrong column.** `Csv.parse("a,\nb")` read as `[a]` `[b]` where
   `"a,"` at the end of the text read as `[a, ""]`; so `name,note` / `Alice,` gave Alice a

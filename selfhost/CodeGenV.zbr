@@ -9519,6 +9519,10 @@ class VGen
             return "zshow_f(" + rendered + ")"   # BUG-768: print(x) of a float is the hole's text (it was V's str(): `1.e+20`)
         if ct == "f32"
             return "zshow_f32(" + rendered + ")"
+        if runtimeShowFn(ct) != ""
+            return runtimeShowFn(ct) + "(" + rendered + ")"   # a UriResult, a SysRunResult: the Zig route's `Name{...}`
+        if runtimeOpaqueName(ct) != ""
+            .refuseOnce(runtimeOpaqueText(runtimeOpaqueName(ct)))
         return rendered
 
     # An optional of something this route prints (BUG-746's ground: until 2026-11-15 one
@@ -9529,7 +9533,7 @@ class VGen
         if not vt.startsWith("?") or vt.len < 2
             return false
         var inner: str = vt.substring(1, vt.len)
-        return inner == "string" or inner == "rune" or vIntKind(inner) != 0 or inner == "byte" or inner == "bool" or inner == "f64" or inner == "f32" or inner == "&ZJson" or .isContainerType(inner) or .isShownType(inner) or .isEnumName(inner) or .isTupleOrUnion(inner)
+        return runtimeShowFn(inner) != "" or inner == "string" or inner == "rune" or vIntKind(inner) != 0 or inner == "byte" or inner == "bool" or inner == "f64" or inner == "f32" or inner == "&ZJson" or .isContainerType(inner) or .isShownType(inner) or .isEnumName(inner) or .isTupleOrUnion(inner)
 
     # a class or a struct by its V type (`&Pt`, `Rgb`): what print, a hole and
     # toString() give the Zig route's text for (BUG-746)
@@ -9695,6 +9699,11 @@ class VGen
             var inner_fn: str = .showFn(et.substring(1, et.len), quoted)
             .show_helpers.set(oat, "fn zshow_h" + oat.toString() + "(zr_e " + et + ") string {\n\tif zr_v := zr_e {\n\t\treturn " + inner_fn + "(zr_v)\n\t}\n\treturn 'nil'\n}\n")
             return "zshow_h" + oat.toString()
+        if runtimeShowFn(et) != ""
+            return runtimeShowFn(et)
+        if runtimeOpaqueName(et) != ""
+            .refuseOnce(runtimeOpaqueText(runtimeOpaqueName(et)))
+            return "zshow_raw_str"
         .refused.add("printing a " + et + " (the V route prints str, char, int, byte, bool, float, an enum, a class, a struct, an optional or a container of those; V's own str() would print the runtime's internals)")
         return "zshow_raw_str"
 
@@ -10906,7 +10915,11 @@ class VGen
                     else if spec == "" and .isShownOptional(.vTypeOf(ex))
                         # an optional in a hole: `nil` or the value's own text, never V's `Option(...)`
                         out = out + "\${" + .showFn(.vTypeOf(ex), false) + "(" + .opStr(.exprStr(ex), ex) + ")}"
+                    else if spec == "" and runtimeShowFn(.vTypeOf(ex)) != ""
+                        out = out + "\${" + runtimeShowFn(.vTypeOf(ex)) + "(" + .opStr(.exprStr(ex), ex) + ")}"
                     else
+                        if spec == "" and runtimeOpaqueName(.vTypeOf(ex)) != ""
+                            .refuseOnce(runtimeOpaqueText(runtimeOpaqueName(.vTypeOf(ex))))
                         out = out + "\${" + .opStr(.exprStr(ex), ex) + "}"
                 on StringPart.format as f
                     # a format spec FOLLOWS its expression in the parts: spliced
@@ -12334,6 +12347,9 @@ class VGen
             if name == "recvTimeout" and args.count() == 1: return "zchan_recv_timeout[" + et + "](" + obj + ", f64(" + .argsStr(args) + "))"
             if name == "close" and args.count() == 0: return obj + ".close()"
         if name == "toString" and args.count() == 0
+            if runtimeShowFn(rtype) != "": return runtimeShowFn(rtype) + "(" + obj + ")"   # the text print writes
+            if runtimeOpaqueName(rtype) != ""
+                .refuse(runtimeOpaqueText(runtimeOpaqueName(rtype)), span)
             if rtype == "f64": return "zshow_f(" + obj + ")"   # a float's toString: the Zig backend's spelling
             if rtype == "f32": return "zshow_f32(" + obj + ")"
             return obj + ".str()"
@@ -13486,6 +13502,35 @@ def isFixedFloatSpec(spec: str): bool
     if not spec.startsWith(".") or not spec.endsWith("f")
         return false
     return isDigits(spec.substring(1, 2))
+
+# A runtime value whose text is the Zig route's `Name{field: value, ...}`: the runtime's
+# printer for it, by its V type; "" for any other type. Until 2026-12-23 print, a hole and
+# toString() of one were V's own dump of the runtime's struct (`ZUriResult{` and a field a
+# line; `Option(ZUriResult{...})` for the optional Uri.parse returns), under "nothing refused".
+def runtimeShowFn(vt: str): str
+    if vt == "ZUriResult": return "zshow_uri"
+    if vt == "ZRunResult": return "zshow_run"
+    return ""
+
+# A runtime handle by its V type: the Zebra name it is refused under where its TEXT is asked
+# for. The Zig route writes the runtime's own record there (`_CsvTable{rows: ...}`,
+# `_CsvWriterState{buf: []}`, a StringBuilder's bytes as numbers) and this route wrote V's
+# dump of another record, so neither text is the language's and no program can want both.
+def runtimeOpaqueName(vt: str): str
+    if vt == "ZCsvTable": return "CsvTable"
+    if vt == "&ZCsvWriter": return "CsvWriter"
+    if vt == "&ZStringBuilder": return "StringBuilder"
+    if vt == "ZTimer": return "Timer"
+    if vt == "&ZRandom": return "Random"
+    if vt == "&ZSqliteDb": return "SqliteDb"
+    if vt == "&ZSqliteRow": return "SqliteRow"
+    if vt == "&ZDynLib": return "DynLib"
+    if vt == "&ZSysProcess": return "SysProcess"
+    if vt == "ZHttpResponse": return "HttpResponse"
+    return ""
+
+def runtimeOpaqueText(zname: str): str
+    return "the text of a " + zname + " (print, a `\${}` hole, toString() or an element of a printed container): the Zig route writes the runtime's own record there, which is no part of the language, and the V route's record is another -- print what it holds (its fields, or the text or rows its methods return)"
 
 def isDigits(s: str): bool
     if s.len == 0

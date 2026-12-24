@@ -1,0 +1,46 @@
+# A runtime value as text. print(x), a `${x}` hole and x.toString() of a UriResult or a
+# SysRunResult are the Zig route's `Name{field: value, ...}` on the V route too -- until
+# 2026-12-23 each was V's own dump of the runtime's struct (`ZUriResult{` and its fields on
+# lines of their own, `Option(ZUriResult{...})` for the optional Uri.parse returns), under
+# "nothing refused". The optional is `nil` or the value; a container's element goes through
+# the same printer. The second run of this program is its own child, so the command is
+# the same on every OS.
+
+def showOpt(what: str, u: UriResult?)
+    print(u)
+    print("${what}: ${u}")
+
+def main()
+    var args = sys.args()
+    if args.count() > 1 and args[1] == "child"
+        print("from the child")
+        return
+    var p = Uri.parse("http://user@host:8080/a/b?x=1&y=2")
+    showOpt("whole", p)
+    showOpt("no port, no query", Uri.parse("https://example.org/"))
+    showOpt("refused", Uri.parse("no scheme"))
+    if p as u
+        print(u)
+        print("a hole: ${u} and after")
+        print(u.toString())
+        var s: str = u.toString()
+        print("its length: ${s.len}")
+        var us: List(UriResult) = []
+        us.add(u)
+        us.add(u)
+        print(us)
+        print("in a hole: ${us}")
+        var by: HashMap(str, UriResult) = HashMap()
+        by.set("k", u)
+        print(by)
+    var argv: List(str) = []
+    argv.add(sys.selfExe())
+    argv.add("child")
+    var r = sys.run(argv)
+    print(r)
+    print("a hole: ${r}")
+    print(r.toString())
+    var rs: List(SysRunResult) = []
+    rs.add(r)
+    print(rs)
+    print("v_runtime_text_test: OK")
