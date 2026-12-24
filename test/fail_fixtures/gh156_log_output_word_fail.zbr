@@ -1,0 +1,5 @@
+# GH-156: a literal stream that is not "stdout" or "stderr" is refused at -c. It used to
+# mean standard error, so a typo went unnoticed.
+def main()
+    Log.setOutput("stdot")
+    Log.info("x")

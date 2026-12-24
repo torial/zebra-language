@@ -7666,14 +7666,50 @@ pub fn _log_info(msg: []const u8) void  { _log_emit("INFO",  1, msg); }
 pub fn _log_warn(msg: []const u8) void  { _log_emit("WARN",  2, msg); }
 pub fn _log_err(msg: []const u8) void   { _log_emit("ERR",   3, msg); }
 pub fn _log_set_level(l: u8) void { _log_level = l; }
+// GH-156: Log.setLevel / Log.setOutput with the word in a variable. A literal word is
+// mapped by the compiler (and an unknown literal refused by the checker); these map one
+// held in a variable, and an unknown word stops the program naming it and the words there are.
+pub fn _log_level_named(w: []const u8) u8 {
+    if (std.mem.eql(u8, w, "debug")) return 0;
+    if (std.mem.eql(u8, w, "info")) return 1;
+    if (std.mem.eql(u8, w, "warn")) return 2;
+    if (std.mem.eql(u8, w, "err") or std.mem.eql(u8, w, "error")) return 3;
+    std.debug.panic("Log.setLevel: '{s}' is not a level -- the levels are \"debug\", \"info\", \"warn\", \"err\" (or \"error\")", .{w});
+}
+pub fn _log_output_named(w: []const u8) bool {
+    if (std.mem.eql(u8, w, "stdout")) return false;
+    if (std.mem.eql(u8, w, "stderr")) return true;
+    std.debug.panic("Log.setOutput: '{s}' is not a stream -- it is \"stdout\" or \"stderr\"", .{w});
+}
 pub fn _log_set_output_stderr(v: bool) void { _log_to_stderr = v; }
 pub fn _log_timestamp(v: bool) void { _log_timestamps = v; }
 // Log.setFile / Log.json — file sink + JSON lines format
+// GH-158: the file is opened READABLE (Windows refuses `stat` on a write-only handle, and
+// that failure used to drop the line and its standard-error copy with it), its size is read
+// once at open, and each line is appended at `_log_file_pos`. A path that cannot be opened,
+// or a size that cannot be read, is said on standard error: setFile has no way to fail.
 pub var _log_file_opt: ?std.Io.File = null;
+pub var _log_file_pos: u64 = 0;
 pub fn _log_set_file(path: []const u8) void {
     if (_log_file_opt) |old| { old.close(_io); _log_file_opt = null; }
+    _log_file_pos = 0;
     if (path.len == 0) return;
-    _log_file_opt = std.Io.Dir.cwd().createFile(_io, path, .{ .truncate = false }) catch return;
+    const f = std.Io.Dir.cwd().createFile(_io, path, .{ .truncate = false, .read = true }) catch |e| {
+        _log_set_file_note(path, @errorName(e));
+        return;
+    };
+    const st = f.stat(_io) catch |e| {
+        f.close(_io);
+        _log_set_file_note(path, @errorName(e));
+        return;
+    };
+    _log_file_pos = st.size;
+    _log_file_opt = f;
+}
+fn _log_set_file_note(path: []const u8, why: []const u8) void {
+    const _s = std.fmt.allocPrint(_allocator, "Log.setFile: cannot write to '{s}' ({s}); Log.json lines go to standard error only\n", .{ path, why }) catch return;
+    defer _allocator.free(_s);
+    _zbr_stderr().writeStreamingAll(_io, _s) catch {};
 }
 pub fn _log_json_esc(s: []const u8, out: *std.ArrayList(u8)) void {
     for (s) |c| switch (c) {
@@ -7703,8 +7739,9 @@ pub fn _log_json(level: []const u8, msg: []const u8, data: []const u8) void {
     }
     buf.appendSlice(_allocator, "\"}\n") catch return;
     if (_log_file_opt) |f| {
-        const st = f.stat(_io) catch return;
-        f.writePositionalAll(_io, buf.items, st.size) catch {};
+        if (f.writePositionalAll(_io, buf.items, _log_file_pos)) |_| {
+            _log_file_pos += buf.items.len;
+        } else |_| {}
     }
     _zbr_stderr().writeStreamingAll(_io, buf.items) catch {};
 }

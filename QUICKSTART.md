@@ -5255,15 +5255,17 @@ runtime's own.
 | `Log.warn(msg)`                   | void    |                                              |
 | `Log.error(msg)`                  | void    |                                              |
 | `Log.json(level, msg, data)`      | void    | JSON-lines format: `{"level":…,"msg":…,…}`   |
-| `Log.setFile(path)`               | void    | Redirect subsequent log output to a file     |
+| `Log.setFile(path)`               | void    | Append each later `Log.json` line to `path` too (created if absent; the line still goes to stderr). `info`/`warn`/`err` lines are not written there. `""` closes it; a path that cannot be opened is said on stderr |
 
 Also there, and held by `test/v_log_test.zbr` on both routes: `Log.debug(msg)` and
 `Log.err(msg)` (`Log.error` is the same call); `Log.setLevel("debug" | "info" | "warn" |
-"err")`, under which lower lines are not written (it starts at `"info"`);
-`Log.setOutput("stdout")` (any other word is standard error); `Log.timestamp(false)` for
-lines without the stamp. A line is `[INFO ] msg`, or `[INFO  1798037471] msg` with the
-stamp, the Unix second. The level and the stream must be written as literal words: the
-compiler turns the word into a number where the call stands.
+"err")` (`"error"` is `"err"`), under which lower lines are not written (it starts at
+`"info"`); `Log.setOutput("stdout" | "stderr")`; `Log.timestamp(false)` for lines without
+the stamp. A line is `[INFO ] msg`, or `[INFO  1798037471] msg` with the stamp, the Unix
+second. A literal word that is not a level or a stream is refused at `-c`; a word held in
+a variable is read at run time, and one that is neither stops the program naming it
+(Zig route; on the V route the word must still be written as a literal until #156's run-time
+half lands there).
 
 ### `Crypto` — cryptographic primitives
 

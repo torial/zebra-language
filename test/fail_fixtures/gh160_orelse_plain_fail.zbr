@@ -1,0 +1,8 @@
+# GH-160: `orelse` on a value that can be neither nil nor an error is refused at -c. It
+# passed the front end and zig refused it ("expected optional type, found 'str'").
+def name(): str
+    return "a"
+
+def main()
+    var a = name() orelse "b"
+    print(a)

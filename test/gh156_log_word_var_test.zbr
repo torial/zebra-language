@@ -1,0 +1,15 @@
+# GH-156: Log.setLevel and Log.setOutput with the word in a variable, and the literal
+# "error". The variable was never read: setLevel(lv) failed inside zig, and
+# setOutput(o) wrote to standard error whatever o said. Mapped at run time now.
+def main()
+    Log.timestamp(false)
+    var o = "stdout"
+    Log.setOutput(o)
+    var lv = "warn"
+    Log.setLevel(lv)
+    Log.info("hidden by warn")
+    Log.warn("shown at warn")
+    Log.setLevel("error")
+    Log.warn("hidden by error")
+    Log.err("shown at error")
+    print("gh156 log: OK")

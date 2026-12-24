@@ -1,0 +1,5 @@
+# GH-156: a literal level that is not one of Log.setLevel's is refused at -c. It used to
+# be passed through to zig as a string where a u8 goes.
+def main()
+    Log.setLevel("loud")
+    Log.info("x")

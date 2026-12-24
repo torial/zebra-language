@@ -48257,466 +48257,460 @@ pub const _zbr_ty_Generator = struct {
         }
 // zbr:selfhost/CodeGen.zbr:25520
         if (std.mem.eql(u8, mname, "setLevel")) {
-// zbr:selfhost/CodeGen.zbr:25525
-            self.w.emit("_log_set_level(");
 // zbr:selfhost/CodeGen.zbr:25526
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+            self.w.emit("_log_set_level(");
 // zbr:selfhost/CodeGen.zbr:25527
-                const lvarg = _zbr_at(args.items, 0).value;
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25528
-                var mapped: bool = false;
+                const lvarg = _zbr_at(args.items, 0).value;
 // zbr:selfhost/CodeGen.zbr:25529
+                var mapped: bool = false;
+// zbr:selfhost/CodeGen.zbr:25530
                 if (_zbr_val(lvarg) == .string_lit) {
                     const slv = lvarg.string_lit;
-// zbr:selfhost/CodeGen.zbr:25530
-                    const lv: []const u8 = slv.text;
 // zbr:selfhost/CodeGen.zbr:25531
-                    if (std.mem.eql(u8, lv, "debug")) {
+                    const lv: []const u8 = slv.text;
 // zbr:selfhost/CodeGen.zbr:25532
-                        self.w.emit("0");
+                    if (std.mem.eql(u8, lv, "debug")) {
 // zbr:selfhost/CodeGen.zbr:25533
+                        self.w.emit("0");
+// zbr:selfhost/CodeGen.zbr:25534
                         mapped = true;
                     } else {
-// zbr:selfhost/CodeGen.zbr:25534
-                        if (std.mem.eql(u8, lv, "info")) {
 // zbr:selfhost/CodeGen.zbr:25535
-                            self.w.emit("1");
+                        if (std.mem.eql(u8, lv, "info")) {
 // zbr:selfhost/CodeGen.zbr:25536
+                            self.w.emit("1");
+// zbr:selfhost/CodeGen.zbr:25537
                             mapped = true;
                         } else {
-// zbr:selfhost/CodeGen.zbr:25537
-                            if (std.mem.eql(u8, lv, "warn")) {
 // zbr:selfhost/CodeGen.zbr:25538
-                                self.w.emit("2");
+                            if (std.mem.eql(u8, lv, "warn")) {
 // zbr:selfhost/CodeGen.zbr:25539
+                                self.w.emit("2");
+// zbr:selfhost/CodeGen.zbr:25540
                                 mapped = true;
                             } else {
-// zbr:selfhost/CodeGen.zbr:25540
-                                if (std.mem.eql(u8, lv, "err")) {
 // zbr:selfhost/CodeGen.zbr:25541
-                                    self.w.emit("3");
+                                if ((std.mem.eql(u8, lv, "err") or std.mem.eql(u8, lv, "error"))) {
 // zbr:selfhost/CodeGen.zbr:25542
+                                    self.w.emit("3");
+// zbr:selfhost/CodeGen.zbr:25543
                                     mapped = true;
                                 }
                             }
                         }
                     }
                 }
-// zbr:selfhost/CodeGen.zbr:25543
-                if ((!mapped)) {
 // zbr:selfhost/CodeGen.zbr:25544
+                if ((!mapped)) {
+// zbr:selfhost/CodeGen.zbr:25545
+                    self.w.emit("_log_level_named(");
+// zbr:selfhost/CodeGen.zbr:25546
                     self.genExpr(lvarg);
+// zbr:selfhost/CodeGen.zbr:25547
+                    self.w.emit(")");
                 }
             } else {
-// zbr:selfhost/CodeGen.zbr:25546
+// zbr:selfhost/CodeGen.zbr:25549
                 self.w.emit("1");
             }
-// zbr:selfhost/CodeGen.zbr:25547
+// zbr:selfhost/CodeGen.zbr:25550
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25548
+// zbr:selfhost/CodeGen.zbr:25551
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25549
+// zbr:selfhost/CodeGen.zbr:25552
         if (std.mem.eql(u8, mname, "setOutput")) {
-// zbr:selfhost/CodeGen.zbr:25553
+// zbr:selfhost/CodeGen.zbr:25557
             self.w.emit("_log_set_output_stderr(");
-// zbr:selfhost/CodeGen.zbr:25554
+// zbr:selfhost/CodeGen.zbr:25558
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25555
+// zbr:selfhost/CodeGen.zbr:25559
                 const oarg = _zbr_at(args.items, 0).value;
-// zbr:selfhost/CodeGen.zbr:25556
+// zbr:selfhost/CodeGen.zbr:25560
                 if (_zbr_val(oarg) == .string_lit) {
                     const osl = oarg.string_lit;
-// zbr:selfhost/CodeGen.zbr:25557
+// zbr:selfhost/CodeGen.zbr:25561
                     if (std.mem.eql(u8, osl.text, "stdout")) {
-// zbr:selfhost/CodeGen.zbr:25558
+// zbr:selfhost/CodeGen.zbr:25562
                         self.w.emit("false");
                     } else {
-// zbr:selfhost/CodeGen.zbr:25560
+// zbr:selfhost/CodeGen.zbr:25564
                         self.w.emit("true");
                     }
                 } else {
-// zbr:selfhost/CodeGen.zbr:25562
-                    self.w.emit("true");
+// zbr:selfhost/CodeGen.zbr:25566
+                    self.w.emit("_log_output_named(");
+// zbr:selfhost/CodeGen.zbr:25567
+                    self.genExpr(oarg);
+// zbr:selfhost/CodeGen.zbr:25568
+                    self.w.emit(")");
                 }
             } else {
-// zbr:selfhost/CodeGen.zbr:25564
-                self.w.emit("true");
-            }
-// zbr:selfhost/CodeGen.zbr:25565
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25566
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25567
-        if (std.mem.eql(u8, mname, "timestamp")) {
-// zbr:selfhost/CodeGen.zbr:25568
-            self.w.emit("_log_timestamp(");
-// zbr:selfhost/CodeGen.zbr:25569
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25570
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:25572
                 self.w.emit("true");
             }
-// zbr:selfhost/CodeGen.zbr:25573
+// zbr:selfhost/CodeGen.zbr:25571
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25574
+// zbr:selfhost/CodeGen.zbr:25572
             return;
         }
+// zbr:selfhost/CodeGen.zbr:25573
+        if (std.mem.eql(u8, mname, "timestamp")) {
+// zbr:selfhost/CodeGen.zbr:25574
+            self.w.emit("_log_timestamp(");
 // zbr:selfhost/CodeGen.zbr:25575
-        if (std.mem.eql(u8, mname, "setFile")) {
-// zbr:selfhost/CodeGen.zbr:25576
-            self.w.emit("_log_set_file(");
-// zbr:selfhost/CodeGen.zbr:25577
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25578
+// zbr:selfhost/CodeGen.zbr:25576
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
+// zbr:selfhost/CodeGen.zbr:25578
+                self.w.emit("true");
+            }
+// zbr:selfhost/CodeGen.zbr:25579
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:25580
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25581
+        if (std.mem.eql(u8, mname, "setFile")) {
+// zbr:selfhost/CodeGen.zbr:25582
+            self.w.emit("_log_set_file(");
+// zbr:selfhost/CodeGen.zbr:25583
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:25584
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:25586
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25581
+// zbr:selfhost/CodeGen.zbr:25587
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25582
+// zbr:selfhost/CodeGen.zbr:25588
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25583
+// zbr:selfhost/CodeGen.zbr:25589
         if (std.mem.eql(u8, mname, "json")) {
-// zbr:selfhost/CodeGen.zbr:25584
+// zbr:selfhost/CodeGen.zbr:25590
             self.w.emit("_log_json(");
-// zbr:selfhost/CodeGen.zbr:25585
+// zbr:selfhost/CodeGen.zbr:25591
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:25586
+// zbr:selfhost/CodeGen.zbr:25592
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25588
+// zbr:selfhost/CodeGen.zbr:25594
                 self.w.emit("\"info\"");
             }
-// zbr:selfhost/CodeGen.zbr:25589
+// zbr:selfhost/CodeGen.zbr:25595
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25590
+// zbr:selfhost/CodeGen.zbr:25596
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:25591
+// zbr:selfhost/CodeGen.zbr:25597
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25593
+// zbr:selfhost/CodeGen.zbr:25599
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25594
+// zbr:selfhost/CodeGen.zbr:25600
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25595
+// zbr:selfhost/CodeGen.zbr:25601
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
-// zbr:selfhost/CodeGen.zbr:25596
+// zbr:selfhost/CodeGen.zbr:25602
                 self.genExpr(_zbr_at(args.items, 2).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25598
+// zbr:selfhost/CodeGen.zbr:25604
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25599
+// zbr:selfhost/CodeGen.zbr:25605
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25600
+// zbr:selfhost/CodeGen.zbr:25606
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25601
+// zbr:selfhost/CodeGen.zbr:25607
         self.w.emit("@compileError(\"selfhost: unknown Log.");
-// zbr:selfhost/CodeGen.zbr:25602
+// zbr:selfhost/CodeGen.zbr:25608
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25603
+// zbr:selfhost/CodeGen.zbr:25609
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25606
+    // zbr:selfhost/CodeGen.zbr:25612
     pub fn genCsvCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25607
-        if (std.mem.eql(u8, mname, "parse")) {
-// zbr:selfhost/CodeGen.zbr:25608
-            self.w.emit("_csv_parse(");
-// zbr:selfhost/CodeGen.zbr:25609
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25610
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:25612
-                self.w.emit("\"\"");
-            }
 // zbr:selfhost/CodeGen.zbr:25613
-            self.w.emit(")");
+        if (std.mem.eql(u8, mname, "parse")) {
 // zbr:selfhost/CodeGen.zbr:25614
-            return;
-        }
+            self.w.emit("_csv_parse(");
 // zbr:selfhost/CodeGen.zbr:25615
-        if (std.mem.eql(u8, mname, "parseFile")) {
-// zbr:selfhost/CodeGen.zbr:25616
-            self.w.emit("_csv_parse_file(");
-// zbr:selfhost/CodeGen.zbr:25617
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25618
+// zbr:selfhost/CodeGen.zbr:25616
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25620
+// zbr:selfhost/CodeGen.zbr:25618
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25621
+// zbr:selfhost/CodeGen.zbr:25619
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25622
+// zbr:selfhost/CodeGen.zbr:25620
             return;
         }
+// zbr:selfhost/CodeGen.zbr:25621
+        if (std.mem.eql(u8, mname, "parseFile")) {
+// zbr:selfhost/CodeGen.zbr:25622
+            self.w.emit("_csv_parse_file(");
 // zbr:selfhost/CodeGen.zbr:25623
-        self.w.emit("@compileError(\"selfhost: unknown Csv.");
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25624
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:25626
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:25627
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:25628
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25629
+        self.w.emit("@compileError(\"selfhost: unknown Csv.");
+// zbr:selfhost/CodeGen.zbr:25630
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25625
+// zbr:selfhost/CodeGen.zbr:25631
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25628
+    // zbr:selfhost/CodeGen.zbr:25634
     pub fn genTimerCall(self: *const _zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
         _ = args;
-// zbr:selfhost/CodeGen.zbr:25629
+// zbr:selfhost/CodeGen.zbr:25635
         if (std.mem.eql(u8, mname, "start")) {
-// zbr:selfhost/CodeGen.zbr:25630
+// zbr:selfhost/CodeGen.zbr:25636
             self.w.emit("_timer_start()");
-// zbr:selfhost/CodeGen.zbr:25631
+// zbr:selfhost/CodeGen.zbr:25637
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25632
+// zbr:selfhost/CodeGen.zbr:25638
         self.w.emit("@compileError(\"selfhost: unknown Timer.");
-// zbr:selfhost/CodeGen.zbr:25633
+// zbr:selfhost/CodeGen.zbr:25639
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25634
+// zbr:selfhost/CodeGen.zbr:25640
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25637
+    // zbr:selfhost/CodeGen.zbr:25643
     pub fn genProgressCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25638
+// zbr:selfhost/CodeGen.zbr:25644
         if (std.mem.eql(u8, mname, "bar")) {
-// zbr:selfhost/CodeGen.zbr:25639
+// zbr:selfhost/CodeGen.zbr:25645
             self.w.emit("_progress_bar(");
-// zbr:selfhost/CodeGen.zbr:25640
+// zbr:selfhost/CodeGen.zbr:25646
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25641
+// zbr:selfhost/CodeGen.zbr:25647
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25643
+// zbr:selfhost/CodeGen.zbr:25649
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25644
+// zbr:selfhost/CodeGen.zbr:25650
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25645
+// zbr:selfhost/CodeGen.zbr:25651
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:25646
+// zbr:selfhost/CodeGen.zbr:25652
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25648
+// zbr:selfhost/CodeGen.zbr:25654
                 self.w.emit("\"progress\"");
             }
-// zbr:selfhost/CodeGen.zbr:25649
+// zbr:selfhost/CodeGen.zbr:25655
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25650
+// zbr:selfhost/CodeGen.zbr:25656
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25651
+// zbr:selfhost/CodeGen.zbr:25657
         self.w.emit("@compileError(\"selfhost: unknown Progress.");
-// zbr:selfhost/CodeGen.zbr:25652
+// zbr:selfhost/CodeGen.zbr:25658
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25653
+// zbr:selfhost/CodeGen.zbr:25659
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25656
+    // zbr:selfhost/CodeGen.zbr:25662
     pub fn genProfileCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25657
+// zbr:selfhost/CodeGen.zbr:25663
         if (std.mem.eql(u8, mname, "start")) {
-// zbr:selfhost/CodeGen.zbr:25658
+// zbr:selfhost/CodeGen.zbr:25664
             self.w.emit("_profile_start(");
-// zbr:selfhost/CodeGen.zbr:25659
+// zbr:selfhost/CodeGen.zbr:25665
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25660
+// zbr:selfhost/CodeGen.zbr:25666
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25662
+// zbr:selfhost/CodeGen.zbr:25668
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25663
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25664
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25665
-        if (std.mem.eql(u8, mname, "end")) {
-// zbr:selfhost/CodeGen.zbr:25666
-            self.w.emit("_profile_end()");
-// zbr:selfhost/CodeGen.zbr:25667
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25668
-        if (std.mem.eql(u8, mname, "report")) {
 // zbr:selfhost/CodeGen.zbr:25669
-            self.w.emit("_profile_report()");
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:25670
             return;
         }
 // zbr:selfhost/CodeGen.zbr:25671
-        if (std.mem.eql(u8, mname, "dump_folded")) {
+        if (std.mem.eql(u8, mname, "end")) {
 // zbr:selfhost/CodeGen.zbr:25672
-            self.w.emit("_profile_dump_folded()");
+            self.w.emit("_profile_end()");
 // zbr:selfhost/CodeGen.zbr:25673
             return;
         }
 // zbr:selfhost/CodeGen.zbr:25674
-        if (std.mem.eql(u8, mname, "reset")) {
+        if (std.mem.eql(u8, mname, "report")) {
 // zbr:selfhost/CodeGen.zbr:25675
-            self.w.emit("_profile_reset()");
+            self.w.emit("_profile_report()");
 // zbr:selfhost/CodeGen.zbr:25676
             return;
         }
 // zbr:selfhost/CodeGen.zbr:25677
-        self.w.emit("@compileError(\"selfhost: unknown Profile.");
+        if (std.mem.eql(u8, mname, "dump_folded")) {
 // zbr:selfhost/CodeGen.zbr:25678
-        self.w.emit(mname);
+            self.w.emit("_profile_dump_folded()");
 // zbr:selfhost/CodeGen.zbr:25679
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25680
+        if (std.mem.eql(u8, mname, "reset")) {
+// zbr:selfhost/CodeGen.zbr:25681
+            self.w.emit("_profile_reset()");
+// zbr:selfhost/CodeGen.zbr:25682
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25683
+        self.w.emit("@compileError(\"selfhost: unknown Profile.");
+// zbr:selfhost/CodeGen.zbr:25684
+        self.w.emit(mname);
+// zbr:selfhost/CodeGen.zbr:25685
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25682
+    // zbr:selfhost/CodeGen.zbr:25688
     pub fn genBase64Call(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25683
-        if (std.mem.eql(u8, mname, "encode")) {
-// zbr:selfhost/CodeGen.zbr:25684
-            self.w.emit("_base64_encode(");
-// zbr:selfhost/CodeGen.zbr:25685
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25686
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:25688
-                self.w.emit("\"\"");
-            }
 // zbr:selfhost/CodeGen.zbr:25689
-            self.w.emit(")");
+        if (std.mem.eql(u8, mname, "encode")) {
 // zbr:selfhost/CodeGen.zbr:25690
-            return;
-        }
+            self.w.emit("_base64_encode(");
 // zbr:selfhost/CodeGen.zbr:25691
-        if (std.mem.eql(u8, mname, "decode")) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25692
-            self.w.emit("_base64_decode(");
-// zbr:selfhost/CodeGen.zbr:25693
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:25694
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:25695
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:25696
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:25697
-            self.w.emit(")");
+        if (std.mem.eql(u8, mname, "decode")) {
 // zbr:selfhost/CodeGen.zbr:25698
-            return;
-        }
+            self.w.emit("_base64_decode(");
 // zbr:selfhost/CodeGen.zbr:25699
-        if (std.mem.eql(u8, mname, "encodeUrl")) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25700
-            self.w.emit("_base64_encode_url(");
-// zbr:selfhost/CodeGen.zbr:25701
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:25702
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:25703
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:25704
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:25705
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25706
             return;
         }
+// zbr:selfhost/CodeGen.zbr:25705
+        if (std.mem.eql(u8, mname, "encodeUrl")) {
+// zbr:selfhost/CodeGen.zbr:25706
+            self.w.emit("_base64_encode_url(");
 // zbr:selfhost/CodeGen.zbr:25707
-        if (std.mem.eql(u8, mname, "decodeUrl")) {
-// zbr:selfhost/CodeGen.zbr:25708
-            self.w.emit("_base64_decode_url(");
-// zbr:selfhost/CodeGen.zbr:25709
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25710
+// zbr:selfhost/CodeGen.zbr:25708
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25712
+// zbr:selfhost/CodeGen.zbr:25710
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25713
+// zbr:selfhost/CodeGen.zbr:25711
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25714
+// zbr:selfhost/CodeGen.zbr:25712
             return;
         }
+// zbr:selfhost/CodeGen.zbr:25713
+        if (std.mem.eql(u8, mname, "decodeUrl")) {
+// zbr:selfhost/CodeGen.zbr:25714
+            self.w.emit("_base64_decode_url(");
 // zbr:selfhost/CodeGen.zbr:25715
-        self.w.emit("@compileError(\"selfhost: unknown Base64.");
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25716
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:25718
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:25719
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:25720
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25721
+        self.w.emit("@compileError(\"selfhost: unknown Base64.");
+// zbr:selfhost/CodeGen.zbr:25722
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25717
+// zbr:selfhost/CodeGen.zbr:25723
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25720
+    // zbr:selfhost/CodeGen.zbr:25726
     pub fn genUriCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25721
+// zbr:selfhost/CodeGen.zbr:25727
         if (std.mem.eql(u8, mname, "parse")) {
-// zbr:selfhost/CodeGen.zbr:25722
+// zbr:selfhost/CodeGen.zbr:25728
             self.w.emit("_uri_parse(");
-// zbr:selfhost/CodeGen.zbr:25723
+// zbr:selfhost/CodeGen.zbr:25729
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25724
+// zbr:selfhost/CodeGen.zbr:25730
                 self.genExpr(_zbr_at(args.items, 0).value);
             }
-// zbr:selfhost/CodeGen.zbr:25725
+// zbr:selfhost/CodeGen.zbr:25731
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25726
+// zbr:selfhost/CodeGen.zbr:25732
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25727
+// zbr:selfhost/CodeGen.zbr:25733
         self.w.emit("@compileError(\"selfhost: unknown Uri.");
-// zbr:selfhost/CodeGen.zbr:25728
+// zbr:selfhost/CodeGen.zbr:25734
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25729
+// zbr:selfhost/CodeGen.zbr:25735
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25732
+    // zbr:selfhost/CodeGen.zbr:25738
     pub fn genCompressCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25733
-        if (std.mem.eql(u8, mname, "gzip")) {
-// zbr:selfhost/CodeGen.zbr:25734
-            self.w.emit("_compress_gzip(");
-// zbr:selfhost/CodeGen.zbr:25735
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25736
-                self.genExpr(_zbr_at(args.items, 0).value);
-            }
-// zbr:selfhost/CodeGen.zbr:25737
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25738
-            return;
-        }
 // zbr:selfhost/CodeGen.zbr:25739
-        if (std.mem.eql(u8, mname, "gunzip")) {
+        if (std.mem.eql(u8, mname, "gzip")) {
 // zbr:selfhost/CodeGen.zbr:25740
-            self.w.emit("_compress_gunzip(");
+            self.w.emit("_compress_gzip(");
 // zbr:selfhost/CodeGen.zbr:25741
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25742
@@ -48728,35 +48722,35 @@ pub const _zbr_ty_Generator = struct {
             return;
         }
 // zbr:selfhost/CodeGen.zbr:25745
-        self.w.emit("@compileError(\"selfhost: unknown Compress.");
+        if (std.mem.eql(u8, mname, "gunzip")) {
 // zbr:selfhost/CodeGen.zbr:25746
-        self.w.emit(mname);
+            self.w.emit("_compress_gunzip(");
 // zbr:selfhost/CodeGen.zbr:25747
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:25748
+                self.genExpr(_zbr_at(args.items, 0).value);
+            }
+// zbr:selfhost/CodeGen.zbr:25749
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:25750
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25751
+        self.w.emit("@compileError(\"selfhost: unknown Compress.");
+// zbr:selfhost/CodeGen.zbr:25752
+        self.w.emit(mname);
+// zbr:selfhost/CodeGen.zbr:25753
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25750
+    // zbr:selfhost/CodeGen.zbr:25756
     pub fn genMimeCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25751
-        if (std.mem.eql(u8, mname, "fromExt")) {
-// zbr:selfhost/CodeGen.zbr:25752
-            self.w.emit("_mime_from_ext(");
-// zbr:selfhost/CodeGen.zbr:25753
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25754
-                self.genExpr(_zbr_at(args.items, 0).value);
-            }
-// zbr:selfhost/CodeGen.zbr:25755
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25756
-            return;
-        }
 // zbr:selfhost/CodeGen.zbr:25757
-        if (std.mem.eql(u8, mname, "toExt")) {
+        if (std.mem.eql(u8, mname, "fromExt")) {
 // zbr:selfhost/CodeGen.zbr:25758
-            self.w.emit("_mime_to_ext(");
+            self.w.emit("_mime_from_ext(");
 // zbr:selfhost/CodeGen.zbr:25759
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:25760
@@ -48768,1332 +48762,1346 @@ pub const _zbr_ty_Generator = struct {
             return;
         }
 // zbr:selfhost/CodeGen.zbr:25763
-        self.w.emit("@compileError(\"selfhost: unknown Mime.");
+        if (std.mem.eql(u8, mname, "toExt")) {
 // zbr:selfhost/CodeGen.zbr:25764
-        self.w.emit(mname);
+            self.w.emit("_mime_to_ext(");
 // zbr:selfhost/CodeGen.zbr:25765
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:25766
+                self.genExpr(_zbr_at(args.items, 0).value);
+            }
+// zbr:selfhost/CodeGen.zbr:25767
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:25768
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25769
+        self.w.emit("@compileError(\"selfhost: unknown Mime.");
+// zbr:selfhost/CodeGen.zbr:25770
+        self.w.emit(mname);
+// zbr:selfhost/CodeGen.zbr:25771
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25768
+    // zbr:selfhost/CodeGen.zbr:25774
     pub fn genTcpCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25769
+// zbr:selfhost/CodeGen.zbr:25775
         if (std.mem.eql(u8, mname, "connect")) {
-// zbr:selfhost/CodeGen.zbr:25770
+// zbr:selfhost/CodeGen.zbr:25776
             self.w.emit("_tcp_connect(");
-// zbr:selfhost/CodeGen.zbr:25771
+// zbr:selfhost/CodeGen.zbr:25777
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25772
+// zbr:selfhost/CodeGen.zbr:25778
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25774
+// zbr:selfhost/CodeGen.zbr:25780
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25775
+// zbr:selfhost/CodeGen.zbr:25781
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25776
+// zbr:selfhost/CodeGen.zbr:25782
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:25777
+// zbr:selfhost/CodeGen.zbr:25783
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25779
+// zbr:selfhost/CodeGen.zbr:25785
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25780
+// zbr:selfhost/CodeGen.zbr:25786
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25781
+// zbr:selfhost/CodeGen.zbr:25787
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25782
+// zbr:selfhost/CodeGen.zbr:25788
         if (std.mem.eql(u8, mname, "serve")) {
-// zbr:selfhost/CodeGen.zbr:25783
+// zbr:selfhost/CodeGen.zbr:25789
             _zbr_fn_recordThreadSpawn(_str_concat(_str_concat(_str_concat(self.source_file, ":", _zbr_rt._allocator), _zbr_show(self.w.cur_line), _zbr_rt._allocator), "  Tcp.serve", _zbr_rt._allocator));
-// zbr:selfhost/CodeGen.zbr:25784
+// zbr:selfhost/CodeGen.zbr:25790
             self.w.emit("_tcp_serve(");
-// zbr:selfhost/CodeGen.zbr:25785
+// zbr:selfhost/CodeGen.zbr:25791
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25786
+// zbr:selfhost/CodeGen.zbr:25792
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25788
+// zbr:selfhost/CodeGen.zbr:25794
                 self.w.emit("8080");
             }
-// zbr:selfhost/CodeGen.zbr:25789
+// zbr:selfhost/CodeGen.zbr:25795
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25790
+// zbr:selfhost/CodeGen.zbr:25796
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:25791
+// zbr:selfhost/CodeGen.zbr:25797
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25793
+// zbr:selfhost/CodeGen.zbr:25799
                 self.w.emit("undefined");
             }
-// zbr:selfhost/CodeGen.zbr:25794
+// zbr:selfhost/CodeGen.zbr:25800
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25795
+// zbr:selfhost/CodeGen.zbr:25801
             self.genServeHost(args);
-// zbr:selfhost/CodeGen.zbr:25796
+// zbr:selfhost/CodeGen.zbr:25802
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25797
+// zbr:selfhost/CodeGen.zbr:25803
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25798
+// zbr:selfhost/CodeGen.zbr:25804
         self.w.emit("@compileError(\"selfhost: unknown Tcp.");
-// zbr:selfhost/CodeGen.zbr:25799
+// zbr:selfhost/CodeGen.zbr:25805
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25800
+// zbr:selfhost/CodeGen.zbr:25806
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25803
+    // zbr:selfhost/CodeGen.zbr:25809
     pub fn genUdpCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25804
+// zbr:selfhost/CodeGen.zbr:25810
         if (std.mem.eql(u8, mname, "socket")) {
-// zbr:selfhost/CodeGen.zbr:25805
+// zbr:selfhost/CodeGen.zbr:25811
             self.w.emit("_udp_socket()");
-// zbr:selfhost/CodeGen.zbr:25806
+// zbr:selfhost/CodeGen.zbr:25812
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25807
+// zbr:selfhost/CodeGen.zbr:25813
         if (std.mem.eql(u8, mname, "bind")) {
-// zbr:selfhost/CodeGen.zbr:25808
+// zbr:selfhost/CodeGen.zbr:25814
             self.w.emit("_udp_bind(");
-// zbr:selfhost/CodeGen.zbr:25809
+// zbr:selfhost/CodeGen.zbr:25815
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25810
+// zbr:selfhost/CodeGen.zbr:25816
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25812
+// zbr:selfhost/CodeGen.zbr:25818
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25813
+// zbr:selfhost/CodeGen.zbr:25819
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25814
+// zbr:selfhost/CodeGen.zbr:25820
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25815
+// zbr:selfhost/CodeGen.zbr:25821
         self.w.emit("@compileError(\"selfhost: unknown Udp.");
-// zbr:selfhost/CodeGen.zbr:25816
+// zbr:selfhost/CodeGen.zbr:25822
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25817
+// zbr:selfhost/CodeGen.zbr:25823
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25821
+    // zbr:selfhost/CodeGen.zbr:25827
     pub fn genServeHost(self: *_zbr_ty_Generator, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25822
+// zbr:selfhost/CodeGen.zbr:25828
         const hi: i64 = _zbr_fn_serveHostArgIndex(args);
-// zbr:selfhost/CodeGen.zbr:25823
+// zbr:selfhost/CodeGen.zbr:25829
         if (_zebra_ge(hi, 0)) {
-// zbr:selfhost/CodeGen.zbr:25824
+// zbr:selfhost/CodeGen.zbr:25830
             self.genExpr(_zbr_at(args.items, hi).value);
         } else {
-// zbr:selfhost/CodeGen.zbr:25826
+// zbr:selfhost/CodeGen.zbr:25832
             self.w.emit("\"127.0.0.1\"");
         }
     }
 
-    // zbr:selfhost/CodeGen.zbr:25829
+    // zbr:selfhost/CodeGen.zbr:25835
     pub fn genSqliteCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25830
-        if (std.mem.eql(u8, mname, "open")) {
-// zbr:selfhost/CodeGen.zbr:25835
-            var wa_i: i64 = (-1);
 // zbr:selfhost/CodeGen.zbr:25836
-            var busy_i: i64 = (-1);
-// zbr:selfhost/CodeGen.zbr:25837
-            var ai: i64 = 1;
-// zbr:selfhost/CodeGen.zbr:25838
-            while (_zebra_lt(ai, @as(i64, @intCast(args.items.len)))) {
-// zbr:selfhost/CodeGen.zbr:25839
-                const pn: []const u8 = _zbr_fn_sqliteOpenParamName(_zbr_at(args.items, ai), ai);
-// zbr:selfhost/CodeGen.zbr:25840
-                if (std.mem.eql(u8, pn, "writeAhead")) {
+        if (std.mem.eql(u8, mname, "open")) {
 // zbr:selfhost/CodeGen.zbr:25841
+            var wa_i: i64 = (-1);
+// zbr:selfhost/CodeGen.zbr:25842
+            var busy_i: i64 = (-1);
+// zbr:selfhost/CodeGen.zbr:25843
+            var ai: i64 = 1;
+// zbr:selfhost/CodeGen.zbr:25844
+            while (_zebra_lt(ai, @as(i64, @intCast(args.items.len)))) {
+// zbr:selfhost/CodeGen.zbr:25845
+                const pn: []const u8 = _zbr_fn_sqliteOpenParamName(_zbr_at(args.items, ai), ai);
+// zbr:selfhost/CodeGen.zbr:25846
+                if (std.mem.eql(u8, pn, "writeAhead")) {
+// zbr:selfhost/CodeGen.zbr:25847
                     wa_i = ai;
                 } else {
-// zbr:selfhost/CodeGen.zbr:25842
+// zbr:selfhost/CodeGen.zbr:25848
                     if (std.mem.eql(u8, pn, "busyMs")) {
-// zbr:selfhost/CodeGen.zbr:25843
+// zbr:selfhost/CodeGen.zbr:25849
                         busy_i = ai;
                     }
                 }
-// zbr:selfhost/CodeGen.zbr:25844
+// zbr:selfhost/CodeGen.zbr:25850
                 ai = (ai + 1);
             }
-// zbr:selfhost/CodeGen.zbr:25845
+// zbr:selfhost/CodeGen.zbr:25851
             self.w.emit("_sqlite_open(");
-// zbr:selfhost/CodeGen.zbr:25846
+// zbr:selfhost/CodeGen.zbr:25852
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25847
+// zbr:selfhost/CodeGen.zbr:25853
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25849
+// zbr:selfhost/CodeGen.zbr:25855
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25850
+// zbr:selfhost/CodeGen.zbr:25856
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25851
+// zbr:selfhost/CodeGen.zbr:25857
             if (_zebra_ge(wa_i, 0)) {
-// zbr:selfhost/CodeGen.zbr:25852
+// zbr:selfhost/CodeGen.zbr:25858
                 self.genExpr(_zbr_at(args.items, wa_i).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25854
+// zbr:selfhost/CodeGen.zbr:25860
                 self.w.emit("true");
             }
-// zbr:selfhost/CodeGen.zbr:25855
+// zbr:selfhost/CodeGen.zbr:25861
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25856
+// zbr:selfhost/CodeGen.zbr:25862
             if (_zebra_ge(busy_i, 0)) {
-// zbr:selfhost/CodeGen.zbr:25857
+// zbr:selfhost/CodeGen.zbr:25863
                 self.genExpr(_zbr_at(args.items, busy_i).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25859
+// zbr:selfhost/CodeGen.zbr:25865
                 self.w.emit("5000");
             }
-// zbr:selfhost/CodeGen.zbr:25860
+// zbr:selfhost/CodeGen.zbr:25866
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25861
+// zbr:selfhost/CodeGen.zbr:25867
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25862
+// zbr:selfhost/CodeGen.zbr:25868
         self.w.emit("@compileError(\"selfhost: unknown Sqlite.");
-// zbr:selfhost/CodeGen.zbr:25863
+// zbr:selfhost/CodeGen.zbr:25869
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25864
+// zbr:selfhost/CodeGen.zbr:25870
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25869
+    // zbr:selfhost/CodeGen.zbr:25875
     pub fn genSqliteParams(self: *_zbr_ty_Generator, params_expr: _zbr_ty_Expr) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25870
+// zbr:selfhost/CodeGen.zbr:25876
         if (_zbr_val(params_expr) == .list_lit) {
             const lit_ptr = params_expr.list_lit;
             const lit = lit_ptr.*;
-// zbr:selfhost/CodeGen.zbr:25871
+// zbr:selfhost/CodeGen.zbr:25877
             self.w.emit("&[_]_SqliteParam{");
-// zbr:selfhost/CodeGen.zbr:25872
+// zbr:selfhost/CodeGen.zbr:25878
             var first: bool = true;
-// zbr:selfhost/CodeGen.zbr:25873
+// zbr:selfhost/CodeGen.zbr:25879
             for (lit.elems.items) |elem| {
-// zbr:selfhost/CodeGen.zbr:25874
+// zbr:selfhost/CodeGen.zbr:25880
                 if ((!first)) {
-// zbr:selfhost/CodeGen.zbr:25875
+// zbr:selfhost/CodeGen.zbr:25881
                     self.w.emit(", ");
                 }
-// zbr:selfhost/CodeGen.zbr:25876
+// zbr:selfhost/CodeGen.zbr:25882
                 first = false;
-// zbr:selfhost/CodeGen.zbr:25877
+// zbr:selfhost/CodeGen.zbr:25883
                 var et: _zbr_ty_Type_ = _zbr_ty_Type_.unknown_;
-// zbr:selfhost/CodeGen.zbr:25878
+// zbr:selfhost/CodeGen.zbr:25884
                 if ((self.*.infer_ctx != null)) {
-// zbr:selfhost/CodeGen.zbr:25879
+// zbr:selfhost/CodeGen.zbr:25885
                     et = _zbr_fn_inferExpr(elem, self.*.infer_ctx.?);
                 }
-// zbr:selfhost/CodeGen.zbr:25880
+// zbr:selfhost/CodeGen.zbr:25886
                 if (((_zbr_val(et) == .int_) or (_zbr_val(elem) == .int_lit))) {
-// zbr:selfhost/CodeGen.zbr:25881
+// zbr:selfhost/CodeGen.zbr:25887
                     self.w.emit(".{ .int = @as(i64, @intCast(");
-// zbr:selfhost/CodeGen.zbr:25882
+// zbr:selfhost/CodeGen.zbr:25888
                     self.genExpr(elem);
-// zbr:selfhost/CodeGen.zbr:25883
+// zbr:selfhost/CodeGen.zbr:25889
                     self.w.emit(")) }");
                 } else {
-// zbr:selfhost/CodeGen.zbr:25884
+// zbr:selfhost/CodeGen.zbr:25890
                     if (((_zbr_val(et) == .float_) or (_zbr_val(elem) == .float_lit))) {
-// zbr:selfhost/CodeGen.zbr:25885
+// zbr:selfhost/CodeGen.zbr:25891
                         self.w.emit(".{ .float = @as(f64, ");
-// zbr:selfhost/CodeGen.zbr:25886
+// zbr:selfhost/CodeGen.zbr:25892
                         self.genExpr(elem);
-// zbr:selfhost/CodeGen.zbr:25887
+// zbr:selfhost/CodeGen.zbr:25893
                         self.w.emit(") }");
                     } else {
-// zbr:selfhost/CodeGen.zbr:25889
+// zbr:selfhost/CodeGen.zbr:25895
                         self.w.emit(".{ .text = ");
-// zbr:selfhost/CodeGen.zbr:25890
+// zbr:selfhost/CodeGen.zbr:25896
                         self.genExpr(elem);
-// zbr:selfhost/CodeGen.zbr:25891
+// zbr:selfhost/CodeGen.zbr:25897
                         self.w.emit(" }");
                     }
                 }
             }
-// zbr:selfhost/CodeGen.zbr:25892
+// zbr:selfhost/CodeGen.zbr:25898
             self.w.emit("}");
         } else {
-// zbr:selfhost/CodeGen.zbr:25894
+// zbr:selfhost/CodeGen.zbr:25900
             self.w.emit("&.{}");
         }
     }
 
-    // zbr:selfhost/CodeGen.zbr:25897
+    // zbr:selfhost/CodeGen.zbr:25903
     pub fn genNetCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25898
+// zbr:selfhost/CodeGen.zbr:25904
         if (std.mem.eql(u8, mname, "resolve")) {
-// zbr:selfhost/CodeGen.zbr:25899
+// zbr:selfhost/CodeGen.zbr:25905
             self.w.emit("_net_resolve(");
-// zbr:selfhost/CodeGen.zbr:25900
+// zbr:selfhost/CodeGen.zbr:25906
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:25901
+// zbr:selfhost/CodeGen.zbr:25907
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25903
+// zbr:selfhost/CodeGen.zbr:25909
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25904
+// zbr:selfhost/CodeGen.zbr:25910
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25905
+// zbr:selfhost/CodeGen.zbr:25911
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25906
+// zbr:selfhost/CodeGen.zbr:25912
         self.w.emit("@compileError(\"selfhost: unknown Net.");
-// zbr:selfhost/CodeGen.zbr:25907
+// zbr:selfhost/CodeGen.zbr:25913
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:25908
+// zbr:selfhost/CodeGen.zbr:25914
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:25911
+    // zbr:selfhost/CodeGen.zbr:25917
     pub fn genGuiCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:25912
-        if (std.mem.eql(u8, mname, "run")) {
-// zbr:selfhost/CodeGen.zbr:25913
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 6)) {
-// zbr:selfhost/CodeGen.zbr:25914
-                self.w.emit("_gui_mvu_run(");
-// zbr:selfhost/CodeGen.zbr:25915
-                self.genExpr(_zbr_at(args.items, 0).value);
-// zbr:selfhost/CodeGen.zbr:25916
-                self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25917
-                self.genExpr(_zbr_at(args.items, 1).value);
 // zbr:selfhost/CodeGen.zbr:25918
-                self.w.emit(", ");
+        if (std.mem.eql(u8, mname, "run")) {
 // zbr:selfhost/CodeGen.zbr:25919
-                self.genExpr(_zbr_at(args.items, 2).value);
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 6)) {
 // zbr:selfhost/CodeGen.zbr:25920
-                self.w.emit(", ");
+                self.w.emit("_gui_mvu_run(");
 // zbr:selfhost/CodeGen.zbr:25921
-                self.genExpr(_zbr_at(args.items, 3).value);
+                self.genExpr(_zbr_at(args.items, 0).value);
 // zbr:selfhost/CodeGen.zbr:25922
                 self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:25923
-                self.genExpr(_zbr_at(args.items, 4).value);
+                self.genExpr(_zbr_at(args.items, 1).value);
 // zbr:selfhost/CodeGen.zbr:25924
                 self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:25925
-                self.genExpr(_zbr_at(args.items, 5).value);
+                self.genExpr(_zbr_at(args.items, 2).value);
 // zbr:selfhost/CodeGen.zbr:25926
+                self.w.emit(", ");
+// zbr:selfhost/CodeGen.zbr:25927
+                self.genExpr(_zbr_at(args.items, 3).value);
+// zbr:selfhost/CodeGen.zbr:25928
+                self.w.emit(", ");
+// zbr:selfhost/CodeGen.zbr:25929
+                self.genExpr(_zbr_at(args.items, 4).value);
+// zbr:selfhost/CodeGen.zbr:25930
+                self.w.emit(", ");
+// zbr:selfhost/CodeGen.zbr:25931
+                self.genExpr(_zbr_at(args.items, 5).value);
+// zbr:selfhost/CodeGen.zbr:25932
                 self.w.emit(")");
             } else {
-// zbr:selfhost/CodeGen.zbr:25930
+// zbr:selfhost/CodeGen.zbr:25936
                 self.w.emit("@compileError(\"Gui.run takes (title, width, height, init, update, view)\")");
             }
-// zbr:selfhost/CodeGen.zbr:25931
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25932
-        if (std.mem.eql(u8, mname, "clipboardText")) {
-// zbr:selfhost/CodeGen.zbr:25933
-            self.w.emit("_gui_clipboard_text()");
-// zbr:selfhost/CodeGen.zbr:25934
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25935
-        if (std.mem.eql(u8, mname, "setClipboardText")) {
-// zbr:selfhost/CodeGen.zbr:25936
-            self.w.emit("_gui_set_clipboard_text(");
 // zbr:selfhost/CodeGen.zbr:25937
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:25938
+        if (std.mem.eql(u8, mname, "clipboardText")) {
+// zbr:selfhost/CodeGen.zbr:25939
+            self.w.emit("_gui_clipboard_text()");
+// zbr:selfhost/CodeGen.zbr:25940
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25941
+        if (std.mem.eql(u8, mname, "setClipboardText")) {
+// zbr:selfhost/CodeGen.zbr:25942
+            self.w.emit("_gui_set_clipboard_text(");
+// zbr:selfhost/CodeGen.zbr:25943
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
+// zbr:selfhost/CodeGen.zbr:25944
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25940
+// zbr:selfhost/CodeGen.zbr:25946
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25941
+// zbr:selfhost/CodeGen.zbr:25947
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:25942
+// zbr:selfhost/CodeGen.zbr:25948
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25944
+// zbr:selfhost/CodeGen.zbr:25950
         if (std.mem.eql(u8, mname, "registerIcon")) {
-// zbr:selfhost/CodeGen.zbr:25945
+// zbr:selfhost/CodeGen.zbr:25951
             if ((@as(i64, @intCast(args.items.len)) != 4)) {
-// zbr:selfhost/CodeGen.zbr:25946
+// zbr:selfhost/CodeGen.zbr:25952
                 self.w.emit("@compileError(\"Gui.registerIcon takes (name, width, height, rgba)\")");
-// zbr:selfhost/CodeGen.zbr:25947
+// zbr:selfhost/CodeGen.zbr:25953
                 return;
             }
-// zbr:selfhost/CodeGen.zbr:25948
-            self.w.emit("_gui_register_icon(");
-// zbr:selfhost/CodeGen.zbr:25949
-            self.genExpr(_zbr_at(args.items, 0).value);
-// zbr:selfhost/CodeGen.zbr:25950
-            self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25951
-            self.genExpr(_zbr_at(args.items, 1).value);
-// zbr:selfhost/CodeGen.zbr:25952
-            self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:25953
-            self.genExpr(_zbr_at(args.items, 2).value);
 // zbr:selfhost/CodeGen.zbr:25954
-            self.w.emit(", ");
+            self.w.emit("_gui_register_icon(");
 // zbr:selfhost/CodeGen.zbr:25955
-            self.genExpr(_zbr_at(args.items, 3).value);
+            self.genExpr(_zbr_at(args.items, 0).value);
 // zbr:selfhost/CodeGen.zbr:25956
-            self.w.emit(")");
+            self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:25957
+            self.genExpr(_zbr_at(args.items, 1).value);
+// zbr:selfhost/CodeGen.zbr:25958
+            self.w.emit(", ");
+// zbr:selfhost/CodeGen.zbr:25959
+            self.genExpr(_zbr_at(args.items, 2).value);
+// zbr:selfhost/CodeGen.zbr:25960
+            self.w.emit(", ");
+// zbr:selfhost/CodeGen.zbr:25961
+            self.genExpr(_zbr_at(args.items, 3).value);
+// zbr:selfhost/CodeGen.zbr:25962
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:25963
             return;
         }
-// zbr:selfhost/CodeGen.zbr:25958
+// zbr:selfhost/CodeGen.zbr:25964
         if (std.mem.eql(u8, mname, "setColor")) {
-// zbr:selfhost/CodeGen.zbr:25959
+// zbr:selfhost/CodeGen.zbr:25965
             self.w.emit("_gui_active_backend.setColorFn(");
-// zbr:selfhost/CodeGen.zbr:25960
+// zbr:selfhost/CodeGen.zbr:25966
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:25961
+// zbr:selfhost/CodeGen.zbr:25967
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25963
+// zbr:selfhost/CodeGen.zbr:25969
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:25964
+// zbr:selfhost/CodeGen.zbr:25970
             self.w.emit(", @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:25965
+// zbr:selfhost/CodeGen.zbr:25971
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:25966
+// zbr:selfhost/CodeGen.zbr:25972
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25968
+// zbr:selfhost/CodeGen.zbr:25974
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25969
+// zbr:selfhost/CodeGen.zbr:25975
             self.w.emit(")), @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:25970
+// zbr:selfhost/CodeGen.zbr:25976
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
-// zbr:selfhost/CodeGen.zbr:25971
+// zbr:selfhost/CodeGen.zbr:25977
                 self.genExpr(_zbr_at(args.items, 2).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25973
+// zbr:selfhost/CodeGen.zbr:25979
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25974
+// zbr:selfhost/CodeGen.zbr:25980
             self.w.emit(")), @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:25975
+// zbr:selfhost/CodeGen.zbr:25981
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 4)) {
-// zbr:selfhost/CodeGen.zbr:25976
+// zbr:selfhost/CodeGen.zbr:25982
                 self.genExpr(_zbr_at(args.items, 3).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25978
+// zbr:selfhost/CodeGen.zbr:25984
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:25979
+// zbr:selfhost/CodeGen.zbr:25985
             self.w.emit(")), @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:25980
+// zbr:selfhost/CodeGen.zbr:25986
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 5)) {
-// zbr:selfhost/CodeGen.zbr:25981
+// zbr:selfhost/CodeGen.zbr:25987
                 self.genExpr(_zbr_at(args.items, 4).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:25983
+// zbr:selfhost/CodeGen.zbr:25989
                 self.w.emit("1");
             }
-// zbr:selfhost/CodeGen.zbr:25984
-            self.w.emit(")))");
-// zbr:selfhost/CodeGen.zbr:25985
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25986
-        if (std.mem.eql(u8, mname, "setColorsDark")) {
-// zbr:selfhost/CodeGen.zbr:25987
-            self.w.emit("_gui_active_backend.setColorsDarkFn()");
-// zbr:selfhost/CodeGen.zbr:25988
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:25989
-        if (std.mem.eql(u8, mname, "setStyleFloat")) {
 // zbr:selfhost/CodeGen.zbr:25990
-            self.w.emit("_gui_active_backend.setStyleFloatFn(");
-// zbr:selfhost/CodeGen.zbr:25991
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:25992
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:25994
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:25995
-            self.w.emit(", @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:25996
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:25997
-                self.genExpr(_zbr_at(args.items, 1).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:25999
-                self.w.emit("0");
-            }
-// zbr:selfhost/CodeGen.zbr:26000
             self.w.emit(")))");
-// zbr:selfhost/CodeGen.zbr:26001
+// zbr:selfhost/CodeGen.zbr:25991
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26002
-        if (std.mem.eql(u8, mname, "setVec2")) {
-// zbr:selfhost/CodeGen.zbr:26003
-            self.w.emit("_gui_active_backend.setVec2Fn(");
-// zbr:selfhost/CodeGen.zbr:26004
+// zbr:selfhost/CodeGen.zbr:25992
+        if (std.mem.eql(u8, mname, "setColorsDark")) {
+// zbr:selfhost/CodeGen.zbr:25993
+            self.w.emit("_gui_active_backend.setColorsDarkFn()");
+// zbr:selfhost/CodeGen.zbr:25994
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:25995
+        if (std.mem.eql(u8, mname, "setStyleFloat")) {
+// zbr:selfhost/CodeGen.zbr:25996
+            self.w.emit("_gui_active_backend.setStyleFloatFn(");
+// zbr:selfhost/CodeGen.zbr:25997
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:26005
+// zbr:selfhost/CodeGen.zbr:25998
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26007
+// zbr:selfhost/CodeGen.zbr:26000
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:26008
+// zbr:selfhost/CodeGen.zbr:26001
             self.w.emit(", @as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:26009
+// zbr:selfhost/CodeGen.zbr:26002
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:26010
+// zbr:selfhost/CodeGen.zbr:26003
                 self.genExpr(_zbr_at(args.items, 1).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26012
+// zbr:selfhost/CodeGen.zbr:26005
                 self.w.emit("0");
             }
+// zbr:selfhost/CodeGen.zbr:26006
+            self.w.emit(")))");
+// zbr:selfhost/CodeGen.zbr:26007
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26008
+        if (std.mem.eql(u8, mname, "setVec2")) {
+// zbr:selfhost/CodeGen.zbr:26009
+            self.w.emit("_gui_active_backend.setVec2Fn(");
+// zbr:selfhost/CodeGen.zbr:26010
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
+// zbr:selfhost/CodeGen.zbr:26011
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26013
-            self.w.emit(")), @as(f32, @floatCast(");
+                self.w.emit("\"\"");
+            }
 // zbr:selfhost/CodeGen.zbr:26014
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
+            self.w.emit(", @as(f32, @floatCast(");
 // zbr:selfhost/CodeGen.zbr:26015
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
+// zbr:selfhost/CodeGen.zbr:26016
+                self.genExpr(_zbr_at(args.items, 1).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26018
+                self.w.emit("0");
+            }
+// zbr:selfhost/CodeGen.zbr:26019
+            self.w.emit(")), @as(f32, @floatCast(");
+// zbr:selfhost/CodeGen.zbr:26020
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
+// zbr:selfhost/CodeGen.zbr:26021
                 self.genExpr(_zbr_at(args.items, 2).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26017
+// zbr:selfhost/CodeGen.zbr:26023
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:26018
+// zbr:selfhost/CodeGen.zbr:26024
             self.w.emit(")))");
-// zbr:selfhost/CodeGen.zbr:26019
+// zbr:selfhost/CodeGen.zbr:26025
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26020
+// zbr:selfhost/CodeGen.zbr:26026
         if (std.mem.eql(u8, mname, "scaleAllSizes")) {
-// zbr:selfhost/CodeGen.zbr:26021
+// zbr:selfhost/CodeGen.zbr:26027
             self.w.emit("_gui_active_backend.scaleAllSizesFn(@as(f32, @floatCast(");
-// zbr:selfhost/CodeGen.zbr:26022
+// zbr:selfhost/CodeGen.zbr:26028
             if (_zebra_ge(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:26023
+// zbr:selfhost/CodeGen.zbr:26029
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26025
+// zbr:selfhost/CodeGen.zbr:26031
                 self.w.emit("1");
             }
-// zbr:selfhost/CodeGen.zbr:26026
-            self.w.emit(")))");
-// zbr:selfhost/CodeGen.zbr:26027
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:26028
-        if (std.mem.eql(u8, mname, "getDpi")) {
-// zbr:selfhost/CodeGen.zbr:26029
-            self.w.emit("@as(f64, @floatCast(_gui_active_backend.getDpiFn()))");
-// zbr:selfhost/CodeGen.zbr:26030
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:26031
-        self.w.emit("@compileError(\"selfhost: unknown Gui.");
 // zbr:selfhost/CodeGen.zbr:26032
-        self.w.emit(mname);
+            self.w.emit(")))");
 // zbr:selfhost/CodeGen.zbr:26033
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26034
+        if (std.mem.eql(u8, mname, "getDpi")) {
+// zbr:selfhost/CodeGen.zbr:26035
+            self.w.emit("@as(f64, @floatCast(_gui_active_backend.getDpiFn()))");
+// zbr:selfhost/CodeGen.zbr:26036
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26037
+        self.w.emit("@compileError(\"selfhost: unknown Gui.");
+// zbr:selfhost/CodeGen.zbr:26038
+        self.w.emit(mname);
+// zbr:selfhost/CodeGen.zbr:26039
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:26036
+    // zbr:selfhost/CodeGen.zbr:26042
     pub fn genShellCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:26037
+// zbr:selfhost/CodeGen.zbr:26043
         if (std.mem.eql(u8, mname, "run")) {
-// zbr:selfhost/CodeGen.zbr:26038
+// zbr:selfhost/CodeGen.zbr:26044
             self.w.emit("(blk_sh: {\n");
-// zbr:selfhost/CodeGen.zbr:26039
+// zbr:selfhost/CodeGen.zbr:26045
             self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26040
+// zbr:selfhost/CodeGen.zbr:26046
             self.w.emit("    const _sh_cmd = ");
-// zbr:selfhost/CodeGen.zbr:26041
+// zbr:selfhost/CodeGen.zbr:26047
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26042
+// zbr:selfhost/CodeGen.zbr:26048
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26044
+// zbr:selfhost/CodeGen.zbr:26050
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:26045
-            self.w.emit(";\n");
-// zbr:selfhost/CodeGen.zbr:26046
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26047
-            self.w.emit("    const _sh_argv = if (comptime builtin.target.os.tag == .windows)\n");
-// zbr:selfhost/CodeGen.zbr:26048
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26049
-            self.w.emit("        @as([]const []const u8, &[_][]const u8{ \"cmd\", \"/c\", _sh_cmd })\n");
-// zbr:selfhost/CodeGen.zbr:26050
-            self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26051
-            self.w.emit("    else\n");
+            self.w.emit(";\n");
 // zbr:selfhost/CodeGen.zbr:26052
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26053
-            self.w.emit("        @as([]const []const u8, &[_][]const u8{ \"sh\", \"-c\", _sh_cmd });\n");
+            self.w.emit("    const _sh_argv = if (comptime builtin.target.os.tag == .windows)\n");
 // zbr:selfhost/CodeGen.zbr:26054
             self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26055
+            self.w.emit("        @as([]const []const u8, &[_][]const u8{ \"cmd\", \"/c\", _sh_cmd })\n");
+// zbr:selfhost/CodeGen.zbr:26056
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26057
+            self.w.emit("    else\n");
+// zbr:selfhost/CodeGen.zbr:26058
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26059
+            self.w.emit("        @as([]const []const u8, &[_][]const u8{ \"sh\", \"-c\", _sh_cmd });\n");
 // zbr:selfhost/CodeGen.zbr:26060
-            self.w.emit("    const _sh_res = std.process.run(_allocator, _io, .{\n");
-// zbr:selfhost/CodeGen.zbr:26061
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26062
-            self.w.emit("        .argv = _sh_argv,\n");
-// zbr:selfhost/CodeGen.zbr:26063
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26064
-            self.w.emit("    }) catch @panic(\"Shell.run error\");\n");
-// zbr:selfhost/CodeGen.zbr:26065
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26066
-            self.w.emit("    break :blk_sh std.mem.concat(_allocator, u8, &[_][]const u8{ _sh_res.stdout, _sh_res.stderr }) catch @panic(\"OOM\");\n");
+            self.w.emit("    const _sh_res = std.process.run(_allocator, _io, .{\n");
 // zbr:selfhost/CodeGen.zbr:26067
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26068
-            self.w.emit("})");
+            self.w.emit("        .argv = _sh_argv,\n");
 // zbr:selfhost/CodeGen.zbr:26069
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26070
+            self.w.emit("    }) catch @panic(\"Shell.run error\");\n");
+// zbr:selfhost/CodeGen.zbr:26071
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26072
+            self.w.emit("    break :blk_sh std.mem.concat(_allocator, u8, &[_][]const u8{ _sh_res.stdout, _sh_res.stderr }) catch @panic(\"OOM\");\n");
+// zbr:selfhost/CodeGen.zbr:26073
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26074
+            self.w.emit("})");
+// zbr:selfhost/CodeGen.zbr:26075
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26070
+// zbr:selfhost/CodeGen.zbr:26076
         self.w.emit("@compileError(\"selfhost: unknown Shell.");
-// zbr:selfhost/CodeGen.zbr:26071
+// zbr:selfhost/CodeGen.zbr:26077
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:26072
+// zbr:selfhost/CodeGen.zbr:26078
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:26075
+    // zbr:selfhost/CodeGen.zbr:26081
     pub fn genDirCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:26076
-        if (std.mem.eql(u8, mname, "create")) {
-// zbr:selfhost/CodeGen.zbr:26077
-            self.w.emit("(std.Io.Dir.cwd().createDirPath(_io, ");
-// zbr:selfhost/CodeGen.zbr:26078
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26079
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26081
-                self.w.emit("\"\"");
-            }
 // zbr:selfhost/CodeGen.zbr:26082
-            self.w.emit(") catch @panic(\"Dir.create error\"))");
+        if (std.mem.eql(u8, mname, "create")) {
 // zbr:selfhost/CodeGen.zbr:26083
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:26084
-        if (std.mem.eql(u8, mname, "createAll")) {
-// zbr:selfhost/CodeGen.zbr:26085
             self.w.emit("(std.Io.Dir.cwd().createDirPath(_io, ");
-// zbr:selfhost/CodeGen.zbr:26086
+// zbr:selfhost/CodeGen.zbr:26084
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26085
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26087
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26088
+            self.w.emit(") catch @panic(\"Dir.create error\"))");
 // zbr:selfhost/CodeGen.zbr:26089
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26090
-            self.w.emit(") catch @panic(\"Dir.createAll error\"))");
+        if (std.mem.eql(u8, mname, "createAll")) {
 // zbr:selfhost/CodeGen.zbr:26091
-            return;
-        }
+            self.w.emit("(std.Io.Dir.cwd().createDirPath(_io, ");
 // zbr:selfhost/CodeGen.zbr:26092
-        if (std.mem.eql(u8, mname, "delete")) {
-// zbr:selfhost/CodeGen.zbr:26094
-            self.w.emit("_zbr_dir_delete(");
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26093
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26095
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.w.emit("\"\"");
+            }
 // zbr:selfhost/CodeGen.zbr:26096
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+            self.w.emit(") catch @panic(\"Dir.createAll error\"))");
+// zbr:selfhost/CodeGen.zbr:26097
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26098
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:26099
-            self.w.emit(")");
+        if (std.mem.eql(u8, mname, "delete")) {
 // zbr:selfhost/CodeGen.zbr:26100
-            return;
-        }
+            self.w.emit("_zbr_dir_delete(");
 // zbr:selfhost/CodeGen.zbr:26101
-        if (std.mem.eql(u8, mname, "deleteAll")) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26102
-            self.w.emit("_zbr_dir_delete_all(");
-// zbr:selfhost/CodeGen.zbr:26103
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26104
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26105
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:26106
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26107
-            self.w.emit(")");
+        if (std.mem.eql(u8, mname, "deleteAll")) {
 // zbr:selfhost/CodeGen.zbr:26108
-            return;
-        }
+            self.w.emit("_zbr_dir_delete_all(");
+// zbr:selfhost/CodeGen.zbr:26109
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26110
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26112
+                self.w.emit("\"\"");
+            }
 // zbr:selfhost/CodeGen.zbr:26113
-        if (std.mem.eql(u8, mname, "tryDeleteAll")) {
-// zbr:selfhost/CodeGen.zbr:26114
-            self.w.emit("_zbr_dir_try_delete_all(");
-// zbr:selfhost/CodeGen.zbr:26115
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26116
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26118
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:26119
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:26120
+// zbr:selfhost/CodeGen.zbr:26114
             return;
         }
+// zbr:selfhost/CodeGen.zbr:26119
+        if (std.mem.eql(u8, mname, "tryDeleteAll")) {
+// zbr:selfhost/CodeGen.zbr:26120
+            self.w.emit("_zbr_dir_try_delete_all(");
 // zbr:selfhost/CodeGen.zbr:26121
-        if (std.mem.eql(u8, mname, "exists")) {
-// zbr:selfhost/CodeGen.zbr:26122
-            self.w.emit("(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_io, ");
-// zbr:selfhost/CodeGen.zbr:26123
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26124
+// zbr:selfhost/CodeGen.zbr:26122
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26126
+// zbr:selfhost/CodeGen.zbr:26124
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:26127
-            self.w.emit(", .{}) catch break :blk_de false; _de_d.close(_io); break :blk_de true; })");
-// zbr:selfhost/CodeGen.zbr:26128
+// zbr:selfhost/CodeGen.zbr:26125
+            self.w.emit(")");
+// zbr:selfhost/CodeGen.zbr:26126
             return;
         }
+// zbr:selfhost/CodeGen.zbr:26127
+        if (std.mem.eql(u8, mname, "exists")) {
+// zbr:selfhost/CodeGen.zbr:26128
+            self.w.emit("(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_io, ");
 // zbr:selfhost/CodeGen.zbr:26129
-        if (std.mem.eql(u8, mname, "list")) {
-// zbr:selfhost/CodeGen.zbr:26130
-            self.w.emit("(blk_dl: {\n");
-// zbr:selfhost/CodeGen.zbr:26131
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26132
-            self.w.emit("    var _dl_dir = std.Io.Dir.cwd().openDir(_io, ");
-// zbr:selfhost/CodeGen.zbr:26133
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26134
+// zbr:selfhost/CodeGen.zbr:26130
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
+// zbr:selfhost/CodeGen.zbr:26132
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26133
+            self.w.emit(", .{}) catch break :blk_de false; _de_d.close(_io); break :blk_de true; })");
+// zbr:selfhost/CodeGen.zbr:26134
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26135
+        if (std.mem.eql(u8, mname, "list")) {
 // zbr:selfhost/CodeGen.zbr:26136
+            self.w.emit("(blk_dl: {\n");
+// zbr:selfhost/CodeGen.zbr:26137
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26138
+            self.w.emit("    var _dl_dir = std.Io.Dir.cwd().openDir(_io, ");
+// zbr:selfhost/CodeGen.zbr:26139
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26140
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26142
                 self.w.emit("\".\"");
             }
-// zbr:selfhost/CodeGen.zbr:26137
-            self.w.emit(", .{ .iterate = true }) catch @panic(\"Dir.list error\");\n");
-// zbr:selfhost/CodeGen.zbr:26138
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26139
-            self.w.emit("    defer _dl_dir.close(_io);\n");
-// zbr:selfhost/CodeGen.zbr:26140
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26141
-            self.w.emit("    var _dl_list = _zbr_new(_ZbrList([]const u8));\n");
-// zbr:selfhost/CodeGen.zbr:26142
-            self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26143
-            self.w.emit("    var _dl_iter = _dl_dir.iterate();\n");
+            self.w.emit(", .{ .iterate = true }) catch @panic(\"Dir.list error\");\n");
 // zbr:selfhost/CodeGen.zbr:26144
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26145
-            self.w.emit("    while (_dl_iter.next(_io) catch null) |_dl_entry| {\n");
+            self.w.emit("    defer _dl_dir.close(_io);\n");
 // zbr:selfhost/CodeGen.zbr:26146
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26147
-            self.w.emit("        _dl_list.append(_allocator, _allocator.dupe(u8, _dl_entry.name) catch @panic(\"OOM\")) catch @panic(\"OOM\");\n");
+            self.w.emit("    var _dl_list = _zbr_new(_ZbrList([]const u8));\n");
 // zbr:selfhost/CodeGen.zbr:26148
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26149
-            self.w.emit("    }\n");
+            self.w.emit("    var _dl_iter = _dl_dir.iterate();\n");
 // zbr:selfhost/CodeGen.zbr:26150
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26151
-            self.w.emit("    break :blk_dl _dl_list;\n");
+            self.w.emit("    while (_dl_iter.next(_io) catch null) |_dl_entry| {\n");
 // zbr:selfhost/CodeGen.zbr:26152
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26153
-            self.w.emit("})");
+            self.w.emit("        _dl_list.append(_allocator, _allocator.dupe(u8, _dl_entry.name) catch @panic(\"OOM\")) catch @panic(\"OOM\");\n");
 // zbr:selfhost/CodeGen.zbr:26154
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26155
+            self.w.emit("    }\n");
+// zbr:selfhost/CodeGen.zbr:26156
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26157
+            self.w.emit("    break :blk_dl _dl_list;\n");
+// zbr:selfhost/CodeGen.zbr:26158
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26159
+            self.w.emit("})");
+// zbr:selfhost/CodeGen.zbr:26160
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26155
+// zbr:selfhost/CodeGen.zbr:26161
         if (std.mem.eql(u8, mname, "walk")) {
-// zbr:selfhost/CodeGen.zbr:26156
+// zbr:selfhost/CodeGen.zbr:26162
             self.w.emit("(blk_dw: {\n");
-// zbr:selfhost/CodeGen.zbr:26157
+// zbr:selfhost/CodeGen.zbr:26163
             self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26158
+// zbr:selfhost/CodeGen.zbr:26164
             self.w.emit("    const _dw_root = ");
-// zbr:selfhost/CodeGen.zbr:26159
+// zbr:selfhost/CodeGen.zbr:26165
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26160
+// zbr:selfhost/CodeGen.zbr:26166
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26162
+// zbr:selfhost/CodeGen.zbr:26168
                 self.w.emit("\".\"");
             }
-// zbr:selfhost/CodeGen.zbr:26163
-            self.w.emit(";\n");
-// zbr:selfhost/CodeGen.zbr:26164
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26165
-            self.w.emit("    var _dw_dir = std.Io.Dir.cwd().openDir(_io, _dw_root, .{ .iterate = true }) catch @panic(\"Dir.walk error\");\n");
-// zbr:selfhost/CodeGen.zbr:26166
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26167
-            self.w.emit("    defer _dw_dir.close(_io);\n");
-// zbr:selfhost/CodeGen.zbr:26168
-            self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26169
-            self.w.emit("    var _dw_walker = _dw_dir.walk(_allocator) catch @panic(\"Dir.walk alloc error\");\n");
+            self.w.emit(";\n");
 // zbr:selfhost/CodeGen.zbr:26170
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26171
-            self.w.emit("    defer _dw_walker.deinit();\n");
+            self.w.emit("    var _dw_dir = std.Io.Dir.cwd().openDir(_io, _dw_root, .{ .iterate = true }) catch @panic(\"Dir.walk error\");\n");
 // zbr:selfhost/CodeGen.zbr:26172
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26173
-            self.w.emit("    var _dw_list = _zbr_new(_ZbrList([]const u8));\n");
+            self.w.emit("    defer _dw_dir.close(_io);\n");
 // zbr:selfhost/CodeGen.zbr:26174
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26175
-            self.w.emit("    while (_dw_walker.next(_io) catch null) |_dw_entry| {\n");
+            self.w.emit("    var _dw_walker = _dw_dir.walk(_allocator) catch @panic(\"Dir.walk alloc error\");\n");
 // zbr:selfhost/CodeGen.zbr:26176
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26177
-            self.w.emit("        if (_dw_entry.kind != .file) continue;\n");
+            self.w.emit("    defer _dw_walker.deinit();\n");
 // zbr:selfhost/CodeGen.zbr:26178
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26179
-            self.w.emit("        const _dw_raw = std.fmt.allocPrint(_allocator, \"{s}/{s}\", .{ _dw_root, _dw_entry.path }) catch @panic(\"OOM\");\n");
+            self.w.emit("    var _dw_list = _zbr_new(_ZbrList([]const u8));\n");
 // zbr:selfhost/CodeGen.zbr:26180
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26181
-            self.w.emit("        for (_dw_raw) |*_dw_c| if (_dw_c.* == '\\\\') { _dw_c.* = '/'; };\n");
+            self.w.emit("    while (_dw_walker.next(_io) catch null) |_dw_entry| {\n");
 // zbr:selfhost/CodeGen.zbr:26182
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26183
-            self.w.emit("        _dw_list.append(_allocator, _dw_raw) catch @panic(\"OOM\");\n");
+            self.w.emit("        if (_dw_entry.kind != .file) continue;\n");
 // zbr:selfhost/CodeGen.zbr:26184
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26185
-            self.w.emit("    }\n");
+            self.w.emit("        const _dw_raw = std.fmt.allocPrint(_allocator, \"{s}/{s}\", .{ _dw_root, _dw_entry.path }) catch @panic(\"OOM\");\n");
 // zbr:selfhost/CodeGen.zbr:26186
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26187
-            self.w.emit("    break :blk_dw _dw_list;\n");
+            self.w.emit("        for (_dw_raw) |*_dw_c| if (_dw_c.* == '\\\\') { _dw_c.* = '/'; };\n");
 // zbr:selfhost/CodeGen.zbr:26188
             self.writeIndent();
 // zbr:selfhost/CodeGen.zbr:26189
-            self.w.emit("})");
+            self.w.emit("        _dw_list.append(_allocator, _dw_raw) catch @panic(\"OOM\");\n");
 // zbr:selfhost/CodeGen.zbr:26190
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26191
+            self.w.emit("    }\n");
+// zbr:selfhost/CodeGen.zbr:26192
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26193
+            self.w.emit("    break :blk_dw _dw_list;\n");
+// zbr:selfhost/CodeGen.zbr:26194
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26195
+            self.w.emit("})");
+// zbr:selfhost/CodeGen.zbr:26196
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26191
+// zbr:selfhost/CodeGen.zbr:26197
         self.w.emit("@compileError(\"selfhost: unknown Dir.");
-// zbr:selfhost/CodeGen.zbr:26192
+// zbr:selfhost/CodeGen.zbr:26198
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:26193
+// zbr:selfhost/CodeGen.zbr:26199
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:26196
+    // zbr:selfhost/CodeGen.zbr:26202
     pub fn genPathCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:26197
+// zbr:selfhost/CodeGen.zbr:26203
         if (std.mem.eql(u8, mname, "join")) {
-// zbr:selfhost/CodeGen.zbr:26198
+// zbr:selfhost/CodeGen.zbr:26204
             self.w.emit("(std.fs.path.join(_allocator, &.{");
-// zbr:selfhost/CodeGen.zbr:26199
+// zbr:selfhost/CodeGen.zbr:26205
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26200
+// zbr:selfhost/CodeGen.zbr:26206
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26202
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:26203
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
-// zbr:selfhost/CodeGen.zbr:26204
-                self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:26205
-                self.genExpr(_zbr_at(args.items, 1).value);
-            }
-// zbr:selfhost/CodeGen.zbr:26206
-            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
-// zbr:selfhost/CodeGen.zbr:26207
-                self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:26208
-                self.genExpr(_zbr_at(args.items, 2).value);
+                self.w.emit("\"\"");
             }
 // zbr:selfhost/CodeGen.zbr:26209
-            self.w.emit("}) catch @panic(\"Path.join error\"))");
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 2)) {
 // zbr:selfhost/CodeGen.zbr:26210
-            return;
-        }
+                self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:26211
-        if (std.mem.eql(u8, mname, "basename")) {
+                self.genExpr(_zbr_at(args.items, 1).value);
+            }
 // zbr:selfhost/CodeGen.zbr:26212
-            self.w.emit("(std.fs.path.basename(");
+            if (_zebra_ge(@as(i64, @intCast(args.items.len)), 3)) {
 // zbr:selfhost/CodeGen.zbr:26213
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:26214
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.genExpr(_zbr_at(args.items, 2).value);
+            }
+// zbr:selfhost/CodeGen.zbr:26215
+            self.w.emit("}) catch @panic(\"Path.join error\"))");
 // zbr:selfhost/CodeGen.zbr:26216
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26217
-            self.w.emit("))");
+        if (std.mem.eql(u8, mname, "basename")) {
 // zbr:selfhost/CodeGen.zbr:26218
-            return;
-        }
+            self.w.emit("(std.fs.path.basename(");
 // zbr:selfhost/CodeGen.zbr:26219
-        if (std.mem.eql(u8, mname, "dirname")) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26220
-            self.w.emit("(std.fs.path.dirname(");
-// zbr:selfhost/CodeGen.zbr:26221
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26222
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26223
+            self.w.emit("))");
 // zbr:selfhost/CodeGen.zbr:26224
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26225
-            self.w.emit(") orelse @as([]const u8, \"\"))");
+        if (std.mem.eql(u8, mname, "dirname")) {
 // zbr:selfhost/CodeGen.zbr:26226
-            return;
-        }
+            self.w.emit("(std.fs.path.dirname(");
 // zbr:selfhost/CodeGen.zbr:26227
-        if ((std.mem.eql(u8, mname, "ext") or std.mem.eql(u8, mname, "extension"))) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26228
-            self.w.emit("(std.fs.path.extension(");
-// zbr:selfhost/CodeGen.zbr:26229
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26230
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26231
+            self.w.emit(") orelse @as([]const u8, \"\"))");
 // zbr:selfhost/CodeGen.zbr:26232
-                self.w.emit("\"\"");
-            }
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26233
-            self.w.emit("))");
+        if ((std.mem.eql(u8, mname, "ext") or std.mem.eql(u8, mname, "extension"))) {
 // zbr:selfhost/CodeGen.zbr:26234
-            return;
-        }
+            self.w.emit("(std.fs.path.extension(");
 // zbr:selfhost/CodeGen.zbr:26235
-        if (std.mem.eql(u8, mname, "stem")) {
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26236
-            self.w.emit("(blk_ps: {\n");
-// zbr:selfhost/CodeGen.zbr:26237
-            self.writeIndent();
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26238
-            self.w.emit("    const _ps_base = std.fs.path.basename(");
+                self.w.emit("\"\"");
+            }
 // zbr:selfhost/CodeGen.zbr:26239
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26240
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26242
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:26243
-            self.w.emit(");\n");
-// zbr:selfhost/CodeGen.zbr:26244
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26245
-            self.w.emit("    const _ps_ext = std.fs.path.extension(_ps_base);\n");
-// zbr:selfhost/CodeGen.zbr:26246
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26247
-            self.w.emit("    break :blk_ps _ps_base[0 .. _ps_base.len - _ps_ext.len];\n");
-// zbr:selfhost/CodeGen.zbr:26248
-            self.writeIndent();
-// zbr:selfhost/CodeGen.zbr:26249
-            self.w.emit("})");
-// zbr:selfhost/CodeGen.zbr:26250
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:26251
-        if (std.mem.eql(u8, mname, "isAbsolute")) {
-// zbr:selfhost/CodeGen.zbr:26252
-            self.w.emit("(std.fs.path.isAbsolute(");
-// zbr:selfhost/CodeGen.zbr:26253
-            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26254
-                self.genExpr(_zbr_at(args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26256
-                self.w.emit("\"\"");
-            }
-// zbr:selfhost/CodeGen.zbr:26257
             self.w.emit("))");
-// zbr:selfhost/CodeGen.zbr:26258
+// zbr:selfhost/CodeGen.zbr:26240
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26259
-        if (std.mem.eql(u8, mname, "absolute")) {
-// zbr:selfhost/CodeGen.zbr:26271
-            self.w.emit("(blk_pa: { const _pp = ");
-// zbr:selfhost/CodeGen.zbr:26272
+// zbr:selfhost/CodeGen.zbr:26241
+        if (std.mem.eql(u8, mname, "stem")) {
+// zbr:selfhost/CodeGen.zbr:26242
+            self.w.emit("(blk_ps: {\n");
+// zbr:selfhost/CodeGen.zbr:26243
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26244
+            self.w.emit("    const _ps_base = std.fs.path.basename(");
+// zbr:selfhost/CodeGen.zbr:26245
             if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26273
+// zbr:selfhost/CodeGen.zbr:26246
                 self.genExpr(_zbr_at(args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26275
+// zbr:selfhost/CodeGen.zbr:26248
                 self.w.emit("\"\"");
             }
-// zbr:selfhost/CodeGen.zbr:26276
-            self.w.emit("; const _pcwd = std.process.currentPathAlloc(_io, _allocator) catch @panic(\"Path.absolute: cwd unavailable\"); break :blk_pa std.fs.path.resolve(_allocator, &[_][]const u8{ _pcwd, _pp }) catch @panic(\"Path.absolute: resolve failed\"); })");
-// zbr:selfhost/CodeGen.zbr:26277
+// zbr:selfhost/CodeGen.zbr:26249
+            self.w.emit(");\n");
+// zbr:selfhost/CodeGen.zbr:26250
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26251
+            self.w.emit("    const _ps_ext = std.fs.path.extension(_ps_base);\n");
+// zbr:selfhost/CodeGen.zbr:26252
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26253
+            self.w.emit("    break :blk_ps _ps_base[0 .. _ps_base.len - _ps_ext.len];\n");
+// zbr:selfhost/CodeGen.zbr:26254
+            self.writeIndent();
+// zbr:selfhost/CodeGen.zbr:26255
+            self.w.emit("})");
+// zbr:selfhost/CodeGen.zbr:26256
             return;
         }
+// zbr:selfhost/CodeGen.zbr:26257
+        if (std.mem.eql(u8, mname, "isAbsolute")) {
+// zbr:selfhost/CodeGen.zbr:26258
+            self.w.emit("(std.fs.path.isAbsolute(");
+// zbr:selfhost/CodeGen.zbr:26259
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26260
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26262
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26263
+            self.w.emit("))");
+// zbr:selfhost/CodeGen.zbr:26264
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26265
+        if (std.mem.eql(u8, mname, "absolute")) {
+// zbr:selfhost/CodeGen.zbr:26277
+            self.w.emit("(blk_pa: { const _pp = ");
 // zbr:selfhost/CodeGen.zbr:26278
-        self.w.emit("@compileError(\"selfhost: unknown Path.");
+            if (_zebra_gt(@as(i64, @intCast(args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26279
+                self.genExpr(_zbr_at(args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26281
+                self.w.emit("\"\"");
+            }
+// zbr:selfhost/CodeGen.zbr:26282
+            self.w.emit("; const _pcwd = std.process.currentPathAlloc(_io, _allocator) catch @panic(\"Path.absolute: cwd unavailable\"); break :blk_pa std.fs.path.resolve(_allocator, &[_][]const u8{ _pcwd, _pp }) catch @panic(\"Path.absolute: resolve failed\"); })");
+// zbr:selfhost/CodeGen.zbr:26283
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26284
+        self.w.emit("@compileError(\"selfhost: unknown Path.");
+// zbr:selfhost/CodeGen.zbr:26285
         self.w.emit(mname);
-// zbr:selfhost/CodeGen.zbr:26280
+// zbr:selfhost/CodeGen.zbr:26286
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:26283
+    // zbr:selfhost/CodeGen.zbr:26289
     pub fn genReflectCall(self: *_zbr_ty_Generator, mname: []const u8, args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:26284
+// zbr:selfhost/CodeGen.zbr:26290
         if (_zebra_lt(@as(i64, @intCast(args.items.len)), 1)) {
-// zbr:selfhost/CodeGen.zbr:26285
-            self.w.emit("@compileError(\"Reflect requires 1 argument\")");
-// zbr:selfhost/CodeGen.zbr:26286
-            return;
-        }
 // zbr:selfhost/CodeGen.zbr:26291
-        if (std.mem.eql(u8, mname, "hostKind")) {
+            self.w.emit("@compileError(\"Reflect requires 1 argument\")");
 // zbr:selfhost/CodeGen.zbr:26292
-            self.w.emit("switch (@typeInfo(@TypeOf(");
-// zbr:selfhost/CodeGen.zbr:26293
-            self.genExpr(_zbr_at(args.items, 0).value);
-// zbr:selfhost/CodeGen.zbr:26294
-            self.w.emit("))) { .bool => \"bool\", .int, .comptime_int => \"int\", .float, .comptime_float => \"float\", .pointer => |_p| _sw: { const _ci = @typeInfo(_p.child); break :_sw if (_p.child == u8 or (_ci == .array and _ci.array.child == u8)) \"string\" else \"ref\"; }, .@\"fn\" => \"function\", .optional, .null => \"nil\", else => \"ref\" }");
-// zbr:selfhost/CodeGen.zbr:26295
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26296
-        if (std.mem.eql(u8, mname, "className")) {
 // zbr:selfhost/CodeGen.zbr:26297
-            self.w.emit("_reflect_lookup_name(");
+        if (std.mem.eql(u8, mname, "hostKind")) {
 // zbr:selfhost/CodeGen.zbr:26298
-            self.genExpr(_zbr_at(args.items, 0).value);
+            self.w.emit("switch (@typeInfo(@TypeOf(");
 // zbr:selfhost/CodeGen.zbr:26299
-            self.w.emit("._type_tag)");
+            self.genExpr(_zbr_at(args.items, 0).value);
 // zbr:selfhost/CodeGen.zbr:26300
-            return;
-        }
+            self.w.emit("))) { .bool => \"bool\", .int, .comptime_int => \"int\", .float, .comptime_float => \"float\", .pointer => |_p| _sw: { const _ci = @typeInfo(_p.child); break :_sw if (_p.child == u8 or (_ci == .array and _ci.array.child == u8)) \"string\" else \"ref\"; }, .@\"fn\" => \"function\", .optional, .null => \"nil\", else => \"ref\" }");
 // zbr:selfhost/CodeGen.zbr:26301
-        if (std.mem.eql(u8, mname, "fieldNames")) {
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26302
-            self.w.emit("_reflect_lookup_fields(");
+        if (std.mem.eql(u8, mname, "className")) {
 // zbr:selfhost/CodeGen.zbr:26303
-            self.genExpr(_zbr_at(args.items, 0).value);
+            self.w.emit("_reflect_lookup_name(");
 // zbr:selfhost/CodeGen.zbr:26304
-            self.w.emit("._type_tag)");
-// zbr:selfhost/CodeGen.zbr:26305
-            return;
-        }
-// zbr:selfhost/CodeGen.zbr:26306
-        if (std.mem.eql(u8, mname, "fieldTypes")) {
-// zbr:selfhost/CodeGen.zbr:26307
-            self.w.emit("_reflect_lookup_field_types(");
-// zbr:selfhost/CodeGen.zbr:26308
             self.genExpr(_zbr_at(args.items, 0).value);
-// zbr:selfhost/CodeGen.zbr:26309
+// zbr:selfhost/CodeGen.zbr:26305
             self.w.emit("._type_tag)");
-// zbr:selfhost/CodeGen.zbr:26310
+// zbr:selfhost/CodeGen.zbr:26306
             return;
         }
+// zbr:selfhost/CodeGen.zbr:26307
+        if (std.mem.eql(u8, mname, "fieldNames")) {
+// zbr:selfhost/CodeGen.zbr:26308
+            self.w.emit("_reflect_lookup_fields(");
+// zbr:selfhost/CodeGen.zbr:26309
+            self.genExpr(_zbr_at(args.items, 0).value);
+// zbr:selfhost/CodeGen.zbr:26310
+            self.w.emit("._type_tag)");
 // zbr:selfhost/CodeGen.zbr:26311
-        self.w.emit("@compileError(\"selfhost: unknown Reflect.");
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26312
-        self.w.emit(mname);
+        if (std.mem.eql(u8, mname, "fieldTypes")) {
 // zbr:selfhost/CodeGen.zbr:26313
+            self.w.emit("_reflect_lookup_field_types(");
+// zbr:selfhost/CodeGen.zbr:26314
+            self.genExpr(_zbr_at(args.items, 0).value);
+// zbr:selfhost/CodeGen.zbr:26315
+            self.w.emit("._type_tag)");
+// zbr:selfhost/CodeGen.zbr:26316
+            return;
+        }
+// zbr:selfhost/CodeGen.zbr:26317
+        self.w.emit("@compileError(\"selfhost: unknown Reflect.");
+// zbr:selfhost/CodeGen.zbr:26318
+        self.w.emit(mname);
+// zbr:selfhost/CodeGen.zbr:26319
         self.w.emit("\")");
     }
 
-    // zbr:selfhost/CodeGen.zbr:26315
+    // zbr:selfhost/CodeGen.zbr:26321
     pub fn genGenericCtorCall(self: *_zbr_ty_Generator, name: []const u8, type_args: _ZbrList(_zbr_ty_Arg), val_args: _ZbrList(_zbr_ty_Arg)) void {
         @setRuntimeSafety(true);
         defer self._check_invariant();
-// zbr:selfhost/CodeGen.zbr:26316
-        if (std.mem.eql(u8, name, "Chan")) {
-// zbr:selfhost/CodeGen.zbr:26317
-            self.w.emit("_chan_create(");
-// zbr:selfhost/CodeGen.zbr:26318
-            if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26319
-                self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26321
-                self.w.emit("anytype");
-            }
 // zbr:selfhost/CodeGen.zbr:26322
-            self.w.emit(", ");
+        if (std.mem.eql(u8, name, "Chan")) {
 // zbr:selfhost/CodeGen.zbr:26323
-            if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
+            self.w.emit("_chan_create(");
 // zbr:selfhost/CodeGen.zbr:26324
-                self.genExpr(_zbr_at(val_args.items, 0).value);
+            if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26325
+                self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26326
-                self.w.emit("0");
-            }
 // zbr:selfhost/CodeGen.zbr:26327
-            self.w.emit(")");
+                self.w.emit("anytype");
+            }
 // zbr:selfhost/CodeGen.zbr:26328
-            return;
-        }
+            self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:26329
-        if (std.mem.eql(u8, name, "ObjectPool")) {
+            if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
 // zbr:selfhost/CodeGen.zbr:26330
-            self.w.emit("_objpool_create(");
-// zbr:selfhost/CodeGen.zbr:26331
-            if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
+                self.genExpr(_zbr_at(val_args.items, 0).value);
+            } else {
 // zbr:selfhost/CodeGen.zbr:26332
-                self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
-            } else {
+                self.w.emit("0");
+            }
+// zbr:selfhost/CodeGen.zbr:26333
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:26334
-                self.w.emit("anytype");
-            }
-// zbr:selfhost/CodeGen.zbr:26335
-            self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:26336
-            if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26337
-                self.genExpr(_zbr_at(val_args.items, 0).value);
-            } else {
-// zbr:selfhost/CodeGen.zbr:26339
-                self.w.emit("0");
-            }
-// zbr:selfhost/CodeGen.zbr:26340
-            self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:26341
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26342
-        if (std.mem.eql(u8, name, "Atomic")) {
-// zbr:selfhost/CodeGen.zbr:26343
-            self.w.emit("_atomic_create(");
-// zbr:selfhost/CodeGen.zbr:26344
+// zbr:selfhost/CodeGen.zbr:26335
+        if (std.mem.eql(u8, name, "ObjectPool")) {
+// zbr:selfhost/CodeGen.zbr:26336
+            self.w.emit("_objpool_create(");
+// zbr:selfhost/CodeGen.zbr:26337
             if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26345
+// zbr:selfhost/CodeGen.zbr:26338
                 self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26347
+// zbr:selfhost/CodeGen.zbr:26340
                 self.w.emit("anytype");
             }
-// zbr:selfhost/CodeGen.zbr:26348
+// zbr:selfhost/CodeGen.zbr:26341
             self.w.emit(", ");
-// zbr:selfhost/CodeGen.zbr:26349
+// zbr:selfhost/CodeGen.zbr:26342
             if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26350
+// zbr:selfhost/CodeGen.zbr:26343
                 self.genExpr(_zbr_at(val_args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26352
+// zbr:selfhost/CodeGen.zbr:26345
                 self.w.emit("0");
             }
-// zbr:selfhost/CodeGen.zbr:26353
+// zbr:selfhost/CodeGen.zbr:26346
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:26354
+// zbr:selfhost/CodeGen.zbr:26347
             return;
         }
+// zbr:selfhost/CodeGen.zbr:26348
+        if (std.mem.eql(u8, name, "Atomic")) {
+// zbr:selfhost/CodeGen.zbr:26349
+            self.w.emit("_atomic_create(");
+// zbr:selfhost/CodeGen.zbr:26350
+            if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26351
+                self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26353
+                self.w.emit("anytype");
+            }
+// zbr:selfhost/CodeGen.zbr:26354
+            self.w.emit(", ");
 // zbr:selfhost/CodeGen.zbr:26355
-        if (std.mem.eql(u8, name, "ThreadPool")) {
-// zbr:selfhost/CodeGen.zbr:26356
-            _zbr_fn_recordThreadSpawn(_str_concat(_str_concat(_str_concat(self.source_file, ":", _zbr_rt._allocator), _zbr_show(self.w.cur_line), _zbr_rt._allocator), "  ThreadPool", _zbr_rt._allocator));
-// zbr:selfhost/CodeGen.zbr:26357
-            self.w.emit("_thread_pool_create(");
-// zbr:selfhost/CodeGen.zbr:26358
             if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26359
+// zbr:selfhost/CodeGen.zbr:26356
                 self.genExpr(_zbr_at(val_args.items, 0).value);
             } else {
+// zbr:selfhost/CodeGen.zbr:26358
+                self.w.emit("0");
+            }
+// zbr:selfhost/CodeGen.zbr:26359
+            self.w.emit(")");
 // zbr:selfhost/CodeGen.zbr:26360
-                if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
+            return;
+        }
 // zbr:selfhost/CodeGen.zbr:26361
+        if (std.mem.eql(u8, name, "ThreadPool")) {
+// zbr:selfhost/CodeGen.zbr:26362
+            _zbr_fn_recordThreadSpawn(_str_concat(_str_concat(_str_concat(self.source_file, ":", _zbr_rt._allocator), _zbr_show(self.w.cur_line), _zbr_rt._allocator), "  ThreadPool", _zbr_rt._allocator));
+// zbr:selfhost/CodeGen.zbr:26363
+            self.w.emit("_thread_pool_create(");
+// zbr:selfhost/CodeGen.zbr:26364
+            if (_zebra_gt(@as(i64, @intCast(val_args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26365
+                self.genExpr(_zbr_at(val_args.items, 0).value);
+            } else {
+// zbr:selfhost/CodeGen.zbr:26366
+                if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
+// zbr:selfhost/CodeGen.zbr:26367
                     self.genExpr(_zbr_at(type_args.items, 0).value);
                 } else {
-// zbr:selfhost/CodeGen.zbr:26363
+// zbr:selfhost/CodeGen.zbr:26369
                     self.w.emit("4");
                 }
             }
-// zbr:selfhost/CodeGen.zbr:26364
+// zbr:selfhost/CodeGen.zbr:26370
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:26365
+// zbr:selfhost/CodeGen.zbr:26371
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26366
+// zbr:selfhost/CodeGen.zbr:26372
         if (std.mem.eql(u8, name, "List")) {
-// zbr:selfhost/CodeGen.zbr:26367
+// zbr:selfhost/CodeGen.zbr:26373
             self.w.emit("_zbr_new(_ZbrList(");
-// zbr:selfhost/CodeGen.zbr:26368
+// zbr:selfhost/CodeGen.zbr:26374
             if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26369
+// zbr:selfhost/CodeGen.zbr:26375
                 self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
             } else {
-// zbr:selfhost/CodeGen.zbr:26371
+// zbr:selfhost/CodeGen.zbr:26377
                 self.w.emit("anytype");
             }
-// zbr:selfhost/CodeGen.zbr:26372
+// zbr:selfhost/CodeGen.zbr:26378
             self.w.emit("))");
-// zbr:selfhost/CodeGen.zbr:26373
+// zbr:selfhost/CodeGen.zbr:26379
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26374
-        if (std.mem.eql(u8, name, "HashMap")) {
-// zbr:selfhost/CodeGen.zbr:26375
-            const key_is_str: bool = (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0) and self.isStringArgExpr(_zbr_at(type_args.items, 0).value));
-// zbr:selfhost/CodeGen.zbr:26376
-            self.w.emit("_zbr_new(");
-// zbr:selfhost/CodeGen.zbr:26377
-            if (key_is_str) {
-// zbr:selfhost/CodeGen.zbr:26378
-                self.w.emit("_ZbrMap(");
-// zbr:selfhost/CodeGen.zbr:26379
-                if (_zebra_ge(@as(i64, @intCast(type_args.items.len)), 2)) {
 // zbr:selfhost/CodeGen.zbr:26380
+        if (std.mem.eql(u8, name, "HashMap")) {
+// zbr:selfhost/CodeGen.zbr:26381
+            const key_is_str: bool = (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0) and self.isStringArgExpr(_zbr_at(type_args.items, 0).value));
+// zbr:selfhost/CodeGen.zbr:26382
+            self.w.emit("_zbr_new(");
+// zbr:selfhost/CodeGen.zbr:26383
+            if (key_is_str) {
+// zbr:selfhost/CodeGen.zbr:26384
+                self.w.emit("_ZbrMap(");
+// zbr:selfhost/CodeGen.zbr:26385
+                if (_zebra_ge(@as(i64, @intCast(type_args.items.len)), 2)) {
+// zbr:selfhost/CodeGen.zbr:26386
                     self.genTypeFromExpr(_zbr_at(type_args.items, 1).value);
                 } else {
-// zbr:selfhost/CodeGen.zbr:26382
+// zbr:selfhost/CodeGen.zbr:26388
                     self.w.emit("anytype");
                 }
             } else {
-// zbr:selfhost/CodeGen.zbr:26384
+// zbr:selfhost/CodeGen.zbr:26390
                 self.w.emit("_ZbrAutoMap(");
-// zbr:selfhost/CodeGen.zbr:26385
+// zbr:selfhost/CodeGen.zbr:26391
                 var fi: bool = true;
-// zbr:selfhost/CodeGen.zbr:26386
+// zbr:selfhost/CodeGen.zbr:26392
                 var tai: i64 = 0;
-// zbr:selfhost/CodeGen.zbr:26387
+// zbr:selfhost/CodeGen.zbr:26393
                 for (type_args.items) |ta| {
-// zbr:selfhost/CodeGen.zbr:26388
+// zbr:selfhost/CodeGen.zbr:26394
                     if ((!fi)) {
-// zbr:selfhost/CodeGen.zbr:26389
+// zbr:selfhost/CodeGen.zbr:26395
                         self.w.emit(", ");
                     }
-// zbr:selfhost/CodeGen.zbr:26390
+// zbr:selfhost/CodeGen.zbr:26396
                     fi = false;
-// zbr:selfhost/CodeGen.zbr:26391
+// zbr:selfhost/CodeGen.zbr:26397
                     if ((tai == 1)) {
-// zbr:selfhost/CodeGen.zbr:26392
+// zbr:selfhost/CodeGen.zbr:26398
                         self.genTypeFromExpr(ta.value);
                     } else {
-// zbr:selfhost/CodeGen.zbr:26394
+// zbr:selfhost/CodeGen.zbr:26400
                         self.genTypeFromExpr(ta.value);
                     }
-// zbr:selfhost/CodeGen.zbr:26395
+// zbr:selfhost/CodeGen.zbr:26401
                     tai += 1;
                 }
             }
-// zbr:selfhost/CodeGen.zbr:26396
+// zbr:selfhost/CodeGen.zbr:26402
             self.w.emit("))");
-// zbr:selfhost/CodeGen.zbr:26397
+// zbr:selfhost/CodeGen.zbr:26403
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26398
+// zbr:selfhost/CodeGen.zbr:26404
         if (std.mem.eql(u8, name, "Set")) {
-// zbr:selfhost/CodeGen.zbr:26400
+// zbr:selfhost/CodeGen.zbr:26406
             const set_key_str: bool = (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0) and self.isStringArgExpr(_zbr_at(type_args.items, 0).value));
-// zbr:selfhost/CodeGen.zbr:26401
+// zbr:selfhost/CodeGen.zbr:26407
             self.w.emit("_zbr_new(");
-// zbr:selfhost/CodeGen.zbr:26402
+// zbr:selfhost/CodeGen.zbr:26408
             if (set_key_str) {
-// zbr:selfhost/CodeGen.zbr:26403
+// zbr:selfhost/CodeGen.zbr:26409
                 self.w.emit("_ZbrMap(void)");
             } else {
-// zbr:selfhost/CodeGen.zbr:26405
+// zbr:selfhost/CodeGen.zbr:26411
                 self.w.emit("_ZbrAutoMap(");
-// zbr:selfhost/CodeGen.zbr:26406
+// zbr:selfhost/CodeGen.zbr:26412
                 if (_zebra_gt(@as(i64, @intCast(type_args.items.len)), 0)) {
-// zbr:selfhost/CodeGen.zbr:26407
+// zbr:selfhost/CodeGen.zbr:26413
                     self.genTypeFromExpr(_zbr_at(type_args.items, 0).value);
                 } else {
-// zbr:selfhost/CodeGen.zbr:26409
+// zbr:selfhost/CodeGen.zbr:26415
                     self.w.emit("anytype");
                 }
-// zbr:selfhost/CodeGen.zbr:26410
+// zbr:selfhost/CodeGen.zbr:26416
                 self.w.emit(", void)");
             }
-// zbr:selfhost/CodeGen.zbr:26411
+// zbr:selfhost/CodeGen.zbr:26417
             self.w.emit(")");
-// zbr:selfhost/CodeGen.zbr:26412
+// zbr:selfhost/CodeGen.zbr:26418
             return;
         }
-// zbr:selfhost/CodeGen.zbr:26414
+// zbr:selfhost/CodeGen.zbr:26420
         self.w.emit(name);
-// zbr:selfhost/CodeGen.zbr:26415
+// zbr:selfhost/CodeGen.zbr:26421
         self.w.emit("(");
-// zbr:selfhost/CodeGen.zbr:26416
+// zbr:selfhost/CodeGen.zbr:26422
         var fi2: bool = true;
-// zbr:selfhost/CodeGen.zbr:26417
+// zbr:selfhost/CodeGen.zbr:26423
         for (type_args.items) |ta| {
-// zbr:selfhost/CodeGen.zbr:26418
+// zbr:selfhost/CodeGen.zbr:26424
             if ((!fi2)) {
-// zbr:selfhost/CodeGen.zbr:26419
+// zbr:selfhost/CodeGen.zbr:26425
                 self.w.emit(", ");
             }
-// zbr:selfhost/CodeGen.zbr:26420
+// zbr:selfhost/CodeGen.zbr:26426
             fi2 = false;
-// zbr:selfhost/CodeGen.zbr:26421
+// zbr:selfhost/CodeGen.zbr:26427
             self.genTypeFromExpr(ta.value);
         }
-// zbr:selfhost/CodeGen.zbr:26422
+// zbr:selfhost/CodeGen.zbr:26428
         self.w.emit(").init(");
-// zbr:selfhost/CodeGen.zbr:26423
+// zbr:selfhost/CodeGen.zbr:26429
         var fi3: bool = true;
-// zbr:selfhost/CodeGen.zbr:26424
+// zbr:selfhost/CodeGen.zbr:26430
         for (val_args.items) |va| {
-// zbr:selfhost/CodeGen.zbr:26425
+// zbr:selfhost/CodeGen.zbr:26431
             if ((!fi3)) {
-// zbr:selfhost/CodeGen.zbr:26426
+// zbr:selfhost/CodeGen.zbr:26432
                 self.w.emit(", ");
             }
-// zbr:selfhost/CodeGen.zbr:26427
+// zbr:selfhost/CodeGen.zbr:26433
             fi3 = false;
-// zbr:selfhost/CodeGen.zbr:26428
+// zbr:selfhost/CodeGen.zbr:26434
             self.genExpr(va.value);
         }
-// zbr:selfhost/CodeGen.zbr:26429
+// zbr:selfhost/CodeGen.zbr:26435
         self.w.emit(")");
     }
 

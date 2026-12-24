@@ -25518,10 +25518,11 @@ struct Generator
             w.emit(")")
             return
         if mname == "setLevel"
-            # `_log_set_level` takes a u8 level number; a string-literal level name is
-            # mapped to its number at emit time (debug=0/info=1/warn=2/err=3). Without
-            # this the string was passed straight through → "expected u8, found …u8"
-            # (divergence audit: log_test). Mirrors src/CodeGen.zig setLevel.
+            # `_log_set_level` takes a u8 level number. A literal word is mapped here
+            # (debug=0/info=1/warn=2/err=error=3); the checker refuses any other literal.
+            # GH-156: a level held in a variable was passed straight to the u8 (zig: an
+            # unused constant, or "expected u8"); it is mapped at run time now, and an
+            # unknown word stops the program naming it.
             w.emit("_log_set_level(")
             if args.len > 0
                 var lvarg = args.at(0).value
@@ -25537,19 +25538,22 @@ struct Generator
                     else if lv == "warn"
                         w.emit("2")
                         mapped = true
-                    else if lv == "err"
+                    else if lv == "err" or lv == "error"
                         w.emit("3")
                         mapped = true
                 if not mapped
+                    w.emit("_log_level_named(")
                     genExpr(lvarg)
+                    w.emit(")")
             else
                 w.emit("1")
             w.emit(")")
             return
         if mname == "setOutput"
-            # `_log_set_output_stderr` takes a bool; the string level ("stdout"/"stderr")
-            # maps to it at emit time (stdout=false, else true). Mirrors src/CodeGen.zig
-            # (divergence audit: log_test, second layer).
+            # `_log_set_output_stderr` takes a bool: "stdout" is false, "stderr" true. The
+            # checker refuses any other literal word. GH-156: a stream held in a variable was
+            # never read (it went to standard error whatever it said); it is mapped at run
+            # time now, and an unknown word stops the program naming it.
             w.emit("_log_set_output_stderr(")
             if args.len > 0
                 var oarg = args.at(0).value
@@ -25559,7 +25563,9 @@ struct Generator
                     else
                         w.emit("true")
                 else
-                    w.emit("true")
+                    w.emit("_log_output_named(")
+                    genExpr(oarg)
+                    w.emit(")")
             else
                 w.emit("true")
             w.emit(")")

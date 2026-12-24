@@ -1,0 +1,8 @@
+# GH-156: an unknown level word held in a variable stops the program, naming it.
+def pick(): str
+    return "loud"
+
+def main()
+    var lv = pick()
+    Log.setLevel(lv)
+    print("unreached")

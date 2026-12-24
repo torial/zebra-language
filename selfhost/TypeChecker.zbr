@@ -8328,6 +8328,49 @@ def checkServeArgs(call: ExprCall, file: str, line: int, ctx: InferCtx)
 # `body:` can come without `headers:` -- and checkNamedArgs cannot see a builtin's parameters.
 # A literal method outside the seven is refused here (the runtime would panic on it), as is a
 # literal GET/HEAD with a body: HTTP gives that body no meaning.
+# GH-156: Log.setLevel and Log.setOutput take a word. A literal word that is not one of
+# theirs is refused here (it used to be passed through to zig, or quietly read as standard
+# error); a word in a variable is mapped at run time, and a non-str argument is refused.
+def checkLogArgs(call: ExprCall, file: str, line: int, ctx: InferCtx)
+    var mem_opt: ExprMember? = nil
+    if call.callee is Expr.member as m0
+        mem_opt = m0
+    if mem_opt == nil
+        return
+    var mem: ExprMember = mem_opt!
+    if mem.member != "setLevel" and mem.member != "setOutput"
+        return
+    var ns: str = ""
+    if mem.object is Expr.ident as oid
+        ns = oid.name
+    if ns != "Log" or ctx.hasLocal(ns) or ctx.hasClassAny(ns)
+        return
+    var cl: int = line
+    if mem.span.line > 0
+        cl = mem.span.line
+    var words: str = "\"debug\", \"info\", \"warn\", \"err\" or \"error\""
+    var what: str = "level"
+    if mem.member == "setOutput"
+        words = "\"stdout\" or \"stderr\""
+        what = "stream"
+    var usage: str = " -- Log." + mem.member + " takes one " + what + ": " + words
+    if call.args.len != 1 or call.args.at(0).name != nil
+        ctx.addErr(file, cl, mem.span.col, "Log." + mem.member + " takes one argument" + usage)
+        return
+    var av: Expr = call.args.at(0).value
+    if av is Expr.string_lit as sl
+        var ok = false
+        if mem.member == "setLevel"
+            ok = sl.text == "debug" or sl.text == "info" or sl.text == "warn" or sl.text == "err" or sl.text == "error"
+        else
+            ok = sl.text == "stdout" or sl.text == "stderr"
+        if not ok
+            ctx.addErr(file, cl, mem.span.col, "'" + sl.text + "' is not a " + what + usage)
+        return
+    var at: Type_ = inferExpr(av, ctx)
+    if not isString(at) and not (at is Type_.unknown_) and not (at is Type_.unresolved)
+        ctx.addErr(file, cl, mem.span.col, "Log." + mem.member + "'s " + what + " must be a str, got " + userTypeName(at) + usage)
+
 def checkHttpRequestArgs(call: ExprCall, file: str, line: int, ctx: InferCtx)
     var mem_opt: ExprMember? = nil
     if call.callee is Expr.member as m0
@@ -9356,6 +9399,32 @@ def cannotFailCallee(e: Expr, ctx: InferCtx): str?
         if r.known and not r.fails and r.name != ""
             return r.name
     return nil
+
+# GH-160: `x orelse fallback` handles nil. When x's type is known to be a plain
+# value (a number, str, bool, list or map, not optional), there is nothing to handle, and zig
+# refused the program ("expected optional type, found 'str'"). An unknown type is not refused.
+def checkOrelseCanBeNil(oe: ExprOrelse, file: str, ctx: InferCtx)
+    var ot: Type_ = inferExpr(oe.expr, ctx)
+    var plain: bool = isNumeric(ot) or isString(ot) or ot is Type_.bool_ or ot is Type_.list_ or ot is Type_.hashmap_
+    if not plain
+        return
+    # `(f() catch nil) orelse d`: the `catch nil` makes the value optional, which inferExpr
+    # does not say (it answers f's type). Found by the old-vs-new sweep on
+    # test/bug869_v_lazy_places_test.zbr:97.
+    if oe.expr is Expr.catch_ as oec
+        if oec.fallback is Expr.nil_
+            return
+    var what: str = "this value"
+    if oe.expr is Expr.call as oc
+        # A call known to throw is refused already ("throws call needs '?'"): `orelse` does
+        # not handle a thrown error. Every other call returns its type as it is.
+        var ocf: CallFail = resolveCallFail(oc, ctx)
+        if ocf.known and ocf.fails
+            return
+        what = "`" + callDisplayName(oc, ctx) + "(...)`"
+    ctx.addErr(file, oe.span.line, oe.span.col,
+               "`orelse` gives a fallback for a value that can be nil, and " + what + " is a " + userTypeName(ot) +
+               ", which cannot be: drop the `orelse` and its fallback, or make the value optional (`" + userTypeName(ot) + "?`)")
 
 def checkCannotFail(e: Expr, op: str, sp: Span, file: str, ctx: InferCtx)
     if cannotFailCallee(e, ctx) as cf_name
@@ -10688,6 +10757,7 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
             checkSqliteOpenArgs(c, file, line, ctx)
             checkServeArgs(c, file, line, ctx)      # BUG-719
             checkHttpRequestArgs(c, file, line, ctx)
+            checkLogArgs(c, file, line, ctx)       # GH-156
             checkStructCtorFields(c, file, line, ctx)   # BUG-591
             checkCallExpr(c, file, line, ctx)  # audit #3: arg-type check reaches nested calls
             checkDeprecatedCall(c, ctx)
@@ -10959,6 +11029,7 @@ def checkCallsInExpr(e: Expr, file: str, line: int, ctx: InferCtx)
         on Expr.orelse_ as oe
             checkCallsInExpr(oe.expr, file, line, ctx)
             checkCallsInExpr(oe.fallback, file, line, ctx)
+            checkOrelseCanBeNil(oe, file, ctx)    # GH-160
         on Expr.catch_ as ce
             checkCannotFail(ce.expr, "catch", ce.span, file, ctx)    # BUG-546 / BUG-778
             var ce_saved_h: bool = ctx.call_handled

@@ -146,6 +146,27 @@ Fable said yes to the reading and to the order.
      frame-time parity with the Zig host as played.
    - **F8:** master b927ab7 was evaluated 12-19; all three hosts build. The pin stays 0.5.3.
 
+**Re-counted 2026-12-23** (Fable, on the `v-mime` branch before its merge at f012f5c; V 0.5.3,
+Windows; the same 466 programs; table at `.zebra-tmp/gh119/recount/summary.tsv`, beside the
+12-20 column). F2 / D2 moves from **276 to 408 identical** (59% to 88%). Refused **125 to 47**;
+does not build **40 to 1**; differs **16 to 1**; Zig-only 9, unchanged and not run.
+
+- The one that does not build is `csv_test`. On 12-20 it was refused; it now emits whole
+  (`nothing refused`), and V's compiler rejects the `.v` on `HttpResponse.ok`.
+- The one that differs is `tco_test`, and neither route is right: both overflow the stack,
+  because neither lowers a self tail call (#143). The Zig route prints `Stack overflow (no
+  address available)` on standard error and then faults (`0xC0000005`, which `zebra` reports
+  as exit 5, #94); the V route panics with its own text. So the row differs in wording only.
+- `bug120_sys_readline_test` reads as IDENTICAL, but its run was killed on both routes (it
+  reads standard input), so that cell is not a reading. Of the 408, 407 are.
+- The 47 refused are listed by name in the table. A sample of first refusals, read 12-23 with
+  `--target v` on the merged tree: library surface the V runtime lacks (Regex in
+  `regex_test` and `raw_string_test`; ThreadPool), and language constructs (a mixin, an
+  `extend`, a type alias with a constraint, a stream or error-union type in
+  `refinement_type_test`, `hash()` on a receiver the emitter cannot type in `derive_test`).
+  The type-alias refusal names line 0 (`type_alias_test.zbr:0`), a refusal without its
+  place.
+
 ## 2. The gates
 
 There are two milestones, the same order the note recommends ("flip, keep Zig second for one

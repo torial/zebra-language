@@ -1,0 +1,26 @@
+# GH-158: after Log.setFile(path), each Log.json line is appended to the file and
+# still copied to standard error. The file stayed at 0 bytes and the line was lost
+# from both: the write position came from `stat` on a handle opened write-only,
+# which Windows refuses, and that failure returned before the standard-error copy.
+def main()
+    var p = "gh158_log_set_file.txt"
+    if File.exists(p)
+        File.delete(p)
+    Log.setFile(p)
+    Log.json("info", "first", "")
+    Log.json("warn", "second", "k=v")
+    Log.setFile("")
+    var text = File.read(p)
+    var lines = text.trim().split("\n")
+    print(lines.len)
+    print(lines.at(0).contains("\"level\":\"info\",\"msg\":\"first\""))
+    print(lines.at(1).contains("\"msg\":\"second\",\"data\":\"k=v\""))
+    # A second setFile on the same path appends: the earlier lines stay.
+    Log.setFile(p)
+    Log.json("info", "third", "")
+    Log.setFile("")
+    var again = File.read(p).trim().split("\n")
+    print(again.len, again.at(2).contains("\"msg\":\"third\""))
+    File.delete(p)
+    assert lines.len == 2 and again.len == 3, "every line reached the file"
+    print("gh158: OK")

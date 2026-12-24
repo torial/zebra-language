@@ -1,0 +1,22 @@
+# GH-160's controls: `orelse` on an optional call and an optional local still compiles and runs after the refusal of `orelse` on a plain value.
+def maybe(n: int): int?
+    if n > 0
+        return n
+    return nil
+
+def risky(ok: bool): int throws
+    if not ok
+        raise "no"
+    return 4
+
+def main()
+    var a = maybe(3) orelse 0
+    var b = maybe(-1) orelse 7
+    var m: str? = nil
+    var c = m orelse "none"
+    # `catch nil` makes the value optional, so `orelse` has a nil to handle (bug869:97)
+    var d = (risky(true) catch nil) orelse 9
+    var e = (risky(false) catch nil) orelse 9
+    print(a, b, c, d, e)
+    assert a == 3 and b == 7 and c == "none" and d == 4 and e == 9, "orelse on nil"
+    print("gh160: OK")

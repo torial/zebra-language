@@ -151,6 +151,28 @@ confirmed via `tools/bootstrap_check.sh`.
   refused by the row though no fixture names it. Watched red three ways (a pair's type
   changed, a pair only the V runtime has, the unknown type's answer changed). The census's
   refused list by an emit sweep: 53 to 52.
+- **`orelse` on a value that cannot be nil is refused at -c (GH-160).** `f() orelse "b"`
+  with `f(): str`, `5 orelse 3`, or `"x".toInt() orelse 0` passed the front end and failed
+  inside zig ("expected optional type, found 'str'"). When the left side's type is known to
+  be a number, str, bool, list or map and not optional, `-c` refuses it at the operator,
+  naming the type: drop the `orelse`, or make the value optional. An unknown type is not
+  refused. test/fail_fixtures/gh160_orelse_plain_fail.zbr; the controls are
+  test/gh160_orelse_still_handles_test.zbr.
+- **`Log.setFile(path)` writes its lines (GH-158).** After `Log.setFile(path)` the file
+  was created and stayed empty, and each `Log.json` line was lost from standard error too:
+  the write position came from `stat` on a handle opened write-only, which Windows refuses,
+  and that failure returned before the standard-error copy. The file is opened readable,
+  its size read once, and each line appended; the standard-error copy is never skipped,
+  and a path that cannot be opened is said on standard error. QUICKSTART's row claimed
+  setFile redirected all log output; it says what it does now: `Log.json` lines go to the
+  file as well, `info`/`warn`/`err` lines do not. test/gh158_log_set_file_test.zbr.
+- **`Log.setLevel` / `Log.setOutput` with the word in a variable (#156).** The argument
+  was never read when it was not a literal: `setLevel(lv)` failed inside zig, and
+  `setOutput(o)` wrote to standard error whatever `o` held. Both map a held word at run
+  time now, stopping the program with the word named if it is not a level or a stream. A
+  literal word that is neither is refused at `-c` (`setLevel("loud")`; `setOutput("stdot")`
+  used to mean standard error), and `setLevel("error")` is the same as `"err"`, as
+  `Log.error` is `Log.err`. test/gh156_log_word_var_test.zbr and three fixtures.
 
 - **Generic defs on the V route.** `def identity(T)(x: T): T`, called `identity(int)(42)`,
   is now one plain def per instance the program names (`identity_int`, `identity_str`,
