@@ -1,0 +1,80 @@
+# HttpResponse as a value on the V route. The four constructors (ok, notFound, err, new),
+# each with and without its arguments, the bare HttpResponse(status, text), withHeader (a
+# new response; the one it was called on is as it was), and the fields status (a uint16)
+# and text. Until 2026-12-23 `HttpResponse.ok("x")` was written as a call on a name V does
+# not know, under "nothing refused": test/csv_test.zbr and
+# test/bug250_httpresponse_ctor_test.zbr did not build there.
+
+def mk(code: int): HttpResponse
+    return HttpResponse.new(code, "made")
+
+def show(what: str, r: HttpResponse)
+    print("${what}: ${r.status} [${r.text}]")
+
+def pick(n: int): HttpResponse
+    if n == 0
+        return HttpResponse.ok("zero")
+    if n == 1
+        return HttpResponse.notFound()
+    return HttpResponse.err("other").withHeader("X-N", n.toString())
+
+def kind(r: HttpResponse): str
+    if r.status >= 500
+        return "server"
+    if r.status >= 400
+        return "client"
+    return "fine"
+
+def main()
+    show("ok", HttpResponse.ok("hello"))
+    show("ok()", HttpResponse.ok())
+    show("notFound", HttpResponse.notFound("gone"))
+    show("notFound()", HttpResponse.notFound())
+    show("err", HttpResponse.err("bad"))
+    show("err()", HttpResponse.err())
+    show("new", HttpResponse.new(405, "no"))
+    show("new(418)", HttpResponse.new(418))
+    show("new()", HttpResponse.new())
+    show("ctor", HttpResponse(201, "c"))
+    show("ctor(204)", HttpResponse(204))
+    show("the ends of the range", HttpResponse.new(0, "low"))
+    show("the ends of the range", HttpResponse.new(65535, "high"))
+    show("from a def", mk(299))
+    var a = HttpResponse.ok("body")
+    var b = a.withHeader("Content-Type", "text/plain").withHeader("X-A", "1")
+    show("with headers", b)
+    show("the first, as it was", a)
+    var c = a
+    c = c.withHeader("X-C", "2")
+    show("a copy given a header", c)
+    var s = a.status
+    var n: int = s + 1
+    print("status plus one: ${n} ${a.status == 200} ${a.status > 199} ${a.status != 404}")
+    var again = HttpResponse.new(b.status, b.text + "!")
+    show("built from another's fields", again)
+    var t = a.text
+    print("text: ${t.len} ${t.upper()} ${a.text.contains("od")}")
+    var list: List(HttpResponse) = []
+    list.add(a)
+    list.add(b)
+    list.add(HttpResponse.err())
+    var sum: int = 0
+    for r in list
+        sum = sum + r.status
+    print("three statuses: ${sum}, the last one's text: ${list[2].text}")
+    var by: HashMap(str, HttpResponse) = HashMap()
+    by.set("home", HttpResponse.ok("index"))
+    by.set("missing", HttpResponse.notFound())
+    if by.get("missing") as found
+        show("out of a map", found)
+    var i: int = 0
+    while i < 3
+        var p = pick(i)
+        print("pick ${i}: ${p.status} ${kind(p)} [${p.text}]")
+        i = i + 1
+    var o: HttpResponse? = nil
+    print("nil: ${o == nil}")
+    o = a
+    if o as r
+        print("some: ${r.status}")
+    print("v_http_response_test: OK")

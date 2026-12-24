@@ -80,6 +80,7 @@
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (V side only until zebra-language#158), and a level or stream that is not one of the literal words is refused by name (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr)
 # pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a runtime handle (CsvTable, CsvWriter, StringBuilder) is refused by name (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once per handle with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
+# pins: on the V route HttpResponse is a value the program builds (ok / notFound / err / new, the bare constructor, withHeader, status as a uint16, text) as on the Zig route (the http-response row: test/v_http_response_test.zbr and test/bug250_httpresponse_ctor_test.zbr identical on both routes; no net.http import without a request; a status outside uint16 traps on both routes; .headers and a response's text refused by name; NO-CONTROL when the Zig route does not print or trap so)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
@@ -410,6 +411,77 @@ done
 [ "$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -vc '^    the text of a ')" = 0 ] || rtext_bad="$rtext_bad the-handle-program-is-refused-for-something-else:$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -v '^    the text of a ' | head -1 | cut -c1-80 | tr ' ' '-')"
 if [ -n "$rtext_bad" ]; then echo "runtime text: FAILED --$rtext_bad"; fail=1
 else echo "runtime text: ok -- a UriResult and a SysRunResult print as on the Zig route (value, optional, hole, toString, container); a CsvTable, a CsvWriter and a StringBuilder are each refused by name where their text is asked for"; fi
+echo "── HttpResponse: a value the program builds (2026-12-23) ──"
+# resp: HttpResponse.ok / .notFound / .err / .new and the bare HttpResponse(status, text)
+# were written as calls on a name V does not know, under "nothing refused" (the struct sat
+# in the runtime's http section with an i64 status). Held: test/v_http_response_test.zbr
+# and test/bug250_httpresponse_ctor_test.zbr print the same lines on both routes
+# (test/csv_test.zbr, the third program this unblocked, reads test/texts/MAR.csv by a path
+# from the repository's root, which the V side of a compare does not run in: it is held by
+# the corpus sweep, not here); a program that only BUILDS responses imports no net.http; a status outside the
+# runtime's uint16 dies on both routes in the Zig route's words and never prints its
+# SURVIVED line, and so does the sum of two statuses that does not fit a uint16 (the field's
+# type is the checker's, not an i64); .headers (no Zebra type spells it) and the text of a response are refused
+# by name. NO-CONTROL when the Zig route does not print the fixture's lines or does not
+# trap.
+compare v_http_response_test "$WT" test/v_http_response_test.zbr "$OUT/control_v_http_response_test.txt" "$WT/test/v_http_response_test_prog.v"
+compare bug250_httpresponse_ctor_test "$WT" test/bug250_httpresponse_ctor_test.zbr "$OUT/control_bug250_httpresponse_ctor_test.txt" "$WT/test/bug250_httpresponse_ctor_test_prog.v"
+rows=$((rows + 1))
+resp_bad=""
+grep -q "zresp_new(" "$WT/test/v_http_response_test_prog.v" 2>/dev/null || resp_bad="$resp_bad a-response-is-not-built-by-the-runtime's-zresp_new"
+grep -q "\.with_header(" "$WT/test/v_http_response_test_prog.v" 2>/dev/null || resp_bad="$resp_bad withHeader-is-not-the-runtime's-with_header"
+if grep -q "^import net\.http" "$WT/test/v_http_response_test_prog.v" 2>/dev/null; then resp_bad="$resp_bad a-program-that-only-builds-responses-imports-net.http"; fi
+grep -qxF 'notFound(): 404 [Not Found]' "$OUT/control_v_http_response_test.txt" 2>/dev/null || resp_bad="$resp_bad NO-CONTROL(the-Zig-route-does-not-give-notFound()-its-default-text)"
+grep -qxF 'the first, as it was: 200 [body]' "$OUT/control_v_http_response_test.txt" 2>/dev/null || resp_bad="$resp_bad NO-CONTROL(the-Zig-route-does-not-print-the-response-withHeader-was-called-on)"
+grep -qxF 'status plus one: 201 true true true' "$OUT/control_v_http_response_test.txt" 2>/dev/null || resp_bad="$resp_bad NO-CONTROL(the-Zig-route-does-not-compute-with-a-status)"
+cat > "$OUT/resp_trap_high.zbr" <<'ZBR'
+def big(): int
+    return 65536
+
+def main()
+    print("before")
+    var r = HttpResponse.new(big(), "x")
+    print("SURVIVED ${r.status}")
+ZBR
+cat > "$OUT/resp_trap_neg.zbr" <<'ZBR'
+def neg(): int
+    return 0 - 1
+
+def main()
+    print("before")
+    var r = HttpResponse(neg(), "x")
+    print("SURVIVED ${r.status}")
+ZBR
+cat > "$OUT/resp_trap_sum.zbr" <<'ZBR'
+def main()
+    var r = HttpResponse.new(40000, "x").withHeader("A", "b")
+    print("before")
+    var w = r.status + r.status
+    print("SURVIVED ${w}")
+ZBR
+for resp_t in resp_trap_high resp_trap_neg resp_trap_sum; do
+  resp_msg="integer does not fit in destination type"; [ "$resp_t" = resp_trap_sum ] && resp_msg="integer overflow"
+  rm -f "$OUT/$resp_t.v"
+  (cd "$OUT" && "$ZEBRA" "$resp_t.zbr" > "$OUT/${resp_t}_zig_out.txt" 2> "$OUT/${resp_t}_zig_err.txt" < /dev/null); resp_zrc=$?
+  (cd "$OUT" && "$ZEBRA" --target v "$resp_t.zbr" > "$OUT/${resp_t}_emit.txt" 2>&1)
+  (cd "$OUT" && "$V" -gc none -enable-globals run "$resp_t.v" > "$OUT/${resp_t}_v_out.txt" 2> "$OUT/${resp_t}_v_err.txt" < /dev/null); resp_vrc=$?
+  if [ "$resp_zrc" = 0 ] || ! grep -qxF "before" "$OUT/${resp_t}_zig_out.txt" || grep -q "SURVIVED" "$OUT/${resp_t}_zig_out.txt" || ! grep -qF "$resp_msg" "$OUT/${resp_t}_zig_err.txt"; then resp_bad="$resp_bad NO-CONTROL($resp_t:-the-Zig-route-does-not-trap-as-the-row-has-it,-exit-$resp_zrc)"; fi
+  if [ "$resp_vrc" = 0 ] || ! grep -qxF "before" "$OUT/${resp_t}_v_out.txt" || grep -q "SURVIVED" "$OUT/${resp_t}_v_out.txt" || ! grep -qF "$resp_msg" "$OUT/${resp_t}_v_err.txt"; then resp_bad="$resp_bad $resp_t:-the-V-route-does-not-trap-in-the-Zig-route's-words(exit-$resp_vrc)"; fi
+done
+cat > "$OUT/resp_refuse.zbr" <<'ZBR'
+def main()
+    var r = HttpResponse.ok("x").withHeader("A", "b")
+    print(r.headers)
+    print(r)
+ZBR
+rm -f "$OUT/resp_refuse.v"
+(cd "$OUT" && "$ZEBRA" --target v resp_refuse.zbr > "$OUT/resp_refuse_emit.txt" 2>&1); resp_rc=$?
+if [ "$resp_rc" = 0 ] || [ -f "$OUT/resp_refuse.v" ]; then resp_bad="$resp_bad a-program-that-reads-headers-and-prints-a-response-was-emitted(exit-$resp_rc)"; fi
+[ "$(refusal_lines "$OUT/resp_refuse_emit.txt" | grep -c "^    HttpResponse\.headers (a response's fields are status and text")" = 1 ] || resp_bad="$resp_bad .headers-is-not-refused-once-by-name"
+[ "$(refusal_lines "$OUT/resp_refuse_emit.txt" | grep -c "^    the text of a HttpResponse (print, a ")" = 1 ] || resp_bad="$resp_bad the-text-of-a-response-is-not-refused-once-by-name"
+[ "$(refusal_lines "$OUT/resp_refuse_emit.txt" | wc -l)" = 2 ] || resp_bad="$resp_bad the-refusing-program-has-$(refusal_lines "$OUT/resp_refuse_emit.txt" | wc -l)-refusals-not-two"
+if [ -n "$resp_bad" ]; then echo "http response: FAILED --$resp_bad"; fail=1
+else echo "http response: ok -- the constructors, the bare constructor, withHeader and the two fields are the Zig route's; no net.http for a program that only builds responses; a status outside uint16 traps on both routes; .headers and a response's text are refused by name"; fi
 echo "── Shell.run: standard output, then standard error (2026-12-23) ──"
 # shell: any use of Shell was refused on the V route ("the V runtime has no Shell yet").
 # Held: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr and

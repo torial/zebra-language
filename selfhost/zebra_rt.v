@@ -1287,25 +1287,48 @@ pub fn zsys_stdin_closed() bool {
 	}
 }
 
+// ── HttpResponse: a value ──
+// What Http.get / Http.post answer with, and what a program builds for itself
+// (HttpResponse.ok / .notFound / .err / .new, the bare HttpResponse(status, text)): a
+// status, a text and the headers withHeader added. A VALUE: withHeader answers a new
+// response and leaves the one it was called on as it was (the Zig runtime's
+// _http_with_header). The status is the Zig runtime's u16, and one outside it traps in
+// that route's words (its @intCast). Outside the http section: a program that only builds
+// responses imports no net.http (until 2026-12-23 the struct sat inside it, and any
+// HttpResponse.ok(...) was written as a call on a name V does not know).
+pub struct ZHttpResponse {
+pub mut:
+	status  u16
+	text    string
+	headers [][]string
+}
+
+pub fn zresp_new(zr_status i64, zr_text string) ZHttpResponse {
+	if zr_status < 0 || zr_status > 65535 {
+		zbr_panic('integer does not fit in destination type')
+	}
+	return ZHttpResponse{ status: u16(zr_status), text: zr_text }
+}
+
+pub fn (zr_r ZHttpResponse) with_header(zr_k string, zr_v string) ZHttpResponse {
+	mut zr_h := zr_r.headers.clone()
+	zr_h << [zr_k, zr_v]
+	return ZHttpResponse{ status: zr_r.status, text: zr_r.text, headers: zr_h }
+}
+
 // == http begin ==
 // Zebra's Http over V's net.http: a response (status, text) or none when the
 // request could not be made (no route, a refused connection, a bad URL);
-// the program reads the status itself. Inlined only when a program names it
+// the program reads the status itself. Inlined only when a program makes a request
 // (the section's import with it), as the sqlite section is.
-pub struct ZHttpResponse {
-pub mut:
-	status i64
-	text   string
-}
-
 pub fn zhttp_get(zr_url string) ?ZHttpResponse {
 	zr_r := http.get(zr_url) or { return none }
-	return ZHttpResponse{ status: zr_r.status_code, text: zr_r.body }
+	return zresp_new(i64(zr_r.status_code), zr_r.body)
 }
 
 pub fn zhttp_post(zr_url string, zr_body string) ?ZHttpResponse {
 	zr_r := http.post(zr_url, zr_body) or { return none }
-	return ZHttpResponse{ status: zr_r.status_code, text: zr_r.body }
+	return zresp_new(i64(zr_r.status_code), zr_r.body)
 }
 // == http end ==
 

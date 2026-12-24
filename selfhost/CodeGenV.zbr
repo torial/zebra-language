@@ -6740,6 +6740,10 @@ class VGen
                     ot = ot.substring(1, ot.len)
                 if ot.startsWith("ZTuple") and isDigits(m.member)
                     return tupleElemType(ot, m.member)
+                if ot == "ZHttpResponse"
+                    if m.member == "status"
+                        return "u16"   # the checker's uint16 (the runtime's u16 on both routes)
+                    return "string"   # text (headers is refused where it is read)
                 if ot == "ZUriResult"
                     if m.member == "port"
                         return "i64"
@@ -6906,6 +6910,10 @@ class VGen
                             return "i64"
                         if jowner == "Csv" and (cm.member == "parse" or cm.member == "parseFile")
                             return "ZCsvTable"
+                        if jowner == "HttpResponse" and (cm.member == "ok" or cm.member == "notFound" or cm.member == "err" or cm.member == "new")
+                            return "ZHttpResponse"
+                        if ot == "ZHttpResponse" and cm.member == "withHeader"
+                            return "ZHttpResponse"
                         if ot == "ZCsvTable"
                             if cm.member == "rowCount" or cm.member == "colCount": return "i64"
                             if cm.member == "header" or cm.member == "row": return "&ZList[string]"
@@ -7330,6 +7338,8 @@ class VGen
                             return "&ZStringBuilder"
                         if id.name == "CsvWriter" and c.args.count() == 0
                             return "&ZCsvWriter"
+                        if id.name == "HttpResponse" and c.args.count() <= 2
+                            return "ZHttpResponse"
                         return ""
                     on Expr.call as inner
                         branch inner.callee
@@ -11115,6 +11125,8 @@ class VGen
         var ot: str = .vTypeOf(m.object)
         if isDigits(m.member)
             return obj + ".f" + m.member   # a tuple's element by position
+        if ot == "ZHttpResponse" and m.member != "status" and m.member != "text"
+            .refuse("HttpResponse." + m.member + " (a response's fields are status and text; its headers are a list of pairs no Zebra type spells, and are set with withHeader)", m.span)
         if ot == "ZDateTime"
             # a DateTime's calendar fields are read off its wall clock, not stored
             var dtf: int = dateTimeField(m.member)
@@ -11499,6 +11511,11 @@ class VGen
             return "new_zstring_builder()"
         if name == "CsvWriter" and args.count() == 0
             return "new_zcsv_writer()"
+        if name == "HttpResponse" and args.count() <= 2
+            # `HttpResponse(status, text)` is HttpResponse.new (BUG-741 on the Zig route)
+            if args.count() == 0: return "zresp_new(200, '')"
+            if args.count() == 1: return "zresp_new(" + .argsStr(args) + ", '')"
+            return "zresp_new(" + .argsStr(args) + ")"
         if (name == "List" or name == "HashMap" or name == "Set") and args.count() == 0
             .refused.add("an untyped " + name + "() where the emitter does not know the target's type (a typed var or a field takes it)")
             return "new_zlist[i64]()"
@@ -11856,6 +11873,11 @@ class VGen
             # fall-through below would guess a V method (`x.to_int16()`), which V has not
             .refuse("`" + name + "()` on a value whose type this route does not know (annotate the value: the conversion's range check is written from its type)", span)
             return obj
+        if rtype == "ZHttpResponse"
+            if name == "withHeader" and args.count() == 2: return obj + ".with_header(" + .argsStr(args) + ")"
+            if not (name == "toString" and args.count() == 0)
+                .refuse("HttpResponse." + name + " with " + args.count().toString() + " argument(s) (a response has withHeader(name, value) and the fields status and text)", span)
+                return obj
         if rtype == "ZCsvTable"
             if (name == "rowCount" or name == "colCount" or name == "header" or name == "rows" or name == "dataRows") and args.count() == 0
                 return obj + "." + snakeCase(name) + "()"
@@ -12324,6 +12346,20 @@ class VGen
             if name == "equal": return "zcrypto_equal(" + a + ")"
             .refuse("Crypto." + name + " (randomToken, hashPassword, verifyPassword and equal are mapped; encrypt, decrypt and deriveKey are not)", span)
             return "zcrypto_" + snakeCase(name) + "(" + a + ")"
+        if ns == "HttpResponse"
+            # a response the program builds: the runtime's zresp_new (the Zig route's struct
+            # literal). Until 2026-12-23 this was written as a call on a name V does not know.
+            if name == "ok" and args.count() == 0: return "zresp_new(200, '')"
+            if name == "ok" and args.count() == 1: return "zresp_new(200, " + a + ")"
+            if name == "notFound" and args.count() == 0: return "zresp_new(404, 'Not Found')"
+            if name == "notFound" and args.count() == 1: return "zresp_new(404, " + a + ")"
+            if name == "err" and args.count() == 0: return "zresp_new(500, 'Internal Server Error')"
+            if name == "err" and args.count() == 1: return "zresp_new(500, " + a + ")"
+            if name == "new" and args.count() == 0: return "zresp_new(200, '')"
+            if name == "new" and args.count() == 1: return "zresp_new(" + a + ", '')"
+            if name == "new" and args.count() == 2: return "zresp_new(" + a + ")"
+            .refuse("HttpResponse." + name + " with " + args.count().toString() + " argument(s) (ok, notFound and err take the text or nothing; new takes the status and the text, each optional)", span)
+            return "zresp_new(200, '')"
         if ns == "Http"
             # V's net.http, through the runtime's http section (inlined with its
             # import only when a program names it); the bundled tcc builds it on
@@ -14029,7 +14065,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
@@ -14195,7 +14231,7 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
             rt_text = rt_text.substring(0, sa) + "// (the sqlite section is left out: the program has no database)\n" + rt_text.substring(sb + "// == sqlite end ==".len, rt_text.len)
     # the runtime's http section (V's net.http: sockets, TLS) goes in, with
     # its import, only when the program names it
-    var needs_http: bool = body.contains("zhttp_") or body.contains("ZHttpResponse")
+    var needs_http: bool = body.contains("zhttp_")
     if needs_http
         head = head + "import net.http\n"
     else
