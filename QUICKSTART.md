@@ -5263,9 +5263,8 @@ Also there, and held by `test/v_log_test.zbr` on both routes: `Log.debug(msg)` a
 `"info"`); `Log.setOutput("stdout" | "stderr")`; `Log.timestamp(false)` for lines without
 the stamp. A line is `[INFO ] msg`, or `[INFO  1798037471] msg` with the stamp, the Unix
 second. A literal word that is not a level or a stream is refused at `-c`; a word held in
-a variable is read at run time, and one that is neither stops the program naming it
-(Zig route; on the V route the word must still be written as a literal until #156's run-time
-half lands there).
+a variable is read at run time, and one that is neither stops the program naming it, on
+both routes.
 
 ### `Crypto` — cryptographic primitives
 

@@ -5627,6 +5627,36 @@ pub fn zlog_set_level(zr_n int) {
 	zr_log_level = zr_n
 }
 
+// Log.setLevel / Log.setOutput with the word held in a variable (zebra-language#156): the Zig
+// runtime's _log_level_named / _log_output_named. A literal word is mapped by the emitter and
+// an unknown literal refused by the checker; a word that is no level or no stream stops the
+// program, naming it and the words there are.
+pub fn zlog_level_named(zr_w string) int {
+	if zr_w == 'debug' {
+		return 0
+	}
+	if zr_w == 'info' {
+		return 1
+	}
+	if zr_w == 'warn' {
+		return 2
+	}
+	if zr_w == 'err' || zr_w == 'error' {
+		return 3
+	}
+	zbr_panic('Log.setLevel: \'${zr_w}\' is not a level -- the levels are "debug", "info", "warn", "err" (or "error")')
+}
+
+pub fn zlog_output_named(zr_w string) bool {
+	if zr_w == 'stdout' {
+		return false
+	}
+	if zr_w == 'stderr' {
+		return true
+	}
+	zbr_panic('Log.setOutput: \'${zr_w}\' is not a stream -- it is "stdout" or "stderr"')
+}
+
 pub fn zlog_set_output_stderr(zr_on bool) {
 	zr_log_stderr = zr_on
 }

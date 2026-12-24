@@ -12038,10 +12038,12 @@ class VGen
         return .rtMethod(.mappedCall(obj, name, args, span, rtype, isThisExpr(m.object)), obj, rtype, span)
 
     # Log.*: the runtime's zlog_* (the Zig runtime's _log_*, read line by line). The level
-    # and the stream are WORDS the Zig route's emitter turns into a number and a bool where
-    # the call is written, so they must be literals: `Log.setLevel(lv)` and
-    # `Log.setLevel("error")` pass -c there and stop in zig, and `Log.setOutput(o)` is
-    # written without reading o (zebra-language#156). Here each is refused by name.
+    # and the stream are WORDS: a literal one is turned into its number or its bool where the
+    # call is written ("error" is "err"), and the checker refuses a literal that is neither,
+    # on both routes. A word held in a variable is mapped when the program runs
+    # (zlog_level_named / zlog_output_named: the Zig runtime's _log_level_named /
+    # _log_output_named), and one that is no level or no stream stops the program naming it
+    # (zebra-language#156; refused by name here until the Zig route read the variable).
     # Refused whole until 2026-12-23 ("the V runtime has no Log yet").
     def logCallStr(name0: str, args: List(Arg), a: str, span: Span): str
         var name: str = name0
@@ -12059,16 +12061,19 @@ class VGen
                     if sl.text == "debug": return "zlog_set_level(0)"
                     if sl.text == "info": return "zlog_set_level(1)"
                     if sl.text == "warn": return "zlog_set_level(2)"
-                    if sl.text == "err": return "zlog_set_level(3)"
-            .refuse("Log.setLevel with a level that is not one of the literal words \"debug\" \"info\" \"warn\" \"err\" (the word is turned into its number where the call is written)", span)
+                    if sl.text == "err" or sl.text == "error": return "zlog_set_level(3)"
+                    # any other literal: the checker refused it before this was reached
+                return "zlog_set_level(zlog_level_named(" + a + "))"
+            .refuse("Log.setLevel with " + args.count().toString() + " arguments (it takes the level's word)", span)
             return "zlog_set_level(1)"
         if name == "setOutput"
             if args.count() == 0: return "zlog_set_output_stderr(true)"
             if args.count() == 1
                 if args.at(0).value is Expr.string_lit as so
                     if so.text == "stdout": return "zlog_set_output_stderr(false)"
-                    return "zlog_set_output_stderr(true)"   # any other word: standard error, as the Zig route
-            .refuse("Log.setOutput with a stream that is not a literal word (\"stdout\", or anything else for standard error: the word is read where the call is written)", span)
+                    return "zlog_set_output_stderr(true)"   # "stderr": the checker refused any other literal
+                return "zlog_set_output_stderr(zlog_output_named(" + a + "))"
+            .refuse("Log.setOutput with " + args.count().toString() + " arguments (it takes the stream's word)", span)
             return "zlog_set_output_stderr(true)"
         if name == "timestamp"
             if args.count() == 0: return "zlog_timestamp(true)"

@@ -78,7 +78,7 @@
 # pins: on the V route Terminal.write / writeln with a colour word print the text (coloured only on a terminal, never the word), and isTty / width / height answer as the Zig route does; the two runtimes' colour tables are the same nine (the terminal row: test/terminal_test.zbr)
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
-# pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (V side only until zebra-language#158), and a level or stream that is not one of the literal words is refused by name (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr)
+# pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (as the Zig route since zebra-language#158), a level or stream word held in a variable is read when the program runs and one that is neither stops it in the Zig route's words (#156), and a literal that is neither is the checker's refusal (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr, test/gh158_log_set_file_test.zbr, test/gh156_log_word_var_test.zbr)
 # pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a runtime handle (CsvTable, CsvWriter, StringBuilder) is refused by name (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once per handle with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
 # pins: on the V route HttpResponse is a value the program builds (ok / notFound / err / new, the bare constructor, withHeader, status as a uint16, text) as on the Zig route (the http-response row: test/v_http_response_test.zbr and test/bug250_httpresponse_ctor_test.zbr identical on both routes; no net.http import without a request; a status outside uint16 traps on both routes; .headers and a response's text refused by name; NO-CONTROL when the Zig route does not print or trap so)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
@@ -506,17 +506,23 @@ echo "── Log: the same lines on the same streams (2026-12-23) ──"
 # the digits of the stamps masked and the two routes' stamps within five minutes of each
 # other (the same clock, not a local one). NO-CONTROL when the Zig route's standard error
 # reads as fewer than six such lines.
-# V side only: Log.setFile with a path. On the Zig route a file once set loses every
-# Log.json line, file and standard error both (torial/zebra-language#158); the V runtime
-# does what the Zig runtime is written to do, and that is held here by its own output: the
-# lines appended to the file and copied to standard error, a second setFile on the same
-# path cutting nothing, setFile("") letting the file go.
-# Refused by name, the Zig route's control beside each (-c passes there and zig stops, or
-# the argument is never read: zebra-language#156): a level word that is not one of the four,
-# a level that is not a literal, a stream that is not a literal.
+# Log.setFile with a path: both routes append Log.json's lines to the file and copy them to
+# standard error (the Zig route since torial/zebra-language#158; the V runtime was written to
+# what the Zig runtime meant). Held twice: test/gh158_log_set_file_test.zbr prints the same
+# lines on both routes, and the V side by its own output (the lines appended and copied to
+# standard error, a second setFile on the same path cutting nothing, setFile("") letting the
+# file go).
+# A level or a stream WORD (zebra-language#156): a literal one is mapped where the call is
+# written ("error" is "err"), one held in a variable when the program runs
+# (test/gh156_log_word_var_test.zbr, the same lines on both routes); a word that is no level
+# stops the program naming it, on both routes in the same words
+# (test/gh156_log_level_unknown_run_test.zbr); a LITERAL that is no level or no stream is the
+# checker's refusal on the V route too, and no V file is written.
 compare log_test "$WT" test/log_test.zbr "$OUT/control_log_test.txt" "$WT/test/log_test_prog.v"
 compare log_json_test "$WT" test/log_json_test.zbr "$OUT/control_log_json_test.txt" "$WT/test/log_json_test_prog.v"
 compare v_log_test "$WT" test/v_log_test.zbr "$OUT/control_v_log_test.txt" "$WT/test/v_log_test_prog.v"
+compare gh158_log_set_file_test "$WT" test/gh158_log_set_file_test.zbr "$OUT/control_gh158_log_set_file_test.txt" "$WT/test/gh158_log_set_file_test_prog.v"
+compare gh156_log_word_var_test "$WT" test/gh156_log_word_var_test.zbr "$OUT/control_gh156_log_word_var_test.txt" "$WT/test/gh156_log_word_var_test_prog.v"
 log_bad=""
 log_lines() { grep -a -E '^(\[[A-Z]+ *( [0-9]+)?\] |\{"ts":[0-9]+,)' "$1" | tr -d '\r'; }
 log_mask() { sed -E 's/^(\[[A-Z]+ +)[0-9]+\]/\1N]/; s/^\{"ts":[0-9]+,/{"ts":N,/'; }
@@ -532,7 +538,9 @@ if [ -n "$log_tz" ] && [ -n "$log_tv" ]; then
   [ "$log_dt" -le 300 ] || log_bad="$log_bad the-two-routes'-stamps-are-${log_dt}-seconds-apart"
 else log_bad="$log_bad a-stamp-could-not-be-read(zig:${log_tz:-none},v:${log_tv:-none})"; fi
 grep -q "zlog_set_level(0)" "$WT/test/v_log_test_prog.v" 2>/dev/null || log_bad="$log_bad the-level-word-is-not-its-number-in-the-V-file"
-rm -f "$OUT/lg_file.v" "$OUT/lg_word.v" "$OUT/lg_var.v" "$OUT/lg_out.v" "$OUT/scratch/lg_file_tmp.jsonl"
+{ grep -q "zlog_set_level(zlog_level_named(" "$WT/test/v_log_test_prog.v" && grep -q "zlog_set_output_stderr(zlog_output_named(" "$WT/test/v_log_test_prog.v"; } 2>/dev/null || log_bad="$log_bad a-held-word-is-not-mapped-by-the-runtime-in-the-V-file"
+{ grep -qxF '[ERR  ] shown under a held error' "$OUT/control_v_log_test.txt" && grep -qxF '[DEBUG] shown under a held debug' "$OUT/control_v_log_test.txt" && ! grep -q 'not shown' "$OUT/control_v_log_test.txt"; } 2>/dev/null || log_bad="$log_bad NO-CONTROL(the-Zig-route-does-not-read-a-held-level-word)"
+rm -f "$OUT/lg_file.v" "$OUT/scratch/lg_file_tmp.jsonl"
 cat > "$OUT/lg_file.zbr" <<'ZBR'
 def main()
     var path: str = "lg_file_tmp.jsonl"
@@ -560,23 +568,28 @@ if [ -f "$OUT/lg_file.v" ]; then
   tr -d '\r' < "$OUT/lg_file_v_out.txt" | diff -q - "$OUT/lg_file_want.txt" > /dev/null || log_bad="$log_bad the-file-does-not-hold-the-two-json-lines($(head -3 "$OUT/lg_file_v_out.txt" | tr '\n' '|' | tr ' ' '_' | cut -c1-90))"
   [ "$(log_lines "$OUT/lg_file_v_err.txt" | grep -c '^{"ts":')" = 3 ] || log_bad="$log_bad the-three-json-lines-are-not-all-on-standard-error"
 else log_bad="$log_bad the-setFile-program-is-refused($(refusal_lines "$OUT/lg_file_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
-printf 'def main()\n    Log.setLevel("error")\n    Log.err("x")\n' > "$OUT/lg_word.zbr"
-printf 'def main()\n    var lv: str = "debug"\n    Log.setLevel(lv)\n    Log.debug("shown?")\n' > "$OUT/lg_var.zbr"
-printf 'def main()\n    Log.timestamp(false)\n    var o: str = "stdout"\n    Log.setOutput(o)\n    Log.info("where does this go")\n    print("asked for ${o}")\n' > "$OUT/lg_out.zbr"
-(cd "$OUT" && "$ZEBRA" lg_word.zbr > lg_word_zig_out.txt 2> lg_word_zig_err.txt); lg_word_zrc=$?
-(cd "$OUT" && "$ZEBRA" lg_var.zbr > lg_var_zig_out.txt 2> lg_var_zig_err.txt); lg_var_zrc=$?
-(cd "$OUT" && "$ZEBRA" lg_out.zbr > lg_out_zig_out.txt 2> lg_out_zig_err.txt)
-[ "$lg_word_zrc" != 0 ] && grep -q "expected type 'u8'" "$OUT/lg_word_zig_err.txt" || log_bad="$log_bad NO-CONTROL(the-Zig-route-no-longer-stops-in-zig-on-the-level-word-error:-map-it-here-too)"
-[ "$lg_var_zrc" != 0 ] && grep -q "expected type 'u8'" "$OUT/lg_var_zig_err.txt" || log_bad="$log_bad NO-CONTROL(the-Zig-route-no-longer-stops-in-zig-on-a-level-that-is-not-a-literal:-map-it-here-too)"
-{ grep -qxF 'asked for stdout' "$OUT/lg_out_zig_out.txt" && grep -qF '[INFO ] where does this go' "$OUT/lg_out_zig_err.txt"; } || log_bad="$log_bad NO-CONTROL(the-Zig-route-no-longer-leaves-an-unread-stream-word-on-standard-error:-map-it-here-too)"
-(cd "$OUT" && "$ZEBRA" --target v lg_word.zbr > lg_word_emit.txt 2>&1); lg_word_rc=$?
-(cd "$OUT" && "$ZEBRA" --target v lg_var.zbr > lg_var_emit.txt 2>&1); lg_var_rc=$?
-(cd "$OUT" && "$ZEBRA" --target v lg_out.zbr > lg_out_emit.txt 2>&1); lg_out_rc=$?
-{ [ "$lg_word_rc" != 0 ] && [ ! -f "$OUT/lg_word.v" ] && [ "$(refusal_lines "$OUT/lg_word_emit.txt" | grep -cF 'Log.setLevel with a level that is not one of the literal words')" = 1 ]; } || log_bad="$log_bad a-level-word-that-is-not-one-of-the-four-is-not-refused-by-name"
-{ [ "$lg_var_rc" != 0 ] && [ ! -f "$OUT/lg_var.v" ] && [ "$(refusal_lines "$OUT/lg_var_emit.txt" | grep -cF 'Log.setLevel with a level that is not one of the literal words')" = 1 ]; } || log_bad="$log_bad a-level-that-is-not-a-literal-is-not-refused-by-name"
-{ [ "$lg_out_rc" != 0 ] && [ ! -f "$OUT/lg_out.v" ] && [ "$(refusal_lines "$OUT/lg_out_emit.txt" | grep -cF 'Log.setOutput with a stream that is not a literal word')" = 1 ]; } || log_bad="$log_bad a-stream-that-is-not-a-literal-is-not-refused-by-name"
+# (the control saw the cases: the word in a variable moved the level and the stream)
+{ grep -qF 'shown at warn' "$OUT/control_gh156_log_word_var_test.txt" && grep -qF 'shown at error' "$OUT/control_gh156_log_word_var_test.txt" && ! grep -q 'hidden' "$OUT/control_gh156_log_word_var_test.txt"; } 2>/dev/null || log_bad="$log_bad NO-CONTROL(the-Zig-route-does-not-print-the-two-shown-lines-on-standard-output-and-hide-the-two-hidden-ones)"
+# the word that is no level: both routes stop, in the same words, before the next line
+(cd "$WT" && "$ZEBRA" test/gh156_log_level_unknown_run_test.zbr > "$OUT/lg_unknown_zig_out.txt" 2> "$OUT/lg_unknown_zig_err.txt"); lg_unk_zrc=$?
+rm -f "$WT/test/gh156_log_level_unknown_run_test_prog.v"
+(cd "$WT" && "$ZEBRA" --target v test/gh156_log_level_unknown_run_test.zbr > "$OUT/lg_unknown_emit.txt" 2>&1)
+lg_unk_z=$(grep -a -o "Log.setLevel: 'loud' is not a level.*" "$OUT/lg_unknown_zig_err.txt" | head -1 | tr -d '\r')
+{ [ "$lg_unk_zrc" != 0 ] && [ -n "$lg_unk_z" ] && ! grep -q unreached "$OUT/lg_unknown_zig_out.txt"; } || log_bad="$log_bad NO-CONTROL(the-Zig-route-does-not-stop-on-a-level-word-that-is-no-level)"
+if [ -f "$WT/test/gh156_log_level_unknown_run_test_prog.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$WT/test/gh156_log_level_unknown_run_test_prog.v" > "$OUT/lg_unknown_v_out.txt" 2> "$OUT/lg_unknown_v_err.txt"); lg_unk_vrc=$?
+  lg_unk_v=$(grep -a -o "Log.setLevel: 'loud' is not a level.*" "$OUT/lg_unknown_v_err.txt" | head -1 | tr -d '\r')
+  { [ "$lg_unk_vrc" != 0 ] && [ "$lg_unk_v" = "$lg_unk_z" ] && ! grep -q unreached "$OUT/lg_unknown_v_out.txt"; } || log_bad="$log_bad a-level-word-that-is-no-level-does-not-stop-the-V-program-in-the-Zig-route's-words(exit-${lg_unk_vrc},v:$(printf '%s' "$lg_unk_v" | tr ' ' '_' | cut -c1-60))"
+else log_bad="$log_bad the-unknown-level-program-is-refused($(refusal_lines "$OUT/lg_unknown_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
+# a LITERAL that is no level or no stream: the checker's refusal on the V route too, and no V file
+for lg_f in gh156_log_level_word_fail:"'loud' is not a level" gh156_log_output_word_fail:"'stdot' is not a stream"; do
+  lg_n=${lg_f%%:*}; lg_w=${lg_f#*:}
+  rm -f "$WT/test/fail_fixtures/${lg_n}.v" "$WT/test/fail_fixtures/${lg_n}_prog.v"
+  (cd "$WT" && "$ZEBRA" --target v "test/fail_fixtures/${lg_n}.zbr" > "$OUT/${lg_n}_emit.txt" 2>&1); lg_rc=$?
+  { [ "$lg_rc" != 0 ] && grep -qF "error: $lg_w" "$OUT/${lg_n}_emit.txt" && [ ! -f "$WT/test/fail_fixtures/${lg_n}.v" ] && [ ! -f "$WT/test/fail_fixtures/${lg_n}_prog.v" ]; } || log_bad="$log_bad ${lg_n}-is-not-refused-by-the-checker-on-the-V-route(exit-${lg_rc})"
+done
 if [ -n "$log_bad" ]; then echo "log: FAILED --$log_bad"; fail=1
-else echo "log: ok -- the lines on standard error are the same on both routes with the stamps masked (and ${log_dt} s apart); on the V side a set file holds its json lines and standard error has them too; a level word that is not one of the four, a level and a stream that are not literals are refused by name"; fi
+else echo "log: ok -- the lines on standard error are the same on both routes with the stamps masked (and ${log_dt} s apart); on the V side a set file holds its json lines and standard error has them too; a set file's lines and a level or a stream word held in a variable are the Zig route's (gh158, gh156); a word that is no level stops both routes in the same words; a literal that is no level or no stream is the checker's refusal and no V file is written"; fi
 echo "── Uri.parse: the same parts and the same refusals as std.Uri (2026-12-23) ──"
 # uri: any use of Uri was refused on the V route ("the V runtime has no Uri yet"). The Zig
 # route's parser is Zig's std.Uri.parse; the V runtime's zuri_parse is that function read
