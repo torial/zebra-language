@@ -83,6 +83,7 @@
 # pins: on the V route HttpResponse is a value the program builds (ok / notFound / err / new, the bare constructor, withHeader, status as a uint16, text) as on the Zig route (the http-response row: test/v_http_response_test.zbr and test/bug250_httpresponse_ctor_test.zbr identical on both routes; no net.http import without a request; a status outside uint16 traps on both routes; .headers and a response's text refused by name; NO-CONTROL when the Zig route does not print or trap so)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Regex is the Zig runtime's engine read into the V runtime (the regex row: eleven corpus programs and test/v_regex_test.zbr identical on both routes, every method of a pattern on 106 patterns chosen where two engines could part); the list groups returns is read as on the Zig route and refused by name where it would be changed or kept as a List(str?) (test/v_regex_groups_refused_test.zbr); a StringBuilder made in place gives its text, not V's dump (test/bug531_chain_runtime_recv_test.zbr)
+# pins: on the V route Reflect.className / fieldNames / fieldTypes / hostKind and Progress.bar answer as the Zig route does (the reflect row: test/v_reflect_test.zbr and five corpus programs identical on both routes); an instance of a generic class is named by the spelling agreed in GH-154 (V only until the Zig route prints it); hostKind of a function value, the fields of a generic instance and a bar's text are refused by name (test/v_reflect_refused_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -642,6 +643,87 @@ done
 grep -q "new_zstring_builder().build()" "$WT/test/bug531_chain_runtime_recv_test_prog.v" 2>/dev/null || rx_bad="$rx_bad a-builder-made-in-place-is-not-read-by-build()"
 if [ -n "$rx_bad" ]; then echo "regex: FAILED --$rx_bad"; fail=1
 else echo "regex: ok -- Regex goes through the runtime's own engine, every pattern of the fixture answers as the Zig route's does, and the list groups returns is read as there and refused by name where it would be changed"; fi
+echo "── Reflect and Progress: answered where the program is written (2026-12-25) ──"
+# reflect: Reflect and Progress were refused on the V route by their names. Reflect is
+# answered where the program is written, from the class's declaration (its name, its
+# fields in the order declared, their types as written), where the Zig route looks an
+# object's type tag up in three tables; the value asked about is still evaluated, and
+# hostKind evaluates nothing (the kind of the static type). A progress bar draws on a
+# terminal's standard error and nowhere else, as std.Progress does. Held: the corpus's
+# programs and test/v_reflect_test.zbr print the same lines on both routes. An instance
+# of a generic class is named by the spelling agreed on 2026-12-23 (GH-154: `Pair(str,
+# int)`), which the Zig route does not print yet ("unknown"): held on the V route alone
+# against the lines wanted, and when the Zig route prints them these lines belong in the
+# compared fixture. Refused by name with nothing written (test/v_reflect_refused_test.zbr,
+# which runs on the Zig route): hostKind of a function value, the fields of an instance
+# of a generic class, the text of a bar. NO-CONTROL when the Zig route does not print
+# the lines the comparison stands on, or does not run the refused program.
+compare v_reflect_test "$WT" test/v_reflect_test.zbr "$OUT/control_v_reflect_test.txt" "$WT/test/v_reflect_test_prog.v"
+compare reflect_test "$WT" test/reflect_test.zbr "$OUT/control_reflect_test.txt" "$WT/test/reflect_test_prog.v"
+compare hostkind_test "$WT" test/hostkind_test.zbr "$OUT/control_hostkind_test.txt" "$WT/test/hostkind_test_prog.v"
+compare bug090_reflect_fieldnames_test "$WT" test/bug090_reflect_fieldnames_test.zbr "$OUT/control_bug090_reflect_fieldnames_test.txt" "$WT/test/bug090_reflect_fieldnames_test_prog.v"
+compare progress_test "$WT" test/progress_test.zbr "$OUT/control_progress_test.txt" "$WT/test/progress_test_prog.v"
+compare bug241_progress_io_test "$WT" test/bug241_progress_io_test.zbr "$OUT/control_bug241_progress_io_test.txt" "$WT/test/bug241_progress_io_test_prog.v"
+rows=$((rows + 1))
+rf_bad=""
+grep -q "zreflect_str(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad className-is-not-written-through-zreflect_str"
+grep -q "zreflect_list(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad the-field-lists-are-not-written-through-zreflect_list"
+grep -q "new_zprogress_bar(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad a-bar-is-not-the-runtime's-new_zprogress_bar"
+grep -qxF 'types: int;float;?str;List(str);HashMap(str, List(int));int;bool;' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(the-field-types-as-written)"
+grep -qxF 'made: 2 fields 7' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(the-value-asked-about-is-evaluated)"
+grep -qxF 'optional nil and one that holds a value nil' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(an-optional's-kind-is-its-type's)"
+grep -qxF 'char int' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(a-char-is-an-int-to-hostKind)"
+# (a bar draws on a terminal only: the label must be in neither run's standard error here)
+grep -q "v_reflect_bar_label" "$OUT/v_reflect_test_v_err.txt" 2>/dev/null && rf_bad="$rf_bad a-bar-drew-on-a-standard-error-that-is-no-terminal"
+grep -q "v_reflect_bar_label" "$OUT/v_reflect_test_zig_err.txt" 2>/dev/null && rf_bad="$rf_bad NO-CONTROL(the-Zig-route-draws-a-bar-off-a-terminal)"
+[ -f "$OUT/v_reflect_test_v_err.txt" ] || rf_bad="$rf_bad the-V-run-of-the-fixture-left-no-standard-error-file"
+rm -f "$OUT/rf_vonly.v" "$OUT/rf_refused.v"
+cat > "$OUT/rf_vonly.zbr" <<'ZBR'
+class Crate(T)
+    var count: int
+    var items: List(T)
+
+class Pair(A, B)
+    var left: int
+
+var made = 0
+
+def makeCrate(): Crate(str)
+    made = made + 1
+    return Crate(str)()
+
+def main()
+    print("name: " + Reflect.className(Crate(int)()))
+    print("name: " + Reflect.className(Pair(str, int)()))
+    print("name: " + Reflect.className(Crate(Crate(int))()))
+    print("name: " + Reflect.className(makeCrate()) + " made ${made}")
+    print("kind: " + Reflect.hostKind(Crate(int)()))
+ZBR
+cat > "$OUT/rf_vonly_want.txt" <<'TXT'
+name: Crate(int)
+name: Pair(str, int)
+name: Crate(Crate(int))
+name: Crate(str) made 1
+kind: ref
+TXT
+(cd "$OUT" && "$ZEBRA" --target v rf_vonly.zbr > "$OUT/rf_vonly_emit.txt" 2>&1)
+if [ -f "$OUT/rf_vonly.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/rf_vonly.v" > "$OUT/rf_vonly_v_out.txt" 2> "$OUT/rf_vonly_v_err.txt")
+  diff -q "$OUT/rf_vonly_v_out.txt" "$OUT/rf_vonly_want.txt" > /dev/null || rf_bad="$rf_bad an-instance-of-a-generic-class-is-not-named-by-the-agreed-spelling($(head -2 "$OUT/rf_vonly_v_out.txt" | tr '\n' '|' | cut -c1-60 | tr ' ' '_'))"
+else rf_bad="$rf_bad the-generic-instance-program-is-refused($(refusal_lines "$OUT/rf_vonly_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
+cp "$WT/test/v_reflect_refused_test.zbr" "$OUT/rf_refused.zbr"
+(cd "$OUT" && "$ZEBRA" rf_refused.zbr > "$OUT/rf_refused_zig.txt" 2> "$OUT/rf_refused_zig_err.txt"); rf_zig_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v rf_refused.zbr > "$OUT/rf_refused_emit.txt" 2>&1); rf_rc=$?
+[ "$rf_zig_rc" = 0 ] && grep -qF "v_reflect_refused_test: ran Plain 4" "$OUT/rf_refused_zig.txt" || rf_bad="$rf_bad NO-CONTROL(the-refused-program-does-not-run-on-the-Zig-route:-exit-$rf_zig_rc)"
+if [ "$rf_rc" = 0 ] || [ -f "$OUT/rf_refused.v" ]; then rf_bad="$rf_bad the-refused-program-was-emitted(exit-$rf_rc)"; fi
+for rf_m in "Reflect.fieldNames of an instance of a generic class (Crate(int))" "Reflect.fieldTypes of an instance of a generic class (Crate(int))" "the text of a ProgressBar (print, a "; do
+  [ "$(refusal_lines "$OUT/rf_refused_emit.txt" | grep -cF "    $rf_m")" = 1 ] || rf_bad="$rf_bad not-refused-once-by-name:$(echo "$rf_m" | cut -c1-44 | tr ' ' '-')"
+done
+# (a function value twice: one whose type the emitter does not know, one of a function type)
+[ "$(refusal_lines "$OUT/rf_refused_emit.txt" | grep -cF "    Reflect.hostKind of a value whose type the emitter does not know, or of a function value")" = 2 ] || rf_bad="$rf_bad hostKind-of-a-function-value-is-not-refused-at-both-places"
+[ "$(refusal_lines "$OUT/rf_refused_emit.txt" | wc -l)" = 5 ] || rf_bad="$rf_bad the-refused-program-has-other-refusals"
+if [ -n "$rf_bad" ]; then echo "reflect: FAILED --$rf_bad"; fail=1
+else echo "reflect: ok -- Reflect answers as the Zig route does for a class of the program and names an instance of a generic class by the agreed spelling; a progress bar draws nothing off a terminal; what the route cannot answer is refused by name"; fi
 echo "── Uri.parse: the same parts and the same refusals as std.Uri (2026-12-23) ──"
 # uri: any use of Uri was refused on the V route ("the V runtime has no Uri yet"). The Zig
 # route's parser is Zig's std.Uri.parse; the V runtime's zuri_parse is that function read

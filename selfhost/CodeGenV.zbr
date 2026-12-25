@@ -6914,6 +6914,11 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Progress" and cm.member == "bar"
+                            return "&ZProgressBar"
+                        if jowner == "Reflect"
+                            if cm.member == "fieldNames" or cm.member == "fieldTypes": return "&ZList[string]"
+                            if cm.member == "className" or cm.member == "hostKind": return "string"
                         if jowner == "Regex" and cm.member == "compile"
                             return "ZRegex"
                         if ot == "ZRegex"
@@ -11897,6 +11902,12 @@ class VGen
             if not (name == "toString" and args.count() == 0)
                 .refuse("HttpResponse." + name + " with " + args.count().toString() + " argument(s) (a response has withHeader(name, value) and the fields status and text)", span)
                 return obj
+        if rtype == "&ZProgressBar"
+            if (name == "tick" or name == "done") and args.count() == 0
+                return obj + "." + name + "()"
+            if not (name == "toString" and args.count() == 0)
+                .refuse("ProgressBar." + name + " with " + args.count().toString() + " argument(s) (a bar has tick() and done())", span)
+                return obj
         if rtype == "ZRegex"
             # a pattern's methods are the runtime's free functions (`match` is a V keyword)
             if (name == "match" or name == "test" or name == "find" or name == "findAll" or name == "split" or name == "groups") and args.count() == 1
@@ -12127,6 +12138,75 @@ class VGen
 
     # File / Path / sys as static calls onto the runtime's wrappers ("" when
     # the object is not one of them); Json is the next slice
+    # Reflect, answered where the program is written. A class's name, its fields in the
+    # order declared and their types as written are the declaration's: the Zig route
+    # looks the same three tables up by the object's type tag, and an object of a Zebra
+    # class has one class. The value is still evaluated (the Zig route reads its tag).
+    # hostKind is the kind of the value's static type and evaluates nothing, as @TypeOf
+    # does. An instance of a generic class is named by its agreed spelling (GH-154).
+    # Refused by name: a value that is no object of a class of this program (the Zig route
+    # does not compile one), the fields of an instance of a generic class, hostKind of a
+    # function value and of a type the emitter does not know.
+    def reflectCallStr(name: str, args: List(Arg), span: Span): str
+        if args.count() != 1
+            .refuse("Reflect." + name + " with " + args.count().toString() + " argument(s) (it takes one value)", span)
+            return "''"
+        var rv: Expr = args.at(0).value
+        var rt: str = .vTypeOf(rv)
+        if name == "hostKind"
+            var hk: str = reflectHostKind(rt)
+            if hk == ""
+                .refuse("Reflect.hostKind of a value whose type the emitter does not know, or of a function value", span)
+                return "''"
+            return "'" + hk + "'"
+        var lists: bool = name == "fieldNames" or name == "fieldTypes"
+        if not (lists or name == "className")
+            .refuse("Reflect." + name + " (Reflect has className, fieldNames, fieldTypes and hostKind)", span)
+            return "''"
+        var dud: str = "''"
+        if lists
+            dud = "new_zlist[string]()"
+        var cn: str = ""
+        if rt.startsWith("&")
+            cn = rt.substring(1, rt.len)
+        if cn == "" or not .isClassName(cn)
+            .refuse("Reflect." + name + " of a value that is not an object of a class of this program", span)
+            return dud
+        if .gx.display.get(cn) as shown
+            # an instance of a generic class (GxLower wrote it as a class of its own, `Box(int)`
+            # as Box_int). Its name is the spelling agreed for both routes on 2026-12-23
+            # (GH-154: `Cache(str, int)`, never a backend's name); the Zig route's tables
+            # still leave generic classes out and answer "unknown" there. Its fields are not
+            # settled between the routes (the Zig route answers none), so they are refused.
+            if name == "className"
+                return "zreflect_str(" + .exprStr(rv) + ", " + .vLiteralText(shown) + ")"
+            .refuse("Reflect." + name + " of an instance of a generic class (" + shown + "): the two routes have not settled what its fields are (GH-154); Reflect.className answers", span)
+            return dud
+        if .class_decls.get(cn) as cd
+            var ev: str = .exprStr(rv)
+            if name == "className"
+                return "zreflect_str(" + ev + ", " + .vLiteralText(cd.name) + ")"
+            var items: str = ""
+            for fd in cd.members
+                branch fd
+                    on Decl.var_ as fld
+                        if not fld.mods.is_static
+                            var one: str = fld.name
+                            if name == "fieldTypes"
+                                one = "unknown"
+                                if fld.type_ as ft
+                                    one = reflectTypeStr(ft)
+                            if items != ""
+                                items = items + ", "
+                            items = items + .vLiteralText(one)
+                    else
+                        pass
+            if items == ""
+                return "zreflect_list(" + ev + ", new_zlist[string]())"
+            return "zreflect_list(" + ev + ", zlist_of[string]([" + items + "]))"
+        .refuse("Reflect." + name + " of a class the emitter has no declaration of (" + cn + ")", span)
+        return dud
+
     def staticCall(m: ExprMember, args: List(Arg), span: Span): str
         var ns: str = .staticOwner(m.object)
         if ns == ""
@@ -12288,6 +12368,16 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Progress"
+            # a bar drawn on a terminal's standard error and nowhere else (the Zig route's
+            # std.Progress draws nothing off a terminal either); the Zig route's defaults
+            if name == "bar" and args.count() == 0: return "new_zprogress_bar(0, 'progress')"
+            if name == "bar" and args.count() == 1: return "new_zprogress_bar(" + a + ", 'progress')"
+            if name == "bar" and args.count() == 2: return "new_zprogress_bar(" + a + ")"
+            .refuse("Progress." + name + " with " + args.count().toString() + " argument(s) (Progress.bar(total, label))", span)
+            return "new_zprogress_bar(0, 'progress')"
+        if ns == "Reflect"
+            return .reflectCallStr(name, args, span)
         if ns == "Regex"
             # the runtime's zregex_compile: the Zig runtime's Thompson NFA read line by line
             # (V's own regex module is another dialect); refused whole until 2026-12-24
@@ -13604,6 +13694,7 @@ def runtimeOpaqueName(vt: str): str
     if vt == "ZCsvTable": return "CsvTable"
     if vt == "&ZCsvWriter": return "CsvWriter"
     if vt == "ZRegex": return "Regex"
+    if vt == "&ZProgressBar": return "ProgressBar"
     if vt == "&ZStringBuilder": return "StringBuilder"
     if vt == "ZTimer": return "Timer"
     if vt == "&ZRandom": return "Random"
@@ -14113,8 +14204,55 @@ def dateTimeField(name: str): int
     if name == "second": return 5
     return -1
 
+# A field's type as Reflect.fieldTypes says it: the Zig emitter's typeRefStr, case for case
+# (CgHelpers has another function of that name with other answers for a tuple and an alias).
+def reflectTypeStr(tr: TypeRef): str
+    branch tr
+        on TypeRef.named as n
+            return n.name
+        on TypeRef.nilable as inner
+            return "?" + reflectTypeStr(inner)
+        on TypeRef.error_union as inner
+            return "!" + reflectTypeStr(inner)
+        on TypeRef.ref_to as inner
+            return "^" + reflectTypeStr(inner)
+        on TypeRef.stream as inner
+            return reflectTypeStr(inner) + "*"
+        on TypeRef.generic as g
+            var s: str = g.name + "("
+            var i: int = 0
+            while i < g.args.len
+                if i > 0
+                    s = s + ", "
+                s = s + reflectTypeStr(g.args.at(i))
+                i = i + 1
+            return s + ")"
+        on TypeRef.void_
+            return "void"
+        on TypeRef.tuple
+            return "tuple"
+        on TypeRef.alias_applied as aa
+            return aa.name + "(...)"
+        on TypeRef.fn_type
+            return "fn"
+    return "unknown"
+
+# Reflect.hostKind by a value's V type: the Zig route's switch over @typeInfo. "" for a
+# type the emitter does not know and for a function value (what the Zig route calls one
+# depends on how it holds it, and nothing here has compared that).
+def reflectHostKind(vt: str): str
+    if vt == "": return ""
+    if vt.startsWith("fn ") or vt.startsWith("fn(") or vt.startsWith("?fn"): return ""
+    if vt.startsWith("?"): return "nil"
+    if vt == "bool": return "bool"
+    if vt == "string": return "string"
+    if vt == "f64" or vt == "f32": return "float"
+    if vt == "i64" or vt == "i32" or vt == "i16" or vt == "i8" or vt == "int": return "int"
+    if vt == "u64" or vt == "u32" or vt == "u16" or vt == "u8" or vt == "rune" or vt == "isize" or vt == "usize": return "int"
+    return "ref"
+
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Regex" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Regex" or ns == "Progress" or ns == "Reflect" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e

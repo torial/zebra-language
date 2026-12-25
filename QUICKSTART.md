@@ -5493,6 +5493,14 @@ the compiler free of any source-language knowledge. See `docs/design/dynamic_int
 
 See §25 for `@reflectable` + `Json.parseStrict` (Tier 3).
 
+**On the V route** (`--target v`, since 2026-12-25) `Reflect` is answered where the program
+is written, from the class's declaration, and a `Progress` bar draws on a terminal's standard
+error and nowhere else; a program prints the same lines on both routes. An instance of a
+generic class is named by its Zebra spelling (`Pair(str, int)`), the spelling agreed for
+both routes, which the Zig route does not print yet (it answers `unknown`). Refused at emit
+by name: `hostKind` of a function value, the fields of an instance of a generic class, the
+text of a bar, and `Reflect` of a value that is not an object of a class of the program.
+
 ---
 
 ## 32. SIMD vector types

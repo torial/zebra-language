@@ -5396,6 +5396,69 @@ pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
 }
 
+// ── Progress ────────────────────────────────────────────
+// Progress.bar(total, label): tick() counts one step, done() ends the bar. Drawn on
+// standard error when that is a terminal ("label 3/5", redrawn in place, wiped by done)
+// and nowhere else: the Zig route's std.Progress draws nothing off a terminal either, so
+// a program's output is the same on both routes wherever it can be compared. A total
+// below zero is zero, as there. Two names for one bar are one bar.
+@[heap]
+pub struct ZProgressBar {
+mut:
+	total i64
+	seen  i64
+	label string
+	live  bool
+	width int
+}
+
+pub fn new_zprogress_bar(zr_total i64, zr_label string) &ZProgressBar {
+	mut zr_b := &ZProgressBar{
+		total: if zr_total < 0 { i64(0) } else { zr_total }
+		label: zr_label
+		live:  os.is_atty(2) > 0
+	}
+	zr_b.draw()
+	return zr_b
+}
+
+fn (mut zr_b ZProgressBar) draw() {
+	if !zr_b.live {
+		return
+	}
+	zr_text := if zr_b.total > 0 {
+		'${zr_b.label} ${zr_b.seen}/${zr_b.total}'
+	} else {
+		'${zr_b.label} ${zr_b.seen}'
+	}
+	zr_pad := if zr_b.width > zr_text.len { ' '.repeat(zr_b.width - zr_text.len) } else { '' }
+	eprint('\r' + zr_text + zr_pad)
+	zr_b.width = zr_text.len
+}
+
+pub fn (mut zr_b ZProgressBar) tick() {
+	zr_b.seen++
+	zr_b.draw()
+}
+
+pub fn (mut zr_b ZProgressBar) done() {
+	if zr_b.live {
+		eprint('\r' + ' '.repeat(zr_b.width) + '\r')
+	}
+	zr_b.live = false
+}
+
+// ── Reflect ─────────────────────────────────────────────
+// Reflect's answers are written by the emitter (a class's name, its fields, their types);
+// these two evaluate the value asked about and hand the answer on.
+pub fn zreflect_str[T](zr_x T, zr_s string) string {
+	return zr_s
+}
+
+pub fn zreflect_list[T](zr_x T, zr_l &ZList[string]) &ZList[string] {
+	return zr_l
+}
+
 // ── Regex ───────────────────────────────────────────────
 // The Zig runtime's Thompson NFA (stdlib_preamble.zig, "Thompson NFA regex engine") read line
 // by line: the same parser (what `{` and a stray `)` mean, a group's number under `{n,m}`,

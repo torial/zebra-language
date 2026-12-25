@@ -1,0 +1,104 @@
+# Reflect and Progress on both routes. The Zig route looks a class's name, fields and field
+# types up by the object's type tag; the V route writes the same answers where the program
+# asks. What could part them: the order of the fields, a type as it is spelled (an optional,
+# a container of containers, a field with a default), a static (which is no field of an
+# object), a class with no fields, a value
+# that must still be evaluated, and hostKind, which must evaluate nothing. (An instance of a
+# generic class is held apart, in tools/v_check.sh: the routes differ there until GH-154.)
+class Point
+    var x: int
+    var y: float
+    var label: str?
+    var tags: List(str)
+    var index: HashMap(str, List(int))
+    var seen: int = 3
+    var lit: bool
+    static var built: int = 0
+
+    def norm(): float
+        return .y
+
+class Empty
+    def hello(): str
+        return "hi"
+
+enum Colour
+    red
+    green
+
+struct Pair
+    var a: int
+    var b: int
+
+var made = 0
+
+def make(): Point
+    made = made + 1
+    return Point()
+
+def names(p: Point): str
+    var out = ""
+    for f in Reflect.fieldNames(p)
+        out = out + f + ";"
+    return out
+
+def types(p: Point): str
+    var out = ""
+    for t in Reflect.fieldTypes(p)
+        out = out + t + ";"
+    return out
+
+def main()
+    var p = Point()
+    print("-- a class")
+    print("name: " + Reflect.className(p))
+    print("fields: " + names(p))
+    print("types: " + types(p))
+    print("count: ${Reflect.fieldNames(p).len} ${Reflect.fieldTypes(p).len}")
+    print("third: " + Reflect.fieldNames(p).at(2) + " " + Reflect.fieldTypes(p).at(2))
+    print("-- a class with no fields")
+    var e = Empty()
+    print("name: " + Reflect.className(e))
+    print("count: ${Reflect.fieldNames(e).len} ${Reflect.fieldTypes(e).len}")
+    print("-- the value is evaluated")
+    print("name: " + Reflect.className(make()))
+    print("made: ${made}")
+    var n = Reflect.fieldNames(make()).len
+    print("made: ${made} fields ${n}")
+    print("-- hostKind evaluates nothing")
+    print(Reflect.hostKind(make()))
+    print("made: ${made}")
+    var i = 5
+    var f = 1.5
+    var s = "hi"
+    var b = true
+    var c = 'x'
+    var o: str? = nil
+    var o2: str? = "set"
+    var xs = List(int)()
+    var col = Colour.green
+    var pr = Pair(1, 2)
+    var i8v: int8 = 3
+    var u: uint64 = 4
+    var f32v: float32 = 2.5
+    print("int " + Reflect.hostKind(i) + " " + Reflect.hostKind(7) + " " + Reflect.hostKind(i8v) + " " + Reflect.hostKind(u))
+    print("float " + Reflect.hostKind(f) + " " + Reflect.hostKind(2.5) + " " + Reflect.hostKind(f32v))
+    print("string " + Reflect.hostKind(s) + " " + Reflect.hostKind("lit"))
+    print("bool " + Reflect.hostKind(b) + " " + Reflect.hostKind(i > 3))
+    print("char " + Reflect.hostKind(c))
+    print("optional " + Reflect.hostKind(o) + " and one that holds a value " + Reflect.hostKind(o2))
+    print("object " + Reflect.hostKind(p) + " list " + Reflect.hostKind(xs))
+    print("enum " + Reflect.hostKind(col) + " struct " + Reflect.hostKind(pr))
+    print("-- a progress bar draws nothing off a terminal")
+    var pb = Progress.bar(3, "v_reflect_bar_label")
+    var same = pb
+    pb.tick()
+    same.tick()
+    pb.tick()
+    pb.done()
+    var bare = Progress.bar()
+    bare.tick()
+    bare.done()
+    var one = Progress.bar(2)
+    one.done()
+    print("v_reflect_test: OK")
