@@ -1,0 +1,25 @@
+# GH-169: Compress.gunzip refuses a gzip stream whose trailer disagrees with what it decodes to.
+# The first stream is Python's gzip.compress(b"hello from another gzip\n", mtime=0); the other two
+# are the same bytes with the low bit of the CRC-32's top byte, then of the length's low byte, flipped.
+# Python refuses both ("CRC check failed", "Incorrect length of data produced").
+def show(label: str, b64: str): str
+    var d = Base64.decode(b64)
+    if d as bytes
+        var r = Compress.gunzip(bytes)
+        if r as text
+            print("${label}: read as ${text.len} bytes")
+            return "${text.len}"
+        print("${label}: nil")
+        return "nil"
+    print("${label}: not base64")
+    return "?"
+
+def main()
+    var good = show("as written", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBgAAAA=")
+    var crc = show("crc changed", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpRgAAAA=")
+    var len = show("length off by one", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBkAAAA=")
+    # a round trip through this runtime still reads back whole
+    var z = Compress.gzip("round trip text")
+    if Compress.gunzip(z) as back
+        print("round trip: ${back}")
+    print("gh169: ${good} ${crc} ${len}")

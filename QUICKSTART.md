@@ -5286,8 +5286,8 @@ runtime's own.
 whose import and runtime section go into a program only when it names a `Compress` call. The
 encoders differ, so the BYTES of a stream differ between the routes; the format is the same,
 and each route reads the other's stream and any other encoder's (`test/v_compress_test.zbr`
-reads one Python wrote). One difference today: a stream whose CRC-32 or length field is wrong
-is nil on the V route and is read as good text on the Zig route (GH-169).
+reads one Python wrote). On both routes a stream whose CRC-32 or length field disagrees with
+what it decodes to is nil (GH-169), as Python's `gzip` refuses it.
 
 ### `Log` — structured logging
 

@@ -7841,7 +7841,16 @@ pub fn _compress_gunzip(data: []const u8) ?[]const u8 {
     var _in = std.Io.Reader.fixed(data);
     var _window: [std.compress.flate.max_window_len]u8 = undefined;
     var _decomp = std.compress.flate.Decompress.init(&_in, .gzip, &_window);
-    return _decomp.reader.allocRemaining(_allocator, .unlimited) catch null;
+    const _out = _decomp.reader.allocRemaining(_allocator, .unlimited) catch return null;
+    // GH-169: the decoder reads the trailer's CRC-32 and length into container_metadata and
+    // leaves comparing them to the caller. A stream whose trailer disagrees with what it
+    // decodes to is damaged: nil, as Python's gzip and the V route refuse it.
+    const _meta = _decomp.container_metadata.gzip;
+    if (_meta.crc != std.hash.Crc32.hash(_out) or _meta.count != @as(u32, @truncate(_out.len))) {
+        _allocator.free(_out);
+        return null;
+    }
+    return _out;
 }
 pub fn _mime_from_ext(ext: []const u8) []const u8 {
     const _map = [_]struct { []const u8, []const u8 }{
