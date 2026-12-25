@@ -1,0 +1,212 @@
+# Computus: the date of Easter, four ways, checked against each other.
+#
+#   zebra examples/computus.zbr              # known dates; agreement over 1583..20000
+#   zebra --release examples/computus.zbr -- full
+#                                            # the whole 5,700,000-year Gregorian cycle
+#                                            # (after which golden numbers, epacts and
+#                                            # weekdays all repeat) and how often each date
+#                                            # comes up: ~1 minute with --release
+#
+# A date is encoded month * 100 + day: 322 is March 22, 425 is April 25.
+# Expected over the full cycle (published figures): March 22 27,550 times, April 19
+# 220,400 (the most frequent), April 25 42,000; the three Gregorian methods never disagree.
+# The C-style-`%` copy of Knuth's method is right until 10317 and wrong in 77% of the
+# cycle's years: a porting bug no test of this millennium can see.
+
+# Zebra's `%` keeps the sign of the dividend (C / Zig), so an epact computed from a
+# negative sum needs this. Python's floor `%` would hide the bug in a port.
+def pmod(a: int, m: int): int
+    return ((a % m) + m) % m
+
+# The "Anonymous Gregorian algorithm" (New York correspondent to Nature, 1876; Meeus;
+# Jones; Butcher). No special cases.
+def meeus(y: int): int
+    var a = y % 19
+    var b = y / 100
+    var c = y % 100
+    var d = b / 4
+    var e = b % 4
+    var f = (b + 8) / 25
+    var g = (b - f + 1) / 3
+    var h = (19 * a + b - d - g + 15) % 30
+    var i = c / 4
+    var k = c % 4
+    var l = (32 + 2 * e + 2 * i - h - k) % 7
+    var m = (a + 11 * h + 22 * l) / 451
+    var month = (h + l - 7 * m + 114) / 31
+    var day = (h + l - 7 * m + 114) % 31 + 1
+    return month * 100 + day
+
+# Gauss (1800, corrected 1816): two exceptions where the naive date runs past April 25.
+def gauss(y: int): int
+    var a = y % 19
+    var b = y % 4
+    var c = y % 7
+    var k = y / 100
+    var p = (13 + 8 * k) / 25
+    var q = k / 4
+    var bigM = (15 - p + k - q) % 30
+    var bigN = (4 + k - q) % 7
+    var d = (19 * a + bigM) % 30
+    var e = (2 * b + 4 * c + 6 * d + bigN) % 7
+    if d == 29 and e == 6
+        return 419
+    if d == 28 and e == 6 and (11 * bigM + 11) % 30 < 19
+        return 418
+    var n = 22 + d + e
+    if n > 31
+        return 400 + n - 31
+    return 300 + n
+
+# Knuth, TAOCP vol. 1, 1.3.2 exercise 14: the epact method of Lilius and Clavius, the rule
+# the 1582 reform actually wrote down (golden number, solar and lunar corrections, epact).
+def knuth(y: int): int
+    var g = y % 19 + 1
+    var c = y / 100 + 1
+    var x = (3 * c) / 4 - 12
+    var z = (8 * c + 5) / 25 - 5
+    var d = (5 * y) / 4 - x - 10
+    var e = pmod(11 * g + 20 + z - x, 30)
+    if (e == 25 and g > 11) or e == 24
+        e = e + 1
+    var n = 44 - e
+    if n < 21
+        n = n + 30
+    n = n + 7 - pmod(d + n, 7)
+    if n > 31
+        return 400 + n - 31
+    return 300 + n
+
+# The same, with `%` where Knuth's mod belongs: what a Python-to-Zebra port would write.
+def knuthNaive(y: int): int
+    var g = y % 19 + 1
+    var c = y / 100 + 1
+    var x = (3 * c) / 4 - 12
+    var z = (8 * c + 5) / 25 - 5
+    var d = (5 * y) / 4 - x - 10
+    var e = (11 * g + 20 + z - x) % 30
+    if (e == 25 and g > 11) or e == 24
+        e = e + 1
+    var n = 44 - e
+    if n < 21
+        n = n + 30
+    n = n + 7 - (d + n) % 7
+    if n > 31
+        return 400 + n - 31
+    return 300 + n
+
+# Orthodox Easter: Meeus's Julian algorithm (the Dionysian 19-year cycle on the Julian
+# calendar), returned as a JULIAN-calendar date.
+def julianEaster(y: int): int
+    var a = y % 4
+    var b = y % 7
+    var c = y % 19
+    var d = (19 * c + 15) % 30
+    var e = (2 * a + 4 * b - d + 34) % 7
+    var month = (d + e + 114) / 31
+    var day = (d + e + 114) % 31 + 1
+    return month * 100 + day
+
+# A March/April/May Julian date in year y, moved to the Gregorian calendar (the gap is
+# 13 days from 1900 to 2099; it grows by one each non-leap Gregorian century).
+def toGregorian(y: int, md: int): int
+    var shift = y / 100 - y / 400 - 2
+    var month = md / 100
+    var day = md % 100 + shift
+    if month == 3 and day > 31
+        month = 4
+        day = day - 31
+    if month == 4 and day > 30
+        month = 5
+        day = day - 30
+    return month * 100 + day
+
+def name(md: int): str
+    var m = md / 100
+    var mn = "March"
+    if m == 4
+        mn = "April"
+    if m == 5
+        mn = "May"
+    return "${mn} ${md % 100}"
+
+# Days after March 22: 0 .. 34.
+def offset(md: int): int
+    if md / 100 == 3
+        return md % 100 - 22
+    return md % 100 + 9
+
+def main()
+    # Known dates, from published tables (not from any of the functions above).
+    var known = [[1818, 322], [1886, 425], [1943, 425], [2000, 423], [2008, 323], [2011, 424], [2019, 421], [2024, 331], [2025, 420], [2026, 405], [2038, 425], [2285, 322]]
+    for kv in known
+        var y = kv[0]
+        var want = kv[1]
+        assert meeus(y) == want
+        assert gauss(y) == want
+        assert knuth(y) == want
+    # Orthodox Easter, Gregorian calendar: 2024 May 5, 2025 April 20 (shared), 2026 April 12.
+    assert toGregorian(2024, julianEaster(2024)) == 505
+    assert toGregorian(2025, julianEaster(2025)) == 420
+    assert toGregorian(2026, julianEaster(2026)) == 412
+    print("known dates: all agree")
+
+    var args = sys.args()
+    var full = args.count() > 1 and args[1] == "full"
+    var cycle = 5700000
+    var last = 20000
+    if full
+        last = 1583 + cycle - 1
+    var freq: List(int) = []
+    for i in 0 : 35
+        freq.add(0)
+    var disagree = 0
+    var naiveWrong = 0
+    var firstNaiveWrong = 0
+    var y = 1583
+    while y <= last
+        var m = meeus(y)
+        if gauss(y) != m or knuth(y) != m
+            disagree = disagree + 1
+        if knuthNaive(y) != m
+            if naiveWrong == 0
+                firstNaiveWrong = y
+            naiveWrong = naiveWrong + 1
+        var o = offset(m)
+        freq[o] = freq[o] + 1
+        y = y + 1
+    var years = last - 1583 + 1
+    print("years 1583..${last}: Meeus, Gauss and Knuth disagree on ${disagree}")
+    print("the naive `%` port of Knuth is wrong in ${naiveWrong} of ${years} years, first ${firstNaiveWrong}")
+    assert disagree == 0
+    assert firstNaiveWrong == 10317
+
+    if full
+        var total = 0
+        var most = 0
+        var least = 0
+        for i in 0 : 35
+            total = total + freq[i]
+            if freq[i] > freq[most]
+                most = i
+            if freq[i] < freq[least]
+                least = i
+        assert total == cycle
+        for i in 0 : 35
+            var md = 322 + i
+            if i > 9
+                md = 400 + i - 9
+            var pct = freq[i].toFloat() * 100.0 / cycle.toFloat()
+            print("${name(md):<9} ${freq[i]:>7}  ${pct:.3f}%")
+        print("most frequent: ${freq[most]} times; least: ${freq[least]} times")
+        assert freq[0] == 27550
+        assert freq[28] == 220400
+        assert freq[34] == 42000
+
+    # Western and Orthodox Easter on the same Sunday, this century.
+    var same: List(int) = []
+    for yy in 2000 : 2101
+        if toGregorian(yy, julianEaster(yy)) == meeus(yy)
+            same.add(yy)
+    print("same Sunday, 2000-2100 (${same.count()} years): ${same}")
+    print("computus: OK")
