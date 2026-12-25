@@ -1,0 +1,60 @@
+# Compress on both routes. The two routes have different encoders, so the bytes of a gzip
+# stream are never printed here: what is compared is what comes back, what is refused, and
+# that a stream a THIRD encoder wrote (Python's gzip, mtime 0, held here as base64) reads
+# the same on both.
+def back(label: str, bytes: str)
+    var r = Compress.gunzip(bytes)
+    if r as text
+        print("${label}: [${text}] ${text.len}")
+    else
+        print("${label}: nil")
+
+def round(label: str, text: str)
+    var z = Compress.gzip(text)
+    var r = Compress.gunzip(z)
+    if r as t
+        print("${label}: ${t == text} ${t.len} header ${z.len >= 18}")
+    else
+        print("${label}: did not come back")
+
+def b64(text: str): str
+    var d = Base64.decode(text)
+    if d as bytes
+        return bytes
+    return ""
+
+# `gzip` is the name the emitted file's import binds, and `compress` its module's first word
+def named()
+    var gzip = Compress.gzip("abc abc abc")
+    var compress = Compress.gunzip(gzip)
+    var deflate = 2
+    if compress as t
+        print("${t} ${deflate} ${gzip.len > 0}")
+
+def main()
+    print("-- there and back")
+    round("empty", "")
+    round("one byte", "a")
+    round("a line", "hello world")
+    round("a line feed and a tab", "a\tb\nc\n")
+    var big = ""
+    for n in 0:400
+        big = big + "the same words again and again "
+    round("twelve thousand bytes", big)
+    print("shrinks: ${Compress.gzip(big).len < big.len / 10}")
+    var mixed = ""
+    for n in 0:300
+        mixed = mixed + "${n * 7919 % 1000}."
+    round("digits", mixed)
+    print("-- a stream another encoder wrote")
+    back("python", b64("H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBgAAAA="))
+    print("-- what is no gzip stream")
+    back("plain text", "not valid gzip")
+    back("empty", "")
+    back("two bytes of a header", b64("H4s="))
+    back("its last four bytes gone", b64("H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpA=="))
+    # (a stream whose CRC-32 or length is wrong belongs here: the Zig route reads one as
+    # good today, GH-169, so tools/v_check.sh holds those lines on the V route alone)
+    print("-- locals named after the import")
+    named()
+    print("v_compress_test: OK")

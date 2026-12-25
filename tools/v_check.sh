@@ -87,6 +87,7 @@
 # pins: the V runtime mirrors GH-162 and GH-164 and the emitter GH-163 (2026-12-25): a run-time status outside 100..599 stops by the call's name on both routes (the http response row: 65536, -1, 600, 99), Regex replace / findAll try the end of the input and keep the byte an empty match steps over and an empty alternative is read (the regex row: test/gh164_regex_empty_match_test.zbr), and Reflect of an interface value answers with the class it holds, evaluated once (the reflect row: test/v_reflect_test.zbr's interface section, test/gh163_reflect_lookup_test.zbr)
 # pins: GH-164's follow-up on the V route (2026-12-25): after an empty match findAll and replace try the match at the same place that consumes something (the regex row: `(a|b??)+` on `aab` is `aa`, ``, `b`, `` and `____`; `a??a??` on `aa` is ``, `a`, ``, `a`, ``, the first by priority and not the longest)
 # pins: a module-level var, a const and a static var with a written container type take `[]`, `{}`, an untyped list literal and a bare `List()` / `HashMap()` on the V route as a local var does (the global-lit row; refused until 2026-12-25 with advice to write what was written)
+# pins: Compress.gzip / Compress.gunzip on the V route are V's compress.gzip (the compress row: test/v_compress_test.zbr and test/compress_test.zbr identical on both routes, a stream Python wrote read alike, the import and the runtime section only in a program that names Compress); a stream with a wrong CRC-32 or length is refused on the V route and read as good on the Zig route (GH-169), held V-only until then
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -5214,6 +5215,93 @@ grep -qxF '1 3' "$OUT/sv_clash_zig_out.txt" || sv_bad="$sv_bad NO-CONTROL(the-Zi
 { [ "$svrc" = 1 ] && refusal_lines "$OUT/sv_clash_emit.txt" | grep -qF 'static var Reg.n: its V name `reg_n` is already a module-level var'; } || sv_bad="$sv_bad a-clashing-name-is-not-refused-by-name(exit-$svrc)"
 if [ -n "$sv_bad" ]; then echo "static-var: FAILED --$sv_bad"; fail=1
 else echo "static-var: ok -- every read and write of a static var ($(wc -l < "$OUT/control_bug856_v_static_var_test.txt") lines) as the Zig route's under both collectors, declared as one global; a static whose V name is a module var's is refused by name"; fi
+echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
+# `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
+# the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in
+# V), whose import and section go into a program only when it names a Compress call. The two
+# routes have different encoders, so no fixture prints a stream's bytes: what is compared is
+# what comes back (the empty text, a tab and a line feed, 12,400 bytes, digits), that the
+# long text shrinks, a stream PYTHON wrote (held as base64), and what is no stream (text,
+# nothing, two bytes of a header, a trailer four bytes short). Locals named `gzip`,
+# `compress` and `deflate` build. A stream whose CRC-32 or length is wrong is refused by V's
+# decoder and READ AS GOOD by the Zig route (GH-169): held on the V route alone against the
+# lines wanted, and the row says so when the Zig route answers the same.
+compare v_compress_test "$WT" test/v_compress_test.zbr "$OUT/control_v_compress_test.txt" "$WT/test/v_compress_test_prog.v"
+compare compress_test "$WT" test/compress_test.zbr "$OUT/control_compress_test.txt" "$WT/test/compress_test_prog.v"
+rows=$((rows + 1))
+cz_bad=""; cz_note=""
+for cz_l in 'empty: true 0 header true' 'twelve thousand bytes: true 12400 header true' 'shrinks: true' 'python: [hello from another gzip' '] 24' 'plain text: nil' 'empty: nil' 'two bytes of a header: nil' 'its last four bytes gone: nil' 'abc abc abc 2 true' 'v_compress_test: OK'; do
+  grep -qxF "$cz_l" "$OUT/control_v_compress_test.txt" 2>/dev/null || cz_bad="$cz_bad NO-CONTROL(the-Zig-route-does-not-print:$(echo "$cz_l" | tr ' ' '_'))"
+done
+if [ -f "$WT/test/v_compress_test_prog.v" ]; then
+  grep -qx 'import compress.gzip' "$WT/test/v_compress_test_prog.v" || cz_bad="$cz_bad the-program-does-not-import-compress.gzip"
+  grep -q 'zcompress_gunzip(' "$WT/test/v_compress_test_prog.v" || cz_bad="$cz_bad gunzip-is-not-the-runtime's-zcompress_gunzip"
+else cz_bad="$cz_bad not-emitted"; fi
+# a program that names no Compress call carries neither the import nor the section
+rm -f "$OUT/cz_none.v" "$OUT/cz_vonly.v" "$OUT/cz_two.v"
+printf 'def main()\n    print("no compress here")\n' > "$OUT/cz_none.zbr"
+(cd "$OUT" && "$ZEBRA" --target v cz_none.zbr > "$OUT/cz_none_emit.txt" 2>&1)
+if [ -f "$OUT/cz_none.v" ]; then
+  grep -q 'import compress.gzip' "$OUT/cz_none.v" && cz_bad="$cz_bad a-program-without-Compress-imports-compress.gzip"
+  grep -q 'fn zcompress_gzip' "$OUT/cz_none.v" && cz_bad="$cz_bad a-program-without-Compress-carries-the-section"
+  grep -q 'the compress section is left out' "$OUT/cz_none.v" || cz_bad="$cz_bad the-left-out-section-is-not-said"
+else cz_bad="$cz_bad the-program-without-Compress-is-not-emitted"; fi
+# GH-169: a wrong trailer. Python refuses both ("CRC check failed", "Incorrect length of data produced").
+cat > "$OUT/cz_vonly.zbr" <<'ZBR'
+def show(label: str, b64: str)
+    var d = Base64.decode(b64)
+    if d as bytes
+        var r = Compress.gunzip(bytes)
+        if r as text
+            print("${label}: read as ${text.len} bytes")
+        else
+            print("${label}: nil")
+
+def main()
+    show("as written", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBgAAAA=")
+    show("one bit of the CRC-32 changed", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpRgAAAA=")
+    show("the length field off by one", "H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBkAAAA=")
+ZBR
+printf 'as written: read as 24 bytes\none bit of the CRC-32 changed: nil\nthe length field off by one: nil\n' > "$OUT/cz_vonly_want.txt"
+(cd "$OUT" && "$ZEBRA" cz_vonly.zbr > "$OUT/cz_vonly_zig.txt" 2> "$OUT/cz_vonly_zig_err.txt")
+grep -qxF 'as written: read as 24 bytes' "$OUT/cz_vonly_zig.txt" || cz_bad="$cz_bad NO-CONTROL(the-Zig-route-does-not-read-the-stream-as-written)"
+(cd "$OUT" && "$ZEBRA" --target v cz_vonly.zbr > "$OUT/cz_vonly_emit.txt" 2>&1)
+if [ -f "$OUT/cz_vonly.v" ]; then
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/cz_vonly.v" > "$OUT/cz_vonly_v_out.txt" 2> "$OUT/cz_vonly_v_err.txt")
+  diff -q "$OUT/cz_vonly_v_out.txt" "$OUT/cz_vonly_want.txt" > /dev/null || cz_bad="$cz_bad a-stream-with-a-wrong-trailer-is-not-refused($(tail -2 "$OUT/cz_vonly_v_out.txt" | tr '\n' '|' | cut -c1-70 | tr ' ' '_'))"
+else cz_bad="$cz_bad the-wrong-trailer-program-is-refused($(refusal_lines "$OUT/cz_vonly_emit.txt" | head -1 | cut -c1-80 | tr ' ' '_'))"; fi
+if diff -q "$OUT/cz_vonly_zig.txt" "$OUT/cz_vonly_want.txt" > /dev/null; then cz_note="; GH-169 IS ANSWERED on the Zig route: move the two wrong-trailer lines into test/v_compress_test.zbr"
+else cz_note="; a wrong CRC-32 or length held on the V route alone (GH-169: the Zig route reads both as good)"; fi
+# each route reads the stream the OTHER wrote: one program writes a stream as base64 on each
+# route, a second program holding both reads them on each route
+rm -f "$OUT/cz_w.v" "$OUT/cz_r.v"
+printf 'def main()\n    print(Base64.encode(Compress.gzip("one route writes and the other reads; one route writes and the other reads")))\n' > "$OUT/cz_w.zbr"
+(cd "$OUT" && "$ZEBRA" cz_w.zbr > "$OUT/cz_w_zig.txt" 2> "$OUT/cz_w_zig_err.txt")
+(cd "$OUT" && "$ZEBRA" --target v cz_w.zbr > "$OUT/cz_w_emit.txt" 2>&1)
+[ -f "$OUT/cz_w.v" ] && (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/cz_w.v" > "$OUT/cz_w_v.txt" 2> "$OUT/cz_w_v_err.txt")
+cz_zb=$(head -1 "$OUT/cz_w_zig.txt" 2>/dev/null | tr -d '\r'); cz_vb=$(head -1 "$OUT/cz_w_v.txt" 2>/dev/null | tr -d '\r')
+cz_same=""
+if [ -z "$cz_zb" ]; then cz_bad="$cz_bad NO-CONTROL(the-Zig-route-wrote-no-stream)"
+elif [ -z "$cz_vb" ]; then cz_bad="$cz_bad the-V-route-wrote-no-stream"
+else
+  [ "$cz_zb" = "$cz_vb" ] && cz_same=" (the two encoders wrote the same bytes this time)"
+  printf 'def read(label: str, b64: str)\n    var d = Base64.decode(b64)\n    if d as bytes\n        var r = Compress.gunzip(bytes)\n        if r as text\n            print("${label}: ${text}")\n        else\n            print("${label}: nil")\n\ndef main()\n    read("the Zig route wrote", "%s")\n    read("the V route wrote", "%s")\n' "$cz_zb" "$cz_vb" > "$OUT/cz_r.zbr"
+  printf 'the Zig route wrote: one route writes and the other reads; one route writes and the other reads\nthe V route wrote: one route writes and the other reads; one route writes and the other reads\n' > "$OUT/cz_r_want.txt"
+  (cd "$OUT" && "$ZEBRA" cz_r.zbr > "$OUT/cz_r_zig.txt" 2> "$OUT/cz_r_zig_err.txt")
+  diff -q "$OUT/cz_r_zig.txt" "$OUT/cz_r_want.txt" > /dev/null || cz_bad="$cz_bad the-Zig-route-does-not-read-both-streams($(tr '\n' '|' < "$OUT/cz_r_zig.txt" | cut -c1-70 | tr ' ' '_'))"
+  (cd "$OUT" && "$ZEBRA" --target v cz_r.zbr > "$OUT/cz_r_emit.txt" 2>&1)
+  if [ -f "$OUT/cz_r.v" ]; then
+    (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/cz_r.v" > "$OUT/cz_r_v.txt" 2> "$OUT/cz_r_v_err.txt")
+    diff -q "$OUT/cz_r_v.txt" "$OUT/cz_r_want.txt" > /dev/null || cz_bad="$cz_bad the-V-route-does-not-read-both-streams($(tr '\n' '|' < "$OUT/cz_r_v.txt" | cut -c1-70 | tr ' ' '_'))"
+  else cz_bad="$cz_bad the-reading-program-is-not-emitted"; fi
+fi
+# a call the runtime does not spell is refused by name, nothing written
+printf 'def main()\n    var z = Compress.gzip("a", 3)\n    print(z.len)\n' > "$OUT/cz_two.zbr"
+(cd "$OUT" && "$ZEBRA" --target v cz_two.zbr > "$OUT/cz_two_emit.txt" 2>&1); cz_rc=$?
+if [ "$cz_rc" = 0 ] || [ -f "$OUT/cz_two.v" ]; then cz_bad="$cz_bad a-two-argument-gzip-was-emitted(exit-$cz_rc)"; fi
+[ "$(refusal_lines "$OUT/cz_two_emit.txt" | grep -cF '    Compress.gzip with 2 argument(s) (Compress.gzip(text) and Compress.gunzip(bytes))')" = 1 ] || cz_bad="$cz_bad a-two-argument-gzip-is-not-refused-once-by-name"
+if [ -n "$cz_bad" ]; then echo "compress: FAILED --$cz_bad"; fail=1
+else echo "compress: ok -- gzip and gunzip through V's compress.gzip: $(wc -l < "$OUT/control_v_compress_test.txt") lines as the Zig route's (there and back, a stream Python wrote, what is no stream), each route reading the stream the other wrote$cz_same, the import and the section only in a program that names Compress, a two-argument call refused by name$cz_note"; fi
 echo "── a module-level var, a const and a static var take an untyped literal by their written type ──"
 # `var seen: List(str) = []` at module level (and `static var`, and `const`) was refused on the V
 # route: "a list literal without an element type (write `var xs: List(T) = [...]`)", for a

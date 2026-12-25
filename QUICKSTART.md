@@ -5282,6 +5282,13 @@ runtime's own.
 | `Compress.gzip(data)`   | `str`        | gzip compress a string (bytes in a `str`) |
 | `Compress.gunzip(data)` | `str?`       | gzip decompress; nil if the input is not gzip |
 
+**On the V route** (`--target v`, since 2026-12-25) the two calls are V's own `compress.gzip`,
+whose import and runtime section go into a program only when it names a `Compress` call. The
+encoders differ, so the BYTES of a stream differ between the routes; the format is the same,
+and each route reads the other's stream and any other encoder's (`test/v_compress_test.zbr`
+reads one Python wrote). One difference today: a stream whose CRC-32 or length field is wrong
+is nil on the V route and is read as good text on the Zig route (GH-169).
+
 ### `Log` — structured logging
 
 | Call                              | Returns | Notes                                        |

@@ -1536,7 +1536,7 @@ def vSafe(name: str): str
     # the modules the emitted file imports: a parameter `time` was a duplicate of one
     # every symbol the emitted file's imports bind (sync, sqlite and http were missing
     # until 2026-11-12; generateV refuses an import whose symbol is not here)
-    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net" or s == "dl" or s == "md5" or s == "sha512" or s == "blake3"
+    if s == "time" or s == "os" or s == "math" or s == "strconv" or s == "rand" or s == "sha256" or s == "json2" or s == "bits" or s == "sync" or s == "sqlite" or s == "http" or s == "hmac" or s == "argon2" or s == "crand" or s == "net" or s == "dl" or s == "md5" or s == "sha512" or s == "blake3" or s == "gzip"
         return s + "_"
     # a private function of V's builtin module (vlang/v#32404)
     if isVBuiltinPrivate(s)
@@ -6959,6 +6959,10 @@ class VGen
                         if jowner == "Reflect"
                             if cm.member == "fieldNames" or cm.member == "fieldTypes": return "&ZList[string]"
                             if cm.member == "className" or cm.member == "hostKind": return "string"
+                        if jowner == "Compress" and cm.member == "gzip"
+                            return "string"
+                        if jowner == "Compress" and cm.member == "gunzip"
+                            return "?string"
                         if jowner == "Regex" and cm.member == "compile"
                             return "ZRegex"
                         if ot == "ZRegex"
@@ -12451,6 +12455,13 @@ class VGen
             return "new_zprogress_bar(0, 'progress')"
         if ns == "Reflect"
             return .reflectCallStr(name, args, span)
+        if ns == "Compress"
+            # V's compress.gzip (RFC 1952, in V): the bytes written are another encoder's
+            # than the Zig route's, and each route reads the other's and any gzip stream
+            if name == "gzip" and args.count() == 1: return "zcompress_gzip(" + a + ")"
+            if name == "gunzip" and args.count() == 1: return "zcompress_gunzip(" + a + ")"
+            .refuse("Compress." + name + " with " + args.count().toString() + " argument(s) (Compress.gzip(text) and Compress.gunzip(bytes))", span)
+            return "''"
         if ns == "Regex"
             # the runtime's zregex_compile: the Zig runtime's Thompson NFA read line by line
             # (V's own regex module is another dialect); refused whole until 2026-12-24
@@ -14325,7 +14336,7 @@ def reflectHostKind(vt: str): str
     return "ref"
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Regex" or ns == "Progress" or ns == "Reflect" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Compress" or ns == "Regex" or ns == "Progress" or ns == "Reflect" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
@@ -14543,12 +14554,22 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
         var hb: int = rt_text.indexOf("// == hashes end ==")
         if ha >= 0 and hb > ha
             rt_text = rt_text.substring(0, ha) + "// (the hashes section is left out: the program names none of them)\n" + rt_text.substring(hb + "// == hashes end ==".len, rt_text.len)
+    # the runtime's compress section (V's compress.gzip and its deflate) goes in, with its
+    # import, only when the program names it
+    var needs_compress: bool = body.contains("zcompress_")
+    if needs_compress
+        head = head + "import compress.gzip\n"
+    else
+        var za: int = rt_text.indexOf("// == compress begin ==")
+        var zb: int = rt_text.indexOf("// == compress end ==")
+        if za >= 0 and zb > za
+            rt_text = rt_text.substring(0, za) + "// (the compress section is left out: the program names no Compress call)\n" + rt_text.substring(zb + "// == compress end ==".len, rt_text.len)
     # Every module this header can import is a name V will not let a local shadow
     # (`duplicate of an import symbol`), so vSafe must rename each one's symbol: the
     # last path component, or the alias after ` as `. Checked HERE, where the imports
     # are declared: one added without its vSafe entry refuses at once and names the
     # fix. The conditional imports are checked whether or not this program has them.
-    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\nimport dl\n" + crypto_imports + hash_imports
+    var import_lines: str = head + "import db.sqlite\nimport net.http\nimport net\nimport dl\nimport compress.gzip\n" + crypto_imports + hash_imports
     for iline in import_lines.split("\n")
         if iline.startsWith("import ")
             var ipath: str = iline.substring(7, iline.len).trim()

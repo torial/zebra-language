@@ -4306,6 +4306,23 @@ pub fn zcrypto_equal(zr_a string, zr_b string) bool {
 }
 // == crypto end ==
 
+// == compress begin ==
+// ── Compress ────────────────────────────────────────────
+// Compress.gzip(text): the text as one gzip member ('' if the encoder fails, as on the Zig
+// route). Compress.gunzip(bytes): the text back, nil when the bytes are no gzip stream. A
+// str holds the bytes. The encoder is V's, so the bytes differ from the Zig route's; what
+// the two share is the format, and each reads the other's.
+pub fn zcompress_gzip(zr_s string) string {
+	zr_out := gzip.compress(zr_s.bytes()) or { return '' }
+	return zr_out.bytestr()
+}
+
+pub fn zcompress_gunzip(zr_s string) ?string {
+	zr_out := gzip.decompress(zr_s.bytes()) or { return none }
+	return zr_out.bytestr()
+}
+// == compress end ==
+
 // == hashes begin ==
 // Hash.md5 / sha512 / blake3 / hmac512: hex digests, as the Zig preamble's _hash_* answer
 // them. Inlined, with `import crypto.md5`, `import crypto.sha512`, `import crypto.blake3`
