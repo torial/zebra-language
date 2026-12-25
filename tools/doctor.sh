@@ -208,7 +208,7 @@ if command -v powershell.exe >/dev/null 2>&1; then
         ntok="${BASH_REMATCH[1]}"; nmb="${BASH_REMATCH[2]}"
         if [[ "$ntok" -ge 500000 ]]; then
             warn "$ntok kernel tokens alive, holding ${nmb} MB of paged pool — reboot recommended"
-            printf '           older Git Bash leaks one per process start (git-for-windows/git#6471): update Git for Windows (MSYS >= 3.6.10 measured clean), then reboot\n'
+            printf '           older Git Bash leaks one per process start (git-for-windows/git#6471): reboot; on MSYS >= 3.6.10 another source leaks too (2026-12-24: 2.10M in 5 days, 0 per bash start), so updating Git alone does not cure it\n'
         else
             ok "kernel tokens: $ntok (${nmb} MB paged pool)"
         fi

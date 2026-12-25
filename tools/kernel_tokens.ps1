@@ -5,7 +5,9 @@
 # kernel Token object until reboot (git-for-windows/git#6471, #6499;
 # microsoft/terminal#20781). Measured 2026-11-02: ~0.7-1 per start on MSYS 3.6.5,
 # none on MSYS 3.6.10 (Git 2.56.0.windows.4) -- but what leaked stays until reboot,
-# and an older Git elsewhere still leaks. Our gates are bash scripts that start hundreds of
+# and an older Git elsewhere still leaks. NOT THE ONLY SOURCE: on 2026-12-24, 5 days up
+# entirely on MSYS 3.6.10, the count was 2.10M (5.5 GB) while 500 Git Bash and 500 cmd.exe
+# starts leaked none and no process held over ~5,600 handles -- something else leaks them. Our gates are bash scripts that start hundreds of
 # thousands of processes, so the leak is ours to notice. On 2026-11-02, after 7
 # days up, this machine held 2.29M tokens -- ~6 GB of paged pool that no process
 # accounts for (Task Manager and System Informer showed 7 GB "missing") -- and

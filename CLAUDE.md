@@ -203,6 +203,10 @@ RAM-bound gate, and (Windows) **leaked kernel tokens**: every process an older G
 starts leaks one kernel Token until reboot (git-for-windows/git#6471; ~0.7-1 per start on
 MSYS 3.6.5, none measured on 3.6.10 / Git 2.56.0.windows.4), and on 2026-11-02, 7 days
 up, 2.29M of them held ~6 GB of paged pool that no process showed and smoke ran ~5x slow.
+**Git Bash is not the only source (2026-12-24):** after 5 days up entirely on MSYS 3.6.10 the
+count was 2.10M (5.5 GB) and smoke hit its 5400 s ceiling, yet 500 Git Bash starts and 500
+`cmd.exe` starts leaked none, and no process held over ~5,600 handles. The source is not
+identified; updating Git does not cure it. Reboot when doctor warns.
 `tools/kernel_tokens.ps1` reads the count without admin; doctor warns past 500,000 and says
 "unmeasured" rather than passing when it cannot read it. Update Git for Windows, then reboot to reclaim what already leaked. It exits **1** only for states that make results *lie*; everything else
 is a warning. **`gates.sh` runs it as a preflight and refuses to report on an
