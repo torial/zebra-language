@@ -14413,7 +14413,67 @@ def showMutatingStruct(t: Type_, seen: str, ctx: InferCtx): str
 # BUG-849: refuse showing `e` (`what` says how: "`print`", "a `${}` hole") when that
 # reaches a struct whose toString may change it. The explicit call on a `var`,
 # `t.toString()`, is the legal spelling and is not routed here.
+# GH-161: the runtime objects with no text of their own -- `print`, `${...}`, `.toString()`
+# and `.join()` showed the runtime's Zig struct (`_CsvTable{rows: ...}`), names and fields a
+# program cannot otherwise see and which change when the runtime does. "" when `t` neither is
+# nor holds one. A user type of the same name is the user's, and prints as theirs.
+def opaqueShowType(t: Type_, seen: str, ctx: InferCtx): str
+    branch t
+        on Type_.optional as o
+            return opaqueShowType(o, seen, ctx)
+        on Type_.list_ as l
+            return opaqueShowType(l, seen, ctx)
+        on Type_.set_ as st
+            return opaqueShowType(st, seen, ctx)
+        on Type_.hashmap_ as hm
+            var hk: str = opaqueShowType(hm.key_t, seen, ctx)
+            if hk != ""
+                return hk
+            return opaqueShowType(hm.val_t, seen, ctx)
+        on Type_.tuple_ as tt
+            for te in tt.elems
+                var tr: str = opaqueShowType(te, seen, ctx)
+                if tr != ""
+                    return tr
+            return ""
+        on Type_.named as n
+            if seen.contains(" " + n + " ")
+                return ""
+            if ctx.classTypesAny(n) as ct
+                if ct.is_class and ctx.hasCueAny(n, "toString")
+                    return ""
+                if ct.is_class or ct.is_struct
+                    for fname, ftype in ct.field_types
+                        var fr: str = opaqueShowType(ftype, seen + n + " ", ctx)
+                        if fr != ""
+                            return fr
+                return ""
+            if (n == "CsvTable" or n == "CsvWriter") and not ctx.hasClassAny(n)
+                return n
+            return ""
+        else
+            return ""
+
+def refuseOpaqueShow(e: Expr, what: str, file: str, ctx: InferCtx)
+    var st: Type_ = inferExpr(e, ctx)
+    if st is Type_.ref_to as sr
+        st = sr
+    var oname: str = opaqueShowType(st, " ", ctx)
+    if oname == ""
+        return
+    var fix: str = "show its rows, `t.rows()`, or one field, `t.get(row, name)`"
+    if oname == "CsvWriter"
+        fix = "show the text written so far, `w.build()`"
+    var head: str = what + " cannot show a `" + oname + "`: it has no text of its own"
+    var direct: bool = false
+    if st is Type_.named as stn
+        direct = stn == oname
+    if not direct
+        head = what + " cannot show this value: it holds a `" + oname + "`, which has no text of its own"
+    ctx.addErr(file, exprSpanLine(e), exprSpanCol(e), head + " -- " + fix)
+
 def refuseMutatingShow(e: Expr, what: str, file: str, ctx: InferCtx)
+    refuseOpaqueShow(e, what, file, ctx)            # GH-161
     var st: Type_ = inferExpr(e, ctx)
     if st is Type_.ref_to as sr
         st = sr

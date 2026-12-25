@@ -27698,95 +27698,239 @@ pub fn _zbr_fn_showMutatingStruct(t: _zbr_ty_Type_, seen: []const u8, ctx: *_zbr
     }
 }
 
-// zbr:selfhost/TypeChecker.zbr:14416
-pub fn _zbr_fn_refuseMutatingShow(e: _zbr_ty_Expr, what: []const u8, file: []const u8, ctx: *_zbr_ty_InferCtx) void {
+// zbr:selfhost/TypeChecker.zbr:14420
+pub fn _zbr_fn_opaqueShowType(t: _zbr_ty_Type_, seen: []const u8, ctx: *_zbr_ty_InferCtx) []const u8 {
     @setRuntimeSafety(true);
-// zbr:selfhost/TypeChecker.zbr:14417
+// zbr:selfhost/TypeChecker.zbr:14421
+    switch (_zbr_val(t)) {
+        .optional => |_ptr_o| {
+            const o = _ptr_o.*;
+// zbr:selfhost/TypeChecker.zbr:14423
+            return _zbr_fn_opaqueShowType(o, seen, ctx);
+        },
+        .list_ => |_ptr_l| {
+            const l = _ptr_l.*;
+// zbr:selfhost/TypeChecker.zbr:14425
+            return _zbr_fn_opaqueShowType(l, seen, ctx);
+        },
+        .set_ => |_ptr_st| {
+            const st = _ptr_st.*;
+// zbr:selfhost/TypeChecker.zbr:14427
+            return _zbr_fn_opaqueShowType(st, seen, ctx);
+        },
+        .hashmap_ => |hm| {
+// zbr:selfhost/TypeChecker.zbr:14429
+            const hk: []const u8 = _zbr_fn_opaqueShowType(hm.key_t, seen, ctx);
+// zbr:selfhost/TypeChecker.zbr:14430
+            if (!std.mem.eql(u8, hk, "")) {
+// zbr:selfhost/TypeChecker.zbr:14431
+                return hk;
+            }
+// zbr:selfhost/TypeChecker.zbr:14432
+            return _zbr_fn_opaqueShowType(hm.val_t, seen, ctx);
+        },
+        .tuple_ => |tt| {
+// zbr:selfhost/TypeChecker.zbr:14434
+            for (tt.elems.items) |te| {
+// zbr:selfhost/TypeChecker.zbr:14435
+                const tr: []const u8 = _zbr_fn_opaqueShowType(te, seen, ctx);
+// zbr:selfhost/TypeChecker.zbr:14436
+                if (!std.mem.eql(u8, tr, "")) {
+// zbr:selfhost/TypeChecker.zbr:14437
+                    return tr;
+                }
+            }
+// zbr:selfhost/TypeChecker.zbr:14438
+            return "";
+        },
+        .named => |n| {
+// zbr:selfhost/TypeChecker.zbr:14440
+            if ((std.mem.indexOf(u8, seen, _str_concat(_str_concat(" ", n, _zbr_rt._allocator), " ", _zbr_rt._allocator)) != null)) {
+// zbr:selfhost/TypeChecker.zbr:14441
+                return "";
+            }
+// zbr:selfhost/TypeChecker.zbr:14442
+            if (ctx.classTypesAny(n)) |ct| {
+// zbr:selfhost/TypeChecker.zbr:14443
+                if ((ct.is_class and ctx.hasCueAny(n, "toString"))) {
+// zbr:selfhost/TypeChecker.zbr:14444
+                    return "";
+                }
+// zbr:selfhost/TypeChecker.zbr:14445
+                if ((ct.is_class or ct.is_struct)) {
+// zbr:selfhost/TypeChecker.zbr:14446
+                    {
+                        var _it_fname = ct.field_types.iterator();
+                        _zbr_map_iter_begin();
+                        defer _zbr_map_iter_end();
+                        while (_it_fname.next()) |_ent_fname| {
+                            const fname = _ent_fname.key_ptr.*;
+                            _ = fname;
+                            const ftype = _ent_fname.value_ptr.*;
+// zbr:selfhost/TypeChecker.zbr:14447
+                            const fr: []const u8 = _zbr_fn_opaqueShowType(ftype, _str_concat(_str_concat(seen, n, _zbr_rt._allocator), " ", _zbr_rt._allocator), ctx);
+// zbr:selfhost/TypeChecker.zbr:14448
+                            if (!std.mem.eql(u8, fr, "")) {
+// zbr:selfhost/TypeChecker.zbr:14449
+                                return fr;
+                            }
+                        }
+                    }
+                }
+// zbr:selfhost/TypeChecker.zbr:14450
+                return "";
+            }
+// zbr:selfhost/TypeChecker.zbr:14451
+            if (((std.mem.eql(u8, n, "CsvTable") or std.mem.eql(u8, n, "CsvWriter")) and (!ctx.hasClassAny(n)))) {
+// zbr:selfhost/TypeChecker.zbr:14452
+                return n;
+            }
+// zbr:selfhost/TypeChecker.zbr:14453
+            return "";
+        },
+        else => {
+// zbr:selfhost/TypeChecker.zbr:14455
+            return "";
+        },
+    }
+}
+
+// zbr:selfhost/TypeChecker.zbr:14457
+pub fn _zbr_fn_refuseOpaqueShow(e: _zbr_ty_Expr, what: []const u8, file: []const u8, ctx: *_zbr_ty_InferCtx) void {
+    @setRuntimeSafety(true);
+// zbr:selfhost/TypeChecker.zbr:14458
     var st: _zbr_ty_Type_ = _zbr_fn_inferExpr(e, ctx);
-// zbr:selfhost/TypeChecker.zbr:14418
+// zbr:selfhost/TypeChecker.zbr:14459
     if (_zbr_val(st) == .ref_to) {
         const sr_ptr = st.ref_to;
         const sr = sr_ptr.*;
-// zbr:selfhost/TypeChecker.zbr:14419
+// zbr:selfhost/TypeChecker.zbr:14460
         st = sr;
     }
-// zbr:selfhost/TypeChecker.zbr:14420
-    const sname: []const u8 = _zbr_fn_showMutatingStruct(st, " ", ctx);
-// zbr:selfhost/TypeChecker.zbr:14421
-    if (std.mem.eql(u8, sname, "")) {
-// zbr:selfhost/TypeChecker.zbr:14422
+// zbr:selfhost/TypeChecker.zbr:14461
+    const oname: []const u8 = _zbr_fn_opaqueShowType(st, " ", ctx);
+// zbr:selfhost/TypeChecker.zbr:14462
+    if (std.mem.eql(u8, oname, "")) {
+// zbr:selfhost/TypeChecker.zbr:14463
         return;
     }
-// zbr:selfhost/TypeChecker.zbr:14423
+// zbr:selfhost/TypeChecker.zbr:14464
+    var fix: []const u8 = "show its rows, `t.rows()`, or one field, `t.get(row, name)`";
+// zbr:selfhost/TypeChecker.zbr:14465
+    if (std.mem.eql(u8, oname, "CsvWriter")) {
+// zbr:selfhost/TypeChecker.zbr:14466
+        fix = "show the text written so far, `w.build()`";
+    }
+// zbr:selfhost/TypeChecker.zbr:14467
+    var head: []const u8 = _str_concat(_str_concat(_str_concat(what, " cannot show a `", _zbr_rt._allocator), oname, _zbr_rt._allocator), "`: it has no text of its own", _zbr_rt._allocator);
+// zbr:selfhost/TypeChecker.zbr:14468
+    var direct: bool = false;
+// zbr:selfhost/TypeChecker.zbr:14469
+    if (_zbr_val(st) == .named) {
+        const stn = st.named;
+// zbr:selfhost/TypeChecker.zbr:14470
+        direct = std.mem.eql(u8, stn, oname);
+    }
+// zbr:selfhost/TypeChecker.zbr:14471
+    if ((!direct)) {
+// zbr:selfhost/TypeChecker.zbr:14472
+        head = _str_concat(_str_concat(_str_concat(what, " cannot show this value: it holds a `", _zbr_rt._allocator), oname, _zbr_rt._allocator), "`, which has no text of its own", _zbr_rt._allocator);
+    }
+// zbr:selfhost/TypeChecker.zbr:14473
+    ctx.addErr(file, _zbr_fn_exprSpanLine(e), _zbr_fn_exprSpanCol(e), _str_concat(_str_concat(head, " -- ", _zbr_rt._allocator), fix, _zbr_rt._allocator));
+}
+
+// zbr:selfhost/TypeChecker.zbr:14475
+pub fn _zbr_fn_refuseMutatingShow(e: _zbr_ty_Expr, what: []const u8, file: []const u8, ctx: *_zbr_ty_InferCtx) void {
+    @setRuntimeSafety(true);
+// zbr:selfhost/TypeChecker.zbr:14476
+    _zbr_fn_refuseOpaqueShow(e, what, file, ctx);
+// zbr:selfhost/TypeChecker.zbr:14477
+    var st: _zbr_ty_Type_ = _zbr_fn_inferExpr(e, ctx);
+// zbr:selfhost/TypeChecker.zbr:14478
+    if (_zbr_val(st) == .ref_to) {
+        const sr_ptr = st.ref_to;
+        const sr = sr_ptr.*;
+// zbr:selfhost/TypeChecker.zbr:14479
+        st = sr;
+    }
+// zbr:selfhost/TypeChecker.zbr:14480
+    const sname: []const u8 = _zbr_fn_showMutatingStruct(st, " ", ctx);
+// zbr:selfhost/TypeChecker.zbr:14481
+    if (std.mem.eql(u8, sname, "")) {
+// zbr:selfhost/TypeChecker.zbr:14482
+        return;
+    }
+// zbr:selfhost/TypeChecker.zbr:14483
     var via: []const u8 = "";
-// zbr:selfhost/TypeChecker.zbr:14424
+// zbr:selfhost/TypeChecker.zbr:14484
     if ((!(_zbr_val(st) == .named))) {
-// zbr:selfhost/TypeChecker.zbr:14425
+// zbr:selfhost/TypeChecker.zbr:14485
         via = _str_concat(_str_concat(" (it holds a `", sname, _zbr_rt._allocator), "`)", _zbr_rt._allocator);
     }
-// zbr:selfhost/TypeChecker.zbr:14426
+// zbr:selfhost/TypeChecker.zbr:14486
     ctx.addErr(file, _zbr_fn_exprSpanLine(e), _zbr_fn_exprSpanCol(e), _str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(_str_concat(what, " shows a copy of this value", _zbr_rt._allocator), via, _zbr_rt._allocator), ", and `", _zbr_rt._allocator), sname, _zbr_rt._allocator), "`'s `cue toString` may change its struct, which a copy cannot. Call `toString()` on a `var` holding the ", _zbr_rt._allocator), sname, _zbr_rt._allocator), " instead (`var s = x` then `s.toString()`)", _zbr_rt._allocator));
 }
 
-// zbr:selfhost/TypeChecker.zbr:14428
+// zbr:selfhost/TypeChecker.zbr:14488
 pub fn _zbr_fn_checkModule(m: _zbr_ty_Module, file: []const u8, ctx: *_zbr_ty_InferCtx) *_zbr_ty_TcResult {
     @setRuntimeSafety(true);
-// zbr:selfhost/TypeChecker.zbr:14429
+// zbr:selfhost/TypeChecker.zbr:14489
     ctx.withFile(file);
-// zbr:selfhost/TypeChecker.zbr:14430
+// zbr:selfhost/TypeChecker.zbr:14490
     _zbr_fn_checkNamespaceVars(m.decls, file, ctx);
-// zbr:selfhost/TypeChecker.zbr:14433
+// zbr:selfhost/TypeChecker.zbr:14493
     ctx.struct_recv = _intern(_str_concat(_zbr_fn_structRecvTable(m.decls, false), ctx.dep_types.dep_struct_recv, _zbr_rt._allocator));
-// zbr:selfhost/TypeChecker.zbr:14434
+// zbr:selfhost/TypeChecker.zbr:14494
     _zbr_fn_checkToStringChanges(m, file, ctx);
-// zbr:selfhost/TypeChecker.zbr:14435
+// zbr:selfhost/TypeChecker.zbr:14495
     _zbr_fn_checkDeclShapes(m, file, ctx);
-// zbr:selfhost/TypeChecker.zbr:14436
+// zbr:selfhost/TypeChecker.zbr:14496
     _zbr_fn_checkImplementsMembers(m, file, ctx);
-// zbr:selfhost/TypeChecker.zbr:14437
+// zbr:selfhost/TypeChecker.zbr:14497
     for (m.decls.items) |hdecl| {
-// zbr:selfhost/TypeChecker.zbr:14438
+// zbr:selfhost/TypeChecker.zbr:14498
         _zbr_fn_checkHatClassDecl(hdecl, file, ctx);
     }
-// zbr:selfhost/TypeChecker.zbr:14439
+// zbr:selfhost/TypeChecker.zbr:14499
     const tc_result: *_zbr_ty_TcResult = _zbr_ty_TcResult.init();
-// zbr:selfhost/TypeChecker.zbr:14440
+// zbr:selfhost/TypeChecker.zbr:14500
     for (m.decls.items) |decl| {
-// zbr:selfhost/TypeChecker.zbr:14441
+// zbr:selfhost/TypeChecker.zbr:14501
         _zbr_fn_checkDecl(decl, file, ctx, tc_result);
     }
-// zbr:selfhost/TypeChecker.zbr:14447
+// zbr:selfhost/TypeChecker.zbr:14507
     for (m.decls.items) |cdecl| {
-// zbr:selfhost/TypeChecker.zbr:14448
+// zbr:selfhost/TypeChecker.zbr:14508
         if (_zbr_val(cdecl) == .class_) {
             const mc_ptr = cdecl.class_;
             const mc = mc_ptr.*;
-// zbr:selfhost/TypeChecker.zbr:14449
+// zbr:selfhost/TypeChecker.zbr:14509
             for (mc.mixins.items) |mref| {
-// zbr:selfhost/TypeChecker.zbr:14450
+// zbr:selfhost/TypeChecker.zbr:14510
                 if (_zbr_val(mref) == .named) {
                     const mrn = mref.named;
-// zbr:selfhost/TypeChecker.zbr:14451
+// zbr:selfhost/TypeChecker.zbr:14511
                     for (m.decls.items) |mdecl| {
-// zbr:selfhost/TypeChecker.zbr:14452
+// zbr:selfhost/TypeChecker.zbr:14512
                         if (_zbr_val(mdecl) == .mixin_) {
                             const mxd_ptr = mdecl.mixin_;
                             const mxd = mxd_ptr.*;
-// zbr:selfhost/TypeChecker.zbr:14453
+// zbr:selfhost/TypeChecker.zbr:14513
                             if (std.mem.eql(u8, mxd.name, mrn.name)) {
-// zbr:selfhost/TypeChecker.zbr:14454
+// zbr:selfhost/TypeChecker.zbr:14514
                                 const mx_saved: []const u8 = ctx.current_class;
-// zbr:selfhost/TypeChecker.zbr:14455
+// zbr:selfhost/TypeChecker.zbr:14515
                                 ctx.current_class = _intern(mc.name);
-// zbr:selfhost/TypeChecker.zbr:14456
+// zbr:selfhost/TypeChecker.zbr:14516
                                 for (mxd.members.items) |mm| {
-// zbr:selfhost/TypeChecker.zbr:14457
+// zbr:selfhost/TypeChecker.zbr:14517
                                     if ((_zbr_val(mm) == .method)) {
-// zbr:selfhost/TypeChecker.zbr:14458
+// zbr:selfhost/TypeChecker.zbr:14518
                                         _zbr_fn_checkDecl(mm, file, ctx, tc_result);
                                     }
                                 }
-// zbr:selfhost/TypeChecker.zbr:14459
+// zbr:selfhost/TypeChecker.zbr:14519
                                 ctx.current_class = _intern(mx_saved);
                             }
                         }
@@ -27795,11 +27939,11 @@ pub fn _zbr_fn_checkModule(m: _zbr_ty_Module, file: []const u8, ctx: *_zbr_ty_In
             }
         }
     }
-// zbr:selfhost/TypeChecker.zbr:14460
+// zbr:selfhost/TypeChecker.zbr:14520
     return tc_result;
 }
 
-// zbr:selfhost/TypeChecker.zbr:14463
+// zbr:selfhost/TypeChecker.zbr:14523
 pub fn main(_zinit: std.process.Init) void {
     @setRuntimeSafety(true);
     _zbr_rt._io = _zinit.io;
@@ -27809,20 +27953,20 @@ pub fn main(_zinit: std.process.Init) void {
     _zbr_rt._allocator = _prog_alloc();
     defer _zbr_rt._arena.deinit();
     _initModuleVars();
-// zbr:selfhost/TypeChecker.zbr:14466
+// zbr:selfhost/TypeChecker.zbr:14526
     var mt: *_zbr_ty_ModuleTypes = _zbr_ty_ModuleTypes.init();
-// zbr:selfhost/TypeChecker.zbr:14467
+// zbr:selfhost/TypeChecker.zbr:14527
     var ct: *_zbr_ty_ClassTypes = _zbr_ty_ClassTypes.init("Foo");
-// zbr:selfhost/TypeChecker.zbr:14468
+// zbr:selfhost/TypeChecker.zbr:14528
     ct.setField("name", _zbr_ty_Type_.string_);
-// zbr:selfhost/TypeChecker.zbr:14469
+// zbr:selfhost/TypeChecker.zbr:14529
     mt.addClass(ct);
-// zbr:selfhost/TypeChecker.zbr:14470
+// zbr:selfhost/TypeChecker.zbr:14530
     if (mt.hasClass("Foo")) {
-// zbr:selfhost/TypeChecker.zbr:14471
+// zbr:selfhost/TypeChecker.zbr:14531
         _zbr_print("{s}\n", .{"ok"});
     } else {
-// zbr:selfhost/TypeChecker.zbr:14473
+// zbr:selfhost/TypeChecker.zbr:14533
         _zbr_print("{s}\n", .{"fail"});
     }
 }

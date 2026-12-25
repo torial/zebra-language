@@ -1,0 +1,4 @@
+# GH-161: a CsvTable has no text of its own; print showed the runtime's struct.
+def main()
+    var t = Csv.parse("a,b\n1,2")
+    print(t)

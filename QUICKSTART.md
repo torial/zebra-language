@@ -1806,6 +1806,7 @@ var sb = StringBuilder()
 sb.append("hello")
 sb.append(" world")
 var result = sb.build()              # str; the builder keeps its text (clear() to reuse)
+print(sb)                            # hello world: print and ${sb} show the text (Zig route; the V route refuses it until it follows, GH-161)
 ```
 
 > **`:c` depends on the ARGUMENT'S TYPE, and the difference matters.** On a `char`
@@ -5199,6 +5200,10 @@ r.close()
 | `t.get(row, name)`                       | str               | `row`'s field under the header's first column `name`; `""` when the header has none or the row is shorter |
 | `CsvWriter()`                            | `CsvWriter`       | A reference, as a `StringBuilder` is: two names are one writer |
 | `w.writeRow(fields)` / `w.build()`       | void / str        | A field holding `,` `"` CR or LF is quoted and its quotes doubled; every row ends CR LF |
+
+A `CsvTable` or `CsvWriter` has no text of its own: `print(t)`, a `${w}` hole, `.toString()`
+and `.join()` refuse one at `-c` (also inside a list, map, optional or class field), naming
+what to show instead -- `t.rows()` or `t.get(row, name)`, `w.build()` (GH-161).
 
 **What the reader does with text RFC 4180 does not describe**, held by `test/v_csv_test.zbr`
 on both routes: a line with no field is no row; a carriage return outside quotes is dropped

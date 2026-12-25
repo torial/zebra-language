@@ -79,7 +79,7 @@
 # pins: on the V route Mime.fromExt / Mime.toExt answer as the Zig route does for every pair of both tables and for what the tables do not hold, and the two runtimes' tables are the same pairs (the mime row: test/mime_test.zbr, test/v_mime_test.zbr)
 # pins: on the V route Uri.parse splits and refuses a text as the Zig route does (the pinned zig's std.Uri.parse: the last `@`, the last `:`, a bracketed host, a port as parseInt(u16) reads one, a host of at most 254 bytes) (the uri row: test/uri_test.zbr, test/v_uri_test.zbr)
 # pins: on the V route Log writes the Zig route's lines on the Zig route's streams (the level word padded to five, the stamp a Unix second, Log.json's escapes), a set file holds Log.json's lines (as the Zig route since zebra-language#158), a level or stream word held in a variable is read when the program runs and one that is neither stops it in the Zig route's words (#156), and a literal that is neither is the checker's refusal (the log row: test/log_test.zbr, test/log_json_test.zbr, test/v_log_test.zbr, test/gh158_log_set_file_test.zbr, test/gh156_log_word_var_test.zbr)
-# pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a runtime handle (CsvTable, CsvWriter, StringBuilder) is refused by name (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once per handle with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
+# pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a StringBuilder is refused by name (a CsvTable's and a CsvWriter's by the front end on both routes since GH-161) (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
 # pins: on the V route HttpResponse is a value the program builds (ok / notFound / err / new, the bare constructor, withHeader, status as a uint16, text) as on the Zig route (the http-response row: test/v_http_response_test.zbr and test/bug250_httpresponse_ctor_test.zbr identical on both routes; no net.http import without a request; a status outside uint16 traps on both routes; .headers and a response's text refused by name; NO-CONTROL when the Zig route does not print or trap so)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
@@ -389,8 +389,10 @@ echo "── a runtime value as text (2026-12-23) ──"
 # prints the same lines on both routes (the value, the optional as nil or the value, a hole,
 # toString(), an element of a printed list and map). The text of a runtime HANDLE (a
 # CsvTable, a CsvWriter, a StringBuilder) is the runtime's own record on the Zig route and
-# was V's dump of another on this one: test/v_runtime_handle_text_test.zbr must be refused,
-# each handle once by its name, and nothing written. NO-CONTROL when the Zig route does not
+# was V's dump of another on this one: test/v_runtime_handle_text_test.zbr (a StringBuilder,
+# whose text is its text on the Zig route since GH-161) must be refused once by name, and
+# nothing written. A CsvTable's and a CsvWriter's text are refused by the front end on both
+# routes since GH-161, so they left the handle program. NO-CONTROL when the Zig route does not
 # print the lines the comparison stands on, or does not run the handle program.
 compare v_runtime_text_test "$WT" test/v_runtime_text_test.zbr "$OUT/control_v_runtime_text_test.txt" "$WT/test/v_runtime_text_test_prog.v"
 rows=$((rows + 1))
@@ -405,12 +407,12 @@ cp "$WT/test/v_runtime_handle_text_test.zbr" "$OUT/rtext_handle.zbr"; rm -f "$OU
 (cd "$OUT" && "$ZEBRA" --target v rtext_handle.zbr > "$OUT/rtext_handle_emit.txt" 2>&1); rtext_rc=$?
 [ "$rtext_zig_rc" = 0 ] && grep -qF "v_runtime_handle_text_test: ran" "$OUT/rtext_handle_zig.txt" || rtext_bad="$rtext_bad NO-CONTROL(the-handle-program-does-not-run-on-the-Zig-route:-exit-$rtext_zig_rc)"
 if [ "$rtext_rc" = 0 ] || [ -f "$OUT/rtext_handle.v" ]; then rtext_bad="$rtext_bad a-program-that-prints-runtime-handles-was-emitted(exit-$rtext_rc)"; fi
-for rtext_h in CsvTable CsvWriter StringBuilder; do
+for rtext_h in StringBuilder; do
   [ "$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -c "^    the text of a $rtext_h (print, a ")" = 1 ] || rtext_bad="$rtext_bad the-text-of-a-$rtext_h-is-not-refused-once-by-name"
 done
 [ "$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -vc '^    the text of a ')" = 0 ] || rtext_bad="$rtext_bad the-handle-program-is-refused-for-something-else:$(refusal_lines "$OUT/rtext_handle_emit.txt" | grep -v '^    the text of a ' | head -1 | cut -c1-80 | tr ' ' '-')"
 if [ -n "$rtext_bad" ]; then echo "runtime text: FAILED --$rtext_bad"; fail=1
-else echo "runtime text: ok -- a UriResult and a SysRunResult print as on the Zig route (value, optional, hole, toString, container); a CsvTable, a CsvWriter and a StringBuilder are each refused by name where their text is asked for"; fi
+else echo "runtime text: ok -- a UriResult and a SysRunResult print as on the Zig route (value, optional, hole, toString, container); a StringBuilder is refused by name where its text is asked for (a CsvTable and a CsvWriter by the front end, both routes)"; fi
 echo "── HttpResponse: a value the program builds (2026-12-23) ──"
 # resp: HttpResponse.ok / .notFound / .err / .new and the bare HttpResponse(status, text)
 # were written as calls on a name V does not know, under "nothing refused" (the struct sat

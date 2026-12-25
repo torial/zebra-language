@@ -1,0 +1,4 @@
+# GH-161: a CsvTable inside a List is refused too; the List would show each one's struct.
+def main()
+    var ts = [Csv.parse("a\n1"), Csv.parse("b\n2")]
+    print(ts)

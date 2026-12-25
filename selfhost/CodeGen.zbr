@@ -14771,7 +14771,7 @@ struct Generator
                 w.emit(" ")
             var arg = p.args.at(ai)
             var spec0: str = .printFmtSpec(arg)
-            if spec0 == "{show}"
+            if spec0 == "{show}" or spec0 == "{sbtext}"
                 spec0 = "{s}"
             if spec0 == "{u}"
                 spec0 = "{f}"           # BUG-703: a char prints through _zbr_ch, never Zig's {u}
@@ -14808,14 +14808,17 @@ struct Generator
             # BUG-703: Zig's `{u}` writes U+FFFD for a surrogate, so an escape char
             # (an invalid input byte) printed something other than its byte.
             var char_wrap: bool = pspec == "{u}"
+            var sb_wrap: bool = pspec == "{sbtext}"          # GH-161
             if show_wrap
                 w.emit("_zbr_show(")
             if char_wrap
                 w.emit("_zbr_ch(")
+            if sb_wrap
+                w.emit("_zbr_sb_text(")
             genExpr(parg)
-            if needs_unwrap and not show_wrap
+            if needs_unwrap and not show_wrap and not sb_wrap
                 w.emit(".?")
-            if show_wrap or char_wrap
+            if show_wrap or char_wrap or sb_wrap
                 w.emit(")")
             ai2 += 1
         w.emit("});\n")
@@ -15020,6 +15023,14 @@ struct Generator
             # PANICKED on a nil -- `print(maybe)` was a crash, not "nil". A
             # nil-narrowed ident already emits `x.?` itself, so it reaches
             # _zbr_show as a plain value.)
+            # GH-161: a StringBuilder shows its text. Its Zig type is a List(byte)'s, so
+            # _zbr_show would show the bytes; `{sbtext}` is a marker the callers turn into
+            # `{s}` + `_zbr_sb_text(arg)` (which also shows a nil StringBuilder? as `nil`).
+            if t is Type_.string_builder
+                return "{sbtext}"
+            if t is Type_.optional as sbo
+                if sbo is Type_.string_builder
+                    return "{sbtext}"
             if t is Type_.optional
                 return "{show}"
             branch t
@@ -18534,6 +18545,7 @@ struct Generator
         # `{s:...}` over _zbr_char_str(c), so the width applies to the char's text.
         var char_wraps: List(bool) = List(bool)()
         var char_texts: List(bool) = List(bool)()
+        var sb_wraps: List(bool) = List(bool)()        # GH-161: a StringBuilder's text, _zbr_sb_text(arg)
         var ffmt_args: List(str) = List(str)()        # a float with a precision: _zbr_ffmt(arg + these)
         var zpad_args: List(str) = List(str)()        # a number with the `0` flag: _zbr_zpad(arg + these)
         var itext_args: List(str) = List(str)()       # a signed int with a width/sign: _zbr_itext(arg, sign) (BUG-725)
@@ -18561,6 +18573,7 @@ struct Generator
                         var zpa: str = zeroPadArgs(fmt_spec, ex_type)
                         var isa: str = intSignArg(fmt_spec, ex_type)
                         var ctext: bool = false
+                        var fsb: bool = false
                         if fpa != "" or zpa != ""
                             fmt_str = fmt_str + "{f}"
                             cast_types.add("")
@@ -18571,7 +18584,18 @@ struct Generator
                             cast_trunc.add(false)
                         else
                             var zig_spec: str = zigFmtSpec(fmt_spec, ex_type)
-                            if ex_type is Type_.char_ and zig_spec.startsWith("u")
+                            if ex_type is Type_.string_builder
+                                # GH-161: `${sb:>10}` pads the builder's text -- the spec's
+                                # options (from its `:`) on `{s}`; a type letter means nothing here
+                                var sb_opts: str = ""
+                                var sb_ci: int = zig_spec.indexOf(":")
+                                if sb_ci >= 0
+                                    sb_opts = zig_spec.substring(sb_ci, zig_spec.len)
+                                fmt_str = fmt_str + "{s" + sb_opts + "}"
+                                cast_types.add("")
+                                cast_trunc.add(false)
+                                fsb = true
+                            else if ex_type is Type_.char_ and zig_spec.startsWith("u")
                                 fmt_str = fmt_str + "{s" + zig_spec.substring(1, zig_spec.len) + "}"
                                 cast_types.add("")
                                 cast_trunc.add(false)
@@ -18588,18 +18612,21 @@ struct Generator
                         show_wraps.add(false)
                         char_wraps.add(false)
                         char_texts.add(ctext)
+                        sb_wraps.add(fsb)
                     else
                         # Implicit toString: named type with toString() method → {s}.
                         var ts: bool = false
                         var is_opt_part: bool = false
                         var cwrap: bool = false
+                        var swrap: bool = false
                         if .infer_ctx != nil
                             var et: Type_ = inferExpr(e, .infer_ctx!)
                             if et is Type_.named as tn
                                 if toString_types.contains_(tn)
                                     ts = true
-                            if et is Type_.optional
-                                is_opt_part = true   # BUG-406: `${maybe}` shows the value or nil
+                            if et is Type_.optional as eto
+                                if not (eto is Type_.string_builder)     # GH-161: printFmtSpec's {sbtext}
+                                    is_opt_part = true   # BUG-406: `${maybe}` shows the value or nil
                         if ts
                             fmt_str = fmt_str + "{s}"
                             show_wraps.add(false)
@@ -18616,7 +18643,11 @@ struct Generator
                             # (a `{}` on an ArrayList blows up zig's comptime formatting
                             # → build timeout).  printFmtSpec falls back to `{any}`.
                             var ispec: str = printFmtSpec(e)
-                            if ispec == "{show}"
+                            if ispec == "{sbtext}"
+                                fmt_str = fmt_str + "{s}"
+                                show_wraps.add(false)
+                                swrap = true
+                            else if ispec == "{show}"
                                 fmt_str = fmt_str + "{s}"
                                 show_wraps.add(true)
                             else if ispec == "{u}"
@@ -18635,6 +18666,7 @@ struct Generator
                         needs_tostring.add(ts)
                         char_wraps.add(cwrap)
                         char_texts.add(false)
+                        sb_wraps.add(swrap)
                 on StringPart.format as _
                     pass
             i = i + 1
@@ -18695,6 +18727,10 @@ struct Generator
                     w.emit("(")
                     genExpr(e)
                     w.emit(").toString()")
+                else if sb_wraps.at(arg_idx)
+                    w.emit("_zbr_sb_text(")
+                    genExpr(e)
+                    w.emit(")")
                 else if show_wraps.at(arg_idx)
                     w.emit("_zbr_show(")
                     genExpr(e)

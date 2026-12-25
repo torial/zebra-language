@@ -1,0 +1,5 @@
+# GH-161: a CsvWriter has no text of its own; `${w}` showed the runtime's struct.
+def main()
+    var w = CsvWriter()
+    var s = "w is ${w}"
+    print(s)

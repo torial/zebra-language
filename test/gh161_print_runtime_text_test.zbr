@@ -1,0 +1,36 @@
+# GH-161: a StringBuilder shows its text in `print` and `${...}` (it showed its bytes,
+# `[120]`), a fixed array shows like a list (an HttpResponse's headers showed each name
+# and value as bytes), and a List(byte) -- the same Zig type as a StringBuilder -- still
+# shows its bytes: the choice is made from the checked type, not the runtime one.
+
+class CsvTable
+    var n: int = 3
+
+def main()
+    var sb = StringBuilder()
+    sb.append("x")
+    sb.append("y")
+    print(sb)
+    var s1 = "${sb}"
+    assert s1 == "xy"
+    var s2 = "[${sb:>4}]"
+    assert s2 == "[  xy]"
+    var none: StringBuilder? = nil
+    var s3 = "${none}"
+    assert s3 == "nil"
+    var some: StringBuilder? = sb
+    var s4 = "${some}"
+    assert s4 == "xy"
+    print(some)
+    var bs = List(byte)()
+    bs.add(120)
+    var s5 = "${bs}"
+    assert s5 == "[120]"
+    var r = HttpResponse.ok("hi").withHeader("Content-Type", "text/plain")
+    var s6 = "${r}"
+    assert s6 == "HttpResponse{status: 200, text: \"hi\", headers: [[\"Content-Type\", \"text/plain\"]]}"
+    var mine = CsvTable()
+    var s7 = "${mine}"
+    assert s7 == "CsvTable{n: 3}"
+    print("${s2} ${s3} ${s5}")
+    print("gh161: OK")

@@ -23,6 +23,28 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **A `StringBuilder` shows its text; a `CsvTable` or `CsvWriter` is refused where it would show (GH-161).**
+  `print(sb)` and `"${sb}"` showed the builder's bytes as numbers (`[120, 121]` for `xy`):
+  a StringBuilder and a `List(byte)` are the same type in the emitted Zig, and the shared
+  formatter could not tell them apart. Codegen now chooses from the checked type, so a
+  StringBuilder shows the text `sb.build()` returns (with `${sb:>8}` padding it, and `nil`
+  for a nil `StringBuilder?`) while a `List(byte)` still shows its bytes. A `CsvTable` or
+  `CsvWriter` in `print`, a `${...}` hole, `.toString()` or `.join()` -- itself, or inside a
+  list, map, optional, tuple or class field -- is refused at `-c`, naming what to show
+  instead (`t.rows()` / `t.get(row, name)`; `w.build()`); it printed the runtime's own struct
+  (`_CsvTable{rows: ...}`). A user type of the same name is not affected. A fixed array now
+  shows like a list, which is what an `HttpResponse`'s headers are: they printed each name
+  and value as bytes and print `[["Content-Type", "text/plain"]]` now. A StringBuilder held
+  INSIDE a list or a class field still shows its bytes (the formatter sees only the Zig type
+  there; open on GH-161). test/gh161_print_runtime_text_test.zbr and three fail fixtures.
+- **V route: `Log.setLevel` / `Log.setOutput` read a word held in a variable (#156's V half).**
+  The V runtime maps a held word as the Zig runtime does (`zlog_level_named` /
+  `zlog_output_named`, the same words and the same stopping sentence), and `"error"` is
+  `"err"`. tools/v_check.sh's Log row compares test/v_log_test.zbr,
+  test/gh156_log_word_var_test.zbr and test/gh158_log_set_file_test.zbr on both routes,
+  requires the unknown-word stop in the same words, and the two literal-word fail fixtures
+  refused by the checker with no `.v` written. QUICKSTART no longer says the V route needs
+  a literal.
 - **V route: `HttpResponse` is a value a program can build.** `HttpResponse.ok(text)`, `.notFound(text)`, `.err(text)`, `.new(status, text)` (each argument optional, with the Zig route's defaults: `""`, `"Not Found"`, `"Internal Server Error"`, 200) and the bare `HttpResponse(status, text)` were written as calls on a name V does not know while the emit said nothing was refused, so `test/csv_test.zbr` and `test/bug250_httpresponse_ctor_test.zbr` did not build there. They build the runtime's response now; `withHeader(name, value)` answers a new response and leaves the first as it was; `status` is a `uint16` (it was an `i64` in the V runtime) and `text` a `str`; a status outside `uint16` stops the program in the Zig route's words. A program that only builds responses no longer imports `net.http` (the import follows a request). Refused by name: `.headers` (no Zebra type spells a list of pairs) and a response's text (print, a hole, `toString()`). `test/v_http_response_test.zbr` and `test/bug250_httpresponse_ctor_test.zbr` are compared on both routes in the gate; `test/csv_test.zbr` reads a file by a path from the repository's root and is identical on both routes when run from there.
 
 - **V route: a runtime value as text.** `print(x)`, a `${x}` hole and `x.toString()` of a `UriResult` or a `SysRunResult` were V's own dump of the runtime's struct (`ZUriResult{` and a field a line; `Option(ZUriResult{...})` for the optional `Uri.parse` returns) while the emit said nothing was refused. They are now the Zig route's text, `UriResult{scheme: "http", host: "h", path: "/p", query: "q", port: 8}`, with `nil` for an optional that is nil, also as an element of a printed list or map. The text of a runtime HANDLE (`CsvTable`, `CsvWriter`, `StringBuilder`, `Timer`, `Random`, `SqliteDb`, `SqliteRow`, `DynLib`, `SysProcess`, `HttpResponse`) is refused by name at emit: the Zig route writes the runtime's own record there (`_CsvTable{rows: ...}`, a builder's bytes as numbers), which is no part of the language, and the V route wrote a different record. `test/v_runtime_text_test.zbr` is compared on both routes; `test/v_runtime_handle_text_test.zbr` must be refused once per handle (three of the ten are in it).

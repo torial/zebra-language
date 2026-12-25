@@ -9106,6 +9106,15 @@ pub fn _zbr_show(x: anytype) []const u8 {
     _zbr_show_into(&sb, x, false) catch @panic("OOM");
     return sb.toOwnedSlice(_allocator) catch @panic("OOM");
 }
+// GH-161: a StringBuilder shows its text in `print` and `${...}`. Its Zig type is the same
+// `*std.ArrayList(u8)` a `List(byte)` has, so _zbr_show cannot tell the two apart and showed
+// the bytes (`[120]`); codegen, which knows the checked type, calls this instead.
+pub fn _zbr_sb_text(sb: anytype) []const u8 {
+    if (comptime @typeInfo(@TypeOf(sb)) == .optional) {
+        return if (sb) |v| v.items else "nil";
+    }
+    return sb.items;
+}
 fn _zbr_show_type_name(full: []const u8) []const u8 {
     // "z._zbr_ty_Raw" -> "Raw"; "main._zbr_ty_Pt" -> "Pt".
     var t = full;
@@ -9264,6 +9273,16 @@ fn _zbr_show_into(sb: *std.ArrayList(u8), x: anytype, quote_str: bool) error{Out
                 }
                 try sb.append(_allocator, '}');
             }
+        },
+        // GH-161: a fixed array shows like a list -- an HttpResponse's headers are
+        // `[2][]const u8` pairs, and `{any}` printed each name and value as its bytes.
+        .array => {
+            try sb.append(_allocator, '[');
+            for (x, 0..) |e, i| {
+                if (i > 0) try sb.appendSlice(_allocator, ", ");
+                try _zbr_show_into(sb, e, true);
+            }
+            try sb.append(_allocator, ']');
         },
         else => try _zbr_show_fmt(sb, "{any}", .{x}),
     }
