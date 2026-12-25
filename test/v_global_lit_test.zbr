@@ -1,0 +1,49 @@
+# A module-level `var` / `const` and a `static var` whose type is written take a literal
+# that has no type of its own, as a local `var` does. On the V route these were refused
+# until 2026-12-25 ("a list literal without an element type (write `var xs: List(T) =
+# [...]`)", for a declaration that said exactly that).
+
+var seen: List(str) = []
+var counts: HashMap(str, int) = {}
+var tags: Set(str) = {}
+var later: List(int) = List()
+var index: HashMap(str, int) = HashMap()
+var halves: List(float) = [0.5, 1.5]
+var ages: HashMap(str, int) = {"ann": 31, "bo": 7}
+const PRIMES: List(int) = [2, 3, 5]
+
+class Reg
+    static var names: List(str) = []
+    static var hits: HashMap(str, int) = {}
+    static var marks: Set(int) = {}
+    static var spare: List(str) = List()
+
+    static def note(s: str)
+        Reg.names.append(s)
+        Reg.hits[s] = Reg.names.count()
+        Reg.marks.add(s.len)
+        Reg.spare.append(s + "!")
+
+def main()
+    seen.append("a")
+    seen.append("b")
+    counts["a"] = 1
+    tags.add("x")
+    tags.add("x")
+    later.append(7)
+    index["k"] = 3
+    print(seen)
+    print(counts["a"])
+    print(tags.count())
+    print(later)
+    print(index["k"])
+    print(halves)
+    print(ages["ann"] + ages["bo"])
+    print(PRIMES)
+    Reg.note("one")
+    Reg.note("three")
+    print(Reg.names)
+    print(Reg.hits["three"])
+    print(Reg.marks.count())
+    print(Reg.spare)
+    print("v_global_lit: OK")

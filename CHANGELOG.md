@@ -23,6 +23,8 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V route: a module-level `var`, a `const` and a `static var` take an untyped literal by their written type.** `var seen: List(str) = []` at module level, the same as a `static var`, and `{}` for a `HashMap` or a `Set`, an untyped list literal and the bare `List()` / `HashMap()` were refused on the V route ("a list literal without an element type (write `var xs: List(T) = [...]`)", for a declaration that said exactly that). A local `var` took its written type; a global did not ask for it. One helper (`declLitStr`) now serves both. `test/v_global_lit_test.zbr` prints the same 13 lines on both routes, and `test/gh166_json_strict_ok_test.zbr`, whose `static var` found this, is compared too.
+
 - **An interface method may be named `error`, `align`, `opaque` or any other Zig keyword
   (GH-165).** Such a name was escaped on a class method (BUG-281 E) and written bare in
   the ten places the interface emitter names it: the VTable field, its three initialisers,

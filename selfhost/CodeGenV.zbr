@@ -5307,11 +5307,51 @@ class VGen
             else
                 .refused.add("a declaration kind the subset does not spell")
 
+    # The value of a declaration whose type is written, when the value is a literal with no
+    # type of its own: it takes the declaration's. "" when `ie` is no such literal (the
+    # caller renders it as any expression). One place for a local `var`, a module-level
+    # `var` / `const` and a `static var`: the last three went without it until 2026-12-25,
+    # so `var seen: List(str) = []` at module level was refused with the advice to write
+    # `var xs: List(T) = [...]`, which is what was written.
+    def declLitStr(ie: Expr, tname: str): str
+        if isUntypedListLit(ie) and tname.startsWith("&ZList[")
+            # `var xs: List(int) = [...]`: the element type is the variable's
+            return .listLitWith(ie, tname.substring(7, tname.len - 1))
+        if isEmptyDictLit(ie) and tname.startsWith("&ZSet[")
+            return .zeroOf(tname)   # `var s: Set(str) = {}`: the empty braces are the variable's type, a set
+        if isDictLit(ie) and tname.startsWith("&ZMap[")
+            # `var m: HashMap(str, int) = {...}`: the key and value types are the variable's
+            return .dictLitOf(ie, tupleElemType(tname, "0"), tupleElemType(tname, "1"))
+        if isBareCtor(ie) and tname != ""
+            return .zeroOf(tname)   # `var xs: List(int) = List()`: the type is the variable's
+        return ""
+
+    # lazyStr for a declaration's value: the lines a render binds are caught the same way,
+    # and a literal with no type of its own takes `tname` (declLitStr)
+    def lazyDeclStr(ie: Expr, tname: str): str
+        var outer: List(str) = .captured
+        var was: bool = .capturing
+        var base0: int = .seq_base
+        .seq_base = .seq_texts.count()
+        .captured = List(str)()
+        .capturing = true
+        var r: str = .declLitStr(ie, tname)
+        if r == ""
+            r = .exprStr(ie)
+        .lazy_lines = .captured
+        .captured = outer
+        .capturing = was
+        .seq_base = base0
+        return r
+
     def genGlobal(v: DeclVar)
         if v.init_expr != nil
             # (BUG-881: lazily -- a line the value binds has no statement here, at the file's
             # top level; it goes where the value is computed)
-            var rhs: str = .lazyStr(v.init_expr!)
+            var decl_t: str = ""
+            if v.type_ as t0
+                decl_t = .vType(t0)
+            var rhs: str = .lazyDeclStr(v.init_expr!, decl_t)
             var glines: List(str) = .lazy_lines
             var gname: str = .globalName(v.name)
             if v.type_ as t
@@ -8936,18 +8976,8 @@ class VGen
             var tname: str = ""
             if v.type_ as t
                 tname = .vType(t)
-            var rhs: str = ""
-            if isUntypedListLit(ie) and tname.startsWith("&ZList[")
-                # `var xs: List(int) = [...]`: the element type is the variable's
-                rhs = .listLitWith(ie, tname.substring(7, tname.len - 1))
-            else if isEmptyDictLit(ie) and tname.startsWith("&ZSet[")
-                rhs = .zeroOf(tname)   # `var s: Set(str) = {}`: the empty braces are the variable's type, a set
-            else if isDictLit(ie) and tname.startsWith("&ZMap[")
-                # `var m: HashMap(str, int) = {...}`: the key and value types are the variable's
-                rhs = .dictLitOf(ie, tupleElemType(tname, "0"), tupleElemType(tname, "1"))
-            else if isBareCtor(ie) and tname != ""
-                rhs = .zeroOf(tname)   # `var xs: List(int) = List()`: the type is the variable's
-            else
+            var rhs: str = .declLitStr(ie, tname)   # a literal with no type of its own takes the variable's
+            if rhs == ""
                 var tn0: str = tname
                 if tn0.startsWith("?")
                     tn0 = tn0.substring(1, tn0.len)

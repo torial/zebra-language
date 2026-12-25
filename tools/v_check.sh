@@ -86,6 +86,7 @@
 # pins: on the V route Reflect.className / fieldNames / fieldTypes / hostKind and Progress.bar answer as the Zig route does (the reflect row: test/v_reflect_test.zbr and five corpus programs identical on both routes); an instance of a generic class is named by the spelling agreed in GH-154 (V only until the Zig route prints it); hostKind of a function value, the fields of a generic instance and a bar's text are refused by name (test/v_reflect_refused_test.zbr)
 # pins: the V runtime mirrors GH-162 and GH-164 and the emitter GH-163 (2026-12-25): a run-time status outside 100..599 stops by the call's name on both routes (the http response row: 65536, -1, 600, 99), Regex replace / findAll try the end of the input and keep the byte an empty match steps over and an empty alternative is read (the regex row: test/gh164_regex_empty_match_test.zbr), and Reflect of an interface value answers with the class it holds, evaluated once (the reflect row: test/v_reflect_test.zbr's interface section, test/gh163_reflect_lookup_test.zbr)
 # pins: GH-164's follow-up on the V route (2026-12-25): after an empty match findAll and replace try the match at the same place that consumes something (the regex row: `(a|b??)+` on `aab` is `aa`, ``, `b`, `` and `____`; `a??a??` on `aa` is ``, `a`, ``, `a`, ``, the first by priority and not the longest)
+# pins: a module-level var, a const and a static var with a written container type take `[]`, `{}`, an untyped list literal and a bare `List()` / `HashMap()` on the V route as a local var does (the global-lit row; refused until 2026-12-25 with advice to write what was written)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -5213,6 +5214,24 @@ grep -qxF '1 3' "$OUT/sv_clash_zig_out.txt" || sv_bad="$sv_bad NO-CONTROL(the-Zi
 { [ "$svrc" = 1 ] && refusal_lines "$OUT/sv_clash_emit.txt" | grep -qF 'static var Reg.n: its V name `reg_n` is already a module-level var'; } || sv_bad="$sv_bad a-clashing-name-is-not-refused-by-name(exit-$svrc)"
 if [ -n "$sv_bad" ]; then echo "static-var: FAILED --$sv_bad"; fail=1
 else echo "static-var: ok -- every read and write of a static var ($(wc -l < "$OUT/control_bug856_v_static_var_test.txt") lines) as the Zig route's under both collectors, declared as one global; a static whose V name is a module var's is refused by name"; fi
+echo "── a module-level var, a const and a static var take an untyped literal by their written type ──"
+# `var seen: List(str) = []` at module level (and `static var`, and `const`) was refused on the V
+# route: "a list literal without an element type (write `var xs: List(T) = [...]`)", for a
+# declaration that said exactly that; `{}` for a HashMap or a Set and the bare `List()` /
+# `HashMap()` likewise. A local `var` took the type; the global did not ask for it. Found by a
+# fixture the Zig side added (test/gh166_json_strict_ok_test.zbr has a `static var seen:
+# List(str) = []`), which is compared here too. One helper serves the local and the global now.
+compare v_global_lit_test "$WT" test/v_global_lit_test.zbr "$OUT/control_v_global_lit_test.txt" "$WT/test/v_global_lit_test_prog.v"
+rows=$((rows + 1))
+compare gh166_json_strict_ok_test "$WT" test/gh166_json_strict_ok_test.zbr "$OUT/control_gh166_json_strict_ok_test.txt" "$WT/test/gh166_json_strict_ok_test_prog.v"
+gl_bad=""
+{ grep -qxF 'v_global_lit: OK' "$OUT/control_v_global_lit_test.txt" && [ "$(wc -l < "$OUT/control_v_global_lit_test.txt")" = 13 ]; } 2>/dev/null || gl_bad="$gl_bad NO-CONTROL(the-Zig-route-does-not-print-the-13-lines)"
+if [ -f "$WT/test/v_global_lit_test_prog.v" ]; then
+  grep -qE '^[[:space:]]+seen &ZList\[string\]$' "$WT/test/v_global_lit_test_prog.v" || gl_bad="$gl_bad the-module-var-is-not-declared-by-its-written-type"
+  grep -qE '^[[:space:]]+reg_hits &ZMap\[string, i64\]$' "$WT/test/v_global_lit_test_prog.v" || gl_bad="$gl_bad the-static-var-is-not-declared-by-its-written-type"
+else gl_bad="$gl_bad not-emitted"; fi
+if [ -n "$gl_bad" ]; then echo "global-lit: FAILED --$gl_bad"; fail=1
+else echo "global-lit: ok -- an empty or untyped literal and a bare constructor take the written type of a module var, a const and a static var (13 lines as the Zig route's), each declared by that type"; fi
 echo "── a line bound from a place that may not run, or runs again (BUG-869; BUG-873's first half) ──"
 # A reference argument built in place (`total(mk())`, a default that builds a list) wants a
 # variable here, and the variable was bound on a line BEFORE the statement: once for a `while`

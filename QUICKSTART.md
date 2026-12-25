@@ -1320,6 +1320,11 @@ var last = items.pop()?              # remove and return the LAST element; THROW
 var found = items.any(def(x) = x > 2)  # true if any element matches predicate
 ```
 
+The annotation serves wherever the declaration stands: a local, a module-level `var` or
+`const`, a field's default and a `static var` (`static var seen: List(str) = []`), and the
+same for `{}` as an empty `HashMap` or `Set` and for the bare `List()` / `HashMap()`. (On the
+V route the module-level and `static` forms were refused until 2026-12-25.)
+
 > **Indexing is bounds-checked in every build, including `--release` (BUG-313, fixed
 > 2026-08-26).** `.at()`, `list[i]`, `.set()` and string indexing all refuse an out-of-range
 > or negative index with `index out of range: N (length M)`. This previously read
