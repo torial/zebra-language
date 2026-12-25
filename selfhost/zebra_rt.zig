@@ -5995,21 +5995,27 @@ pub fn _regex_replace(re: Regex, input: []const u8, sub: []const u8) []const u8 
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
     while (i <= input.len) {
+        // At each place: how many times `sub` goes in, whether the byte at `i` is kept,
+        // and where the scan resumes. An empty match keeps the byte, unless a non-empty
+        // match at the same place follows it (GH-164); then both put `sub` in.
+        var subs: u2 = 0;
+        var keep = true;
+        var next = i + 1;
         if (re.matchAt(input, i, .first) catch @panic("regex: out of memory")) |e| {
-            out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
-            if (e > i) { i = e; continue; }
-            if (re.matchAt(input, i, .first_nonempty) catch @panic("regex: out of memory")) |e2| {
-                out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
-                i = e2;
-                continue;
+            subs = 1;
+            if (e > i) {
+                keep = false;
+                next = e;
+            } else if (re.matchAt(input, i, .first_nonempty) catch @panic("regex: out of memory")) |e2| {
+                subs = 2;
+                keep = false;
+                next = e2;
             }
-            if (i < input.len) out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
-            i += 1;
-        } else {
-            if (i == input.len) break;
-            out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
-            i += 1;
-        }
+        } else if (i == input.len) break;
+        var k: u2 = 0;
+        while (k < subs) : (k += 1) out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
+        if (keep and i < input.len) out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
+        i = next;
     }
     return out.toOwnedSlice(std.heap.page_allocator) catch @panic("OOM");
 }
