@@ -6096,10 +6096,19 @@ fn (zr_re &ZRegex) closure(mut zr_cur []u32, mut zr_vis []bool, zr_idx u32, zr_p
 	}
 }
 
+// (the Zig runtime's _RMode) first: the first match by priority. any: the furthest end any
+// path reaches (Regex.match). first_nonempty: the first match, by priority, that consumes
+// something -- what Python tries after an empty match before stepping on (GH-164).
+const zr_rx_m_first = 0
+const zr_rx_m_any = 1
+const zr_rx_m_first_nonempty = 2
+
 // Where a match begun at zr_from ends, -1 when there is none. Leftmost-first: the threads
-// run in priority order and a thread that matches drops every lower one. With zr_any
-// nothing is dropped and the furthest end any path reached is the answer (Regex.match).
-fn (zr_re &ZRegex) match_at(zr_in string, zr_from int, zr_any bool) int {
+// run in priority order and a thread that matches drops every lower one. In the mode any
+// nothing is dropped and the furthest end any path reached is the answer. In the mode
+// first_nonempty a match that ends where it began is passed over, and the threads below it
+// still step.
+fn (zr_re &ZRegex) match_at(zr_in string, zr_from int, zr_mode int) int {
 	mut zr_cur := []u32{}
 	mut zr_vis := []bool{len: zr_re.nodes.len}
 	zr_re.closure(mut zr_cur, mut zr_vis, zr_re.start, zr_from, zr_in)
@@ -6113,8 +6122,11 @@ fn (zr_re &ZRegex) match_at(zr_in string, zr_from int, zr_any bool) int {
 		for zr_si in zr_cur {
 			zr_nd := zr_re.nodes[int(zr_si)]
 			if zr_nd.kind == zr_rx_k_match {
+				if zr_mode == zr_rx_m_first_nonempty && zr_pos == zr_from {
+					continue
+				}
 				zr_last = zr_pos
-				if !zr_any {
+				if zr_mode != zr_rx_m_any {
 					break
 				}
 				continue
@@ -6136,13 +6148,13 @@ fn (zr_re &ZRegex) match_at(zr_in string, zr_from int, zr_any bool) int {
 
 // re.match(s): some path takes ALL of s
 pub fn zregex_match(zr_re ZRegex, zr_in string) bool {
-	return zr_re.match_at(zr_in, 0, true) == zr_in.len
+	return zr_re.match_at(zr_in, 0, zr_rx_m_any) == zr_in.len
 }
 
 // re.test(s): the pattern matches somewhere in s (an empty match counts)
 pub fn zregex_test(zr_re ZRegex, zr_in string) bool {
 	for zr_i := 0; zr_i <= zr_in.len; zr_i++ {
-		if zr_re.match_at(zr_in, zr_i, false) >= 0 {
+		if zr_re.match_at(zr_in, zr_i, zr_rx_m_first) >= 0 {
 			return true
 		}
 	}
@@ -6151,7 +6163,7 @@ pub fn zregex_test(zr_re ZRegex, zr_in string) bool {
 
 pub fn zregex_find(zr_re ZRegex, zr_in string) string {
 	for zr_i := 0; zr_i <= zr_in.len; zr_i++ {
-		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		zr_e := zr_re.match_at(zr_in, zr_i, zr_rx_m_first)
 		if zr_e >= 0 {
 			return zr_in[zr_i..zr_e]
 		}
@@ -6165,10 +6177,22 @@ pub fn zregex_find_all(zr_re ZRegex, zr_in string) &ZList[string] {
 	// `<=`: the end of the input is a place a match is tried (GH-164, with replace): `b*` on
 	// "abbc" finds "", "bb", "", "" as Python's re.findall does
 	for zr_i <= zr_in.len {
-		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		zr_e := zr_re.match_at(zr_in, zr_i, zr_rx_m_first)
 		if zr_e >= 0 {
 			zr_out << zr_in[zr_i..zr_e]
-			zr_i = if zr_e > zr_i { zr_e } else { zr_i + 1 }
+			if zr_e > zr_i {
+				zr_i = zr_e
+				continue
+			}
+			// after an empty match, a match that consumes something at the same place comes
+			// next, as in Python: `(a|b??)+` on "aab" is "aa", "", "b", ""
+			zr_e2 := zr_re.match_at(zr_in, zr_i, zr_rx_m_first_nonempty)
+			if zr_e2 >= 0 {
+				zr_out << zr_in[zr_i..zr_e2]
+				zr_i = zr_e2
+				continue
+			}
+			zr_i++
 		} else {
 			zr_i++
 		}
@@ -6183,7 +6207,7 @@ pub fn zregex_split(zr_re ZRegex, zr_in string) &ZList[string] {
 	mut zr_start := 0
 	mut zr_i := 0
 	for zr_i < zr_in.len {
-		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		zr_e := zr_re.match_at(zr_in, zr_i, zr_rx_m_first)
 		if zr_e > zr_i {
 			zr_out << zr_in[zr_start..zr_i]
 			zr_start = zr_e
@@ -6203,11 +6227,18 @@ pub fn zregex_replace(zr_re ZRegex, zr_in string, zr_sub string) string {
 	mut zr_out := []u8{cap: zr_in.len}
 	mut zr_i := 0
 	for zr_i <= zr_in.len {
-		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		zr_e := zr_re.match_at(zr_in, zr_i, zr_rx_m_first)
 		if zr_e >= 0 {
 			zr_out << zr_sub.bytes()
 			if zr_e > zr_i {
 				zr_i = zr_e
+				continue
+			}
+			// (after an empty match, the match at the same place that consumes something)
+			zr_e2 := zr_re.match_at(zr_in, zr_i, zr_rx_m_first_nonempty)
+			if zr_e2 >= 0 {
+				zr_out << zr_sub.bytes()
+				zr_i = zr_e2
 				continue
 			}
 			if zr_i < zr_in.len {

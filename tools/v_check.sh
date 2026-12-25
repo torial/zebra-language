@@ -85,6 +85,7 @@
 # pins: on the V route Regex is the Zig runtime's engine read into the V runtime (the regex row: eleven corpus programs and test/v_regex_test.zbr identical on both routes, every method of a pattern on 106 patterns chosen where two engines could part); the list groups returns is read as on the Zig route and refused by name where it would be changed or kept as a List(str?) (test/v_regex_groups_refused_test.zbr); a StringBuilder made in place gives its text, not V's dump (test/bug531_chain_runtime_recv_test.zbr)
 # pins: on the V route Reflect.className / fieldNames / fieldTypes / hostKind and Progress.bar answer as the Zig route does (the reflect row: test/v_reflect_test.zbr and five corpus programs identical on both routes); an instance of a generic class is named by the spelling agreed in GH-154 (V only until the Zig route prints it); hostKind of a function value, the fields of a generic instance and a bar's text are refused by name (test/v_reflect_refused_test.zbr)
 # pins: the V runtime mirrors GH-162 and GH-164 and the emitter GH-163 (2026-12-25): a run-time status outside 100..599 stops by the call's name on both routes (the http response row: 65536, -1, 600, 99), Regex replace / findAll try the end of the input and keep the byte an empty match steps over and an empty alternative is read (the regex row: test/gh164_regex_empty_match_test.zbr), and Reflect of an interface value answers with the class it holds, evaluated once (the reflect row: test/v_reflect_test.zbr's interface section, test/gh163_reflect_lookup_test.zbr)
+# pins: GH-164's follow-up on the V route (2026-12-25): after an empty match findAll and replace try the match at the same place that consumes something (the regex row: `(a|b??)+` on `aab` is `aa`, ``, `b`, `` and `____`; `a??a??` on `aa` is ``, `a`, ``, `a`, ``, the first by priority and not the longest)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -658,11 +659,13 @@ grep -q "zregex_compile(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="
 grep -q "zregex_groups(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="$rx_bad groups-is-not-the-runtime's-zregex_groups"
 grep -q "import regex" "$WT/test/v_regex_test_prog.v" 2>/dev/null && rx_bad="$rx_bad the-program-imports-V's-own-regex-module"
 # (the control saw the cases)
-# (since GH-164, 2026-12-25, findAll and replace try the end of the input and keep the byte an empty match
-# steps over: `all [aa||]` and `sub [__b_]`, where this line had `[aa|]` and `[__]`. Python's re gives
-# ['aa', '', 'b', ''] and '____' here: after an empty match it tries a match that is not empty at the same
-# place, which neither route's engine does. Both routes agree, and that is what this line holds.)
-grep -qxF '/(a|b??)+/ on [aab]: match true test true find [aa] all [aa||] split [|b] sub [__b_] groups <>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(an empty loop iteration)"
+# (since GH-164, 2026-12-25, findAll and replace try the end of the input, keep the byte an empty match
+# steps over and, after an empty match, try the match at the same place that consumes something: `all
+# [aa||b|]` and `sub [____]`, which are Python's ['aa', '', 'b', ''] and '____'; this line had `[aa|]` and
+# `[__]` before. The second line is the pattern that parts "the first by priority that consumes something"
+# from "the longest": Python's ['', 'a', '', 'a', ''].)
+grep -qxF '/(a|b??)+/ on [aab]: match true test true find [aa] all [aa||b|] split [|b] sub [____] groups <>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(an empty loop iteration)"
+grep -qF '/a??a??/ on [aa]: match true test true find [] all [|a||a|] split [aa] sub [_____]' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(after-an-empty-match-the-first-by-priority-that-consumes-something)"
 grep -qxF '/abc/i on [xAbCx]: match false test true find [AbC] all [AbC] split [x|x] sub [x_x] groups ' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the i flag)"
 grep -qxF '/(a)?(b)/ on [b]: match true test true find [b] all [b] split [|] sub [_] groups -,<b>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(a group that took no part is nil)"
 grep -qxF 'len 3 count 3 whole ["a", nil, "b"]' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the list groups returns, printed)"
