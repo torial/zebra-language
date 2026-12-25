@@ -1024,7 +1024,7 @@ class Box(T)
     cue init(v: T)
         .value = v
     def plus(n: int): int
-        return Reflect.className(this).len + n
+        return "x{}".format(n).len + n
 
 def main()
     var a = Box(int)(1)
@@ -1050,7 +1050,9 @@ refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Stack(int)
 refusal_lines "$OUT/gi_clash_emit.txt" | grep -qF 'generic instances: Pair(Tag_Tag,Tag) and Pair(Tag,Tag_Tag) both flatten to the V name Pair_Tag_Tag_Tag' || gi_bad="$gi_bad two-spellings-under-one-V-name-are-not-refused-by-name"
 { [ "$gi_open_rc" != 0 ] && [ ! -f "$OUT/gi_open.v" ] && [ "$(refusal_lines "$OUT/gi_open_emit.txt" | grep -cF 'the instance Stack(U) names a type parameter nothing here binds')" = 1 ]; } || gi_bad="$gi_bad an-instance-named-by-a-member-def's-own-type-parameter-is-not-refused-once-by-name"
 { [ "$gi_bare_rc" != 0 ] && [ ! -f "$OUT/gi_bare.v" ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF 'Stack, which has type parameters, named with no type arguments')" = 1 ] && [ "$(refusal_lines "$OUT/gi_bare_emit.txt" | grep -cF 'on a value that is not a name, where Stack has type parameters')" = 1 ]; } || gi_bad="$gi_bad a-generic-class-named-with-no-arguments-is-not-refused-once-by-name"
-# (the refused construct is a call on a call's result, which this route refuses with its line: line 9 of the program above)
+# (the refused construct is str.format, which this route has no mapping for and refuses with its line: line 9 of
+# the program above. It was Reflect.className until 2026-12-25, when the route gained Reflect and this leg went
+# red for having nothing refused: the construct is this leg's instrument, not its subject.)
 { [ "$gi_pos_rc" != 0 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | wc -l | tr -d ' ')" = 2 ] && [ "$(refusal_lines "$OUT/gi_pos_emit.txt" | grep -cF '(gi_pos.zbr:9)')" = 2 ]; } || gi_bad="$gi_bad a-refusal-inside-a-generic-body-does-not-name-the-declaration's-line-once-an-instance($(refusal_lines "$OUT/gi_pos_emit.txt" | head -1 | cut -c1-70 | tr ' ' '_'))"
 if [ -n "$gi_bad" ]; then echo "generic classes: FAILED --$gi_bad"; fail=1
 else echo "generic classes: ok -- the instances test's V file declares its nine instances by name and nothing else for them; a static is each instance's own and a print shows the Zebra spelling (V only); a taken name, two spellings under one name, an unbound parameter and a head with no arguments are each refused by name, and a refusal inside a generic body names the declaration's line; a program with no generic class emits whole"; fi
@@ -4414,12 +4416,14 @@ rows=$((rows + 1))
 # copied out of its checkout, as an install is, beside a runtime whose `ZList.count` is
 # renamed away -- the mapped control itself must then be refused by that name, and with the
 # whole runtime beside the same copy it must emit clean.)
-printf 'def main()\n    var r = Regex.compile("a+")\n    print("x{}".format(1))\n' > "$OUT/rt_names.zbr"
+# (2026-12-25: the unmapped namespace was Regex until the route gained it. It is Udp now, and
+# moves again the day the route gains Udp.)
+printf 'def main()\n    var r = Udp.bind(9)\n    print("x{}".format(1))\n' > "$OUT/rt_names.zbr"
 printf 'def main()\n    var xs = [1, 2, 3]\n    print(xs.count().toString() + " " + "banana".count("na").toString())\n' > "$OUT/rt_names_ok.zbr"
 (cd "$OUT" && "$ZEBRA" --target v rt_names.zbr > "$OUT/rt_names_emit.txt" 2>&1)
 (cd "$OUT" && "$ZEBRA" --target v rt_names_ok.zbr > "$OUT/rt_names_ok_emit.txt" 2>&1)
 missing=""
-grep -q 'Regex.compile (the V runtime has no Regex' "$OUT/rt_names_emit.txt" || missing="$missing Regex"
+grep -q 'Udp.bind (the V runtime has no Udp' "$OUT/rt_names_emit.txt" || missing="$missing Udp"
 grep -q 'string.format (no mapping' "$OUT/rt_names_emit.txt" || missing="$missing str.format"
 rm -rf "$OUT/rt_inst"; mkdir -p "$OUT/rt_inst"
 cp "$ZEBRA" "$OUT/rt_inst/zebra.exe"; cp "$WT/selfhost/stdlib_preamble.zig" "$OUT/rt_inst/"; cp "$OUT/rt_names_ok.zbr" "$OUT/rt_inst/"
@@ -4433,7 +4437,7 @@ rm -f "$OUT/rt_inst/rt_names_ok.v"
 { grep -q '`ZList.count` (the emitter writes it; zebra_rt.v declares no such method)' "$OUT/rt_inst_cut_emit.txt" && [ ! -f "$OUT/rt_inst/rt_names_ok.v" ]; } || missing="$missing ZList.count(with-the-method-renamed-away-in-the-runtime)"
 if [ -n "$missing" ]; then echo "rt_names: FAILED -- not refused:$missing"; grep -E '^  |^    ' "$OUT/rt_names_emit.txt" | head -5 | cut -c1-160; fail=1
 elif ! grep -q 'nothing refused' "$OUT/rt_names_ok_emit.txt"; then echo "rt_names: FAILED -- the mapped control was refused (a false positive):"; refusal_lines "$OUT/rt_names_ok_emit.txt" | head -3 | cut -c1-160; fail=1
-else echo "rt_names: ok -- Regex.compile and str.format refused by name, the mapped control clean, and the same control refused as ZList.count once the runtime beside a copied compiler lacks that method"; fi
+else echo "rt_names: ok -- Udp.bind and str.format refused by name, the mapped control clean, and the same control refused as ZList.count once the runtime beside a copied compiler lacks that method"; fi
 echo "── free-at-sweep on V (the GameEngine's release paths): the three runtime calls mapped, a list rebuilt mid-walk walked to the end (BUG-681), an unknown zig literal still refused ──"
 rows=$((rows + 1))
 # The walk reassigns the MODULE list it is walking (release(5) at x == 2): Zig evaluates the
