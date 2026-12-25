@@ -203,6 +203,10 @@ named in the tool's header; what it cannot see is listed there too.
 
 `withHeader`
 
+### ProgressBar instance (methods) (2)
+
+`done` `tick`
+
 ### ThreadPool instance (methods) (2)
 
 `submit` `wait`

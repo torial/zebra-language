@@ -1,0 +1,4 @@
+# GH-161 (ProgressBar half): a ProgressBar has two methods, tick and done; any other name passed -c.
+def main()
+    var pb = Progress.bar(3, "work")
+    pb.reset()

@@ -1,0 +1,7 @@
+# GH-163: a struct has no class tag; zig refused "no field named _type_tag".
+struct S
+    var a: int
+
+def main()
+    var s = S(1)
+    print(Reflect.fieldNames(s).len)

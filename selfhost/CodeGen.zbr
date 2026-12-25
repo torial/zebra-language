@@ -2165,10 +2165,12 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
         if decl is Decl.class_ as rc
             if rc.type_params.len == 0
                 reflect_classes.add(rc.name)
-    if reflect_classes.len > 0
+    if reflect_classes.len > 0 or w.reflect_used
         # Emit a wrapper struct so that reflect slices work with .items.len and .items[i]
         w.emit("const _ReflectStrSlice = struct { items: []const []const u8, fn count(self: @This()) i64 { @setRuntimeSafety(true); return @intCast(self.items.len); } fn at(self: @This(), i: i64) []const u8 { @setRuntimeSafety(true); return self.items[@intCast(i)]; } };\n")
         w.emit("fn _reflect_lookup_name(tag: u64) []const u8 {\n")
+        if reflect_classes.len == 0
+            w.emit("    _ = tag;\n")                 # GH-163: no case reads it
         var ri2 = 0
         while ri2 < reflect_classes.len
             w.emit("    if (tag == _ttag_")
@@ -2179,6 +2181,8 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
             ri2 = ri2 + 1
         w.emit("    return \"unknown\";\n}\n")
         w.emit("fn _reflect_lookup_fields(tag: u64) _ReflectStrSlice {\n")
+        if reflect_classes.len == 0
+            w.emit("    _ = tag;\n")                 # GH-163: no case reads it
         ri2 = 0
         while ri2 < reflect_classes.len
             w.emit("    if (tag == _ttag_")
@@ -2189,6 +2193,8 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
             ri2 = ri2 + 1
         w.emit("    return .{ .items = &.{} };\n}\n")
         w.emit("fn _reflect_lookup_field_types(tag: u64) _ReflectStrSlice {\n")
+        if reflect_classes.len == 0
+            w.emit("    _ = tag;\n")                 # GH-163: no case reads it
         ri2 = 0
         while ri2 < reflect_classes.len
             w.emit("    if (tag == _ttag_")
@@ -4452,10 +4458,17 @@ class Writer
     # or a throwing call's `catch |_tc_e| { ...; break :_try_blk; }`). genTryCatch compares
     # it before and after the body: unchanged means nothing in the body can fail.
     var try_label_uses: int
+    # GH-163: a `Reflect.className` / `fieldNames` / `fieldTypes` call was emitted. The
+    # lookup functions it calls are written after the declarations, and were written only
+    # when the module declares a class that is not generic -- so a program with none (a
+    # generic class only, or a class from another module) called a function that did not
+    # exist. On the Writer (shared, mutable) so every derived Generator sets the one flag.
+    var reflect_used: bool
 
     cue init()
         _buf = StringBuilder()
         try_label_uses = 0
+        reflect_used = false
         _uid = 0
         cur_line = 0
         suppress_once_field = false
@@ -25129,7 +25142,10 @@ struct Generator
             w.emit(" }")
             return
         if mname == "new"
-            w.emit("HttpResponse{ .status = @intCast(")
+            # GH-162: `_http_status` stops a status outside 100..599 by name; `@intCast` to
+            # the runtime's u16 gave zig's "cannot represent" at build time or its generic
+            # "integer does not fit" at run time. A constant out of range is refused at -c.
+            w.emit("HttpResponse{ .status = _http_status(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
@@ -26322,6 +26338,23 @@ struct Generator
         w.emit("\")")
 
     # ── genReflectCall ───────────────────────────────────────────────────────
+    # GH-163: the class tag of a Reflect argument. A class instance carries it as its
+    # `_type_tag` field. An interface value is a fat pointer, so the tag is read through
+    # `.ptr` -- the first field of the concrete class, as `is` reads it. The checker
+    # refuses every other kind of value before codegen runs.
+    def genReflectTag(e: Expr)
+        if .infer_ctx != nil
+            var rt: Type_ = inferExpr(e, .infer_ctx!)
+            if rt is Type_.named as rn
+                if .module_types.isInterface(rn) or .dep_types.isInterface(rn)
+                    var ru = w.nextUid().toString()
+                    w.emit("(_zbr_rtag_${ru}: { const _rv_${ru} = ")
+                    genExpr(e)
+                    w.emit("; break :_zbr_rtag_${ru} @as(*const u64, @ptrCast(@alignCast(_rv_${ru}.ptr))).*; })")
+                    return
+        genExpr(e)
+        w.emit("._type_tag")
+
     def genReflectCall(mname: str, args: List(Arg))
         if args.len < 1
             w.emit("@compileError(\"Reflect requires 1 argument\")")
@@ -26336,19 +26369,22 @@ struct Generator
             w.emit("))) { .bool => \"bool\", .int, .comptime_int => \"int\", .float, .comptime_float => \"float\", .pointer => |_p| _sw: { const _ci = @typeInfo(_p.child); break :_sw if (_p.child == u8 or (_ci == .array and _ci.array.child == u8)) \"string\" else \"ref\"; }, .@\"fn\" => \"function\", .optional, .null => \"nil\", else => \"ref\" }")
             return
         if mname == "className"
+            w.reflect_used = true                       # GH-163
             w.emit("_reflect_lookup_name(")
-            genExpr(args.at(0).value)
-            w.emit("._type_tag)")
+            genReflectTag(args.at(0).value)
+            w.emit(")")
             return
         if mname == "fieldNames"
+            w.reflect_used = true                       # GH-163
             w.emit("_reflect_lookup_fields(")
-            genExpr(args.at(0).value)
-            w.emit("._type_tag)")
+            genReflectTag(args.at(0).value)
+            w.emit(")")
             return
         if mname == "fieldTypes"
+            w.reflect_used = true                       # GH-163
             w.emit("_reflect_lookup_field_types(")
-            genExpr(args.at(0).value)
-            w.emit("._type_tag)")
+            genReflectTag(args.at(0).value)
+            w.emit(")")
             return
         w.emit("@compileError(\"selfhost: unknown Reflect.")
         w.emit(mname)

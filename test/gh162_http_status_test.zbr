@@ -1,0 +1,8 @@
+# GH-162: HttpResponse stores its status in 16 bits. In range, every constructor keeps it.
+def main()
+    assert HttpResponse.new(201, "made").status == 201
+    assert HttpResponse(404, "none").status == 404
+    var code = "599".toInt()
+    assert HttpResponse.new(code, "edge").status == 599
+    assert HttpResponse.new(100, "first").status == 100
+    print("gh162: OK")

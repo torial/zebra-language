@@ -1,0 +1,5 @@
+# GH-162: a constant status outside 100..599 is refused at the argument; zig refused
+# "type u16 cannot represent integer value 70000", naming a type the program never wrote.
+def main()
+    var r = HttpResponse.new(69999 + 1, "x")
+    print(r.status)

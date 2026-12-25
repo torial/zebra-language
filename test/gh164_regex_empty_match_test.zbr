@@ -1,0 +1,23 @@
+# GH-164: two differences from Python's `re`, each expected value taken from Python 3.11
+# before this file was first run (re.sub / re.search / re.findall).
+#  1. An empty match dropped the byte it stepped over, and the end of the input was never
+#     tried: replace("b*", "abbc", "_") was "___".
+#  2. An empty alternative was misread: `(|a)` returned before the `|`, `(a|)` meant `(a)`.
+def main()
+    assert Regex.compile("b*").replace("abbc", "_") == "_a__c_"
+    assert Regex.compile("x*").replace("", "_") == "_"
+    assert Regex.compile("b").replace("abc", "_") == "a_c"
+    assert Regex.compile("a|").replace("ab", "-") == "--b-"
+    assert Regex.compile("(|a)b").replace("ab", "-") == "-"
+    assert Regex.compile("").replace("abc", ".") == ".a.b.c."
+    assert Regex.compile("[0-9]*").replace("a12b", "#") == "#a##b#"
+    assert Regex.compile("(|a)+?b").find("aab") == "aab"
+    assert Regex.compile("(a|)b").find("b") == "b"
+    assert Regex.compile("(|a)b").find("ab") == "ab"
+    assert Regex.compile("a(|b)c").find("ac") == "ac"
+    assert Regex.compile("a(|b)c").find("abc") == "abc"
+    assert Regex.compile("(a||b)c").find("bc") == "bc"
+    assert Regex.compile("b*").findAll("abbc").join(",") == ",bb,,"
+    assert Regex.compile("a").findAll("a").join(",") == "a"
+    assert Regex.compile("x*").findAll("").len == 1
+    print("gh164: OK")

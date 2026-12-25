@@ -1,0 +1,4 @@
+# GH-162: the bare constructor takes a status too; 99 is below the HTTP range.
+def main()
+    var r = HttpResponse(99, "x")
+    print(r.status)

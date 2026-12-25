@@ -2398,6 +2398,77 @@ def checkNamespaceMember(ns: str, mem: ExprMember, ctx: InferCtx)
         hint = "; inZone and the rest are methods on a DateTime value"
     ctx.addErr(ctx.file, mem.span.line, mem.span.col, "'" + ns + "' has no static function '" + mem.member + "' (it has: " + shown + hint + ")")
 
+# GH-163: Reflect.className / fieldNames / fieldTypes read the class tag an object
+# carries. Given anything else -- an int, a str, a List, a struct, an enum, an optional --
+# `-c` passed and zig refused the program ("type 'i64' does not support field access",
+# "no field named '_type_tag' in struct 'S'"). A class instance and an interface value
+# are accepted; a type the checker does not know is left to codegen, as everywhere else.
+def checkReflectArg(mem: ExprMember, call: ExprCall, file: str, ctx: InferCtx)
+    if mem.member != "className" and mem.member != "fieldNames" and mem.member != "fieldTypes"
+        return
+    if ctx.hasLocal("Reflect") or ctx.hasClassAny("Reflect") or ctx.isUsedModule("Reflect") or ctx.module_types.hasModuleVar("Reflect")
+        return
+    if call.args.len < 1
+        return
+    var a: Expr = call.args.at(0).value
+    var t: Type_ = inferExpr(a, ctx)
+    if t is Type_.ref_to as tr
+        t = tr
+    if t is Type_.unknown_ or t is Type_.unresolved or t is Type_.context_dependent or t is Type_.cross_module
+        return
+    var kind: str = ""
+    var fix: str = "Reflect.hostKind names the kind of any value"
+    if t is Type_.named as tn
+        var base: str = tn
+        var paren: int = base.indexOf("(")
+        if paren > 0
+            base = base.substring(0, paren)
+        if ctx.module_types.classOf(base) as mct
+            if mct.is_struct
+                kind = "a struct"
+        else if ctx.dep_types.classOf(base) as dct
+            if dct.is_struct
+                kind = "a struct"
+        if kind == "" and ctx.hasEnumAny(base)
+            kind = "an enum"
+        if kind == "" and ctx.hasUnion(base)
+            kind = "a union"
+        if kind == ""
+            return
+    else if t is Type_.optional as ot
+        kind = "an optional"
+        if ot is Type_.named
+            fix = "unwrap it first (`if v as obj`) and ask about `obj`"
+    var head: str = "Reflect." + mem.member + " needs an object of a class, and this value is `" + userTypeName(t) + "`"
+    if kind != ""
+        head = head + ", " + kind
+    ctx.addErr(file, exprSpanLine(a), exprSpanCol(a), head + " -- " + fix)
+
+# GH-162: `HttpResponse.new(status, text)` and `HttpResponse(status, text)` store the status
+# in 16 bits, and nothing checked it: a constant past 65535 failed inside zig ("type 'u16'
+# cannot represent integer value '70000'"). A constant outside the HTTP range 100..599 is
+# refused here, at the argument; a run-time one is stopped by the runtime's `_http_status`.
+def checkHttpStatus(call: ExprCall, file: str, ctx: InferCtx)
+    if call.args.len < 1
+        return
+    if ctx.hasLocal("HttpResponse") or ctx.hasClassAny("HttpResponse") or ctx.isUsedModule("HttpResponse")
+        return
+    var is_new: bool = false
+    if call.callee is Expr.ident as hci
+        is_new = hci.name == "HttpResponse"
+    else if call.callee is Expr.member as hcm
+        if hcm.object is Expr.ident as hco
+            is_new = hco.name == "HttpResponse" and hcm.member == "new"
+    if not is_new
+        return
+    var a: Expr = call.args.at(0).value
+    var cv: ConstVal = constIntValue(a)
+    if cv.huge or (cv.ok and (cv.val < 100 or cv.val > 599))
+        var shown: str = "this value"
+        if cv.ok
+            shown = cv.val.toString()
+        ctx.addErr(file, exprSpanLine(a), exprSpanCol(a), "HttpResponse.new: " + shown + " is not an HTTP status (100..599)")
+
 def strMethodKnown(name: str): bool
     return name == "trim" or name == "trimLeft" or name == "trimRight" or name == "upper" or name == "lower" or name == "reverse" or name == "repeat" or name == "replace" or name == "replaceAll" or name == "concat" or name == "format" or name == "toHex" or name == "fromHex" or name == "padLeft" or name == "padRight" or name == "center" or name == "substring" or name == "charAt" or name == "join" or name == "toString" or name == "tokenize" or name == "split" or name == "lines" or name == "chars" or name == "bytes" or name == "encodeBase64" or name == "decodeBase64" or name == "count" or name == "indexOf" or name == "lastIndexOf" or name == "indexOfFrom" or name == "indexOfIgnoreCase" or name == "codePointCount" or name == "toInt" or name == "toIntBase" or name == "toFloat" or name == "toFloat32" or name == "tryInt" or name == "tryFloat" or name == "contains" or name == "startsWith" or name == "endsWith" or name == "isEmpty" or name == "isAlpha" or name == "isNumeric" or name == "isValidUtf8" or name == "toValidUtf8" or name == "eqlIgnoreCase" or name == "isAlphanumeric" or name == "isPrintable" or name == "startsWithIgnoreCase" or name == "endsWithIgnoreCase" or name == "containsIgnoreCase" or name == "hash" or name == "len"
 
@@ -2520,6 +2591,8 @@ def runtimeObjMethods(tn: str): str
         return " submit wait "          # `worker` is the runtime's own, not a user verb
     if tn == "DynLib"
         return " lookup close "
+    if tn == "ProgressBar"
+        return " tick done "
     return ""
 
 # GH-73: the type of `lib.lookup(IFace, "sym")` -- the interface its first argument names.
@@ -5028,6 +5101,8 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                     return Type_.string_
                                 if mem.member == "seed" or mem.member == "shuffle"
                                     return Type_.void_
+                            if bname == "Progress" and mem.member == "bar"
+                                return Type_.named("ProgressBar")     # Fable 12-25: shown as text, it is refused
                             if bname == "Reflect"
                                 if mem.member == "className" or mem.member == "hostKind"
                                     return Type_.string_
@@ -5489,6 +5564,8 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                     return Type_.bool_
                                 if mem.member == "bytes"
                                     return Type_.string_
+                            if tn == "ProgressBar" and (mem.member == "tick" or mem.member == "done")
+                                return Type_.void_
                             if tn == "CsvWriter"
                                 if mem.member == "build"
                                     return Type_.string_
@@ -11359,6 +11436,7 @@ def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
                     ncc = nci.span.col
                 ctx.addErr(file, ncl, ncc, "`" + nci.name + "` is a local holding " + numTypeName(nct) + ", not a function: it cannot be called")
                 return
+    checkHttpStatus(call, file, ctx)                # GH-162
     # Bail if any arg is named — reordering complicates positional indexing.
     for arg in call.args
         if arg.name != nil
@@ -11389,6 +11467,8 @@ def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
                 if nsid.name == "sys" and not ctx.hasLocal("sys")
                     checkSysArgv(mem, call, file, line, ctx)
                 checkNamespaceMember(nsid.name, mem, ctx)
+                if nsid.name == "Reflect"
+                    checkReflectArg(mem, call, file, ctx)   # GH-163
             var recv: Type_ = inferExpr(mem.object, ctx)
             if recv is Type_.ref_to as rrt
                 recv = rrt
@@ -14448,7 +14528,7 @@ def opaqueShowType(t: Type_, seen: str, ctx: InferCtx): str
                         if fr != ""
                             return fr
                 return ""
-            if (n == "CsvTable" or n == "CsvWriter") and not ctx.hasClassAny(n)
+            if (n == "CsvTable" or n == "CsvWriter" or n == "ProgressBar") and not ctx.hasClassAny(n)
                 return n
             return ""
         else
@@ -14464,6 +14544,8 @@ def refuseOpaqueShow(e: Expr, what: str, file: str, ctx: InferCtx)
     var fix: str = "show its rows, `t.rows()`, or one field, `t.get(row, name)`"
     if oname == "CsvWriter"
         fix = "show the text written so far, `w.build()`"
+    if oname == "ProgressBar"
+        fix = "a bar draws itself on the terminal as it ticks; show the count you keep"
     var head: str = what + " cannot show a `" + oname + "`: it has no text of its own"
     var direct: bool = false
     if st is Type_.named as stn

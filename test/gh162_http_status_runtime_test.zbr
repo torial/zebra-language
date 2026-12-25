@@ -1,0 +1,6 @@
+# GH-162: a run-time status outside 100..599 stops the program by name. It stopped with
+# zig's "integer does not fit in destination type", naming no call.
+def main()
+    var code = "70000".toInt()
+    var r = HttpResponse.new(code, "x")
+    print("SURVIVED ${r.status}")

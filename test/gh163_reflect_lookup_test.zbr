@@ -1,0 +1,41 @@
+# GH-163: Reflect.className / fieldNames / fieldTypes called a lookup function that was
+# emitted only when the module declared a class that is not generic, so a program whose
+# only class is generic failed inside zig ("use of undeclared identifier
+# '_reflect_lookup_name'"). An interface value now answers with its class: the tag is
+# read through the fat pointer, as `is` reads it.
+#
+# What a GENERIC instance answers is GH-154's question (today: "unknown"), so this file
+# asserts only that it compiles and runs; the interface and plain-class answers are exact.
+
+interface Named
+    def name(): str
+
+class Box(T)
+    var count: int
+    cue init()
+        .count = 0
+
+class Pt implements Named
+    var x: int
+    var y: int
+    cue init(x: int, y: int)
+        .x = x
+        .y = y
+    def name(): str
+        return "pt"
+
+def describe(n: Named): str
+    return Reflect.className(n) + " " + Reflect.fieldNames(n).len.toString()
+
+def main()
+    var b = Box(int)()
+    var bname = Reflect.className(b)
+    assert bname.len > 0
+    var p = Pt(1, 2)
+    assert Reflect.className(p) == "Pt"
+    var n: Named = p
+    assert Reflect.className(n) == "Pt"
+    assert Reflect.fieldNames(n).len == 2
+    assert Reflect.fieldTypes(n).len == 2
+    print(describe(p))
+    print("gh163: OK")

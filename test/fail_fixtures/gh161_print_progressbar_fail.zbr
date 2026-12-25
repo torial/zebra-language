@@ -1,0 +1,5 @@
+# GH-161 (the ProgressBar half, from Fable 12-25): a ProgressBar has no text of its own; print showed the runtime's struct
+# (and the V route refused it at emit). The checker refuses it for both routes.
+def main()
+    var pb = Progress.bar(3, "work")
+    print(pb)

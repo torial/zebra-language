@@ -3751,6 +3751,12 @@ pub fn _json_try_bool(v: anytype, key: anytype) ?bool { return _json_as_bool(_js
 pub fn _json_try_obj(v: anytype, key: anytype) ?JsonValue { return _json_as_obj(_json_get_opt(v, key) orelse return null); }
 pub fn _json_try_list(v: anytype, key: anytype) ?_ZbrList(JsonValue) { return _json_as_list(_json_get_opt(v, key) orelse return null); }
 pub const HttpResponse = struct { status: u16, text: []const u8, headers: []const [2][]const u8 = &.{} };
+// GH-162: the status `HttpResponse.new` / `HttpResponse(status, text)` stores, checked.
+// The checker refuses a constant out of range; this stops a run-time one by name.
+pub fn _http_status(v: i64) u16 {
+    if (v < 100 or v > 599) std.debug.panic("HttpResponse.new: {d} is not an HTTP status (100..599)", .{v});
+    return @intCast(v);
+}
 /// The one HTTP client path. `headers` is a Zebra `HashMap(str, str)` (or null). The six
 /// headers Zig's client writes by itself (Host, Authorization, User-Agent, Connection,
 /// Accept-Encoding, Content-Type) go to its OVERRIDES, matched case-insensitively -- sent as
@@ -5802,11 +5808,15 @@ pub const _RC = struct {
         }
         return result;
     }
+    // Fable 12-25: an empty alternative is the empty string. `(|a)` returned null before
+    // the `|` was read, so the group misread the rest; `(a|)` dropped the empty side, so
+    // it meant `(a)`.
     pub fn parseAlt(c: *_RC) error{OutOfMemory}!?_RFrag {
-        const left = try c.parseCat() orelse return null;
-        if (c.peek() != '|') return left;
+        const left0 = try c.parseCat();
+        if (c.peek() != '|') return left0;
+        const left = left0 orelse try c.empty();
         _ = c.eat();
-        const right = try c.parseAlt() orelse return left;
+        const right = try c.parseAlt() orelse try c.empty();
         const sp = try c.addNode(.{ .kind = .split, .out1 = left.start, .out2 = right.start });
         return _RFrag.merge(_RFrag{ .start = sp, .outs = left.outs, .n = left.n }, right);
     }
@@ -5937,7 +5947,9 @@ pub fn _regex_find_all(re: Regex, input: []const u8) _ZbrList([]const u8) {
     // A1: returns List(str) (see _net_resolve note).
     var out = _zbr_new(_ZbrList([]const u8));
     var i: usize = 0;
-    while (i < input.len) {
+    // `<=`: the end of the input is a place a match is tried (Fable 12-25, with replace);
+    // `b*` on "abbc" finds "", "bb", "", "" as Python's re.findall does.
+    while (i <= input.len) {
         if (re.matchAt(input, i, .first) catch @panic("regex: out of memory")) |e| {
             out.append(_allocator, input[i..e]) catch @panic("OOM");
             i = if (e > i) e else i + 1;
@@ -5963,14 +5975,20 @@ pub fn _regex_split(re: Regex, input: []const u8) _ZbrList([]const u8) {
     out.append(_allocator, input[start..]) catch @panic("OOM");
     return out;
 }
+// Fable 12-25: an empty match keeps the byte it steps over, and the end of the input is a
+// place a match is tried, as Python's re.sub does: `b*` on "abbc" with "_" is "_a__c_".
+// It used to drop that byte and never try the end ("___").
 pub fn _regex_replace(re: Regex, input: []const u8, sub: []const u8) []const u8 {
     var out: std.ArrayList(u8) = .empty;
     var i: usize = 0;
-    while (i < input.len) {
+    while (i <= input.len) {
         if (re.matchAt(input, i, .first) catch @panic("regex: out of memory")) |e| {
             out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
-            i = if (e > i) e else i + 1;
+            if (e > i) { i = e; continue; }
+            if (i < input.len) out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
+            i += 1;
         } else {
+            if (i == input.len) break;
             out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
             i += 1;
         }

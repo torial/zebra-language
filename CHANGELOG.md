@@ -23,6 +23,40 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **`HttpResponse.new` checks its status (GH-162).** The status is stored in 16 bits, and
+  nothing checked it: a constant past 65535 (`70000`, `69999 + 1`) passed `-c` and failed
+  inside zig ("type 'u16' cannot represent integer value '70000'"), and a run-time one
+  stopped with zig's "integer does not fit in destination type", naming no call. A
+  constant outside the HTTP range 100..599 is refused at the argument; a run-time one
+  stops with `HttpResponse.new: 70000 is not an HTTP status (100..599)`. The bare
+  constructor `HttpResponse(status, text)` is the same call.
+
+- **`Reflect.className` / `fieldNames` / `fieldTypes` are checked, and answer for an interface value (GH-163).**
+  Given a value that is not an object of a class (an `int`, a `str`, a `List`, a struct,
+  an enum, an optional), `-c` passed and zig refused the program with its own message
+  ("type 'i64' does not support field access"). The checker refuses it now, naming the
+  type and pointing at `Reflect.hostKind`, or, for an optional object, at unwrapping it
+  first. A program whose only class is generic, or which declares no class, failed inside
+  zig ("use of undeclared identifier '_reflect_lookup_name'"): the lookup functions were
+  emitted only beside a class that is not generic, and are now emitted wherever a Reflect
+  call is. An interface value answers with its class (`Reflect.className(n)` for
+  `n: Named` holding a `Pt` is `"Pt"`), reading the class tag through the fat pointer as
+  `is` does. What a generic instance answers is still GH-154 (`"unknown"` today).
+
+- **A `ProgressBar` is a runtime object the checker knows (GH-161, from the V route).**
+  `Progress.bar(...)` is typed as a `ProgressBar`: showing one as text is refused (a bar
+  draws itself on the terminal), and a method other than `tick` or `done` is refused at
+  `-c`, naming the two; both passed `-c` before.
+
+- **Regex: an empty match keeps the byte it steps over, and an empty alternative is read (GH-164).**
+  `Regex.compile("b*").replace("abbc", "_")` was `___`; it is `_a__c_`, Python's answer:
+  an empty match no longer drops the byte after it, and the end of the input is a place a
+  match is tried, in `replace` and in `findAll` (`b*` on "abbc" finds four matches). `(|a)`
+  returned before reading its `|`, so the group misread the rest of the pattern, and
+  `(a|)` meant `(a)`; an empty side of `|` now matches the empty string. Every expected
+  value in the fixture was taken from Python's `re`. `split` still skips empty matches
+  (BUG-416's choice), where Python 3.7 splits on them.
+
 - **V route: `Reflect` and `Progress`.** Both were refused on the V route by their names. `Reflect.className`, `fieldNames` and `fieldTypes` are answered where the program is written, from the class's declaration (its name, its fields in the order declared, static fields left out, their types as written), where the Zig route looks an object's type tag up in three tables; the value asked about is still evaluated. `Reflect.hostKind` is the kind of the value's static type and evaluates nothing (an optional is `nil` whatever it holds, a char an `int`, a struct, an enum and a container a `ref`), as on the Zig route. `Progress.bar(total, label)` with `tick()` and `done()` draws on a terminal's standard error and nowhere else, as the Zig route's `std.Progress` does. `test/v_reflect_test.zbr` and five corpus programs print the same lines on both routes. An instance of a generic class is named by the spelling agreed for both routes in #154 (`Pair(str, int)`, never a backend's name); the Zig route still prints `unknown` there, so that line is held on the V route alone until it does. Refused at emit by name, with nothing written (`test/v_reflect_refused_test.zbr`): `hostKind` of a function value, the fields of an instance of a generic class (the routes have not settled them), the text of a bar, and `Reflect` of a value that is not an object of a class of the program (which the Zig route does not compile: #163). The row went red under eleven planted faults.
 
 - **V route: `Regex`.** Any use of `Regex` was refused on the V route ("the V runtime has no Regex yet"). The V runtime now carries the Zig runtime's engine read line by line (the same parser and Thompson NFA, over bytes; V's own `regex` module is another dialect and none of it is used), so `Regex.compile(pattern)` and `Regex.compile(pattern, flags)`, `match`, `test`, `find`, `findAll`, `split`, `replace` and `groups` answer as on the Zig route: eleven corpus programs and `test/v_regex_test.zbr` (106 patterns chosen where two engines could part: which alternative wins, what a lazy quantifier leaves, an empty loop iteration, a group's number under a counted repeat, classes, word and line edges, the flags, `{` without a number, bytes past 127, an empty match in `findAll`, `split` and `replace`; every method on each) print the same lines on both routes. `groups` returns a list whose elements may be `nil`, which V's generics cannot carry as a type argument (`ZList[?string]`: "cannot use Option type name as concrete type"): on the V route it is a list type of the runtime's own that has what is READ of such a list (`count()`, `.len`, `at(i)`, `[i]`, a `for` loop, `print`, `==`); another `List` method on it, and a declared `List(str?)` to keep it in, are refused by name with nothing written (`test/v_regex_groups_refused_test.zbr`). The row went red under fifteen planted faults. Found by the first program this let through (`test/bug531_chain_runtime_recv_test.zbr`): `StringBuilder().toString()` on a builder made where it is used was V's dump of the runtime's struct (32 bytes where the Zig route has the empty text) while the emit said nothing was refused; it is the builder's text now.

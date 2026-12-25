@@ -1,0 +1,17 @@
+# GH-163: a program whose only class is generic. The lookup functions were emitted only
+# for a module with a class that is not generic, so this failed inside zig
+# ("use of undeclared identifier '_reflect_lookup_name'"). What it answers is GH-154's
+# question; this file asserts that it compiles and runs.
+class Box(T)
+    var count: int
+    cue init()
+        .count = 0
+
+def main()
+    var b = Box(int)()
+    var name = Reflect.className(b)
+    var fields = Reflect.fieldNames(b)
+    var types = Reflect.fieldTypes(b)
+    assert name.len > 0
+    assert fields.len >= 0 and types.len >= 0
+    print("gh163 generic only: ran")

@@ -3354,6 +3354,12 @@ class Main
                 print(name)                    # unused local otherwise. "User"; "name","age"
 ```
 
+The argument is an object of a class, or an interface value, which answers with the
+class it holds (GH-163). Anything else -- an `int`, a `str`, a `List`, a struct, an enum,
+an optional -- is refused at `-c`, naming the type; `Reflect.hostKind(x)` names the kind
+of any value, and an optional object is unwrapped first (`if p as obj`). A generic
+instance answers `"unknown"` for now (GH-154).
+
 ### Tier 3 — `@reflectable` + `Json.parseStrict(T, src): ?T`
 
 For type-safe JSON deserialization, mark a class `@reflectable` and call

@@ -1,0 +1,9 @@
+# GH-163: an optional object must be unwrapped first; zig refused "?*Plain does not support field access".
+class Plain
+    var n: int
+    cue init(n: int)
+        .n = n
+
+def main()
+    var p: Plain? = Plain(3)
+    print(Reflect.className(p))

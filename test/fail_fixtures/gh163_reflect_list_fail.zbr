@@ -1,0 +1,4 @@
+# GH-163: a List is not an object of a class; zig refused "no field named _type_tag".
+def main()
+    var xs = List(int)()
+    print(Reflect.fieldTypes(xs).len)

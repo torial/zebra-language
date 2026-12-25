@@ -1,0 +1,4 @@
+# GH-163: Reflect.className of an int passed -c; zig refused "i64 does not support field access".
+def main()
+    var five = 5
+    print(Reflect.className(five))
