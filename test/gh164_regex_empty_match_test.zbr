@@ -29,4 +29,9 @@ def main()
     assert Regex.compile("(|a)").findAll("aa").join(",") == ",a,,a,"
     assert Regex.compile("x??y?").findAll("xyz").join(",") == ",xy,,"
     assert Regex.compile("x??y?").replace("xyz", "_") == "___z_"
+    # The retry is the first match by priority that consumes something, not the longest:
+    # `a??a??` on "aa" is "", "a", "", "a", "" (the longest reading gives "", "aa", "").
+    # Fable's red on the V route, 12-25: the cases above do not part the two readings.
+    assert Regex.compile("a??a??").findAll("aa").join(",") == ",a,,a,"
+    assert Regex.compile("a??a??").replace("aa", "_") == "_____"
     print("gh164: OK")
