@@ -12597,6 +12597,10 @@ class VGen
         # a channel (`chan T`): send is V's push statement; the receives go through
         # the runtime, which keeps Zebra's rule (queued messages first, none once
         # closed and empty -- V's select on a closed channel fires with a zero value)
+        # `args.flag("--verbose")`: the documented one-name form. The runtime's flag takes a
+        # long and a short name, so the short one is filled with '' (the Zig route's BUG-392)
+        if rtype == "ZArgs" and name == "flag" and args.count() == 1
+            return obj + ".flag(" + .argsStr(args) + ", '')"
         if rtype.startsWith("chan ")
             var et: str = rtype.substring(5, rtype.len)
             if name == "send" and args.count() == 1: return obj + " <- " + .argsStr(args)

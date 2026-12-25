@@ -88,6 +88,7 @@
 # pins: GH-164's follow-up on the V route (2026-12-25): after an empty match findAll and replace try the match at the same place that consumes something (the regex row: `(a|b??)+` on `aab` is `aa`, ``, `b`, `` and `____`; `a??a??` on `aa` is ``, `a`, ``, `a`, ``, the first by priority and not the longest)
 # pins: a module-level var, a const and a static var with a written container type take `[]`, `{}`, an untyped list literal and a bare `List()` / `HashMap()` on the V route as a local var does (the global-lit row; refused until 2026-12-25 with advice to write what was written)
 # pins: Compress.gzip / Compress.gunzip on the V route are V's compress.gzip (the compress row: test/v_compress_test.zbr and test/compress_test.zbr identical on both routes, a stream Python wrote read alike, the import and the runtime section only in a program that names Compress); a stream with a wrong CRC-32 or length is refused on the V route and read as good on the Zig route (GH-169), held V-only until then
+# pins: Arg.parse() answers the same on both routes with a real command line (the arg row: test/v_arg_test.zbr run with one line of flags, options, a count, positionals and an unknown flag), and the documented one-name `args.flag("--x")` builds on the V route (the short name filled with '', as the Zig route's BUG-392)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -5215,6 +5216,36 @@ grep -qxF '1 3' "$OUT/sv_clash_zig_out.txt" || sv_bad="$sv_bad NO-CONTROL(the-Zi
 { [ "$svrc" = 1 ] && refusal_lines "$OUT/sv_clash_emit.txt" | grep -qF 'static var Reg.n: its V name `reg_n` is already a module-level var'; } || sv_bad="$sv_bad a-clashing-name-is-not-refused-by-name(exit-$svrc)"
 if [ -n "$sv_bad" ]; then echo "static-var: FAILED --$sv_bad"; fail=1
 else echo "static-var: ok -- every read and write of a static var ($(wc -l < "$OUT/control_bug856_v_static_var_test.txt") lines) as the Zig route's under both collectors, declared as one global; a static whose V name is a module var's is refused by name"; fi
+echo "── Arg.parse() with a real command line on both routes; the one-name args.flag ──"
+# `args.flag("--verbose")`, the form QUICKSTART documents, did not build on the V route
+# (V's "expected 2 arguments, but got 1": the runtime's flag takes a long and a short name,
+# and only the Zig route filled the short one, BUG-392). Beside the fix: no row ran Arg with
+# arguments at all, on either route (the corpus's programs are run bare). test/v_arg_test.zbr
+# is run bare by `compare`, then built once on each route and run with one command line that
+# has a flag by each name, `--dest=a.bin` (not `--out`: the driver takes an argument spelled
+# like one of its own flags even after `--`, GH-170), an option given twice, a count, a count that is no
+# number, three positionals and a flag the known list may or may not hold.
+compare v_arg_test "$WT" test/v_arg_test.zbr "$OUT/control_v_arg_test.txt" "$WT/test/v_arg_test_prog.v"
+compare arg_test "$WT" test/arg_test.zbr "$OUT/control_arg_test.txt" "$WT/test/arg_test_prog.v"
+compare bug392_stdlib_str_returns_test "$WT" test/bug392_stdlib_str_returns_test.zbr "$OUT/control_bug392_stdlib_str_returns_test.txt" "$WT/test/bug392_stdlib_str_returns_test_prog.v"
+rows=$((rows + 1))
+ag_bad=""
+ag_line='in.txt --verbose -q --dest=a.bin --name left --count 12 --bad twelve second -x --name right'
+grep -qxF 'flag one name: false false' "$OUT/control_v_arg_test.txt" 2>/dev/null || ag_bad="$ag_bad NO-CONTROL(the-Zig-route-run-bare-does-not-print-the-absent-flags)"
+# shellcheck disable=SC2086
+(cd "$WT" && "$ZEBRA" test/v_arg_test.zbr -- $ag_line > "$OUT/ag_zig.txt" 2> "$OUT/ag_zig_err.txt"); ag_zrc=$?
+for ag_l in 'flag one name: true false' 'flag two names: true false' 'optionInt: 12 7 9' 'positional 0: [in.txt]' 'v_arg_test: OK'; do
+  grep -qxF "$ag_l" "$OUT/ag_zig.txt" 2>/dev/null || ag_bad="$ag_bad NO-CONTROL(the-Zig-route-with-the-command-line-does-not-print:$(echo "$ag_l" | tr ' ' '_'))"
+done
+if [ -f "$WT/test/v_arg_test_prog.v" ]; then
+  grep -qF ".flag('--verbose', '')" "$WT/test/v_arg_test_prog.v" || ag_bad="$ag_bad the-one-name-flag-is-not-given-an-empty-short-name"
+  # shellcheck disable=SC2086
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$WT/test/v_arg_test_prog.v" $ag_line > "$OUT/ag_v.txt" 2> "$OUT/ag_v_err.txt"); ag_vrc=$?
+  [ "$ag_vrc" = 0 ] || ag_bad="$ag_bad the-V-run-with-the-command-line-exits-$ag_vrc"
+  diff -q "$OUT/ag_v.txt" "$OUT/ag_zig.txt" > /dev/null || ag_bad="$ag_bad with-the-command-line-the-routes-differ($(diff "$OUT/ag_v.txt" "$OUT/ag_zig.txt" | grep '^[<>]' | head -2 | tr '\n' '|' | cut -c1-110 | tr ' ' '_'))"
+else ag_bad="$ag_bad not-emitted"; fi
+if [ -n "$ag_bad" ]; then echo "arg: FAILED --$ag_bad"; fail=1
+else echo "arg: ok -- Arg.parse() answers the same on both routes bare and with a command line ($(wc -l < "$OUT/ag_zig.txt") lines: flags by one name and by two, --name=value, an option given twice, a count and one that is no number, positionals, the first unknown flag); the one-name flag is given an empty short name"; fi
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

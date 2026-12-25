@@ -4630,6 +4630,12 @@ var output   = args.option("--out", "")      # str with default
 var present  = args.contains("--dry-run")    # bool
 ```
 
+`args.flag(long, short)` takes a short name too (`args.flag("--verbose", "-v")`); the one-name
+form is the same call with no short name, on both routes (the V route since 2026-12-25).
+`test/v_arg_test.zbr` holds what each call answers for one command line. With compile-and-run
+(`zebra prog.zbr -- args`) do not give the program an argument spelled like a flag of `zebra`
+itself (`--out`, `--target`, `--output-dir`, `-c`): the driver takes it (GH-170).
+
 ### `Math` — mathematics
 
 | Call                            | Returns  |

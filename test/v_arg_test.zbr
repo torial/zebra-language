@@ -1,0 +1,27 @@
+# Arg.parse() on both routes, with a real command line. Run bare (as smoke runs it) it prints
+# what an empty command line answers; tools/v_check.sh's arg row runs it on each route with
+#   -- in.txt --verbose -q --dest=a.bin --name left --count 12 --bad twelve second -x --name right
+# and compares the lines. `args.flag("--verbose")` is the documented one-name form: the
+# runtime's flag takes a long and a short name, and the V route did not fill the short one
+# until 2026-12-25 (V's "expected 2 arguments, but got 1"). (No argument here is spelled like a
+# flag of the driver: compile-and-run takes those for itself even after `--`, GH-170.)
+def show(label: str, v: str?)
+    if v as s
+        print("${label}: [${s}]")
+    else
+        print("${label}: nil")
+
+def main()
+    var args = Arg.parse()
+    print("flag one name: ${args.flag("--verbose")} ${args.flag("--absent")}")
+    print("flag two names: ${args.flag("--quiet", "-q")} ${args.flag("--loud", "-l")}")
+    print("contains: ${args.contains("-x")} ${args.contains("--dest")} ${args.contains("--dest=a.bin")}")
+    print("option: [${args.option("--dest", "none")}] [${args.option("--name", "none")}] [${args.option("--missing", "dflt")}]")
+    print("optionInt: ${args.optionInt("--count", 5)} ${args.optionInt("--bad", 7)} ${args.optionInt("--missing", 9)}")
+    show("positional 0", args.positional(0))
+    show("positional 1", args.positional(1))
+    show("positional 2", args.positional(2))
+    show("positional 9", args.positional(9))
+    print("unknownFlag: [${args.unknownFlag("--verbose -q --dest --name --count --bad -x")}] [${args.unknownFlag("--verbose -q --dest --name --count --bad")}]")
+    print("usage: ${args.usage()}")
+    print("v_arg_test: OK")
