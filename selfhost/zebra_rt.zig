@@ -5619,7 +5619,9 @@ pub const _RFlags = struct {
 // any path reached: `re.match(s)` asks whether ANY path consumes all of `s` (`a|ab` must
 // match "ab", as Python's fullmatch does). There used to be one global "shortest" flag,
 // set by any lazy quantifier, which made every quantifier in the pattern lazy.
-pub const _RMode = enum { first, any };
+// `first_nonempty`: the first match, by priority, that consumes something -- what Python
+// tries after an empty match before stepping on (Fable 12-25, with GH-164).
+pub const _RMode = enum { first, any, first_nonempty };
 pub const _RFrag = struct {
     start: u32, outs: [64]u32 = @as([64]u32, @splat(0xFFFF_FFFF)), n: u8 = 0,
     pub fn one(s: u32, d: u32) _RFrag { var f = _RFrag{ .start = s }; f.outs[0] = d; f.n = 1; return f; }
@@ -5862,7 +5864,10 @@ pub const Regex = struct {
             nxt.clearRetainingCapacity(); @memset(vis, false);
             for (cur.items) |si| {
                 const nd = &re.nodes[si];
-                if (nd.kind == .match) { last = pos; if (mode == .first) break; continue; }
+                if (nd.kind == .match) {
+                    if (mode == .first_nonempty and pos == from) continue;
+                    last = pos; if (mode != .any) break; continue;
+                }
                 if (pos < input.len and _rStep(re, nd, input[pos])) try re.closure(&nxt, vis, alloc, nd.out1, pos + 1, input);
             }
             if (pos >= input.len) break;
@@ -5952,7 +5957,15 @@ pub fn _regex_find_all(re: Regex, input: []const u8) _ZbrList([]const u8) {
     while (i <= input.len) {
         if (re.matchAt(input, i, .first) catch @panic("regex: out of memory")) |e| {
             out.append(_allocator, input[i..e]) catch @panic("OOM");
-            i = if (e > i) e else i + 1;
+            if (e > i) { i = e; continue; }
+            // After an empty match, a match that consumes something at the same place
+            // comes next, as in Python: `(a|b??)+` on "aab" is "aa", "", "b", "".
+            if (re.matchAt(input, i, .first_nonempty) catch @panic("regex: out of memory")) |e2| {
+                out.append(_allocator, input[i..e2]) catch @panic("OOM");
+                i = e2;
+                continue;
+            }
+            i += 1;
         } else i += 1;
     }
     return out;
@@ -5985,6 +5998,11 @@ pub fn _regex_replace(re: Regex, input: []const u8, sub: []const u8) []const u8 
         if (re.matchAt(input, i, .first) catch @panic("regex: out of memory")) |e| {
             out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
             if (e > i) { i = e; continue; }
+            if (re.matchAt(input, i, .first_nonempty) catch @panic("regex: out of memory")) |e2| {
+                out.appendSlice(std.heap.page_allocator, sub) catch @panic("OOM");
+                i = e2;
+                continue;
+            }
             if (i < input.len) out.append(std.heap.page_allocator, input[i]) catch @panic("OOM");
             i += 1;
         } else {

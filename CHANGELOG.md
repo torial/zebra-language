@@ -56,8 +56,11 @@ confirmed via `tools/bootstrap_check.sh`.
   match is tried, in `replace` and in `findAll` (`b*` on "abbc" finds four matches). `(|a)`
   returned before reading its `|`, so the group misread the rest of the pattern, and
   `(a|)` meant `(a)`; an empty side of `|` now matches the empty string. Every expected
-  value in the fixture was taken from Python's `re`. `split` still skips empty matches
-  (BUG-416's choice), where Python 3.7 splits on them.
+  value in the fixture was taken from Python's `re`. After an empty match, a match that
+  consumes something at the same place is tried before stepping on, as Python does:
+  `(a|b??)+` on "aab" finds "aa", "", "b", "" (the `b` was skipped), and `a??` on "aa"
+  finds "", "a", "", "a", "". `split` still skips empty matches (BUG-416's choice), where
+  Python 3.7 splits on them.
 
 - **V route: `Reflect` and `Progress`.** Both were refused on the V route by their names. `Reflect.className`, `fieldNames` and `fieldTypes` are answered where the program is written, from the class's declaration (its name, its fields in the order declared, static fields left out, their types as written), where the Zig route looks an object's type tag up in three tables; the value asked about is still evaluated. `Reflect.hostKind` is the kind of the value's static type and evaluates nothing (an optional is `nil` whatever it holds, a char an `int`, a struct, an enum and a container a `ref`), as on the Zig route. `Progress.bar(total, label)` with `tick()` and `done()` draws on a terminal's standard error and nowhere else, as the Zig route's `std.Progress` does. `test/v_reflect_test.zbr` and five corpus programs print the same lines on both routes. An instance of a generic class is named by the spelling agreed for both routes in #154 (`Pair(str, int)`, never a backend's name); the Zig route still prints `unknown` there, so that line is held on the V route alone until it does. Refused at emit by name, with nothing written (`test/v_reflect_refused_test.zbr`): `hostKind` of a function value, the fields of an instance of a generic class (the routes have not settled them), the text of a bar, and `Reflect` of a value that is not an object of a class of the program (which the Zig route does not compile: #163). The row went red under eleven planted faults.
 

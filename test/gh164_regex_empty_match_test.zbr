@@ -20,4 +20,13 @@ def main()
     assert Regex.compile("b*").findAll("abbc").join(",") == ",bb,,"
     assert Regex.compile("a").findAll("a").join(",") == "a"
     assert Regex.compile("x*").findAll("").len == 1
+    # After an empty match, a match that consumes something at the same place is tried
+    # before stepping on, as Python does (Fable 12-25: `(a|b??)+` skipped the `b`).
+    assert Regex.compile("(a|b??)+").findAll("aab").join(",") == "aa,,b,"
+    assert Regex.compile("(a|b??)+").replace("aab", "_") == "____"
+    assert Regex.compile("a??").findAll("aa").join(",") == ",a,,a,"
+    assert Regex.compile("a??").replace("aa", "_") == "_____"
+    assert Regex.compile("(|a)").findAll("aa").join(",") == ",a,,a,"
+    assert Regex.compile("x??y?").findAll("xyz").join(",") == ",xy,,"
+    assert Regex.compile("x??y?").replace("xyz", "_") == "___z_"
     print("gh164: OK")

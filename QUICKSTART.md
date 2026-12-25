@@ -4861,6 +4861,14 @@ when a loop whose body can match the empty string is nested inside another such 
 The match itself agrees: 15,000 random patterns compared against Python's `re`, 0
 disagreements in `find` and `match`.
 
+**Empty matches (GH-164).** `findAll` and `replace` treat an empty match as Python's
+`re.findall` and `re.sub` do: it is found (and replaced) at every position, the end of the
+string included, and after one, a match that consumes something at the same position comes
+next: `b*` on `"abbc"` finds `""`, `"bb"`, `""`, `""`, and `replace` gives `"_a__c_"`;
+`(a|b??)+` on `"aab"` finds `"aa"`, `""`, `"b"`, `""`. `split` is the one that differs on
+purpose (BUG-416): it splits only where a match consumes something, so `b*` splits
+`"abbc"` into `"a"` and `"c"`, where Python 3.7+ also splits at the empty matches.
+
 **On the V route** (`--target v`, since 2026-12-25) the engine is this one, read into the V
 runtime line by line, and a program prints the same lines on both routes. One limit there:
 the list `re.groups(s)` returns can be READ (`count()`, `.len`, `at(i)`, `[i]`, a `for`
