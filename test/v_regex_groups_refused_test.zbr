@@ -1,0 +1,13 @@
+# The list Regex.groups returns holds optionals (nil for a group that took no part). V's
+# generics take no option type, so on the V route it is a list type of the runtime's own with
+# what is READ of such a list: count(), .len, at(i), [i], a for loop, print and == (held by
+# test/v_regex_test.zbr). Any other method of a List is refused there by name, and so is a
+# declared List(str?) to keep one in; nothing is written. On the Zig route this program runs.
+
+def main()
+    var re = Regex.compile("(a)(b)?")
+    var gs = re.groups("a")
+    gs.add("more")
+    gs.clear()
+    var kept: List(str?) = re.groups("ab")
+    print("v_regex_groups_refused_test: ran ${gs.len} ${kept.len}")

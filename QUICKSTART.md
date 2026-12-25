@@ -4855,6 +4855,13 @@ when a loop whose body can match the empty string is nested inside another such 
 The match itself agrees: 15,000 random patterns compared against Python's `re`, 0
 disagreements in `find` and `match`.
 
+**On the V route** (`--target v`, since 2026-12-25) the engine is this one, read into the V
+runtime line by line, and a program prints the same lines on both routes. One limit there:
+the list `re.groups(s)` returns can be READ (`count()`, `.len`, `at(i)`, `[i]`, a `for`
+loop, `print`, `==`) but not changed or kept in a declared `List(str?)`. V's generics take
+no optional type, so that list is a type of the runtime's own, and the emit refuses the
+rest by name: copy what is wanted into a `List(str)`.
+
 ### `DateTime` — date/time
 
 **Constructors**

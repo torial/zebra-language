@@ -82,6 +82,7 @@
 # pins: on the V route print, a hole and toString() of a UriResult or a SysRunResult are the Zig route's text, and the text of a StringBuilder is refused by name (a CsvTable's and a CsvWriter's by the front end on both routes since GH-161) (the runtime-text row: test/v_runtime_text_test.zbr identical on both routes, test/v_runtime_handle_text_test.zbr refused once with nothing written; NO-CONTROL when the Zig route does not print the fixture's lines)
 # pins: on the V route HttpResponse is a value the program builds (ok / notFound / err / new, the bare constructor, withHeader, status as a uint16, text) as on the Zig route (the http-response row: test/v_http_response_test.zbr and test/bug250_httpresponse_ctor_test.zbr identical on both routes; no net.http import without a request; a status outside uint16 traps on both routes; .headers and a response's text refused by name; NO-CONTROL when the Zig route does not print or trap so)
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
+# pins: on the V route Regex is the Zig runtime's engine read into the V runtime (the regex row: eleven corpus programs and test/v_regex_test.zbr identical on both routes, every method of a pattern on 106 patterns chosen where two engines could part); the list groups returns is read as on the Zig route and refused by name where it would be changed or kept as a List(str?) (test/v_regex_groups_refused_test.zbr); a StringBuilder made in place gives its text, not V's dump (test/bug531_chain_runtime_recv_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -592,6 +593,55 @@ for lg_f in gh156_log_level_word_fail:"'loud' is not a level" gh156_log_output_w
 done
 if [ -n "$log_bad" ]; then echo "log: FAILED --$log_bad"; fail=1
 else echo "log: ok -- the lines on standard error are the same on both routes with the stamps masked (and ${log_dt} s apart); on the V side a set file holds its json lines and standard error has them too; a set file's lines and a level or a stream word held in a variable are the Zig route's (gh158, gh156); a word that is no level stops both routes in the same words; a literal that is no level or no stream is the checker's refusal and no V file is written"; fi
+echo "── Regex: the same engine, the same answers (2026-12-24) ──"
+# regex: any use of Regex was refused on the V route ("the V runtime has no Regex yet",
+# "the type Regex"). The V runtime's engine is the Zig runtime's Thompson NFA read line by
+# line (V's own regex module is another dialect with other answers, so none of it is
+# used): the same parser, the same two simulations, bytes and not runes. Held: the corpus's
+# regex programs print the same lines on both routes, and so does test/v_regex_test.zbr,
+# about a hundred patterns where two engines could part (which alternative wins, what a
+# lazy quantifier leaves, an empty loop iteration, a group's number under a counted
+# repeat, classes, word and line edges, the flags, `{` without a number, bytes past 127,
+# and what findAll, split and replace do with an empty match), every method on each.
+compare regex_test "$WT" test/regex_test.zbr "$OUT/control_regex_test.txt" "$WT/test/regex_test_prog.v"
+compare regex_groups_test "$WT" test/regex_groups_test.zbr "$OUT/control_regex_groups_test.txt" "$WT/test/regex_groups_test_prog.v"
+compare regex_flags_test "$WT" test/regex_flags_test.zbr "$OUT/control_regex_flags_test.txt" "$WT/test/regex_flags_test_prog.v"
+compare regex_anchors_test "$WT" test/regex_anchors_test.zbr "$OUT/control_regex_anchors_test.txt" "$WT/test/regex_anchors_test_prog.v"
+compare raw_string_test "$WT" test/raw_string_test.zbr "$OUT/control_raw_string_test.txt" "$WT/test/raw_string_test_prog.v"
+compare bug014_regex_priority_test "$WT" test/bug014_regex_priority_test.zbr "$OUT/control_bug014_regex_priority_test.txt" "$WT/test/bug014_regex_priority_test_prog.v"
+compare bug309_regex_oom_test "$WT" test/bug309_regex_oom_test.zbr "$OUT/control_bug309_regex_oom_test.txt" "$WT/test/bug309_regex_oom_test_prog.v"
+compare bug416_regex_split_test "$WT" test/bug416_regex_split_test.zbr "$OUT/control_bug416_regex_split_test.txt" "$WT/test/bug416_regex_split_test_prog.v"
+compare bug530_regex_groups_nil_test "$WT" test/bug530_regex_groups_nil_test.zbr "$OUT/control_bug530_regex_groups_nil_test.txt" "$WT/test/bug530_regex_groups_nil_test_prog.v"
+compare bug531_chain_runtime_recv_test "$WT" test/bug531_chain_runtime_recv_test.zbr "$OUT/control_bug531_chain_runtime_recv_test.txt" "$WT/test/bug531_chain_runtime_recv_test_prog.v"
+compare bug532_regex_test_method_test "$WT" test/bug532_regex_test_method_test.zbr "$OUT/control_bug532_regex_test_method_test.txt" "$WT/test/bug532_regex_test_method_test_prog.v"
+compare v_regex_test "$WT" test/v_regex_test.zbr "$OUT/control_v_regex_test.txt" "$WT/test/v_regex_test_prog.v"
+rows=$((rows + 1))
+rx_bad=""
+grep -q "zregex_compile(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="$rx_bad compile-is-not-the-runtime's-zregex_compile"
+grep -q "zregex_groups(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="$rx_bad groups-is-not-the-runtime's-zregex_groups"
+grep -q "import regex" "$WT/test/v_regex_test_prog.v" 2>/dev/null && rx_bad="$rx_bad the-program-imports-V's-own-regex-module"
+# (the control saw the cases)
+grep -qxF '/(a|b??)+/ on [aab]: match true test true find [aa] all [aa|] split [|b] sub [__] groups <>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(an empty loop iteration)"
+grep -qxF '/abc/i on [xAbCx]: match false test true find [AbC] all [AbC] split [x|x] sub [x_x] groups ' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the i flag)"
+grep -qxF '/(a)?(b)/ on [b]: match true test true find [b] all [b] split [|] sub [_] groups -,<b>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(a group that took no part is nil)"
+grep -qxF 'len 3 count 3 whole ["a", nil, "b"]' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the list groups returns, printed)"
+grep -qxF 'same true other false empty false' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(two groups lists compared)"
+# The list groups returns holds optionals, which V's generics cannot carry as a type
+# argument: it is the runtime's ZOptList, with what is read of such a list. Another List
+# method on it, and a declared List(str?) to keep it in, are refused by name and nothing
+# is written (test/v_regex_groups_refused_test.zbr, which runs on the Zig route).
+cp "$WT/test/v_regex_groups_refused_test.zbr" "$OUT/rx_refused.zbr"; rm -f "$OUT/rx_refused.v"
+(cd "$OUT" && "$ZEBRA" rx_refused.zbr > "$OUT/rx_refused_zig.txt" 2> "$OUT/rx_refused_zig_err.txt"); rx_zig_rc=$?
+(cd "$OUT" && "$ZEBRA" --target v rx_refused.zbr > "$OUT/rx_refused_emit.txt" 2>&1); rx_rc=$?
+[ "$rx_zig_rc" = 0 ] && grep -qF "v_regex_groups_refused_test: ran 0 2" "$OUT/rx_refused_zig.txt" || rx_bad="$rx_bad NO-CONTROL(the-refused-program-does-not-run-on-the-Zig-route:-exit-$rx_zig_rc)"
+if [ "$rx_rc" = 0 ] || [ -f "$OUT/rx_refused.v" ]; then rx_bad="$rx_bad a-program-that-changes-a-groups-list-was-emitted(exit-$rx_rc)"; fi
+for rx_m in ".add with 1 argument(s) on the list Regex.groups returns" ".clear with 0 argument(s) on the list Regex.groups returns" "a List of an optional (?string)"; do
+  [ "$(refusal_lines "$OUT/rx_refused_emit.txt" | grep -cF "    $rx_m")" = 1 ] || rx_bad="$rx_bad not-refused-once-by-name:$(echo "$rx_m" | cut -c1-40 | tr ' ' '-')"
+done
+[ "$(refusal_lines "$OUT/rx_refused_emit.txt" | wc -l)" = 3 ] || rx_bad="$rx_bad the-refused-program-has-other-refusals"
+grep -q "new_zstring_builder().build()" "$WT/test/bug531_chain_runtime_recv_test_prog.v" 2>/dev/null || rx_bad="$rx_bad a-builder-made-in-place-is-not-read-by-build()"
+if [ -n "$rx_bad" ]; then echo "regex: FAILED --$rx_bad"; fail=1
+else echo "regex: ok -- Regex goes through the runtime's own engine, every pattern of the fixture answers as the Zig route's does, and the list groups returns is read as there and refused by name where it would be changed"; fi
 echo "── Uri.parse: the same parts and the same refusals as std.Uri (2026-12-23) ──"
 # uri: any use of Uri was refused on the V route ("the V runtime has no Uri yet"). The Zig
 # route's parser is Zig's std.Uri.parse; the V runtime's zuri_parse is that function read

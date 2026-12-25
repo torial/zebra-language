@@ -603,6 +603,57 @@ pub fn zopt_eq_by[T](zr_a ?T, zr_b ?T, zr_f fn (T, T) bool) bool {
 	return zr_f(zr_x, zr_y)
 }
 
+// A list whose elements may be nil. V's generics take no option type argument
+// (`ZList[?string]`: "cannot use Option type name as concrete type"), so the option is this
+// struct's own. What Regex.groups hands out; it has what is read of such a list.
+pub struct ZOptList[T] {
+pub mut:
+	items []?T
+}
+
+pub fn zoptlist_of[T](zr_items []?T) &ZOptList[T] {
+	return &ZOptList[T]{
+		items: zr_items
+	}
+}
+
+pub fn (zr_l &ZOptList[T]) count() i64 {
+	return i64(zr_l.items.len)
+}
+
+// (a list's own check and words)
+pub fn (zr_l &ZOptList[T]) at(zr_i i64) ?T {
+	if u64(zr_i) >= u64(zr_l.items.len) {
+		zr_index_fail('get', zr_i, zr_l.items.len)
+	}
+	return zr_l.items[zr_i]
+}
+
+// as the Zig route prints a List(T?): each element by its printer, nil for none
+pub fn zshow_optlist[T](zr_l &ZOptList[T], zr_f fn (T) string) string {
+	mut zr_out := []string{cap: zr_l.items.len}
+	for zr_e in zr_l.items {
+		if zr_v := zr_e {
+			zr_out << zr_f(zr_v)
+		} else {
+			zr_out << 'nil'
+		}
+	}
+	return '[' + zr_out.join(', ') + ']'
+}
+
+pub fn zoptlist_eq_by[T](zr_a &ZOptList[T], zr_b &ZOptList[T], zr_f fn (T, T) bool) bool {
+	if zr_a.items.len != zr_b.items.len {
+		return false
+	}
+	for zr_i in 0 .. zr_a.items.len {
+		if !zopt_eq_by(zr_a.items[zr_i], zr_b.items[zr_i], zr_f) {
+			return false
+		}
+	}
+	return true
+}
+
 // two lists: the same length, and each pair of elements equal by the function given
 pub fn zlist_eq_by[T](zr_a &ZList[T], zr_b &ZList[T], zr_f fn (T, T) bool) bool {
 	if zr_a.items.len != zr_b.items.len {
@@ -5343,6 +5394,863 @@ pub fn zmath_ctz(zr_x i64) i64 {
 
 pub fn zmath_round(zr_x f64) f64 {
 	return math.round(zr_x)
+}
+
+// ── Regex ───────────────────────────────────────────────
+// The Zig runtime's Thompson NFA (stdlib_preamble.zig, "Thompson NFA regex engine") read line
+// by line: the same parser (what `{` and a stray `)` mean, a group's number under `{n,m}`,
+// the 100-copy bound without the `U` flag), the same two simulations (threads in priority
+// order, an empty loop iteration ending its loop), the same bytes-not-runes view of a text.
+// V's own `regex` module is another dialect with other answers, so none of it is used.
+// What the Zig runtime stops on, this stops on in its words: more than 64 dangling exits
+// ("regex: pattern too complex"), a class range written backwards and a 129th group
+// ("integer overflow": a u8 that would wrap there).
+const zr_rx_none = u32(0xFFFF_FFFF)
+const zr_rx_hi = u32(0x8000_0000)
+const zr_rx_slots = 20 // ten groups, an opening and a closing slot each
+
+// a node's kind: the Zig runtime's _RNodeKind, in its order
+const zr_rx_k_match = u8(0)
+const zr_rx_k_lit = u8(1)
+const zr_rx_k_dot = u8(2)
+const zr_rx_k_cls = u8(3)
+const zr_rx_k_split = u8(4)
+const zr_rx_k_save = u8(5)
+const zr_rx_k_bol = u8(6)
+const zr_rx_k_eol = u8(7)
+const zr_rx_k_wb = u8(8)
+
+struct ZRxNode {
+mut:
+	kind u8
+	c    u8
+	bits []u8 // a class's 256 bits (32 bytes); empty on every other kind
+	neg  bool
+	slot u8
+	out1 u32 = zr_rx_none
+	out2 u32 = zr_rx_none
+}
+
+// a fragment under construction: where it starts, and its dangling exits (a node's out1,
+// or with the high bit a split's out2; only patch reads that bit)
+struct ZRxFrag {
+mut:
+	start u32
+	outs  [64]u32
+	n     int
+}
+
+fn zrx_one(zr_s u32, zr_d u32) ZRxFrag {
+	mut zr_f := ZRxFrag{
+		start: zr_s
+	}
+	zr_f.outs[0] = zr_d
+	zr_f.n = 1
+	return zr_f
+}
+
+fn zrx_merge(zr_a ZRxFrag, zr_b ZRxFrag) ZRxFrag {
+	if zr_a.n + zr_b.n > 64 {
+		zbr_panic('index out of bounds: index 64, len 64')
+	}
+	mut zr_f := ZRxFrag{
+		start: zr_a.start
+	}
+	mut zr_i := 0
+	for zr_k in 0 .. zr_a.n {
+		zr_f.outs[zr_i] = zr_a.outs[zr_k]
+		zr_i++
+	}
+	for zr_k in 0 .. zr_b.n {
+		zr_f.outs[zr_i] = zr_b.outs[zr_k]
+		zr_i++
+	}
+	zr_f.n = zr_i
+	return zr_f
+}
+
+fn zrx_set_bit(mut zr_bits []u8, zr_ch u8) {
+	zr_bits[int(zr_ch >> 3)] |= u8(1) << (zr_ch & 7)
+}
+
+fn zrx_get_bit(zr_bits []u8, zr_ch u8) bool {
+	return (zr_bits[int(zr_ch >> 3)] >> (zr_ch & 7)) & 1 != 0
+}
+
+fn zrx_cls_match(zr_nd ZRxNode, zr_ch u8) bool {
+	zr_h := zrx_get_bit(zr_nd.bits, zr_ch)
+	return if zr_nd.neg { !zr_h } else { zr_h }
+}
+
+fn zrx_is_word(zr_ch u8) bool {
+	return (zr_ch >= `a` && zr_ch <= `z`) || (zr_ch >= `A` && zr_ch <= `Z`)
+		|| (zr_ch >= `0` && zr_ch <= `9`) || zr_ch == `_`
+}
+
+fn zrx_lower(zr_ch u8) u8 {
+	return if zr_ch >= `A` && zr_ch <= `Z` { zr_ch + 32 } else { zr_ch }
+}
+
+fn zrx_upper(zr_ch u8) u8 {
+	return if zr_ch >= `a` && zr_ch <= `z` { zr_ch - 32 } else { zr_ch }
+}
+
+// an escape inside or outside a class: \d \w \s and the three control letters by their
+// lower-case letter; any other escaped byte is itself
+fn zrx_set_esc(mut zr_bits []u8, zr_esc u8) {
+	zr_low := zrx_lower(zr_esc)
+	if zr_low == `d` {
+		for zr_i := u8(`0`); zr_i <= `9`; zr_i++ {
+			zrx_set_bit(mut zr_bits, zr_i)
+		}
+	} else if zr_low == `w` {
+		for zr_i := u8(`a`); zr_i <= `z`; zr_i++ {
+			zrx_set_bit(mut zr_bits, zr_i)
+		}
+		for zr_i := u8(`A`); zr_i <= `Z`; zr_i++ {
+			zrx_set_bit(mut zr_bits, zr_i)
+		}
+		for zr_i := u8(`0`); zr_i <= `9`; zr_i++ {
+			zrx_set_bit(mut zr_bits, zr_i)
+		}
+		zrx_set_bit(mut zr_bits, `_`)
+	} else if zr_low == `s` {
+		zrx_set_bit(mut zr_bits, ` `)
+		zrx_set_bit(mut zr_bits, `\t`)
+		zrx_set_bit(mut zr_bits, `\n`)
+		zrx_set_bit(mut zr_bits, `\r`)
+	} else if zr_low == `n` {
+		zrx_set_bit(mut zr_bits, `\n`)
+	} else if zr_low == `r` {
+		zrx_set_bit(mut zr_bits, `\r`)
+	} else if zr_low == `t` {
+		zrx_set_bit(mut zr_bits, `\t`)
+	} else {
+		zrx_set_bit(mut zr_bits, zr_esc)
+	}
+}
+
+// the pattern's reader
+struct ZRxC {
+mut:
+	pat       string
+	pos       int
+	nodes     []ZRxNode
+	n_caps    int
+	unlimited bool
+}
+
+fn (mut zr_c ZRxC) add(zr_n ZRxNode) u32 {
+	zr_c.nodes << zr_n
+	return u32(zr_c.nodes.len - 1)
+}
+
+fn (mut zr_c ZRxC) patch(zr_f ZRxFrag, zr_t u32) {
+	for zr_k in 0 .. zr_f.n {
+		zr_o := zr_f.outs[zr_k]
+		if zr_o & zr_rx_hi != 0 {
+			zr_c.nodes[int(zr_o & u32(0x7FFF_FFFF))].out2 = zr_t
+		} else {
+			zr_c.nodes[int(zr_o)].out1 = zr_t
+		}
+	}
+}
+
+// the byte at the reader's place, -1 at the pattern's end
+fn (mut zr_c ZRxC) peek() int {
+	return if zr_c.pos < zr_c.pat.len { int(zr_c.pat[zr_c.pos]) } else { -1 }
+}
+
+fn (mut zr_c ZRxC) eat() int {
+	if zr_c.pos < zr_c.pat.len {
+		zr_c.pos++
+		return int(zr_c.pat[zr_c.pos - 1])
+	}
+	return -1
+}
+
+fn (mut zr_c ZRxC) expect(zr_ch u8) bool {
+	if zr_c.peek() == int(zr_ch) {
+		zr_c.pos++
+		return true
+	}
+	return false
+}
+
+fn (mut zr_c ZRxC) parse_class() []u8 {
+	mut zr_bits := []u8{len: 32}
+	for {
+		zr_p := zr_c.peek()
+		if zr_p < 0 || zr_p == int(`]`) {
+			break
+		}
+		zr_ch := u8(zr_p)
+		zr_c.pos++
+		if zr_ch == `\\` {
+			zr_e := zr_c.eat()
+			if zr_e < 0 {
+				break
+			}
+			zrx_set_esc(mut zr_bits, u8(zr_e))
+		} else if zr_c.peek() == int(`-`) && zr_c.pos + 1 < zr_c.pat.len
+			&& zr_c.pat[zr_c.pos + 1] != `]` {
+			zr_c.pos++
+			zr_h := zr_c.eat()
+			zr_hi := if zr_h < 0 { zr_ch } else { u8(zr_h) }
+			mut zr_i := zr_ch
+			for {
+				zrx_set_bit(mut zr_bits, zr_i)
+				if zr_i == zr_hi {
+					break
+				}
+				if zr_i == 255 {
+					zbr_panic('integer overflow') // a range written backwards: the Zig runtime's u8 steps past 255
+				}
+				zr_i++
+			}
+		} else {
+			zrx_set_bit(mut zr_bits, zr_ch)
+		}
+	}
+	return zr_bits
+}
+
+// one atom; false when there is none at the reader's place (the end, `)` or `|`)
+fn (mut zr_c ZRxC) parse_atom() (ZRxFrag, bool) {
+	zr_p := zr_c.peek()
+	if zr_p < 0 {
+		return ZRxFrag{}, false
+	}
+	zr_ch := u8(zr_p)
+	if zr_ch == `^` {
+		zr_c.pos++
+		zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_bol })
+		return zrx_one(zr_i, zr_i), true
+	}
+	if zr_ch == `$` {
+		zr_c.pos++
+		zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_eol })
+		return zrx_one(zr_i, zr_i), true
+	}
+	if zr_ch == `(` {
+		zr_c.pos++
+		// a group that keeps nothing: (?:...)
+		if zr_c.peek() == int(`?`) && zr_c.pos + 1 < zr_c.pat.len && zr_c.pat[zr_c.pos + 1] == `:` {
+			zr_c.pos += 2
+			zr_in, zr_ok := zr_c.parse_alt()
+			zr_c.expect(`)`)
+			return zr_in, zr_ok
+		}
+		if zr_c.n_caps >= 128 {
+			zbr_panic('integer overflow') // the Zig runtime's u8 slot, twice the group's number
+		}
+		zr_slot := u8(zr_c.n_caps * 2)
+		zr_c.n_caps++
+		zr_open := zr_c.add(ZRxNode{ kind: zr_rx_k_save, slot: zr_slot })
+		zr_in, zr_ok := zr_c.parse_alt()
+		if zr_ok {
+			zr_shut := zr_c.add(ZRxNode{ kind: zr_rx_k_save, slot: zr_slot + 1 })
+			zr_c.patch(zr_in, zr_shut)
+			zr_c.expect(`)`)
+			zr_c.nodes[int(zr_open)].out1 = zr_in.start
+			return zrx_one(zr_open, zr_shut), true
+		}
+		zr_shut2 := zr_c.add(ZRxNode{ kind: zr_rx_k_save, slot: zr_slot + 1 })
+		zr_c.nodes[int(zr_open)].out1 = zr_shut2
+		zr_c.expect(`)`)
+		return zrx_one(zr_open, zr_shut2), true
+	}
+	if zr_ch == `)` || zr_ch == `|` {
+		return ZRxFrag{}, false
+	}
+	if zr_ch == `[` {
+		zr_c.pos++
+		zr_neg := zr_c.expect(`^`)
+		zr_bits := zr_c.parse_class()
+		zr_c.expect(`]`)
+		zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_cls, bits: zr_bits, neg: zr_neg })
+		return zrx_one(zr_i, zr_i), true
+	}
+	if zr_ch == `.` {
+		zr_c.pos++
+		zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_dot })
+		return zrx_one(zr_i, zr_i), true
+	}
+	if zr_ch == `\\` {
+		zr_c.pos++
+		zr_e := zr_c.eat()
+		if zr_e < 0 {
+			return ZRxFrag{}, false
+		}
+		zr_esc := u8(zr_e)
+		// \b and \B take no byte: a word's edge, or not one
+		if zr_esc == `b` || zr_esc == `B` {
+			zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_wb, neg: zr_esc == `B` })
+			return zrx_one(zr_i, zr_i), true
+		}
+		mut zr_bits := []u8{len: 32}
+		if zr_esc >= `A` && zr_esc <= `Z` {
+			zrx_set_esc(mut zr_bits, zr_esc + 32)
+			for zr_k in 0 .. 32 {
+				zr_bits[zr_k] = ~zr_bits[zr_k]
+			}
+		} else {
+			zrx_set_esc(mut zr_bits, zr_esc)
+		}
+		zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_cls, bits: zr_bits })
+		return zrx_one(zr_i, zr_i), true
+	}
+	zr_c.pos++
+	zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_lit, c: zr_ch })
+	return zrx_one(zr_i, zr_i), true
+}
+
+fn (mut zr_c ZRxC) concat(zr_a ZRxFrag, zr_has bool, zr_b ZRxFrag) ZRxFrag {
+	if !zr_has {
+		return zr_b
+	}
+	zr_c.patch(zr_a, zr_b.start)
+	return ZRxFrag{
+		start: zr_a.start
+		outs:  zr_b.outs
+		n:     zr_b.n
+	}
+}
+
+// `f?`: every exit of f stays an exit
+fn (mut zr_c ZRxC) optional(zr_f ZRxFrag, zr_lazy bool) ZRxFrag {
+	zr_sp := zr_c.add(ZRxNode{
+		kind: zr_rx_k_split
+		out1: if zr_lazy { zr_rx_none } else { zr_f.start }
+		out2: if zr_lazy { zr_f.start } else { zr_rx_none }
+	})
+	mut zr_r := ZRxFrag{
+		start: zr_sp
+		outs:  zr_f.outs
+		n:     zr_f.n
+	}
+	if zr_r.n >= 64 {
+		zbr_panic('regex: pattern too complex')
+	}
+	zr_r.outs[zr_r.n] = if zr_lazy { zr_sp } else { zr_sp | zr_rx_hi }
+	zr_r.n++
+	return zr_r
+}
+
+// `f*` (from the split) and `f+` (from f). The split is marked a LOOP in its slot: 1 is
+// greedy (it leaves on out2), 2 lazy (on out1), which the closures read (zrx_loop_exit).
+fn (mut zr_c ZRxC) loop(zr_f ZRxFrag, zr_lazy bool, zr_from_loop bool) ZRxFrag {
+	zr_sp := zr_c.add(ZRxNode{
+		kind: zr_rx_k_split
+		slot: if zr_lazy { u8(2) } else { u8(1) }
+		out1: if zr_lazy { zr_rx_none } else { zr_f.start }
+		out2: if zr_lazy { zr_f.start } else { zr_rx_none }
+	})
+	zr_c.patch(zr_f, zr_sp)
+	mut zr_r := ZRxFrag{
+		start: if zr_from_loop { zr_sp } else { zr_f.start }
+	}
+	zr_r.outs[0] = if zr_lazy { zr_sp } else { zr_sp | zr_rx_hi }
+	zr_r.n = 1
+	return zr_r
+}
+
+// the empty text: a save to a slot no group owns
+fn (mut zr_c ZRxC) empty() ZRxFrag {
+	zr_i := zr_c.add(ZRxNode{ kind: zr_rx_k_save, slot: 0xFF })
+	return zrx_one(zr_i, zr_i)
+}
+
+fn (mut zr_c ZRxC) digits() u32 {
+	mut zr_n := u32(0)
+	for {
+		zr_d := zr_c.peek()
+		if zr_d < int(`0`) || zr_d > int(`9`) {
+			break
+		}
+		zr_n = zr_n * 10 + u32(zr_d - int(`0`)) // wraps, as the Zig runtime's *% and +%
+		zr_c.pos++
+	}
+	return zr_n
+}
+
+fn (mut zr_c ZRxC) parse_piece() (ZRxFrag, bool) {
+	zr_atom_pos := zr_c.pos
+	zr_caps0 := zr_c.n_caps
+	zr_atom, zr_ok := zr_c.parse_atom()
+	if !zr_ok {
+		return ZRxFrag{}, false
+	}
+	zr_p := zr_c.peek()
+	if zr_p < 0 {
+		return zr_atom, true
+	}
+	zr_q := u8(zr_p)
+	if zr_q == `*` || zr_q == `+` || zr_q == `?` {
+		zr_c.pos++
+		zr_lazy := zr_c.expect(`?`)
+		if zr_q == `*` {
+			return zr_c.loop(zr_atom, zr_lazy, true), true
+		}
+		if zr_q == `+` {
+			return zr_c.loop(zr_atom, zr_lazy, false), true
+		}
+		return zr_c.optional(zr_atom, zr_lazy), true
+	}
+	if zr_q != `{` {
+		return zr_atom, true
+	}
+	zr_c.pos++
+	mut zr_n := zr_c.digits()
+	mut zr_m := zr_n
+	mut zr_unb := false
+	if zr_c.expect(`,`) {
+		if zr_c.peek() == int(`}`) {
+			zr_unb = true
+		} else {
+			zr_m = zr_c.digits()
+		}
+	}
+	zr_c.expect(`}`)
+	zr_lazy := zr_c.expect(`?`)
+	if !zr_c.unlimited {
+		if zr_n > 100 {
+			zr_n = 100
+		}
+		if zr_m > 100 {
+			zr_m = 100
+		}
+	}
+	if zr_m < zr_n {
+		zr_m = zr_n
+	}
+	zr_after := zr_c.pos
+	// x{n,m} is n copies of x, then m-n optional ones (x* when there is no m). Each copy is
+	// the atom read again with the group counter put back, so a group keeps ONE number.
+	mut zr_used := false
+	mut zr_res := ZRxFrag{}
+	mut zr_has := false
+	zr_copies := zr_n + if zr_unb { u32(1) } else { zr_m - zr_n }
+	for zr_k := u32(0); zr_k < zr_copies; zr_k++ {
+		mut zr_x := zr_atom
+		if zr_used {
+			zr_c.pos = zr_atom_pos
+			zr_c.n_caps = zr_caps0
+			zr_y, zr_yok := zr_c.parse_atom()
+			if !zr_yok {
+				break
+			}
+			zr_x = zr_y
+			zr_c.pos = zr_after
+		}
+		zr_used = true
+		if zr_k < zr_n {
+			zr_res = zr_c.concat(zr_res, zr_has, zr_x)
+		} else if zr_unb {
+			zr_l := zr_c.loop(zr_x, zr_lazy, true)
+			zr_res = zr_c.concat(zr_res, zr_has, zr_l)
+		} else {
+			zr_o := zr_c.optional(zr_x, zr_lazy)
+			zr_res = zr_c.concat(zr_res, zr_has, zr_o)
+		}
+		zr_has = true
+	}
+	if zr_has {
+		return zr_res, true
+	}
+	return zr_c.empty(), true // x{0}: the empty text
+}
+
+fn (mut zr_c ZRxC) parse_cat() (ZRxFrag, bool) {
+	mut zr_res, zr_ok := zr_c.parse_piece()
+	if !zr_ok {
+		return ZRxFrag{}, false
+	}
+	for {
+		zr_next, zr_nok := zr_c.parse_piece()
+		if !zr_nok {
+			break
+		}
+		zr_c.patch(zr_res, zr_next.start)
+		zr_res = ZRxFrag{
+			start: zr_res.start
+			outs:  zr_next.outs
+			n:     zr_next.n
+		}
+	}
+	return zr_res, true
+}
+
+fn (mut zr_c ZRxC) parse_alt() (ZRxFrag, bool) {
+	zr_left, zr_ok := zr_c.parse_cat()
+	if !zr_ok {
+		return ZRxFrag{}, false
+	}
+	if zr_c.peek() != int(`|`) {
+		return zr_left, true
+	}
+	zr_c.pos++
+	zr_right, zr_rok := zr_c.parse_alt()
+	if !zr_rok {
+		return zr_left, true
+	}
+	zr_sp := zr_c.add(ZRxNode{ kind: zr_rx_k_split, out1: zr_left.start, out2: zr_right.start })
+	return zrx_merge(ZRxFrag{
+		start: zr_sp
+		outs:  zr_left.outs
+		n:     zr_left.n
+	}, zr_right), true
+}
+
+// a compiled pattern (Zebra's Regex)
+pub struct ZRegex {
+	nodes       []ZRxNode
+	start       u32
+	ignore_case bool
+	multiline   bool
+	dot_all     bool
+	n_caps      int
+}
+
+// Regex.compile(pattern, flags): i, m, s and U (no bound on a counted repeat); any other
+// letter is passed over
+pub fn zregex_compile(zr_pattern string, zr_flags string) ZRegex {
+	mut zr_c := ZRxC{
+		pat: zr_pattern
+	}
+	mut zr_ic := false
+	mut zr_ml := false
+	mut zr_da := false
+	for zr_f in zr_flags {
+		if zr_f == `i` {
+			zr_ic = true
+		} else if zr_f == `m` {
+			zr_ml = true
+		} else if zr_f == `s` {
+			zr_da = true
+		} else if zr_f == `U` {
+			zr_c.unlimited = true
+		}
+	}
+	zr_frag, zr_ok := zr_c.parse_alt()
+	zr_mi := zr_c.add(ZRxNode{ kind: zr_rx_k_match })
+	mut zr_start := zr_mi
+	if zr_ok {
+		zr_c.patch(zr_frag, zr_mi)
+		zr_start = zr_frag.start
+	}
+	return ZRegex{
+		nodes:       zr_c.nodes.clone()
+		start:       zr_start
+		ignore_case: zr_ic
+		multiline:   zr_ml
+		dot_all:     zr_da
+		n_caps:      zr_c.n_caps
+	}
+}
+
+// A loop iteration that took nothing ENDS the loop: inside one closure no byte is taken,
+// so meeting a loop's split a second time means the path came round an empty iteration; it
+// goes on at the loop's exit, at the priority of the path that got there.
+fn zrx_loop_exit(zr_nd ZRxNode) (u32, bool) {
+	if zr_nd.kind != zr_rx_k_split {
+		return 0, false
+	}
+	if zr_nd.slot == 1 {
+		return zr_nd.out2, true
+	}
+	if zr_nd.slot == 2 {
+		return zr_nd.out1, true
+	}
+	return 0, false
+}
+
+// does the node take this byte?
+fn (zr_re &ZRegex) step(zr_nd ZRxNode, zr_ch u8) bool {
+	if zr_nd.kind == zr_rx_k_lit {
+		return if zr_re.ignore_case { zrx_lower(zr_nd.c) == zrx_lower(zr_ch) } else { zr_nd.c == zr_ch }
+	}
+	if zr_nd.kind == zr_rx_k_dot {
+		return if zr_re.dot_all { true } else { zr_ch != `\n` }
+	}
+	if zr_nd.kind == zr_rx_k_cls {
+		if zr_re.ignore_case {
+			return zrx_cls_match(zr_nd, zr_ch) || zrx_cls_match(zr_nd, zrx_lower(zr_ch))
+				|| zrx_cls_match(zr_nd, zrx_upper(zr_ch))
+		}
+		return zrx_cls_match(zr_nd, zr_ch)
+	}
+	return false
+}
+
+// what holds at a place without taking a byte: a line's start, a line's end, a word's edge (or not one)
+fn (zr_re &ZRegex) holds(zr_nd ZRxNode, zr_pos int, zr_in string) bool {
+	if zr_nd.kind == zr_rx_k_bol {
+		return zr_pos == 0 || (zr_re.multiline && zr_pos > 0 && zr_in[zr_pos - 1] == `\n`)
+	}
+	if zr_nd.kind == zr_rx_k_eol {
+		return zr_pos == zr_in.len || (zr_re.multiline && zr_pos < zr_in.len && zr_in[zr_pos] == `\n`)
+	}
+	zr_pw := zr_pos > 0 && zrx_is_word(zr_in[zr_pos - 1])
+	zr_cw := zr_pos < zr_in.len && zrx_is_word(zr_in[zr_pos])
+	return (zr_pw != zr_cw) != zr_nd.neg
+}
+
+fn (zr_re &ZRegex) closure(mut zr_cur []u32, mut zr_vis []bool, zr_idx u32, zr_pos int, zr_in string) {
+	if zr_idx == zr_rx_none || zr_idx >= u32(zr_re.nodes.len) {
+		return
+	}
+	zr_nd := zr_re.nodes[int(zr_idx)]
+	if zr_vis[int(zr_idx)] && zr_nd.kind != zr_rx_k_save {
+		zr_ex, zr_has := zrx_loop_exit(zr_nd)
+		if zr_has {
+			zr_re.closure(mut zr_cur, mut zr_vis, zr_ex, zr_pos, zr_in)
+		}
+		return
+	}
+	zr_vis[int(zr_idx)] = true
+	if zr_nd.kind == zr_rx_k_split {
+		zr_re.closure(mut zr_cur, mut zr_vis, zr_nd.out1, zr_pos, zr_in)
+		zr_re.closure(mut zr_cur, mut zr_vis, zr_nd.out2, zr_pos, zr_in)
+	} else if zr_nd.kind == zr_rx_k_save {
+		zr_re.closure(mut zr_cur, mut zr_vis, zr_nd.out1, zr_pos, zr_in)
+	} else if zr_nd.kind == zr_rx_k_bol || zr_nd.kind == zr_rx_k_eol || zr_nd.kind == zr_rx_k_wb {
+		if zr_re.holds(zr_nd, zr_pos, zr_in) {
+			zr_re.closure(mut zr_cur, mut zr_vis, zr_nd.out1, zr_pos, zr_in)
+		}
+	} else {
+		zr_cur << zr_idx
+	}
+}
+
+// Where a match begun at zr_from ends, -1 when there is none. Leftmost-first: the threads
+// run in priority order and a thread that matches drops every lower one. With zr_any
+// nothing is dropped and the furthest end any path reached is the answer (Regex.match).
+fn (zr_re &ZRegex) match_at(zr_in string, zr_from int, zr_any bool) int {
+	mut zr_cur := []u32{}
+	mut zr_vis := []bool{len: zr_re.nodes.len}
+	zr_re.closure(mut zr_cur, mut zr_vis, zr_re.start, zr_from, zr_in)
+	mut zr_last := -1
+	mut zr_pos := zr_from
+	for zr_cur.len > 0 {
+		mut zr_nxt := []u32{cap: zr_cur.len + 4}
+		for zr_k in 0 .. zr_vis.len {
+			zr_vis[zr_k] = false
+		}
+		for zr_si in zr_cur {
+			zr_nd := zr_re.nodes[int(zr_si)]
+			if zr_nd.kind == zr_rx_k_match {
+				zr_last = zr_pos
+				if !zr_any {
+					break
+				}
+				continue
+			}
+			if zr_pos < zr_in.len && zr_re.step(zr_nd, zr_in[zr_pos]) {
+				zr_re.closure(mut zr_nxt, mut zr_vis, zr_nd.out1, zr_pos + 1, zr_in)
+			}
+		}
+		if zr_pos >= zr_in.len {
+			break
+		}
+		unsafe {
+			zr_cur = zr_nxt
+		}
+		zr_pos++
+	}
+	return zr_last
+}
+
+// re.match(s): some path takes ALL of s
+pub fn zregex_match(zr_re ZRegex, zr_in string) bool {
+	return zr_re.match_at(zr_in, 0, true) == zr_in.len
+}
+
+// re.test(s): the pattern matches somewhere in s (an empty match counts)
+pub fn zregex_test(zr_re ZRegex, zr_in string) bool {
+	for zr_i := 0; zr_i <= zr_in.len; zr_i++ {
+		if zr_re.match_at(zr_in, zr_i, false) >= 0 {
+			return true
+		}
+	}
+	return false
+}
+
+pub fn zregex_find(zr_re ZRegex, zr_in string) string {
+	for zr_i := 0; zr_i <= zr_in.len; zr_i++ {
+		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		if zr_e >= 0 {
+			return zr_in[zr_i..zr_e]
+		}
+	}
+	return ''
+}
+
+pub fn zregex_find_all(zr_re ZRegex, zr_in string) &ZList[string] {
+	mut zr_out := []string{}
+	mut zr_i := 0
+	for zr_i < zr_in.len {
+		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		if zr_e >= 0 {
+			zr_out << zr_in[zr_i..zr_e]
+			zr_i = if zr_e > zr_i { zr_e } else { zr_i + 1 }
+		} else {
+			zr_i++
+		}
+	}
+	return zlist_of[string](zr_out)
+}
+
+// re.split(s): the pieces BETWEEN matches (the first and the last may be empty); no match,
+// the whole text as one piece
+pub fn zregex_split(zr_re ZRegex, zr_in string) &ZList[string] {
+	mut zr_out := []string{}
+	mut zr_start := 0
+	mut zr_i := 0
+	for zr_i < zr_in.len {
+		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		if zr_e > zr_i {
+			zr_out << zr_in[zr_start..zr_i]
+			zr_start = zr_e
+			zr_i = zr_e
+		} else {
+			zr_i++
+		}
+	}
+	zr_out << zr_in[zr_start..]
+	return zlist_of[string](zr_out)
+}
+
+pub fn zregex_replace(zr_re ZRegex, zr_in string, zr_sub string) string {
+	mut zr_out := []u8{cap: zr_in.len}
+	mut zr_i := 0
+	for zr_i < zr_in.len {
+		zr_e := zr_re.match_at(zr_in, zr_i, false)
+		if zr_e >= 0 {
+			zr_out << zr_sub.bytes()
+			zr_i = if zr_e > zr_i { zr_e } else { zr_i + 1 }
+		} else {
+			zr_out << zr_in[zr_i]
+			zr_i++
+		}
+	}
+	return zr_out.bytestr()
+}
+
+// a thread's record of where each group opened and closed, -1 where it has not
+struct ZRxSaves {
+mut:
+	s [20]int
+}
+
+struct ZRxThread {
+	state u32
+	saves ZRxSaves
+}
+
+fn zrx_no_saves() ZRxSaves {
+	mut zr_s := ZRxSaves{}
+	for zr_k in 0 .. zr_rx_slots {
+		zr_s.s[zr_k] = -1
+	}
+	return zr_s
+}
+
+// the closure again, each thread carrying its saves; first wins
+fn (zr_re &ZRegex) closure_s(mut zr_cur []ZRxThread, mut zr_vis []bool, zr_state u32, zr_saves ZRxSaves, zr_pos int, zr_in string) {
+	if zr_state == zr_rx_none || zr_state >= u32(zr_re.nodes.len) {
+		return
+	}
+	zr_nd := zr_re.nodes[int(zr_state)]
+	if zr_vis[int(zr_state)] && zr_nd.kind != zr_rx_k_save {
+		zr_ex, zr_has := zrx_loop_exit(zr_nd)
+		if zr_has {
+			zr_re.closure_s(mut zr_cur, mut zr_vis, zr_ex, zr_saves, zr_pos, zr_in)
+		}
+		return
+	}
+	zr_vis[int(zr_state)] = true
+	if zr_nd.kind == zr_rx_k_split {
+		zr_re.closure_s(mut zr_cur, mut zr_vis, zr_nd.out1, zr_saves, zr_pos, zr_in)
+		zr_re.closure_s(mut zr_cur, mut zr_vis, zr_nd.out2, zr_saves, zr_pos, zr_in)
+	} else if zr_nd.kind == zr_rx_k_save {
+		mut zr_ns := zr_saves
+		if int(zr_nd.slot) < zr_rx_slots {
+			zr_ns.s[int(zr_nd.slot)] = zr_pos
+		}
+		zr_re.closure_s(mut zr_cur, mut zr_vis, zr_nd.out1, zr_ns, zr_pos, zr_in)
+	} else if zr_nd.kind == zr_rx_k_bol || zr_nd.kind == zr_rx_k_eol || zr_nd.kind == zr_rx_k_wb {
+		if zr_re.holds(zr_nd, zr_pos, zr_in) {
+			zr_re.closure_s(mut zr_cur, mut zr_vis, zr_nd.out1, zr_saves, zr_pos, zr_in)
+		}
+	} else {
+		zr_cur << ZRxThread{
+			state: zr_state
+			saves: zr_saves
+		}
+	}
+}
+
+// the priority walk of match_at, each thread's saves with it: the groups a backtracking
+// engine would report
+fn (zr_re &ZRegex) match_saves(zr_in string, zr_from int) (ZRxSaves, bool) {
+	mut zr_cur := []ZRxThread{}
+	mut zr_vis := []bool{len: zr_re.nodes.len}
+	zr_re.closure_s(mut zr_cur, mut zr_vis, zr_re.start, zrx_no_saves(), zr_from, zr_in)
+	mut zr_last := ZRxSaves{}
+	mut zr_found := false
+	mut zr_pos := zr_from
+	for zr_cur.len > 0 {
+		mut zr_nxt := []ZRxThread{cap: zr_cur.len + 4}
+		for zr_k in 0 .. zr_vis.len {
+			zr_vis[zr_k] = false
+		}
+		for zr_t in zr_cur {
+			zr_nd := zr_re.nodes[int(zr_t.state)]
+			if zr_nd.kind == zr_rx_k_match {
+				zr_last = zr_t.saves
+				zr_found = true
+				break
+			}
+			if zr_pos < zr_in.len && zr_re.step(zr_nd, zr_in[zr_pos]) {
+				zr_re.closure_s(mut zr_nxt, mut zr_vis, zr_nd.out1, zr_t.saves, zr_pos + 1, zr_in)
+			}
+		}
+		if zr_pos >= zr_in.len {
+			break
+		}
+		unsafe {
+			zr_cur = zr_nxt
+		}
+		zr_pos++
+	}
+	return zr_last, zr_found
+}
+
+// re.groups(s): of the first match, ONE entry a group (ten at most), nil for a group that
+// took no part in it ("" is a group that matched the empty text); no match, no entries
+pub fn zregex_groups(zr_re ZRegex, zr_in string) &ZOptList[string] {
+	mut zr_ng := zr_re.n_caps
+	if zr_ng > zr_rx_slots / 2 {
+		zr_ng = zr_rx_slots / 2
+	}
+	for zr_start := 0; zr_start <= zr_in.len; zr_start++ {
+		zr_saves, zr_ok := zr_re.match_saves(zr_in, zr_start)
+		if zr_ok {
+			mut zr_out := []?string{cap: zr_ng}
+			for zr_g in 0 .. zr_ng {
+				zr_s := zr_saves.s[2 * zr_g]
+				zr_e := zr_saves.s[2 * zr_g + 1]
+				if zr_s >= 0 && zr_e >= zr_s {
+					zr_out << ?string(zr_in[zr_s..zr_e])
+				} else {
+					zr_out << ?string(none)
+				}
+			}
+			return zoptlist_of[string](zr_out)
+		}
+	}
+	return zoptlist_of[string]([]?string{})
 }
 
 // ── Csv ─────────────────────────────────────────────────────────────────────

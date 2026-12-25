@@ -2577,6 +2577,7 @@ class VGen
         if name == "UriResult": return "ZUriResult"
         if name == "CsvTable": return "ZCsvTable"
         if name == "CsvWriter": return "&ZCsvWriter"
+        if name == "Regex": return "ZRegex"
         for cn in .class_names
             if cn == name
                 return "&" + name
@@ -5044,6 +5045,11 @@ class VGen
             on Expr.ident as id
                 if .isClassName(id.name) or .isStructName(id.name)
                     return .vNamed(id.name)   # a constructor call: the type (a list literal of them is typed by it)
+                if id.name == "StringBuilder" and c.args.count() == 0
+                    # a builder made where it is used. Untyped, `StringBuilder().toString()` was
+                    # V's own str() of the struct: 32 bytes of dump where the Zig route has ""
+                    # (bug531's fixture, which Regex's refusal kept off this route until 2026-12-25)
+                    return "&ZStringBuilder"
                 # a bare call to a method of the enclosing type, a static of it,
                 # or a free function
                 if .current_class != "" and .isMethodName(id.name)
@@ -6908,6 +6914,13 @@ class VGen
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
                             return "i64"
+                        if jowner == "Regex" and cm.member == "compile"
+                            return "ZRegex"
+                        if ot == "ZRegex"
+                            if cm.member == "match" or cm.member == "test": return "bool"
+                            if cm.member == "find" or cm.member == "replace": return "string"
+                            if cm.member == "findAll" or cm.member == "split": return "&ZList[string]"
+                            if cm.member == "groups": return "&ZOptList[string]"
                         if jowner == "Csv" and (cm.member == "parse" or cm.member == "parseFile")
                             return "ZCsvTable"
                         if jowner == "HttpResponse" and (cm.member == "ok" or cm.member == "notFound" or cm.member == "err" or cm.member == "new")
@@ -7074,7 +7087,7 @@ class VGen
                             # V's format for the same reason)
                             if cm.member == "toFloat" and (vIsFloat(ot) or vIntKind(ot) != 0 or ot == "string")
                                 return "f64"
-                            if cm.member == "count" and (ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet["))
+                            if cm.member == "count" and (ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet[") or ot.startsWith("&ZOptList["))
                                 return "i64"   # a container's count is an int (an untyped `var n = xs.count()` had no type here: BUG-761's fixture)
                             if cm.member == "copy"
                                 return ot
@@ -7128,7 +7141,7 @@ class VGen
                 var ixo: str = .vTypeOf(ix.object)
                 if ixo == "&ZJson" or ixo == "!&ZJson"
                     return "!&ZJson"   # a subscript on a Json value is a result (`j[k]?`); a chain too
-                if ixo.startsWith("&ZList[")
+                if ixo.startsWith("&ZList[") or ixo.startsWith("&ZOptList[")
                     return .elemOf(ixo)
                 if ixo.startsWith("&ZMap[")
                     return .placeElem(ixo)   # `m[k]` is fetch: the value type (BUG-890)
@@ -7319,10 +7332,12 @@ class VGen
     def elemOf(vt: str): str
         if vt.startsWith("&ZList[") and vt.endsWith("]")
             return vt.substring(7, vt.len - 1)
+        if vt.startsWith("&ZOptList[") and vt.endsWith("]")
+            return "?" + vt.substring(10, vt.len - 1)   # the runtime's list of optionals: the option is the struct's own
         return ""
 
     def isContainerType(vt: str): bool
-        return vt.startsWith("&ZList[") or vt.startsWith("&ZMap[") or vt.startsWith("&ZSet[")
+        return vt.startsWith("&ZList[") or vt.startsWith("&ZMap[") or vt.startsWith("&ZSet[") or vt.startsWith("&ZOptList[")
 
     # the V type a constructor call makes, "" when it is not one
     def ctorTypeOf(e: Expr): str
@@ -7699,7 +7714,7 @@ class VGen
             on Expr.member as m
                 if m.member == "len"
                     var ot: str = .vTypeOf(m.object)
-                    if ot == "string" or ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet[")
+                    if ot == "string" or ot.startsWith("&ZList[") or ot.startsWith("&ZMap[") or ot.startsWith("&ZSet[") or ot.startsWith("&ZOptList[")
                         return "i64"
             else
                 pass
@@ -9597,6 +9612,8 @@ class VGen
     def showContainer(vt: str, rendered: str): str
         if vt.startsWith("&ZList[")
             return "zshow_list(" + rendered + ", " + .showFn(.elemOf(vt), true) + ")"
+        if vt.startsWith("&ZOptList[")
+            return "zshow_optlist(" + rendered + ", " + .showFn(vt.substring(10, vt.len - 1), true) + ")"
         var inner: str = vt.substring(6, vt.len - 1)   # "&ZMap[" and "&ZSet[" are both six long
         if vt.startsWith("&ZSet[")
             return "zshow_set(" + rendered + ", " + .showFn(inner, false) + ")"
@@ -9842,6 +9859,8 @@ class VGen
             body = "\treturn zopt_eq_by(zr_a, zr_b, " + .eqFn(vt.substring(1, vt.len)) + ")\n"
         else if vt.startsWith("&ZList[")
             body = "\treturn zlist_eq_by(zr_a, zr_b, " + .eqFn(.elemOf(vt)) + ")\n"
+        else if vt.startsWith("&ZOptList[")
+            body = "\treturn zoptlist_eq_by(zr_a, zr_b, " + .eqFn(vt.substring(10, vt.len - 1)) + ")\n"
         else if vt.startsWith("&ZSet[")
             body = "\treturn zset_eq(zr_a, zr_b)\n"
         else if vt.startsWith("&ZMap[")
@@ -10012,7 +10031,7 @@ class VGen
                         return "zjson_idx(" + jobj + ", " + .exprStr(ix.index) + ")"   # Zebra's j[key]: a result
                     return "zjson_idx_at(" + jobj + ", " + .exprStr(ix.index) + ")"
                 var ix_i: str = .pairStr(ix.object, ix.index)   # BUG-881: the container, then the index
-                if ixt.startsWith("&ZList[")
+                if ixt.startsWith("&ZList[") or ixt.startsWith("&ZOptList[")
                     return .pair_l + ".at(" + ix_i + ")"   # the runtime's list
                 if ixt.startsWith("&ZMap[")
                     return .pair_l + ".fetch(" + ix_i + ")"
@@ -11878,6 +11897,23 @@ class VGen
             if not (name == "toString" and args.count() == 0)
                 .refuse("HttpResponse." + name + " with " + args.count().toString() + " argument(s) (a response has withHeader(name, value) and the fields status and text)", span)
                 return obj
+        if rtype == "ZRegex"
+            # a pattern's methods are the runtime's free functions (`match` is a V keyword)
+            if (name == "match" or name == "test" or name == "find" or name == "findAll" or name == "split" or name == "groups") and args.count() == 1
+                return "zregex_" + snakeCase(name) + "(" + obj + ", " + .argsStr(args) + ")"
+            if name == "replace" and args.count() == 2
+                return "zregex_replace(" + obj + ", " + .argsStr(args) + ")"
+            if not (name == "toString" and args.count() == 0)
+                .refuse("Regex." + name + " with " + args.count().toString() + " argument(s) (a pattern has match, test, find, findAll, split and groups of a text, and replace(text, with))", span)
+                return obj
+        if rtype.startsWith("&ZOptList[")
+            # what re.groups hands out: a list whose elements may be nil. V's generics take no
+            # option type, so it is the runtime's own list type and has only what is read of it.
+            if name == "count" and args.count() == 0: return obj + ".count()"
+            if name == "at" and args.count() == 1: return obj + ".at(" + .argsStr(args) + ")"
+            if not ((name == "len" or name == "toString") and args.count() == 0)
+                .refuse("." + name + " with " + args.count().toString() + " argument(s) on the list Regex.groups returns (on the V route it has count(), .len, at(i), [i], a for loop, print and ==: copy what is wanted into a List(str))", span)
+                return obj
         if rtype == "ZCsvTable"
             if (name == "rowCount" or name == "colCount" or name == "header" or name == "rows" or name == "dataRows") and args.count() == 0
                 return obj + "." + snakeCase(name) + "()"
@@ -12100,8 +12136,8 @@ class VGen
             .refuseOnce(vSimdRefusal(ns))
             return "0"
         if not isBuiltinNs(ns)
-            # a Zebra stdlib namespace the V emitter does not map (Regex, Csv,
-            # ThreadPool's kin): refused by name, not written as a module call
+            # a Zebra stdlib namespace the V emitter does not map (ThreadPool, Reflect,
+            # Compress and their kin): refused by name, not written as a module call
             if namespaceMembers(ns) != "" and not (.isClassName(ns) or .isStructName(ns) or .isModuleName(ns) or .isEnumName(ns) or .isUnionName(ns) or .isIfaceName(ns))
                 # GH-71: Gui and CodeEditor live in a section the emit appends under
                 # --gui-backend, not in zebra_rt.v. With the section given (noteSection)
@@ -12252,6 +12288,13 @@ class VGen
             if name == "height" and args.count() == 0: return "i64(24)"
             .refuse("Terminal." + name, span)
             return "zterm_" + snakeCase(name) + "(" + a + ")"
+        if ns == "Regex"
+            # the runtime's zregex_compile: the Zig runtime's Thompson NFA read line by line
+            # (V's own regex module is another dialect); refused whole until 2026-12-24
+            if name == "compile" and args.count() == 1: return "zregex_compile(" + a + ", '')"
+            if name == "compile" and args.count() == 2: return "zregex_compile(" + a + ")"
+            .refuse("Regex." + name + " with " + args.count().toString() + " argument(s) (Regex.compile(pattern) or Regex.compile(pattern, flags))", span)
+            return "zregex_compile('', '')"
         if ns == "Csv"
             # the runtime's reader over the Zig runtime's state machine: refused whole until 2026-12-23
             if name == "parse" and args.count() == 1: return "zcsv_parse(" + a + ")"
@@ -13560,6 +13603,7 @@ def runtimeShowFn(vt: str): str
 def runtimeOpaqueName(vt: str): str
     if vt == "ZCsvTable": return "CsvTable"
     if vt == "&ZCsvWriter": return "CsvWriter"
+    if vt == "ZRegex": return "Regex"
     if vt == "&ZStringBuilder": return "StringBuilder"
     if vt == "ZTimer": return "Timer"
     if vt == "&ZRandom": return "Random"
@@ -14070,7 +14114,7 @@ def dateTimeField(name: str): int
     return -1
 
 def isBuiltinNs(ns: str): bool
-    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
+    return ns == "File" or ns == "Path" or ns == "sys" or ns == "Dir" or ns == "Json" or ns == "Random" or ns == "Hash" or ns == "Base64" or ns == "Http" or ns == "HttpResponse" or ns == "Arg" or ns == "Terminal" or ns == "Mime" or ns == "Uri" or ns == "Log" or ns == "Shell" or ns == "Csv" or ns == "Regex" or ns == "Sqlite" or ns == "DateTime" or ns == "Timer" or ns == "Tcp" or ns == "Crypto" or ns == "Net" or ns == "DynLib"
 
 def isFloatLit(e: Expr): bool
     branch e
