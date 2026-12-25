@@ -1355,8 +1355,10 @@ pub mut:
 }
 
 pub fn zresp_new(zr_status i64, zr_text string) ZHttpResponse {
-	if zr_status < 0 || zr_status > 65535 {
-		zbr_panic('integer does not fit in destination type')
+	// (GH-162: the checker refuses a constant status out of range; this stops a run-time one in
+	// the Zig runtime's words, `_http_status`. It was the conversion's trap, naming no call.)
+	if zr_status < 100 || zr_status > 599 {
+		zbr_panic('HttpResponse.new: ${zr_status} is not an HTTP status (100..599)')
 	}
 	return ZHttpResponse{ status: u16(zr_status), text: zr_text }
 }
@@ -5944,18 +5946,26 @@ fn (mut zr_c ZRxC) parse_cat() (ZRxFrag, bool) {
 	return zr_res, true
 }
 
+// (GH-164: an empty alternative is the empty string. `(|a)` answered "nothing here" before
+// the `|` was read, so the group misread the rest; `(a|)` dropped the empty side, so it
+// meant `(a)`. As the Zig runtime's parseAlt.)
 fn (mut zr_c ZRxC) parse_alt() (ZRxFrag, bool) {
-	zr_left, zr_ok := zr_c.parse_cat()
-	if !zr_ok {
-		return ZRxFrag{}, false
-	}
+	zr_left0, zr_ok := zr_c.parse_cat()
 	if zr_c.peek() != int(`|`) {
-		return zr_left, true
+		if !zr_ok {
+			return ZRxFrag{}, false
+		}
+		return zr_left0, true
+	}
+	mut zr_left := zr_left0
+	if !zr_ok {
+		zr_left = zr_c.empty()
 	}
 	zr_c.pos++
-	zr_right, zr_rok := zr_c.parse_alt()
+	zr_right0, zr_rok := zr_c.parse_alt()
+	mut zr_right := zr_right0
 	if !zr_rok {
-		return zr_left, true
+		zr_right = zr_c.empty()
 	}
 	zr_sp := zr_c.add(ZRxNode{ kind: zr_rx_k_split, out1: zr_left.start, out2: zr_right.start })
 	return zrx_merge(ZRxFrag{
@@ -6152,7 +6162,9 @@ pub fn zregex_find(zr_re ZRegex, zr_in string) string {
 pub fn zregex_find_all(zr_re ZRegex, zr_in string) &ZList[string] {
 	mut zr_out := []string{}
 	mut zr_i := 0
-	for zr_i < zr_in.len {
+	// `<=`: the end of the input is a place a match is tried (GH-164, with replace): `b*` on
+	// "abbc" finds "", "bb", "", "" as Python's re.findall does
+	for zr_i <= zr_in.len {
 		zr_e := zr_re.match_at(zr_in, zr_i, false)
 		if zr_e >= 0 {
 			zr_out << zr_in[zr_i..zr_e]
@@ -6185,14 +6197,27 @@ pub fn zregex_split(zr_re ZRegex, zr_in string) &ZList[string] {
 }
 
 pub fn zregex_replace(zr_re ZRegex, zr_in string, zr_sub string) string {
+	// (GH-164: an empty match keeps the byte it steps over, and the end of the input is a place
+	// a match is tried, as Python's re.sub does: `b*` on "abbc" with "_" is "_a__c_". It
+	// dropped that byte and never tried the end, "___".)
 	mut zr_out := []u8{cap: zr_in.len}
 	mut zr_i := 0
-	for zr_i < zr_in.len {
+	for zr_i <= zr_in.len {
 		zr_e := zr_re.match_at(zr_in, zr_i, false)
 		if zr_e >= 0 {
 			zr_out << zr_sub.bytes()
-			zr_i = if zr_e > zr_i { zr_e } else { zr_i + 1 }
+			if zr_e > zr_i {
+				zr_i = zr_e
+				continue
+			}
+			if zr_i < zr_in.len {
+				zr_out << zr_in[zr_i]
+			}
+			zr_i++
 		} else {
+			if zr_i == zr_in.len {
+				break
+			}
 			zr_out << zr_in[zr_i]
 			zr_i++
 		}

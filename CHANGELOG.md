@@ -23,6 +23,8 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V route: GH-162, GH-163 and GH-164 mirrored.** The V runtime's `Regex` is the Zig runtime's engine read line for line, so the two GH-164 fixes are made there too (`replace` and `findAll` try the end of the input and an empty match keeps the byte it steps over; an empty alternative is the empty string): `test/gh164_regex_empty_match_test.zbr`, whose expected values are Python's, passes on both routes. A run-time `HttpResponse` status outside 100..599 stops in the same words on both routes (`HttpResponse.new: 600 is not an HTTP status (100..599)`); the V runtime checked only that a uint16 held it. `Reflect` of an interface value answers with the class it holds, written as one `is` per class of the program that implements the interface, the value evaluated once. Two V rows that the Zig-side change turned red are moved with it: the response fixture's "ends of the range" are 100 and 599 (0 and 65535 are refused at `-c` now), its traps expect the new words, and the text of a `ProgressBar` left the V route's refused fixture for the checker's. The rows went red under eleven planted faults.
+
 - **`HttpResponse.new` checks its status (GH-162).** The status is stored in 16 bits, and
   nothing checked it: a constant past 65535 (`70000`, `69999 + 1`) passed `-c` and failed
   inside zig ("type 'u16' cannot represent integer value '70000'"), and a run-time one

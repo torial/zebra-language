@@ -12143,10 +12143,12 @@ class VGen
     # looks the same three tables up by the object's type tag, and an object of a Zebra
     # class has one class. The value is still evaluated (the Zig route reads its tag).
     # hostKind is the kind of the value's static type and evaluates nothing, as @TypeOf
-    # does. An instance of a generic class is named by its agreed spelling (GH-154).
-    # Refused by name: a value that is no object of a class of this program (the Zig route
-    # does not compile one), the fields of an instance of a generic class, hostKind of a
-    # function value and of a type the emitter does not know.
+    # does. An instance of a generic class is named by its agreed spelling (GH-154). An
+    # interface value answers with the class it holds (GH-163: reflectIfaceStr).
+    # Refused by name: a value that is no object of a class of this program (the checker
+    # refuses one for both routes since GH-163; what is left here is a type the emitter
+    # does not know), the fields of an instance of a generic class, hostKind of a function
+    # value and of a type the emitter does not know.
     def reflectCallStr(name: str, args: List(Arg), span: Span): str
         if args.count() != 1
             .refuse("Reflect." + name + " with " + args.count().toString() + " argument(s) (it takes one value)", span)
@@ -12166,6 +12168,11 @@ class VGen
         var dud: str = "''"
         if lists
             dud = "new_zlist[string]()"
+        var ib: str = rt
+        if ib.startsWith("&")
+            ib = ib.substring(1, ib.len)
+        if ib != "" and .isIfaceName(ib)
+            return .reflectIfaceStr(name, ib, .exprStr(rv), dud, span)
         var cn: str = ""
         if rt.startsWith("&")
             cn = rt.substring(1, rt.len)
@@ -12186,26 +12193,62 @@ class VGen
             var ev: str = .exprStr(rv)
             if name == "className"
                 return "zreflect_str(" + ev + ", " + .vLiteralText(cd.name) + ")"
-            var items: str = ""
-            for fd in cd.members
-                branch fd
-                    on Decl.var_ as fld
-                        if not fld.mods.is_static
-                            var one: str = fld.name
-                            if name == "fieldTypes"
-                                one = "unknown"
-                                if fld.type_ as ft
-                                    one = reflectTypeStr(ft)
-                            if items != ""
-                                items = items + ", "
-                            items = items + .vLiteralText(one)
-                    else
-                        pass
-            if items == ""
-                return "zreflect_list(" + ev + ", new_zlist[string]())"
-            return "zreflect_list(" + ev + ", zlist_of[string]([" + items + "]))"
+            return "zreflect_list(" + ev + ", " + .reflectItems(cd, name) + ")"
         .refuse("Reflect." + name + " of a class the emitter has no declaration of (" + cn + ")", span)
         return dud
+
+    # a class's field names (or their types as written), in the order declared, a static
+    # left out: the V list
+    def reflectItems(cd: DeclClass, name: str): str
+        var items: str = ""
+        for fd in cd.members
+            branch fd
+                on Decl.var_ as fld
+                    if not fld.mods.is_static
+                        var one: str = fld.name
+                        if name == "fieldTypes"
+                            one = "unknown"
+                            if fld.type_ as ft
+                                one = reflectTypeStr(ft)
+                        if items != ""
+                            items = items + ", "
+                        items = items + .vLiteralText(one)
+                else
+                    pass
+        if items == ""
+            return "new_zlist[string]()"
+        return "zlist_of[string]([" + items + "])"
+
+    # Reflect of an interface value answers with the class it holds (GH-163; the Zig route
+    # reads the tag through the fat pointer, as `is` does). Written as a function called
+    # where it stands, so the value is evaluated once: one `is` for each class of the
+    # program that implements the interface, in the order declared, and "unknown" with no
+    # fields for anything else it may hold, as the Zig route's tables answer. A class that
+    # is an instance of a generic one is named by its agreed spelling and answers no fields
+    # (GH-154). Refused where `is` is: an interface a class with type parameters implements.
+    def reflectIfaceStr(name: str, iface: str, ev: str, dud: str, span: Span): str
+        if .iface_generic_impl.get(iface) != nil
+            .refuse("Reflect." + name + " of a value of " + iface + ", an interface a class with type parameters implements", span)
+            return dud
+        var ret: str = "string"
+        var other: str = "'unknown'"
+        if name != "className"
+            ret = "&ZList[string]"
+            other = "new_zlist[string]()"
+        var body: str = ""
+        for cname in .class_names
+            if .implementsIface(cname, iface)
+                var ans: str = other
+                if .gx.display.get(cname) as shown
+                    if name == "className"
+                        ans = .vLiteralText(shown)
+                else if .class_decls.get(cname) as cd
+                    if name == "className"
+                        ans = .vLiteralText(cd.name)
+                    else
+                        ans = .reflectItems(cd, name)
+                body = body + "if zr_v is " + cname + " { return " + ans + " }; "
+        return "fn (zr_v " + iface + ") " + ret + " { " + body + "return " + other + " }(" + ev + ")"
 
     def staticCall(m: ExprMember, args: List(Arg), span: Span): str
         var ns: str = .staticOwner(m.object)

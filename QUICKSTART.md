@@ -5503,9 +5503,11 @@ See §25 for `@reflectable` + `Json.parseStrict` (Tier 3).
 is written, from the class's declaration, and a `Progress` bar draws on a terminal's standard
 error and nowhere else; a program prints the same lines on both routes. An instance of a
 generic class is named by its Zebra spelling (`Pair(str, int)`), the spelling agreed for
-both routes, which the Zig route does not print yet (it answers `unknown`). Refused at emit
-by name: `hostKind` of a function value, the fields of an instance of a generic class, the
-text of a bar, and `Reflect` of a value that is not an object of a class of the program.
+both routes, which the Zig route does not print yet (it answers `unknown`). An interface
+value answers with the class it holds, as on the Zig route. Refused at emit by name:
+`hostKind` of a function value and the fields of an instance of a generic class. (The text
+of a bar and `Reflect` of a value that is not an object are the checker's to refuse, for
+both routes.)
 
 ---
 

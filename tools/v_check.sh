@@ -84,6 +84,7 @@
 # pins: on the V route Csv.parse, Csv.parseFile and CsvWriter read and write as the Zig route does (the csv row: test/bug242_csv_roundtrip_test.zbr and test/v_csv_test.zbr identical on both routes; the V runtime's reader is the Zig runtime's state machine; since GH-159 an empty field before a line's end is kept and text after a closing quote joins the same field, on both routes: test/gh159_csv_empty_field_test.zbr)
 # pins: on the V route Regex is the Zig runtime's engine read into the V runtime (the regex row: eleven corpus programs and test/v_regex_test.zbr identical on both routes, every method of a pattern on 106 patterns chosen where two engines could part); the list groups returns is read as on the Zig route and refused by name where it would be changed or kept as a List(str?) (test/v_regex_groups_refused_test.zbr); a StringBuilder made in place gives its text, not V's dump (test/bug531_chain_runtime_recv_test.zbr)
 # pins: on the V route Reflect.className / fieldNames / fieldTypes / hostKind and Progress.bar answer as the Zig route does (the reflect row: test/v_reflect_test.zbr and five corpus programs identical on both routes); an instance of a generic class is named by the spelling agreed in GH-154 (V only until the Zig route prints it); hostKind of a function value, the fields of a generic instance and a bar's text are refused by name (test/v_reflect_refused_test.zbr)
+# pins: the V runtime mirrors GH-162 and GH-164 and the emitter GH-163 (2026-12-25): a run-time status outside 100..599 stops by the call's name on both routes (the http response row: 65536, -1, 600, 99), Regex replace / findAll try the end of the input and keep the byte an empty match steps over and an empty alternative is read (the regex row: test/gh164_regex_empty_match_test.zbr), and Reflect of an interface value answers with the class it holds, evaluated once (the reflect row: test/v_reflect_test.zbr's interface section, test/gh163_reflect_lookup_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -422,14 +423,18 @@ echo "── HttpResponse: a value the program builds (2026-12-23) ──"
 # and test/bug250_httpresponse_ctor_test.zbr print the same lines on both routes
 # (test/csv_test.zbr, the third program this unblocked, reads test/texts/MAR.csv by a path
 # from the repository's root, which the V side of a compare does not run in: it is held by
-# the corpus sweep, not here); a program that only BUILDS responses imports no net.http; a status outside the
-# runtime's uint16 dies on both routes in the Zig route's words and never prints its
-# SURVIVED line, and so does the sum of two statuses that does not fit a uint16 (the field's
-# type is the checker's, not an i64); .headers (no Zebra type spells it) and the text of a response are refused
+# the corpus sweep, not here); a program that only BUILDS responses imports no net.http; a run-time status
+# outside 100..599 dies on both routes in the Zig route's words, which name the call since GH-162
+# (2026-12-25; until then it was the uint16 conversion's trap, and a constant one is the checker's to
+# refuse now), and never prints its SURVIVED line: four of them, two that a uint16 does not hold and two
+# that it does (99, 600: the ones a runtime that only checked the conversion would let through); and so
+# does the PRODUCT of two statuses, which does not fit a uint16 (the field's
+# type is the checker's, not an i64; it was a sum of two 40000s until a status had a range); .headers (no Zebra type spells it) and the text of a response are refused
 # by name. NO-CONTROL when the Zig route does not print the fixture's lines or does not
 # trap.
 compare v_http_response_test "$WT" test/v_http_response_test.zbr "$OUT/control_v_http_response_test.txt" "$WT/test/v_http_response_test_prog.v"
 compare bug250_httpresponse_ctor_test "$WT" test/bug250_httpresponse_ctor_test.zbr "$OUT/control_bug250_httpresponse_ctor_test.txt" "$WT/test/bug250_httpresponse_ctor_test_prog.v"
+compare gh162_http_status_test "$WT" test/gh162_http_status_test.zbr "$OUT/control_gh162_http_status_test.txt" "$WT/test/gh162_http_status_test_prog.v"
 rows=$((rows + 1))
 resp_bad=""
 grep -q "zresp_new(" "$WT/test/v_http_response_test_prog.v" 2>/dev/null || resp_bad="$resp_bad a-response-is-not-built-by-the-runtime's-zresp_new"
@@ -456,15 +461,42 @@ def main()
     var r = HttpResponse(neg(), "x")
     print("SURVIVED ${r.status}")
 ZBR
-cat > "$OUT/resp_trap_sum.zbr" <<'ZBR'
+cat > "$OUT/resp_trap_600.zbr" <<'ZBR'
+def over(): int
+    return 600
+
 def main()
-    var r = HttpResponse.new(40000, "x").withHeader("A", "b")
     print("before")
-    var w = r.status + r.status
+    var r = HttpResponse.new(over(), "x")
+    print("SURVIVED ${r.status}")
+ZBR
+cat > "$OUT/resp_trap_99.zbr" <<'ZBR'
+def under(): int
+    return 99
+
+def main()
+    print("before")
+    var r = HttpResponse(under(), "x")
+    print("SURVIVED ${r.status}")
+ZBR
+cat > "$OUT/resp_trap_sum.zbr" <<'ZBR'
+def top(): int
+    return 599
+
+def main()
+    var r = HttpResponse.new(top(), "x").withHeader("A", "b")
+    print("before")
+    var w = r.status * r.status
     print("SURVIVED ${w}")
 ZBR
-for resp_t in resp_trap_high resp_trap_neg resp_trap_sum; do
-  resp_msg="integer does not fit in destination type"; [ "$resp_t" = resp_trap_sum ] && resp_msg="integer overflow"
+for resp_t in resp_trap_high resp_trap_neg resp_trap_600 resp_trap_99 resp_trap_sum; do
+  case "$resp_t" in
+    resp_trap_high) resp_msg="HttpResponse.new: 65536 is not an HTTP status (100..599)" ;;
+    resp_trap_neg)  resp_msg="HttpResponse.new: -1 is not an HTTP status (100..599)" ;;
+    resp_trap_600)  resp_msg="HttpResponse.new: 600 is not an HTTP status (100..599)" ;;
+    resp_trap_99)   resp_msg="HttpResponse.new: 99 is not an HTTP status (100..599)" ;;
+    *)              resp_msg="integer overflow" ;;
+  esac
   rm -f "$OUT/$resp_t.v"
   (cd "$OUT" && "$ZEBRA" "$resp_t.zbr" > "$OUT/${resp_t}_zig_out.txt" 2> "$OUT/${resp_t}_zig_err.txt" < /dev/null); resp_zrc=$?
   (cd "$OUT" && "$ZEBRA" --target v "$resp_t.zbr" > "$OUT/${resp_t}_emit.txt" 2>&1)
@@ -485,7 +517,7 @@ if [ "$resp_rc" = 0 ] || [ -f "$OUT/resp_refuse.v" ]; then resp_bad="$resp_bad a
 [ "$(refusal_lines "$OUT/resp_refuse_emit.txt" | grep -c "^    the text of a HttpResponse (print, a ")" = 1 ] || resp_bad="$resp_bad the-text-of-a-response-is-not-refused-once-by-name"
 [ "$(refusal_lines "$OUT/resp_refuse_emit.txt" | wc -l)" = 2 ] || resp_bad="$resp_bad the-refusing-program-has-$(refusal_lines "$OUT/resp_refuse_emit.txt" | wc -l)-refusals-not-two"
 if [ -n "$resp_bad" ]; then echo "http response: FAILED --$resp_bad"; fail=1
-else echo "http response: ok -- the constructors, the bare constructor, withHeader and the two fields are the Zig route's; no net.http for a program that only builds responses; a status outside uint16 traps on both routes; .headers and a response's text are refused by name"; fi
+else echo "http response: ok -- the constructors, the bare constructor, withHeader and the two fields are the Zig route's; no net.http for a program that only builds responses; a run-time status outside 100..599 stops by the call's name on both routes, and a product of two statuses traps as a uint16; .headers and a response's text are refused by name"; fi
 echo "── Shell.run: standard output, then standard error (2026-12-23) ──"
 # shell: any use of Shell was refused on the V route ("the V runtime has no Shell yet").
 # Held: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr and
@@ -615,6 +647,10 @@ compare bug416_regex_split_test "$WT" test/bug416_regex_split_test.zbr "$OUT/con
 compare bug530_regex_groups_nil_test "$WT" test/bug530_regex_groups_nil_test.zbr "$OUT/control_bug530_regex_groups_nil_test.txt" "$WT/test/bug530_regex_groups_nil_test_prog.v"
 compare bug531_chain_runtime_recv_test "$WT" test/bug531_chain_runtime_recv_test.zbr "$OUT/control_bug531_chain_runtime_recv_test.txt" "$WT/test/bug531_chain_runtime_recv_test_prog.v"
 compare bug532_regex_test_method_test "$WT" test/bug532_regex_test_method_test.zbr "$OUT/control_bug532_regex_test_method_test.txt" "$WT/test/bug532_regex_test_method_test_prog.v"
+# (GH-164, 2026-12-25: an empty match keeps the byte it steps over and the end of the input is
+# tried; an empty alternative is the empty string. The Zig runtime's fix and this runtime's,
+# the test's expected values from Python.)
+compare gh164_regex_empty_match_test "$WT" test/gh164_regex_empty_match_test.zbr "$OUT/control_gh164_regex_empty_match_test.txt" "$WT/test/gh164_regex_empty_match_test_prog.v"
 compare v_regex_test "$WT" test/v_regex_test.zbr "$OUT/control_v_regex_test.txt" "$WT/test/v_regex_test_prog.v"
 rows=$((rows + 1))
 rx_bad=""
@@ -622,7 +658,11 @@ grep -q "zregex_compile(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="
 grep -q "zregex_groups(" "$WT/test/v_regex_test_prog.v" 2>/dev/null || rx_bad="$rx_bad groups-is-not-the-runtime's-zregex_groups"
 grep -q "import regex" "$WT/test/v_regex_test_prog.v" 2>/dev/null && rx_bad="$rx_bad the-program-imports-V's-own-regex-module"
 # (the control saw the cases)
-grep -qxF '/(a|b??)+/ on [aab]: match true test true find [aa] all [aa|] split [|b] sub [__] groups <>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(an empty loop iteration)"
+# (since GH-164, 2026-12-25, findAll and replace try the end of the input and keep the byte an empty match
+# steps over: `all [aa||]` and `sub [__b_]`, where this line had `[aa|]` and `[__]`. Python's re gives
+# ['aa', '', 'b', ''] and '____' here: after an empty match it tries a match that is not empty at the same
+# place, which neither route's engine does. Both routes agree, and that is what this line holds.)
+grep -qxF '/(a|b??)+/ on [aab]: match true test true find [aa] all [aa||] split [|b] sub [__b_] groups <>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(an empty loop iteration)"
 grep -qxF '/abc/i on [xAbCx]: match false test true find [AbC] all [AbC] split [x|x] sub [x_x] groups ' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the i flag)"
 grep -qxF '/(a)?(b)/ on [b]: match true test true find [b] all [b] split [|] sub [_] groups -,<b>' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(a group that took no part is nil)"
 grep -qxF 'len 3 count 3 whole ["a", nil, "b"]' "$OUT/control_v_regex_test.txt" 2>/dev/null || rx_bad="$rx_bad NO-CONTROL(the list groups returns, printed)"
@@ -664,10 +704,16 @@ compare hostkind_test "$WT" test/hostkind_test.zbr "$OUT/control_hostkind_test.t
 compare bug090_reflect_fieldnames_test "$WT" test/bug090_reflect_fieldnames_test.zbr "$OUT/control_bug090_reflect_fieldnames_test.txt" "$WT/test/bug090_reflect_fieldnames_test_prog.v"
 compare progress_test "$WT" test/progress_test.zbr "$OUT/control_progress_test.txt" "$WT/test/progress_test_prog.v"
 compare bug241_progress_io_test "$WT" test/bug241_progress_io_test.zbr "$OUT/control_bug241_progress_io_test.txt" "$WT/test/bug241_progress_io_test_prog.v"
+# (GH-163, 2026-12-25: an interface value answers with the class it holds)
+compare gh163_reflect_lookup_test "$WT" test/gh163_reflect_lookup_test.zbr "$OUT/control_gh163_reflect_lookup_test.txt" "$WT/test/gh163_reflect_lookup_test_prog.v"
 rows=$((rows + 1))
 rf_bad=""
 grep -q "zreflect_str(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad className-is-not-written-through-zreflect_str"
 grep -q "zreflect_list(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad the-field-lists-are-not-written-through-zreflect_list"
+grep -q "fn (zr_v Shape) string { if zr_v is Square { return 'Square' }; if zr_v is Dot { return 'Dot' }; return 'unknown' }(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad an-interface-value's-class-is-not-asked-of-each-class-that-implements-it,-in-the-order-declared"
+for rf_l in 'Square:side;tag;:int;?str;' 'Dot::' 'name: Square then Dot' 'made: 4'; do
+  grep -qxF "$rf_l" "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(the-Zig-route-does-not-print:$(echo "$rf_l" | tr ' ' '_'))"
+done
 grep -q "new_zprogress_bar(" "$WT/test/v_reflect_test_prog.v" 2>/dev/null || rf_bad="$rf_bad a-bar-is-not-the-runtime's-new_zprogress_bar"
 grep -qxF 'types: int;float;?str;List(str);HashMap(str, List(int));int;bool;' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(the-field-types-as-written)"
 grep -qxF 'made: 2 fields 7' "$OUT/control_v_reflect_test.txt" 2>/dev/null || rf_bad="$rf_bad NO-CONTROL(the-value-asked-about-is-evaluated)"
@@ -716,12 +762,13 @@ cp "$WT/test/v_reflect_refused_test.zbr" "$OUT/rf_refused.zbr"
 (cd "$OUT" && "$ZEBRA" --target v rf_refused.zbr > "$OUT/rf_refused_emit.txt" 2>&1); rf_rc=$?
 [ "$rf_zig_rc" = 0 ] && grep -qF "v_reflect_refused_test: ran Plain 4" "$OUT/rf_refused_zig.txt" || rf_bad="$rf_bad NO-CONTROL(the-refused-program-does-not-run-on-the-Zig-route:-exit-$rf_zig_rc)"
 if [ "$rf_rc" = 0 ] || [ -f "$OUT/rf_refused.v" ]; then rf_bad="$rf_bad the-refused-program-was-emitted(exit-$rf_rc)"; fi
-for rf_m in "Reflect.fieldNames of an instance of a generic class (Crate(int))" "Reflect.fieldTypes of an instance of a generic class (Crate(int))" "the text of a ProgressBar (print, a "; do
+for rf_m in "Reflect.fieldNames of an instance of a generic class (Crate(int))" "Reflect.fieldTypes of an instance of a generic class (Crate(int))"; do
   [ "$(refusal_lines "$OUT/rf_refused_emit.txt" | grep -cF "    $rf_m")" = 1 ] || rf_bad="$rf_bad not-refused-once-by-name:$(echo "$rf_m" | cut -c1-44 | tr ' ' '-')"
 done
 # (a function value twice: one whose type the emitter does not know, one of a function type)
 [ "$(refusal_lines "$OUT/rf_refused_emit.txt" | grep -cF "    Reflect.hostKind of a value whose type the emitter does not know, or of a function value")" = 2 ] || rf_bad="$rf_bad hostKind-of-a-function-value-is-not-refused-at-both-places"
-[ "$(refusal_lines "$OUT/rf_refused_emit.txt" | wc -l)" = 5 ] || rf_bad="$rf_bad the-refused-program-has-other-refusals"
+# (the text of a ProgressBar was the fifth until the checker refused it for both routes on 2026-12-25)
+[ "$(refusal_lines "$OUT/rf_refused_emit.txt" | wc -l)" = 4 ] || rf_bad="$rf_bad the-refused-program-has-other-refusals"
 if [ -n "$rf_bad" ]; then echo "reflect: FAILED --$rf_bad"; fail=1
 else echo "reflect: ok -- Reflect answers as the Zig route does for a class of the program and names an instance of a generic class by the agreed spelling; a progress bar draws nothing off a terminal; what the route cannot answer is refused by name"; fi
 echo "── Uri.parse: the same parts and the same refusals as std.Uri (2026-12-23) ──"

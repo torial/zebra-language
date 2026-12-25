@@ -3,9 +3,10 @@
 # it) and one that arrives as a parameter of a function type (it knows the type, and refuses
 # it for being one). The Zig route answers by how the value is held, and nothing has
 # compared that. The fields of an instance of a generic class: the Zig route answers none
-# and the routes have not settled them (GH-154). The text of a progress bar: it is the
-# runtime's own record on the Zig route, which is no part of the language. On the Zig route
-# this program runs; what it prints there is compared with nothing.
+# and the routes have not settled them (GH-154). On the Zig route this program runs; what
+# it prints there is compared with nothing.
+# (The text of a progress bar was the fourth thing here until the checker refused it for
+# both routes, GH-161's rule widened on 2026-12-25: test/fail_fixtures holds it now.)
 # (Reflect.className, fieldNames and fieldTypes of a value that is no object are refused on
 # the V route too, and are in no fixture: the Zig route does not compile such a program.)
 class Plain
@@ -25,7 +26,4 @@ def main()
     print(Reflect.fieldTypes(gb).len)
     var twice = def(v: int): int = v * 2
     print(Reflect.hostKind(twice))
-    var bar = Progress.bar(2, "work")
-    print("a bar: ${bar}")
-    bar.done()
     print("v_reflect_refused_test: ran ${Reflect.className(Plain())} ${twice(2)}")

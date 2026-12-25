@@ -3,7 +3,9 @@
 # asks. What could part them: the order of the fields, a type as it is spelled (an optional,
 # a container of containers, a field with a default), a static (which is no field of an
 # object), a class with no fields, a value
-# that must still be evaluated, and hostKind, which must evaluate nothing. (An instance of a
+# that must still be evaluated, an interface value (which answers with the class it holds,
+# GH-163: two classes behind one interface, one of them with no fields, the value evaluated
+# once), and hostKind, which must evaluate nothing. (An instance of a
 # generic class is held apart, in tools/v_check.sh: the routes differ there until GH-154.)
 class Point
     var x: int
@@ -31,6 +33,36 @@ struct Pair
     var b: int
 
 var made = 0
+
+interface Shape
+    def area(): int
+
+class Square implements Shape
+    var side: int
+    var tag: str?
+    cue init(s: int)
+        .side = s
+    def area(): int
+        return .side * .side
+
+class Dot implements Shape
+    def area(): int
+        return 0
+
+def pickShape(n: int): Shape
+    made = made + 1
+    if n == 0
+        return Square(2)
+    return Dot()
+
+def through(sh: Shape): str
+    var out = Reflect.className(sh) + ":"
+    for f in Reflect.fieldNames(sh)
+        out = out + f + ";"
+    out = out + ":"
+    for t in Reflect.fieldTypes(sh)
+        out = out + t + ";"
+    return out
 
 def make(): Point
     made = made + 1
@@ -89,6 +121,17 @@ def main()
     print("optional " + Reflect.hostKind(o) + " and one that holds a value " + Reflect.hostKind(o2))
     print("object " + Reflect.hostKind(p) + " list " + Reflect.hostKind(xs))
     print("enum " + Reflect.hostKind(col) + " struct " + Reflect.hostKind(pr))
+    print("-- through an interface: the class it holds")
+    print(through(Square(3)))
+    print(through(Dot()))
+    var sh: Shape = Square(1)
+    print("name: " + Reflect.className(sh) + " " + Reflect.fieldNames(sh).len.toString() + " area " + sh.area().toString())
+    sh = Dot()
+    print("name: " + Reflect.className(sh) + " " + Reflect.fieldTypes(sh).len.toString() + " area " + sh.area().toString())
+    var before = made
+    print("name: " + Reflect.className(pickShape(0)) + " then " + Reflect.className(pickShape(1)))
+    print("fields: ${Reflect.fieldNames(pickShape(0)).len} ${Reflect.fieldNames(pickShape(1)).len}")
+    print("made: ${made - before}")
     print("-- a progress bar draws nothing off a terminal")
     var pb = Progress.bar(3, "v_reflect_bar_label")
     var same = pb
