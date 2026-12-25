@@ -53,8 +53,11 @@ def main()
     back("empty", "")
     back("two bytes of a header", b64("H4s="))
     back("its last four bytes gone", b64("H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpA=="))
-    # (a stream whose CRC-32 or length is wrong belongs here: the Zig route reads one as
-    # good today, GH-169, so tools/v_check.sh holds those lines on the V route alone)
+    # a trailer that disagrees with what the stream decodes to (GH-169: the Zig route read
+    # both as good until 2026-12-25; Python refuses both): one bit of the CRC-32 flipped,
+    # the length field off by one
+    back("a wrong check sum", b64("H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpRgAAAA="))
+    back("a wrong length", b64("H4sIAAAAAAACCstIzcnJV0grys9VSMzLL8lILVJIr8os4AIA+Y0XpBkAAAA="))
     print("-- locals named after the import")
     named()
     print("v_compress_test: OK")
