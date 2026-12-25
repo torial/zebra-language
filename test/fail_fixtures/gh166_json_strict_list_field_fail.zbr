@@ -1,0 +1,10 @@
+# GH-166: a List field is refused at the class argument, naming the field.
+@reflectable
+class User
+    var name: str = ""
+    var tags: List(str) = []
+
+def main()
+    var src = "{\"name\":\"Alice\",\"tags\":[\"a\",\"b\"]}"
+    if Json.parseStrict(User, src) as u
+        print(u.name)

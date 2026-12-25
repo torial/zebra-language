@@ -7279,9 +7279,9 @@ struct Generator
                 # every reference to them is built by this same concatenation.
                 var shim_ty: str = zbrTypeSymbol(class_name)
                 if meth.throws_
-                    w.emit(" { return try " + shim_ty + "." + meth.name + "(@alignCast(@ptrCast(ptr))")
+                    w.emit(" { return try " + shim_ty + "." + zigSafeName(meth.name) + "(@alignCast(@ptrCast(ptr))")
                 else
-                    w.emit(" { return " + shim_ty + "." + meth.name + "(@alignCast(@ptrCast(ptr))")
+                    w.emit(" { return " + shim_ty + "." + zigSafeName(meth.name) + "(@alignCast(@ptrCast(ptr))")
                 for p in meth.params
                     w.emit(", " + p.name)
                 w.emit("); }\n")
@@ -7290,7 +7290,7 @@ struct Generator
         w.emit(" ._eq = _zbr_iface_eq_of(" + zbrTypeSymbol(class_name) + "),")   # BUG-788
         for m in ifc.members
             if m is Decl.method as meth
-                w.emit(" .${meth.name} = &_shim_${class_name}_${iname}_${meth.name},")
+                w.emit(" ." + zigSafeName(meth.name) + " = &_shim_${class_name}_${iname}_${meth.name},")
         # Wire `__as_<Super>` pointers; `_vtable_<Class>_<Super>` is emitted by the
         # transitive `implements` closure in genClass, so it is always available.
         # Inline BFS over the super-interface closure (see superIfacesContains).
@@ -7355,7 +7355,7 @@ struct Generator
                     w.emit(" { return try @as(*@This(), @alignCast(@ptrCast(ptr))).")
                 else
                     w.emit(" { return @as(*@This(), @alignCast(@ptrCast(ptr))).")
-                w.emit(meth.name)
+                emitName(meth.name)
                 w.emit("(")
                 var first = true
                 for p in meth.params
@@ -7370,7 +7370,7 @@ struct Generator
         w.emit(" ._eq = _zbr_iface_eq_of(@This()),")       # BUG-788
         for m in ifc.members
             if m is Decl.method as meth
-                w.emit(" .${meth.name} = &_shim_${iname}_${meth.name},")
+                w.emit(" ." + zigSafeName(meth.name) + " = &_shim_${iname}_${meth.name},")
         # Super-interface __as_ wiring (inline BFS; separate emits for .at()-derived names).
         var vt_seen = StrSet()
         var vt_work = List(TypeRef)()
@@ -8806,7 +8806,7 @@ struct Generator
         for mem in ifc.members
             if mem is Decl.method as mth
                 vtig.writeIndent()
-                w.emit(mth.name)
+                emitName(mth.name)                          # GH-165: `error` is a Zig keyword
                 w.emit(": *const fn (ptr: *anyopaque")
                 for p in mth.params
                     w.emit(", ")
@@ -8893,7 +8893,7 @@ struct Generator
                 vpm.writeIndent()
                 w.emit(".")
                 # BUG-803: the thunk is `_zbr_thunk`, not `f` -- a parameter named `f` shadowed it.
-                w.emit(vmth.name)
+                emitName(vmth.name)
                 w.emit(" = struct { fn _zbr_thunk(_zbr_ptr: *anyopaque")
                 for vp in vmth.params
                     w.emit(", ")
@@ -8911,7 +8911,7 @@ struct Generator
                 else
                     w.emit("void")
                 w.emit(" { " + safetyStmt() + " const _zbr_s = _zbr_iface_self(_T, _zbr_ptr); return _zbr_s.")   # a boxed struct: its `.v`
-                w.emit(vmth.name)
+                emitName(vmth.name)
                 w.emit("(")
                 var vpi = 0
                 for vp2 in vmth.params
@@ -8954,7 +8954,7 @@ struct Generator
                 w.emit("\n")
                 ig.writeIndent()
                 w.emit("pub fn ")
-                w.emit(mth.name)
+                emitName(mth.name)
                 w.emit("(self: @This()")
                 for p in mth.params
                     w.emit(", ")
@@ -8979,7 +8979,7 @@ struct Generator
                     w.emit("return try self.vtable.")
                 else
                     w.emit("return self.vtable.")
-                w.emit(mth.name)
+                emitName(mth.name)
                 w.emit("(self.ptr")
                 for p in mth.params
                     w.emit(", ")

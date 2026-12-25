@@ -2469,6 +2469,48 @@ def checkHttpStatus(call: ExprCall, file: str, ctx: InferCtx)
             shown = cv.val.toString()
         ctx.addErr(file, exprSpanLine(a), exprSpanCol(a), "HttpResponse.new: " + shown + " is not an HTTP status (100..599)")
 
+# GH-166: `Json.parseStrict(T, src)` (and two-argument `Json.parse`) reads only int, float,
+# bool and str fields. A field of another type was found only by codegen, which skipped
+# the parser and emitted a @compileError that zig reported as "use of undeclared identifier
+# '_json_parse_strict_T'" -- passing `-c`, the editor and `--target v` (which refused it
+# at its own emit). The field set is codegen's: non-static, declared with a type (an
+# untyped field is not read). Refused at the class argument, naming the field.
+def checkJsonStrictFields(call: ExprCall, file: str, ctx: InferCtx)
+    if call.args.len != 2
+        return
+    var meth: str = ""
+    if call.callee is Expr.member as jm
+        if jm.object is Expr.ident as jo
+            if jo.name == "Json" and (jm.member == "parseStrict" or jm.member == "parse")
+                meth = jm.member
+    if meth == ""
+        return
+    if ctx.hasLocal("Json") or ctx.hasClassAny("Json") or ctx.isUsedModule("Json")
+        return
+    var a: Expr = call.args.at(0).value
+    var cn: str = ""
+    if a is Expr.ident as ai
+        cn = ai.name
+    if cn == ""
+        return
+    var ct: ClassTypes? = ctx.module_types.classOf(cn)
+    if ct == nil
+        ct = ctx.dep_types.classOf(cn)
+    if ct == nil
+        return
+    var c: ClassTypes = ct!
+    if not c.is_class
+        return
+    for fname in c.field_order
+        if c.fieldRef(fname) as tr
+            var ok: bool = false
+            if tr is TypeRef.named as nt
+                ok = nt.name == "int" or nt.name == "float" or nt.name == "bool" or nt.name == "str"
+            if not ok
+                ctx.addErr(file, exprSpanLine(a), exprSpanCol(a),
+                           "Json." + meth + " on " + cn + ": field '" + fname + "' is `" + userTypeName(typeFromRef(tr)) + "`, and the strict parser reads only int, float, bool and str fields -- read it from `Json.parse(src)` with `tryList` / `tryObj`, or make the field one of those four")
+                return
+
 def strMethodKnown(name: str): bool
     return name == "trim" or name == "trimLeft" or name == "trimRight" or name == "upper" or name == "lower" or name == "reverse" or name == "repeat" or name == "replace" or name == "replaceAll" or name == "concat" or name == "format" or name == "toHex" or name == "fromHex" or name == "padLeft" or name == "padRight" or name == "center" or name == "substring" or name == "charAt" or name == "join" or name == "toString" or name == "tokenize" or name == "split" or name == "lines" or name == "chars" or name == "bytes" or name == "encodeBase64" or name == "decodeBase64" or name == "count" or name == "indexOf" or name == "lastIndexOf" or name == "indexOfFrom" or name == "indexOfIgnoreCase" or name == "codePointCount" or name == "toInt" or name == "toIntBase" or name == "toFloat" or name == "toFloat32" or name == "tryInt" or name == "tryFloat" or name == "contains" or name == "startsWith" or name == "endsWith" or name == "isEmpty" or name == "isAlpha" or name == "isNumeric" or name == "isValidUtf8" or name == "toValidUtf8" or name == "eqlIgnoreCase" or name == "isAlphanumeric" or name == "isPrintable" or name == "startsWithIgnoreCase" or name == "endsWithIgnoreCase" or name == "containsIgnoreCase" or name == "hash" or name == "len"
 
@@ -11437,6 +11479,7 @@ def checkCallExpr(call: ExprCall, file: str, line: int, ctx: InferCtx)
                 ctx.addErr(file, ncl, ncc, "`" + nci.name + "` is a local holding " + numTypeName(nct) + ", not a function: it cannot be called")
                 return
     checkHttpStatus(call, file, ctx)                # GH-162
+    checkJsonStrictFields(call, file, ctx)          # GH-166
     # Bail if any arg is named — reordering complicates positional indexing.
     for arg in call.args
         if arg.name != nil

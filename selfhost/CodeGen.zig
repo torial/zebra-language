@@ -13368,10 +13368,10 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:7281
                 if (meth.throws_) {
 // zbr:selfhost/CodeGen.zbr:7282
-                    self.w.emit(_str_concat(_str_concat(_str_concat(_str_concat(" { return try ", shim_ty, _zbr_rt._allocator), ".", _zbr_rt._allocator), meth.name, _zbr_rt._allocator), "(@alignCast(@ptrCast(ptr))", _zbr_rt._allocator));
+                    self.w.emit(_str_concat(_str_concat(_str_concat(_str_concat(" { return try ", shim_ty, _zbr_rt._allocator), ".", _zbr_rt._allocator), _zbr_fn_zigSafeName(meth.name), _zbr_rt._allocator), "(@alignCast(@ptrCast(ptr))", _zbr_rt._allocator));
                 } else {
 // zbr:selfhost/CodeGen.zbr:7284
-                    self.w.emit(_str_concat(_str_concat(_str_concat(_str_concat(" { return ", shim_ty, _zbr_rt._allocator), ".", _zbr_rt._allocator), meth.name, _zbr_rt._allocator), "(@alignCast(@ptrCast(ptr))", _zbr_rt._allocator));
+                    self.w.emit(_str_concat(_str_concat(_str_concat(_str_concat(" { return ", shim_ty, _zbr_rt._allocator), ".", _zbr_rt._allocator), _zbr_fn_zigSafeName(meth.name), _zbr_rt._allocator), "(@alignCast(@ptrCast(ptr))", _zbr_rt._allocator));
                 }
 // zbr:selfhost/CodeGen.zbr:7285
                 for (meth.params.items) |p| {
@@ -13395,7 +13395,7 @@ pub const _zbr_ty_Generator = struct {
                 const meth_ptr = m.method;
                 const meth = meth_ptr.*;
 // zbr:selfhost/CodeGen.zbr:7293
-                self.w.emit((std.fmt.allocPrint(_zbr_rt._allocator, " .{s} = &_shim_{s}_{s}_{s},", .{meth.name, class_name, iname, meth.name}) catch @panic("OOM")));
+                self.w.emit(_str_concat(_str_concat(" .", _zbr_fn_zigSafeName(meth.name), _zbr_rt._allocator), (std.fmt.allocPrint(_zbr_rt._allocator, " = &_shim_{s}_{s}_{s},", .{class_name, iname, meth.name}) catch @panic("OOM")), _zbr_rt._allocator));
             }
         }
 // zbr:selfhost/CodeGen.zbr:7297
@@ -13519,7 +13519,7 @@ pub const _zbr_ty_Generator = struct {
                     self.w.emit(" { return @as(*@This(), @alignCast(@ptrCast(ptr))).");
                 }
 // zbr:selfhost/CodeGen.zbr:7358
-                self.w.emit(meth.name);
+                self.emitName(meth.name);
 // zbr:selfhost/CodeGen.zbr:7359
                 self.w.emit("(");
 // zbr:selfhost/CodeGen.zbr:7360
@@ -13555,7 +13555,7 @@ pub const _zbr_ty_Generator = struct {
                 const meth_ptr = m.method;
                 const meth = meth_ptr.*;
 // zbr:selfhost/CodeGen.zbr:7373
-                self.w.emit((std.fmt.allocPrint(_zbr_rt._allocator, " .{s} = &_shim_{s}_{s},", .{meth.name, iname, meth.name}) catch @panic("OOM")));
+                self.w.emit(_str_concat(_str_concat(" .", _zbr_fn_zigSafeName(meth.name), _zbr_rt._allocator), (std.fmt.allocPrint(_zbr_rt._allocator, " = &_shim_{s}_{s},", .{iname, meth.name}) catch @panic("OOM")), _zbr_rt._allocator));
             }
         }
 // zbr:selfhost/CodeGen.zbr:7375
@@ -16280,7 +16280,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:8808
                 vtig.writeIndent();
 // zbr:selfhost/CodeGen.zbr:8809
-                self.w.emit(mth.name);
+                self.emitName(mth.name);
 // zbr:selfhost/CodeGen.zbr:8810
                 self.w.emit(": *const fn (ptr: *anyopaque");
 // zbr:selfhost/CodeGen.zbr:8811
@@ -16425,7 +16425,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:8894
                 self.w.emit(".");
 // zbr:selfhost/CodeGen.zbr:8896
-                self.w.emit(vmth.name);
+                self.emitName(vmth.name);
 // zbr:selfhost/CodeGen.zbr:8897
                 self.w.emit(" = struct { fn _zbr_thunk(_zbr_ptr: *anyopaque");
 // zbr:selfhost/CodeGen.zbr:8898
@@ -16463,7 +16463,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:8913
                 self.w.emit(_str_concat(_str_concat(" { ", _zbr_fn_safetyStmt(), _zbr_rt._allocator), " const _zbr_s = _zbr_iface_self(_T, _zbr_ptr); return _zbr_s.", _zbr_rt._allocator));
 // zbr:selfhost/CodeGen.zbr:8914
-                self.w.emit(vmth.name);
+                self.emitName(vmth.name);
 // zbr:selfhost/CodeGen.zbr:8915
                 self.w.emit("(");
 // zbr:selfhost/CodeGen.zbr:8916
@@ -16548,7 +16548,7 @@ pub const _zbr_ty_Generator = struct {
 // zbr:selfhost/CodeGen.zbr:8956
                 self.w.emit("pub fn ");
 // zbr:selfhost/CodeGen.zbr:8957
-                self.w.emit(mth.name);
+                self.emitName(mth.name);
 // zbr:selfhost/CodeGen.zbr:8958
                 self.w.emit("(self: @This()");
 // zbr:selfhost/CodeGen.zbr:8959
@@ -16600,7 +16600,7 @@ pub const _zbr_ty_Generator = struct {
                     self.w.emit("return self.vtable.");
                 }
 // zbr:selfhost/CodeGen.zbr:8982
-                self.w.emit(mth.name);
+                self.emitName(mth.name);
 // zbr:selfhost/CodeGen.zbr:8983
                 self.w.emit("(self.ptr");
 // zbr:selfhost/CodeGen.zbr:8984

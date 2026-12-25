@@ -3401,8 +3401,12 @@ that names the missing annotation.
   `'NotAClass' is not a class declared in this module`.
 - `Json.parseStrict(NonReflectable, …)` →
   `Json.parseStrict requires '@reflectable class NonReflectable' — add the annotation to NonReflectable's declaration`.
-- Field with non-primitive type (e.g. `var tags: List(int)`) →
-  `field 'tags' has unsupported type 'List(int)' (only int/float/bool/str supported in 0.9)`.
+- Field with non-primitive type (e.g. `var tags: List(int)`) → refused by the checker, so
+  by `-c` and the editor too, at the class argument (GH-166; until 1.0 this reached zig as
+  "use of undeclared identifier '_json_parse_strict_User'"):
+  ``Json.parseStrict on User: field 'tags' is `List(int)`, and the strict parser reads only int, float, bool and str fields -- ...``.
+  A `static` field and a field declared without a type are not fields of the object and
+  are not read.
 
 **Scope-1 (current):** only `int` / `float` / `bool` / `str`
 fields.  `T?`, `List(T)`, sized numerics, and nested `@reflectable` classes are deferred

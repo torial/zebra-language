@@ -1,0 +1,27 @@
+# GH-165: interface methods named with Zig keywords, called through the vtable.
+interface Logger
+    def error(message: str): str
+    def align(n: int): int
+    def opaque(): int throws
+    def plain(): int
+
+class Console implements Logger
+    def error(message: str): str
+        return "[ERROR] ${message}"
+    def align(n: int): int
+        return n * 8
+    def opaque(): int throws
+        if false
+            raise "no"
+        return 7
+    def plain(): int
+        return 1
+
+def run(l: Logger): int throws
+    print(l.error("boom"))
+    return l.align(5) + l.opaque()? + l.plain()
+
+def main()
+    var l: Logger = Console()
+    var r = run(l) catch -1
+    print("gh165: ${r}")

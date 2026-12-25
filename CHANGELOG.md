@@ -23,6 +23,25 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **An interface method may be named `error`, `align`, `opaque` or any other Zig keyword
+  (GH-165).** Such a name was escaped on a class method (BUG-281 E) and written bare in
+  the ten places the interface emitter names it: the VTable field, its three initialisers,
+  the thunk's and the shims' calls, the forwarding method and its `self.vtable.` call.
+  `-c` accepted the program and zig refused it (`expected '.', found ':'`).
+  `test/gh165_iface_keyword_methods_test.zbr` calls three such methods through an
+  interface value, one of them `throws`. Found by a reader review of the book, whose
+  chapter 8 recorded the gap as "BUG to file".
+
+- **`Json.parseStrict` refuses an unsupported field at `-c` (GH-166).** The strict parser
+  reads `int`, `float`, `bool` and `str` fields. A class with any other field (`List(str)`,
+  say) passed `-c` and the editor, and failed inside zig with "use of undeclared identifier
+  '_json_parse_strict_User'": codegen saw the field, skipped the parser and left a
+  `@compileError` that zig never reached. The checker refuses it now at the class
+  argument, naming the field and pointing at `Json.parse(src)` with `tryList` / `tryObj`.
+  The field set is codegen's: a `static` field and an untyped one are not read. A `-c`
+  census of the 20 programs that use a strict parse (this repo, zebra-ide, the GameEngine,
+  the book) found none refused.
+
 - **V route: GH-164's follow-up mirrored.** After an empty match, `findAll` and `replace` try the match at the same place that consumes something before stepping on, as Python does and as the Zig runtime does since the entry below: the V runtime's `match_at` takes a mode of three (first, any, first that consumes something) where it took a flag. `test/gh164_regex_empty_match_test.zbr` and `test/v_regex_test.zbr` (two patterns added: `a??a??` on `aa` parts "the first by priority" from "the longest") print the same on both routes, and the answers are Python's.
 
 - **V route: GH-162, GH-163 and GH-164 mirrored.** The V runtime's `Regex` is the Zig runtime's engine read line for line, so the two GH-164 fixes are made there too (`replace` and `findAll` try the end of the input and an empty match keeps the byte it steps over; an empty alternative is the empty string): `test/gh164_regex_empty_match_test.zbr`, whose expected values are Python's, passes on both routes. A run-time `HttpResponse` status outside 100..599 stops in the same words on both routes (`HttpResponse.new: 600 is not an HTTP status (100..599)`); the V runtime checked only that a uint16 held it. `Reflect` of an interface value answers with the class it holds, written as one `is` per class of the program that implements the interface, the value evaluated once. Two V rows that the Zig-side change turned red are moved with it: the response fixture's "ends of the range" are 100 and 599 (0 and 65535 are refused at `-c` now), its traps expect the new words, and the text of a `ProgressBar` left the V route's refused fixture for the checker's. The rows went red under eleven planted faults.

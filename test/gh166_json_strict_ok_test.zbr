@@ -1,0 +1,16 @@
+# GH-166: a strict parse of a class whose fields are all int / float / bool / str;
+# the static List field is not a field of the object and is ignored.
+# redcheck: passes-on-base the control: an all-primitive class parsed before the fix too; the refusal must not reach it
+@reflectable
+class Point
+    var x: int = 0
+    var y: float = 0.0
+    var label: str = ""
+    var shown: bool = false
+    static var seen: List(str) = []
+
+def main()
+    if Json.parseStrict(Point, "{\"x\":3,\"y\":2.5,\"label\":\"p\",\"shown\":true}") as p
+        print("gh166: ${p.x} ${p.y} ${p.label} ${p.shown}")
+    else
+        print("refused")
