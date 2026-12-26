@@ -2447,6 +2447,17 @@ pub fn zshow_run(zr_r ZRunResult) string {
 		', stderr: ' + zshow_q_str(zr_r.stderr) + '}'
 }
 
+// a child's status once it has been waited for: on Windows the whole 32-bit status, as
+// Windows records it (GH-94: V keeps it as a signed int, so an access violation,
+// 0xC0000005, read -1073741819); elsewhere the code as V has it
+fn zr_child_status(zr_code int) i64 {
+	$if windows {
+		return i64(u32(zr_code))
+	} $else {
+		return i64(zr_code)
+	}
+}
+
 // sys.run(argv): the program run to completion, its streams captured
 pub fn zsys_run(zr_argv &ZList[string]) ZRunResult {
 	if zr_argv.count() == 0 {
@@ -2461,7 +2472,7 @@ pub fn zsys_run(zr_argv &ZList[string]) ZRunResult {
 	zr_p.wait()
 	zr_code := zr_p.code
 	zr_p.close()
-	return ZRunResult{ exit_code: i64(zr_code), stdout: zr_out, stderr: zr_errs }
+	return ZRunResult{ exit_code: zr_child_status(zr_code), stdout: zr_out, stderr: zr_errs }
 }
 
 // ── sys.spawnPiped: a conversation with a child over its three pipes ──────
@@ -2544,7 +2555,7 @@ pub fn (mut zr_r ZSysProcess) is_running() bool {
 	// is_alive only looks; wait() fills p.code and closes the child's ends of
 	// the pipes (the parent's read ends stay: what the child wrote is still there)
 	zr_r.p.wait()
-	zr_r.exit_code = i64(zr_r.p.code)
+	zr_r.exit_code = zr_child_status(zr_r.p.code)
 	return false
 }
 
@@ -4762,7 +4773,7 @@ pub fn zsys_exec_inherit(zr_argv &ZList[string]) i64 {
 	zr_p.wait()
 	zr_code := zr_p.code
 	zr_p.close()
-	return i64(zr_code)
+	return zr_child_status(zr_code)
 }
 
 // Dir.list(path): the entries' names
