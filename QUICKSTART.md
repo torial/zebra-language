@@ -4638,6 +4638,10 @@ A listing that cannot be made stops the program, naming the call, the path and t
 directory. So is an error partway through: there is no short list that looks complete. When the
 directory may be missing, ask `Dir.exists(path)` first.
 
+`Dir.walk` lists regular files only. A link, to a file or a directory, is neither followed nor
+listed, so a walk cannot loop; nor is a pipe, socket or device. `Dir.list` names every entry,
+links included.
+
 ### `Arg` — command-line argument parsing
 
 ```zebra
