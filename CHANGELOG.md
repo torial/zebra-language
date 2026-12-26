@@ -21,7 +21,34 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ---
 
-## Unreleased
+## Release 0.9.2 — 2026-12-27 (everything since 0.9.1)
+
+### Read first: what a 0.9.1 program may see change
+
+Each entry is detailed below, under its issue number.
+
+- **`--` ends the flags (GH-170).** `Arg`'s `flag`, `contains`, `option` and `optionInt` no
+  longer read arguments after the first `--`. `prog -v -- -x` used to report `-x` as a flag.
+- **New refusals at `-c`.** `orelse` on a value that cannot be nil (GH-160). A field
+  `Json.parseStrict` cannot read (GH-166). A `CsvTable` or `CsvWriter` where it would be
+  printed, which showed runtime internals (GH-161).
+- **New refusals at run time.** A SQLite call given more parameters than its statement has
+  placeholders fails with `column index out of range`, code 25; the surplus was dropped
+  (GH-87). `zebra build` refuses a target that calls `platform(...)` or `option(...)`, which
+  were recorded and never applied (GH-167). `Compress.gunzip` answers nil for a stream whose
+  trailer is wrong (GH-169). `HttpResponse.new` checks its status (GH-162).
+- **Different values on Windows.** `SysProcess.exitCode()`, `sys.run(...).exit_code` and
+  `sys.exec_inherit` read the child's whole status: a crash (0xC0000005) reads `3221225477`,
+  not `5`, on both routes (GH-94).
+- **Corrected answers.** `print` of a `StringBuilder` shows its text (GH-161). A char's ASCII
+  methods ask the code point (GH-148). A char inside a tuple prints as the char (GH-144).
+  Nine time zones answer today's offset from the tz database (GH-173; zone history before
+  2027 is still open there).
+- **Fixed on Windows: `Dir.deleteAll("")` and `Dir.tryDeleteAll("")` emptied the working
+  directory** (GH-171, present in 0.9.1). A listing that cannot be made names the path and
+  the reason (GH-172).
+
+### Everything since 0.9.1
 
 - **V emitter: `VGen.uses_gui` is set by its init.** The field had no default and the init never set it, so a program that names no `Gui` read an undefined bool when the emitter decided whether the file needs a `--gui-backend` section (found while measuring issue #60, which stays open). No wrong emission was ever seen from it; the init sets it false now. It was the one such field in the emitter's classes (227 fields declared without a default in the generated file, every other one set by its init).
 - **V route: `DateTime.inZone` and `DateTime.inCalendar` (GH-174).** Both were refused by name on the V route. `inZone` answers for the same 82 zone names as the Zig route's table (a name outside them is nil; a literal one is refused at `-c` as before) and reads the offset from the tz database: `ZONEINFO` if set, then the system's zone files (not on Windows), then the `zoneinfo.zip` of the V that built the program, then a copy compiled into the program (`import time.tzdata as _`, emitted with the runtime's zones section only for a program that calls `inZone`). So the V route is right for every year the database covers, where the Zig route's table models each zone's current rules (GH-173): the two can differ for a date before those rules, and for a zone changed after a release. A listed zone whose data cannot be read stops the program (`DateTime.inZone failed on '<zone>': <reason>`); nil would say "no such zone". `inCalendar` is the Gregorian view whatever calendar is named, as on the Zig route, with `Calendar.Gregorian` and its four siblings as names. The gate sweeps every change of offset from 1970 through 2037 for the 82 zones (`tools/tz_sweep.v`, V's own time module) and holds both routes against the probes: the V route on all of them, the Zig route on every one dated 2023 or later. The sweep refuses to report unless its control holds (New York's two changes in 2000, none in Phoenix). `tools/walk_links.sh` (GH-172's rule for links, seen in WSL) is a by-hand witness with a control and a red of its own.
