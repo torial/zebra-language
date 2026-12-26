@@ -4358,9 +4358,23 @@ pub fn zarg_parse() ZArgs {
 	return ZArgs{}
 }
 
+// GH-170: nothing after the first argument that is exactly `--` is a flag or an option, in
+// any program's own command line (the POSIX convention; the compiler reads its own flags
+// through these, and took a program's `-c` or `--target v` for itself). The count of the
+// arguments flag / contains / option look at: up to that `--`, which nothing sees.
+fn (zr_a ZArgs) opts_end() int {
+	for zr_i, zr_x in zr_a.raw {
+		if zr_x == '--' {
+			return zr_i
+		}
+	}
+	return zr_a.raw.len
+}
+
 pub fn (zr_a ZArgs) flag(zr_long string, zr_short string) bool {
-	for zr_x in zr_a.raw {
-		if zr_x == zr_long || zr_x == zr_short {
+	zr_end := zr_a.opts_end()
+	for zr_i := 0; zr_i < zr_end; zr_i++ {
+		if zr_a.raw[zr_i] == zr_long || zr_a.raw[zr_i] == zr_short {
 			return true
 		}
 	}
@@ -4368,21 +4382,26 @@ pub fn (zr_a ZArgs) flag(zr_long string, zr_short string) bool {
 }
 
 pub fn (zr_a ZArgs) contains(zr_name string) bool {
-	for zr_x in zr_a.raw {
-		if zr_x == zr_name {
+	zr_end := zr_a.opts_end()
+	for zr_i := 0; zr_i < zr_end; zr_i++ {
+		if zr_a.raw[zr_i] == zr_name {
 			return true
 		}
 	}
 	return false
 }
 
+// (`--name value` whose value would be the `--` itself answers the default: the value is
+// looked for before the `--` too)
 pub fn (zr_a ZArgs) option(zr_name string, zr_default_val string) string {
-	for zr_x in zr_a.raw {
+	zr_end := zr_a.opts_end()
+	for zr_i := 0; zr_i < zr_end; zr_i++ {
+		zr_x := zr_a.raw[zr_i]
 		if zr_x.starts_with(zr_name) && zr_x.len > zr_name.len && zr_x[zr_name.len] == `=` {
 			return zr_x[zr_name.len + 1..]
 		}
 	}
-	for zr_i := 0; zr_i + 1 < zr_a.raw.len; zr_i++ {
+	for zr_i := 0; zr_i + 1 < zr_end; zr_i++ {
 		if zr_a.raw[zr_i] == zr_name {
 			return zr_a.raw[zr_i + 1]
 		}
@@ -4421,10 +4440,14 @@ pub fn (zr_a ZArgs) unknown_flag(zr_known string) string {
 	return ''
 }
 
+// the non-dash arguments before the first `--` (a lone `-` is one: the usual spelling of
+// standard input), then EVERY argument after it, dash or not (GH-170). The `--` itself is
+// not counted: it is at zr_end, not past it, and it starts with a dash.
 pub fn (zr_a ZArgs) positional(zr_idx i64) ?string {
+	zr_end := zr_a.opts_end()
 	mut zr_pos := i64(0)
-	for zr_x in zr_a.raw {
-		if !zr_x.starts_with('-') {
+	for zr_i, zr_x in zr_a.raw {
+		if zr_i > zr_end || !zr_x.starts_with('-') || zr_x == '-' {
 			if zr_pos == zr_idx {
 				return zr_x
 			}

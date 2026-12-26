@@ -89,6 +89,7 @@
 # pins: a module-level var, a const and a static var with a written container type take `[]`, `{}`, an untyped list literal and a bare `List()` / `HashMap()` on the V route as a local var does (the global-lit row; refused until 2026-12-25 with advice to write what was written)
 # pins: Compress.gzip / Compress.gunzip on the V route are V's compress.gzip (the compress row: test/v_compress_test.zbr and test/compress_test.zbr identical on both routes, a stream Python wrote read alike, the import and the runtime section only in a program that names Compress); a stream with a wrong CRC-32 or length is nil on both routes (GH-169, found here: the Zig route read both as good)
 # pins: Arg.parse() answers the same on both routes with a real command line (the arg row: test/v_arg_test.zbr run with one line of flags, options, a count, positionals and an unknown flag), and the documented one-name `args.flag("--x")` builds on the V route (the short name filled with '', as the Zig route's BUG-392)
+# pins: GH-170 in a program's own arguments nothing after the first `--` is a flag or an option, every argument after it is a positional and a lone `-` is one anywhere, on both routes (the arg row: test/gh170_arg_dashdash_test.zbr with five command lines, each route printing the wanted line)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -5222,12 +5223,18 @@ echo "── Arg.parse() with a real command line on both routes; the one-name a
 # and only the Zig route filled the short one, BUG-392). Beside the fix: no row ran Arg with
 # arguments at all, on either route (the corpus's programs are run bare). test/v_arg_test.zbr
 # is run bare by `compare`, then built once on each route and run with one command line that
-# has a flag by each name, `--dest=a.bin` (not `--out`: the driver takes an argument spelled
-# like one of its own flags even after `--`, GH-170), an option given twice, a count, a count that is no
+# has a flag by each name, `--dest=a.bin`, an option given twice, a count, a count that is no
 # number, three positionals and a flag the known list may or may not hold.
+# GH-170 (found writing this row: the driver took `--out=a.bin` for itself after its `--`):
+# in a program's own arguments nothing after the first `--` is a flag or an option, every
+# argument after it is a positional, and a lone `-` is a positional anywhere. The fix is in
+# Arg itself, on both routes (the compiler reads its own flags through it).
+# test/gh170_arg_dashdash_test.zbr is compared bare, then run on each route with the three
+# command lines tools/selfhost_smoke.sh holds it to; each route must print the wanted line.
 compare v_arg_test "$WT" test/v_arg_test.zbr "$OUT/control_v_arg_test.txt" "$WT/test/v_arg_test_prog.v"
 compare arg_test "$WT" test/arg_test.zbr "$OUT/control_arg_test.txt" "$WT/test/arg_test_prog.v"
 compare bug392_stdlib_str_returns_test "$WT" test/bug392_stdlib_str_returns_test.zbr "$OUT/control_bug392_stdlib_str_returns_test.txt" "$WT/test/bug392_stdlib_str_returns_test_prog.v"
+compare gh170_arg_dashdash_test "$WT" test/gh170_arg_dashdash_test.zbr "$OUT/control_gh170_arg_dashdash_test.txt" "$WT/test/gh170_arg_dashdash_test_prog.v"
 rows=$((rows + 1))
 ag_bad=""
 ag_line='in.txt --verbose -q --dest=a.bin --name left --count 12 --bad twelve second -x --name right'
@@ -5244,8 +5251,36 @@ if [ -f "$WT/test/v_arg_test_prog.v" ]; then
   [ "$ag_vrc" = 0 ] || ag_bad="$ag_bad the-V-run-with-the-command-line-exits-$ag_vrc"
   diff -q "$OUT/ag_v.txt" "$OUT/ag_zig.txt" > /dev/null || ag_bad="$ag_bad with-the-command-line-the-routes-differ($(diff "$OUT/ag_v.txt" "$OUT/ag_zig.txt" | grep '^[<>]' | head -2 | tr '\n' '|' | cut -c1-110 | tr ' ' '_'))"
 else ag_bad="$ag_bad not-emitted"; fi
+# GH-170's command lines (the fixture's three and two more: an option whose value would be
+# the `--`, and a `--name=value` and a flag AFTER it): a tag, the wanted line, the arguments
+# (word-split on purpose)
+ag_dd_n=0
+if [ -f "$WT/test/gh170_arg_dashdash_test_prog.v" ]; then
+  # (an executable, not `v run`: V's own `run` must not get a say in a `--` or a `-v`)
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -o "$OUT/ag_dd.exe" "$WT/test/gh170_arg_dashdash_test_prog.v" > "$OUT/ag_dd_build.txt" 2>&1) || ag_bad="$ag_bad the-gh170-fixture-does-not-build-under-V"
+  while IFS='@' read -r ag_tag ag_want ag_args; do
+    [ -n "$ag_tag" ] || continue
+    # shellcheck disable=SC2086
+    (cd "$WT" && "$ZEBRA" test/gh170_arg_dashdash_test.zbr -- $ag_args > "$OUT/ag_dd_zig_$ag_tag.txt" 2> "$OUT/ag_dd_zig_err_$ag_tag.txt")
+    grep -qxF "$ag_want" "$OUT/ag_dd_zig_$ag_tag.txt" 2>/dev/null || ag_bad="$ag_bad NO-CONTROL(the-Zig-route-with-$ag_tag:$(head -1 "$OUT/ag_dd_zig_$ag_tag.txt" 2>/dev/null | cut -c1-90 | tr ' ' '_'))"
+    if [ -f "$OUT/ag_dd.exe" ]; then
+      # shellcheck disable=SC2086
+      (cd "$OUT/scratch" && "$OUT/ag_dd.exe" $ag_args > "$OUT/ag_dd_v_$ag_tag.txt" 2> "$OUT/ag_dd_v_err_$ag_tag.txt")
+      grep -qxF "$ag_want" "$OUT/ag_dd_v_$ag_tag.txt" 2>/dev/null || ag_bad="$ag_bad the-V-route-with-$ag_tag-prints:$(head -1 "$OUT/ag_dd_v_$ag_tag.txt" 2>/dev/null | cut -c1-90 | tr ' ' '_')"
+    fi
+    ag_dd_n=$((ag_dd_n + 1))
+  done <<'AG_DD'
+dashdash@gh170: v=true c=false out=a.bin target= x=false dd=false pos=-x|-|y|--|z|@-v --out=a.bin -- -x - y -- z
+lonedash@gh170: v=false c=false out= target= x=false dd=false pos=-|in.txt|@- in.txt
+driverflags@gh170: v=false c=true out= target=v x=false dd=false pos=v|@-c --target v
+valueisdashdash@gh170: v=false c=false out= target= x=false dd=false pos=--out|@--target -- --out
+afterdd@gh170: v=false c=false out= target= x=false dd=false pos=--out=late|-v|@-- --out=late -v
+AG_DD
+  [ "$ag_dd_n" = 5 ] || ag_bad="$ag_bad the-gh170-table-ran-$ag_dd_n-of-5"
+  rm -f "$OUT/ag_dd.exe"
+else ag_bad="$ag_bad the-gh170-fixture-is-not-emitted"; fi
 if [ -n "$ag_bad" ]; then echo "arg: FAILED --$ag_bad"; fail=1
-else echo "arg: ok -- Arg.parse() answers the same on both routes bare and with a command line ($(wc -l < "$OUT/ag_zig.txt") lines: flags by one name and by two, --name=value, an option given twice, a count and one that is no number, positionals, the first unknown flag); the one-name flag is given an empty short name"; fi
+else echo "arg: ok -- Arg.parse() answers the same on both routes bare and with a command line ($(wc -l < "$OUT/ag_zig.txt") lines: flags by one name and by two, --name=value, an option given twice, a count and one that is no number, positionals, the first unknown flag); the one-name flag is given an empty short name; GH-170: five command lines with a double dash or a lone dash print the wanted line on each route"; fi
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

@@ -3,8 +3,9 @@
 #   -- in.txt --verbose -q --dest=a.bin --name left --count 12 --bad twelve second -x --name right
 # and compares the lines. `args.flag("--verbose")` is the documented one-name form: the
 # runtime's flag takes a long and a short name, and the V route did not fill the short one
-# until 2026-12-25 (V's "expected 2 arguments, but got 1"). (No argument here is spelled like a
-# flag of the driver: compile-and-run takes those for itself even after `--`, GH-170.)
+# until 2026-12-25 (V's "expected 2 arguments, but got 1"). (The `--` here is the DRIVER's;
+# what a program's own `--` does is test/gh170_arg_dashdash_test.zbr's, GH-170, which this
+# fixture's first command line found: the driver took its `--out=a.bin`.)
 def show(label: str, v: str?)
     if v as s
         print("${label}: [${s}]")
