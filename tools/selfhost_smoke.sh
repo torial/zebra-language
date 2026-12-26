@@ -2506,6 +2506,10 @@ gh170_case() {
 gh170_case dashdash "gh170: v=true c=false out=a.bin target= x=false dd=false pos=-x|-|y|--|z|" -v --out=a.bin -- -x - y -- z
 gh170_case lonedash "gh170: v=false c=false out= target= x=false dd=false pos=-|in.txt|" - in.txt
 gh170_case driverflags "gh170: v=false c=true out= target=v x=false dd=false pos=v|" -c --target v
+# The V seat's two (63b3996): an option whose value would be the `--` gets its default, and a
+# flag and a `--name=value` AFTER the `--` are positional text.
+gh170_case optdashdash "gh170: v=false c=false out= target= x=false dd=false pos=--out|" --target -- --out
+gh170_case afterdashdash "gh170: v=false c=false out= target= x=false dd=false pos=--out=late|-v|" -- --out=late -v
 # BUG-227. Verified to FAIL against the unfixed compiler before being registered — the
 # separators are multi-character on purpose, since tokenizeSequence and tokenizeAny agree
 # on a single-char `seps` and a fixture using "," would have passed under the bug.
