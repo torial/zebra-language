@@ -4609,6 +4609,10 @@ Zig 0.17.
 | `File.listDir(path)`          | `List(str)`   | List entry names in directory                  |
 | `File.modtime(path)`          | `int?`        | Modification time (ms since epoch); nil if missing — unwrap with `if File.modtime(p) as t` |
 
+`File.modtime` answers in milliseconds on both routes, so two files written in the same second
+compare as written one after the other. The empty path is not a file: do not ask about it (the
+two routes answer differently today, GH-171).
+
 ### `Dir` — directory operations (static)
 
 | Call                  | Returns | Notes                                      |

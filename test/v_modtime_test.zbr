@@ -1,0 +1,66 @@
+# File.modtime on both routes: the time a file was last written, in milliseconds since the
+# Unix epoch, nil when there is nothing at the path. Every line is a yes or a no, since the
+# number itself is the run's own (tools/v_check.sh's modtime row reads one file's time on
+# both routes and wants the same number).
+#
+# "sub-second" is the reason this fixture exists: V's own os.stat answers whole seconds, so
+# the V route reads the file system's record itself. Eight files written 30 ms apart cannot
+# all carry a time that ends in 000 unless the reading is in whole seconds.
+def main()
+    var p = "v_modtime_test_tmp_a.txt"
+    File.write(p, "a")
+    var now = DateTime.now().toEpoch()
+    var mt = File.modtime(p)
+    var has = mt != nil
+    print("a file has a time: ${has}")
+    if File.modtime(p) as t
+        # (a minute either way: the file system's clock and the program's are two clocks)
+        var near = t > now - 60000 and t < now + 60000
+        print("within a minute of the clock: ${near}")
+    else
+        print("within a minute of the clock: no time")
+
+    var missing = File.modtime("v_modtime_test_no_such_zzz.txt")
+    var no_missing = missing == nil
+    print("nothing at the path: nil ${no_missing}")
+    # (the empty path belongs here: nil on the V route, a time on the Zig route on Windows,
+    # GH-171, so tools/v_check.sh holds that line on the V route alone)
+
+    var sub = false
+    var forward = true
+    var last = 0
+    for i in 0..8
+        var q = "v_modtime_test_tmp_${i}.txt"
+        File.write(q, "x")
+        if File.modtime(q) as t
+            if t % 1000 != 0
+                sub = true
+            if t < last
+                forward = false
+            last = t
+        else
+            forward = false
+        File.delete(q)
+        sys.sleep(30)
+    print("sub-second: ${sub}")
+    print("later files are never earlier: ${forward}")
+
+    var before = File.modtime(p)
+    sys.sleep(60)
+    File.write(p, "b")
+    var after = File.modtime(p)
+    var moved = false
+    if before as b
+        if after as a
+            moved = a > b
+    print("a rewrite moves it forward: ${moved}")
+
+    var dir = File.modtime(".")
+    var has_dir = dir != nil
+    print("a directory has a time: ${has_dir}")
+
+    File.delete(p)
+    var gone = File.modtime(p)
+    var is_gone = gone == nil
+    print("deleted: nil ${is_gone}")
+    print("v_modtime_test: OK")

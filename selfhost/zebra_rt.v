@@ -7223,6 +7223,54 @@ pub fn zfile_is_file(zr_p string) bool {
 	return os.is_file(zr_p)
 }
 
+// File.modtime: when the file was last written, in milliseconds since the Unix epoch; none
+// when there is nothing at the path. V's own os.stat answers in whole seconds, so this
+// reads the record itself: two files written in one second must not read as written at
+// once (the Zig route answers in milliseconds, and a program compares these numbers).
+// Windows' WIN32_FILE_ATTRIBUTE_DATA, field for field (three FILETIMEs as two u32 each):
+struct ZWinFileAttr {
+mut:
+	attrs     u32
+	create_lo u32
+	create_hi u32
+	access_lo u32
+	access_hi u32
+	write_lo  u32
+	write_hi  u32
+	size_hi   u32
+	size_lo   u32
+}
+
+fn C.GetFileAttributesExW(zr_name &u16, zr_level int, zr_info voidptr) int
+
+pub fn zfile_modtime(zr_p string) ?i64 {
+	$if windows {
+		mut zr_d := ZWinFileAttr{}
+		if C.GetFileAttributesExW(zr_p.to_wide(), 0, voidptr(&zr_d)) == 0 {
+			return none
+		}
+		// a FILETIME counts 100 ns from 1601; 11644473600000 ms lie between 1601 and 1970
+		zr_ft := (u64(zr_d.write_hi) << 32) | u64(zr_d.write_lo)
+		return i64(zr_ft / 10000) - 11644473600000
+	} $else {
+		mut zr_st := C.stat{}
+		if unsafe { C.stat(&char(zr_p.str), &zr_st) } != 0 {
+			return none
+		}
+		// The nanoseconds are the C `long` that follows the seconds in every libc's struct
+		// stat, but under three names (st_mtim.tv_nsec, st_mtimensec, st_mtimespec.tv_nsec)
+		// by libc AND by the feature macros in force: V builds glibc programs in the mode
+		// that has no st_mtim, and no one field name compiles everywhere. So it is read by
+		// its place. A value that is no count of nanoseconds (a layout this did not foresee)
+		// answers in whole seconds, never a wrong time.
+		zr_ns := unsafe { i64(*(&isize(voidptr(&zr_st.st_mtime)) + 1)) }
+		if zr_ns < 0 || zr_ns > 999999999 {
+			return i64(zr_st.st_mtime) * 1000
+		}
+		return i64(zr_st.st_mtime) * 1000 + zr_ns / 1000000
+	}
+}
+
 // File.writeLines: each line and a newline after it
 pub fn zfile_write_lines(zr_p string, zr_lines &ZList[string]) {
 	mut zr_sb := []u8{}

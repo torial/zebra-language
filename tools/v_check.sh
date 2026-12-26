@@ -90,6 +90,7 @@
 # pins: Compress.gzip / Compress.gunzip on the V route are V's compress.gzip (the compress row: test/v_compress_test.zbr and test/compress_test.zbr identical on both routes, a stream Python wrote read alike, the import and the runtime section only in a program that names Compress); a stream with a wrong CRC-32 or length is nil on both routes (GH-169, found here: the Zig route read both as good)
 # pins: Arg.parse() answers the same on both routes with a real command line (the arg row: test/v_arg_test.zbr run with one line of flags, options, a count, positionals and an unknown flag), and the documented one-name `args.flag("--x")` builds on the V route (the short name filled with '', as the Zig route's BUG-392)
 # pins: GH-170 in a program's own arguments nothing after the first `--` is a flag or an option, every argument after it is a positional and a lone `-` is one anywhere, on both routes (the arg row: test/gh170_arg_dashdash_test.zbr with five command lines, each route printing the wanted line)
+# pins: on the V route File.modtime is `int?` in MILLISECONDS since the epoch (not V's whole seconds), nil when there is nothing at the path, and one file reads as the same number on both routes (the modtime row: test/v_modtime_test.zbr)
 # pins: on the V route Shell.run hands its text to the system's interpreter and answers standard output followed by standard error whatever the exit code, as the Zig route does (the shell row: test/shell_test.zbr, test/bug245_shell_process_run_test.zbr, test/v_shell_test.zbr)
 # pins: on the V route `[]` and the bare `List()` / `HashMap()` take the type of the place they are written into: a return value, an argument, a named field of a constructor, a field assigned (the place-literal row: test/v_place_literal_test.zbr)
 # pins: on the V route xs.any / all / find / filter / map / reduce with a lambda or a named def answer as the Zig route does over a list of values (the list lambda row: test/v_list_lambda_test.zbr)
@@ -5281,6 +5282,60 @@ AG_DD
 else ag_bad="$ag_bad the-gh170-fixture-is-not-emitted"; fi
 if [ -n "$ag_bad" ]; then echo "arg: FAILED --$ag_bad"; fail=1
 else echo "arg: ok -- Arg.parse() answers the same on both routes bare and with a command line ($(wc -l < "$OUT/ag_zig.txt") lines: flags by one name and by two, --name=value, an option given twice, a count and one that is no number, positionals, the first unknown flag); the one-name flag is given an empty short name; GH-170: five command lines with a double dash or a lone dash print the wanted line on each route"; fi
+echo "── File.modtime on the V route: milliseconds since the epoch, nil for nothing; the same number as the Zig route's ──"
+# `File.modtime(path)` was refused on the V route. It is the runtime's zfile_modtime: `int?`,
+# milliseconds since the Unix epoch, nil when there is nothing at the path. V's own os.stat
+# answers in whole seconds, so the runtime reads the record itself (GetFileAttributesExW on
+# Windows; the nanoseconds beside struct stat's seconds elsewhere), because a program
+# compares these numbers and two files written in one second are not written at once.
+# test/v_modtime_test.zbr prints yes and no (a file has a time near the clock, a missing
+# path and a deleted file have none, eight files 30 ms apart are not all on a whole second,
+# a rewrite moves the time forward, a directory has one). Then one file is read by a small
+# program on each route: the two numbers must be the same, and their seconds must be what
+# `stat` says. The empty path is nil on the V route (as Python's os.stat refuses it) and a
+# time on the Zig route on Windows, which stats the working directory (GH-171): held on the
+# V route alone, and the row says so when the Zig route answers the same.
+compare v_modtime_test "$WT" test/v_modtime_test.zbr "$OUT/control_v_modtime_test.txt" "$WT/test/v_modtime_test_prog.v"
+# (test/modtime_optional_test.zbr, the corpus's other user, reads QUICKSTART.md by a path
+# relative to the repository root, and this script runs a V program elsewhere: it is not
+# compared here. It emits, and run from the root it prints the Zig route's one line.)
+rows=$((rows + 1))
+mt_bad=""; mt_note=""
+for mt_l in 'a file has a time: true' 'within a minute of the clock: true' 'nothing at the path: nil true' 'sub-second: true' 'later files are never earlier: true' 'a rewrite moves it forward: true' 'a directory has a time: true' 'deleted: nil true' 'v_modtime_test: OK'; do
+  grep -qxF "$mt_l" "$OUT/control_v_modtime_test.txt" 2>/dev/null || mt_bad="$mt_bad NO-CONTROL(the-Zig-route-does-not-print:$(echo "$mt_l" | tr ' ' '_'))"
+done
+if [ -f "$WT/test/v_modtime_test_prog.v" ]; then
+  grep -q 'zfile_modtime(' "$WT/test/v_modtime_test_prog.v" || mt_bad="$mt_bad modtime-is-not-the-runtime's-zfile_modtime"
+else mt_bad="$mt_bad not-emitted"; fi
+# one file, read on each route: the same number, and its seconds are stat's
+rm -f "$OUT/mt_num.v" "$OUT/mt_empty.v" "$OUT/mt_two.v"
+printf 'written by the modtime row\n' > "$OUT/mt_probe.txt"
+printf 'def main()\n    if File.modtime("mt_probe.txt") as t\n        print("${t}")\n    else\n        print("nil")\n    if File.modtime("") as e\n        print("the empty path: a time")\n    else\n        print("the empty path: nil")\n    var d = File.modtime("mt_probe.txt")! - File.modtime("mt_probe.txt")!\n    print("apart: ${d}")\n' > "$OUT/mt_num.zbr"
+(cd "$OUT" && "$ZEBRA" mt_num.zbr > "$OUT/mt_num_zig.txt" 2> "$OUT/mt_num_zig_err.txt")
+(cd "$OUT" && "$ZEBRA" --target v mt_num.zbr > "$OUT/mt_num_emit.txt" 2>&1)
+[ -f "$OUT/mt_num.v" ] && (cd "$OUT" && "$V" -gc none -enable-globals run "$OUT/mt_num.v" > "$OUT/mt_num_v.txt" 2> "$OUT/mt_num_v_err.txt")
+mt_z=$(sed -n 1p "$OUT/mt_num_zig.txt" 2>/dev/null | tr -d '\r'); mt_v=$(sed -n 1p "$OUT/mt_num_v.txt" 2>/dev/null | tr -d '\r')
+mt_s=$(stat -c %Y "$OUT/mt_probe.txt" 2>/dev/null)
+case "$mt_s" in ''|*[!0-9]*) mt_bad="$mt_bad NO-CONTROL(stat-gave-no-seconds:$mt_s)";; esac
+case "$mt_z" in ''|*[!0-9]*) mt_bad="$mt_bad NO-CONTROL(the-Zig-route-read-no-number:$mt_z)";;
+  *) [ "$((mt_z / 1000))" = "$mt_s" ] || mt_bad="$mt_bad NO-CONTROL(the-Zig-route's-$mt_z-is-not-stat's-second-$mt_s)";; esac
+case "$mt_v" in ''|*[!0-9]*) mt_bad="$mt_bad the-V-route-read-no-number:$mt_v";;
+  *) [ "$mt_v" = "$mt_z" ] || mt_bad="$mt_bad the-routes-read-different-times($mt_v-against-$mt_z)";; esac
+# the emitter knows the call's type (`?i64`): arithmetic on an unwrapped time is overflow-checked
+# like any int's, which the emit's own tally says (without the type it counts one unknown operand)
+grep -qF '  0 integer operation(s) on an operand of unknown type' "$OUT/mt_num_emit.txt" 2>/dev/null || mt_bad="$mt_bad the-emitter-does-not-know-modtime's-type($(grep -m1 'integer operation' "$OUT/mt_num_emit.txt" 2>/dev/null | cut -c1-60 | tr ' ' '_'))"
+[ "$(sed -n 3p "$OUT/mt_num_v.txt" 2>/dev/null | tr -d '\r')" = 'apart: 0' ] || mt_bad="$mt_bad one-file's-time-less-itself-is-not-0-on-the-V-route"
+# the empty path: nil on the V route; the Zig route's answer is reported, not required
+mt_ve=$(sed -n 2p "$OUT/mt_num_v.txt" 2>/dev/null | tr -d '\r'); mt_ze=$(sed -n 2p "$OUT/mt_num_zig.txt" 2>/dev/null | tr -d '\r')
+[ "$mt_ve" = 'the empty path: nil' ] || mt_bad="$mt_bad on-the-V-route-the-empty-path-reads:$(echo "$mt_ve" | tr ' ' '_')"
+if [ "$mt_ze" = 'the empty path: nil' ]; then mt_note="; GH-171 IS ANSWERED on the Zig route (the empty path is nil there too): move that line into test/v_modtime_test.zbr"
+else mt_note="; the empty path is nil on the V route and '$mt_ze' on the Zig route (GH-171), held V-only until then"; fi
+# a call the runtime does not spell is refused, nothing written
+printf 'def main()\n    var t = File.modtime("a.txt", 1)\n    print("x")\n' > "$OUT/mt_two.zbr"
+(cd "$OUT" && "$ZEBRA" --target v mt_two.zbr > "$OUT/mt_two_emit.txt" 2>&1); mt_rc=$?
+if [ "$mt_rc" = 0 ] || [ -f "$OUT/mt_two.v" ]; then mt_bad="$mt_bad a-two-argument-modtime-was-emitted(exit-$mt_rc)"; fi
+if [ -n "$mt_bad" ]; then echo "modtime: FAILED --$mt_bad"; fail=1
+else echo "modtime: ok -- File.modtime answers as the Zig route does ($(wc -l < "$OUT/control_v_modtime_test.txt") lines: a time near the clock, nil for a missing and a deleted file, sub-second, forward on a rewrite, a directory), one file reads as the same number on both routes ($mt_v, whose seconds are stat's), a two-argument call is refused$mt_note"; fi
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

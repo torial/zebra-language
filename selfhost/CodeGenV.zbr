@@ -6950,6 +6950,8 @@ class VGen
                             return "i64"
                         if jowner == "File" and cm.member == "isFile"
                             return "bool"
+                        if jowner == "File" and cm.member == "modtime"
+                            return "?i64"
                         if jowner == "Terminal" and cm.member == "isTty"
                             return "bool"
                         if jowner == "Terminal" and (cm.member == "width" or cm.member == "height")
@@ -12350,6 +12352,7 @@ class VGen
             if name == "readLines": return "zstr_lines(zfile_read(" + a + "))"
             if name == "size" and args.count() == 1: return "zfile_size(" + a + ")"
             if name == "isFile" and args.count() == 1: return "zfile_is_file(" + a + ")"
+            if name == "modtime" and args.count() == 1: return "zfile_modtime(" + a + ")"   # ?i64, in milliseconds
             if name == "writeLines" and args.count() == 2
                 var wl_t: str = .vTypeOf(args.at(1).value)
                 if wl_t == "&ZList[string]" or wl_t == ""
