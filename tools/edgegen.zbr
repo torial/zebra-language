@@ -900,8 +900,8 @@ def classifyRaw(fn: str, tail: str, rc: int, timedOut: bool): Verdict
             return Verdict("invariant", msg)
         return Verdict("trap", msg)
     # The runtime's crash handler prints "Stack overflow" / "Segmentation fault" with no
-    # `panic:` prefix. On Windows the exit code alone cannot say so: sys's exitCode() keeps
-    # only the low byte of the NTSTATUS, so 0xC0000005 reads as 5 (issue #94).
+    # `panic:` prefix. The text says which crash it was; the exit code only says that one
+    # happened (and until GH-94 Windows' exitCode() kept only the NTSTATUS's low byte).
     for crash in ["Stack overflow", "Segmentation fault", "Illegal instruction", "Bus error"]
         var ci = tail.indexOf(crash)
         if ci >= 0
