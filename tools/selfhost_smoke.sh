@@ -1747,6 +1747,10 @@ smoke_run_fail test/gh162_http_status_runtime_test.zbr "HttpResponse.new: 70000 
 smoke_run test/gh165_iface_keyword_methods_test.zbr "gh165: 48"
 smoke_run test/gh166_json_strict_ok_test.zbr "gh166: 3 2.5 p true"
 smoke_run test/gh169_gunzip_trailer_test.zbr "gh169: 24 nil nil"
+# GH-148: a char's ASCII methods ask the code point; U+0130 was a digit, U+0141 upper-cased to A
+smoke_run test/gh148_char_ascii_codepoint_test.zbr "İ d=false a=false s=false u=false l=false U=İ L=İ"
+smoke_run test/gh148_char_ascii_codepoint_test.zbr "Ł d=false a=false s=false u=false l=false U=Ł L=Ł"
+smoke_run test/gh148_char_ascii_codepoint_test.zbr "Z d=false a=true s=false u=true l=false U=Z L=z"
 smoke_run_fail test/gh156_log_level_unknown_run_test.zbr "Log.setLevel: 'loud' is not a level"
 smoke_run test/gh140_for_num_else_assign_test.zbr "gh140: OK"
 smoke_run test/gh137_optional_union_is_expr_test.zbr "gh137: OK"

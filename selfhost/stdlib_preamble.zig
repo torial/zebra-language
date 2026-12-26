@@ -389,6 +389,17 @@ pub inline fn _zbr_abs_int(x: anytype) _ZbrAbsT(@TypeOf(x)) {
     if (@typeInfo(T).int.signedness == .unsigned) return v;
     return std.math.cast(T, @abs(v)) orelse std.debug.panic("integer overflow: Math.abs({d}) does not fit in {s}", .{ v, comptime _zbr_int_type_name(T) });
 }
+// GH-148: a char's isAlpha / isDigit / isWhitespace / isUpper / isLower / toUpper / toLower
+// ask the CODE POINT. Past 127 it is none of the five and is its own upper and lower case,
+// as on the V route. These used to cut the code point to its low byte first, so U+0130 was
+// a digit and U+0141 upper-cased to `A`.
+pub inline fn _zbr_char_is_alpha(c: anytype) bool { const v: u21 = c; return v < 128 and std.ascii.isAlphabetic(@intCast(v)); }
+pub inline fn _zbr_char_is_digit(c: anytype) bool { const v: u21 = c; return v < 128 and std.ascii.isDigit(@intCast(v)); }
+pub inline fn _zbr_char_is_space(c: anytype) bool { const v: u21 = c; return v < 128 and std.ascii.isWhitespace(@intCast(v)); }
+pub inline fn _zbr_char_is_upper(c: anytype) bool { const v: u21 = c; return v < 128 and std.ascii.isUpper(@intCast(v)); }
+pub inline fn _zbr_char_is_lower(c: anytype) bool { const v: u21 = c; return v < 128 and std.ascii.isLower(@intCast(v)); }
+pub inline fn _zbr_char_to_upper(c: anytype) u21 { const v: u21 = c; return if (v < 128) std.ascii.toUpper(@intCast(v)) else v; }
+pub inline fn _zbr_char_to_lower(c: anytype) u21 { const v: u21 = c; return if (v < 128) std.ascii.toLower(@intCast(v)) else v; }
 // `sb.appendChar(c)`: the argument is one byte.
 pub inline fn _zbr_char_byte(c: anytype) u8 {
     return std.math.cast(u8, c) orelse std.debug.panic("appendChar: {d} is not a byte (0..255)", .{c});

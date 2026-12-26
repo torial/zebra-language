@@ -1,0 +1,13 @@
+# GH-148: a char's isAlpha / isDigit / isWhitespace / isUpper / isLower / toUpper / toLower
+# ask the CODE POINT. Past 127 a char is none of the five and is its own upper and lower case,
+# as on the V route. The Zig route used to cut it to its low byte first: U+0130 (low byte
+# 0x30, "0") was a digit and upper-cased to "0"; U+0141 (0x41, "A") was alpha, upper case, and
+# upper-cased to "A". ASCII stays as it was (the controls).
+
+def row(c: char): str
+    return "${c.toString()} d=${c.isDigit()} a=${c.isAlpha()} s=${c.isWhitespace()} u=${c.isUpper()} l=${c.isLower()} U=${c.toUpper().toString()} L=${c.toLower().toString()}"
+
+def main()
+    for c in "İŁšé a7Z".chars()
+        print(row(c))
+    print("gh148: done")

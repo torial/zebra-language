@@ -1969,6 +1969,10 @@ An `extend str` block adds methods the checker then accepts.
 > `"Ω".isAlpha()` are **`false`** despite both being letters. If you need Unicode
 > letter classification, iterate `.chars()` and classify the codepoints yourself.
 >
+> A `char` has the same ASCII methods (`isAlpha`, `isDigit`, `isWhitespace`, `isUpper`,
+> `isLower`, `toUpper`, `toLower`), asked of its code point: past U+007F a char is none of
+> the five and is its own upper and lower case (GH-148). `c'Ł'.toUpper()` is `c'Ł'`.
+>
 > They also return **`false` for the empty string** rather than being vacuously true —
 > deliberately, matching Python (`"".isalpha()` is `False`). Guard with `.isEmpty()`
 > first if you want the other convention.

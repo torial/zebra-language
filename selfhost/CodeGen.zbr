@@ -22306,34 +22306,24 @@ struct Generator
                     else
                         pass
             if is_char116
+                # GH-148: through the runtime, which asks the code point (past 127: none of
+                # the five, and its own case) instead of its low byte.
+                var helper148: str = "_zbr_char_to_lower("
                 if mname == "isAlpha"
-                    w.emit("std.ascii.isAlphabetic(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit(")))")
+                    helper148 = "_zbr_char_is_alpha("
                 else if mname == "isDigit"
-                    w.emit("std.ascii.isDigit(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit(")))")
+                    helper148 = "_zbr_char_is_digit("
                 else if mname == "isWhitespace"
-                    w.emit("std.ascii.isWhitespace(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit(")))")
+                    helper148 = "_zbr_char_is_space("
                 else if mname == "isUpper"
-                    w.emit("std.ascii.isUpper(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit(")))")
+                    helper148 = "_zbr_char_is_upper("
                 else if mname == "isLower"
-                    w.emit("std.ascii.isLower(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit(")))")
+                    helper148 = "_zbr_char_is_lower("
                 else if mname == "toUpper"
-                    w.emit("@as(u21, std.ascii.toUpper(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit("))))")
-                else if mname == "toLower"
-                    w.emit("@as(u21, std.ascii.toLower(@as(u8, @truncate(")
-                    genExpr(m.object)
-                    w.emit("))))")
+                    helper148 = "_zbr_char_to_upper("
+                w.emit(helper148)
+                genExpr(m.object)
+                w.emit(")")
                 return
         # String methods ([]const u8 has no methods in Zig — use std.mem functions)
         if mname == "contains" and args.len > 0
