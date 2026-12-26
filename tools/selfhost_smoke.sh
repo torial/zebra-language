@@ -2739,6 +2739,18 @@ smoke_run_fail test/bug703_fmt_c_runtime_trap_test.zbr "integer conversion out o
 smoke_run_bounded test/bug716_717_sqlite_refusals_test.zbr "bug716_717: OK" 120
 smoke_run test/bug716_717_sqlite_refusals_test.zbr "sqlite: exec failed: database is locked (code 5)"
 smoke_run_once test/bug716_717_sqlite_refusals_test.zbr "sqlite: open failed"
+# GH-87: a parameter past the placeholders is SQLITE_RANGE, refused and kept; fewer bind NULL
+smoke_run test/gh87_sqlite_extra_params_test.zbr "surplus query: rows 0 code 25 error column index out of range"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "exact query: rows 1 code 0"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "surplus exec: code 25 error column index out of range"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "rows after surplus exec: 1"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "rows after exact exec: 2 code 0"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "short list: a x second is null 1 code 0"
+smoke_run test/gh87_sqlite_extra_params_test.zbr "gh87: OK"
+# GH-94: Windows exitCode() keeps the whole status (0xC0000005 reads 3221225477, not 5)
+smoke_run test/gh94_exit_code_whole_status_test.zbr "plain codes: 7 0 run 7 inherit 7"
+smoke_run test/gh94_exit_code_whole_status_test.zbr "the status is read whole"
+smoke_run test/gh94_exit_code_whole_status_test.zbr "gh94: OK"
 # BUG-726: Net.resolve did no lookup (it only parsed literals) and answered a failure as an
 # empty list. Every address now, IPv4 first; a failed lookup says why on stderr, once.
 smoke_run_once test/bug726_net_resolve_test.zbr 'net: cannot resolve "bad host"'

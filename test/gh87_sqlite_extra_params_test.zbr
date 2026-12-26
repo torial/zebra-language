@@ -1,0 +1,44 @@
+# GH-87: a parameter list longer than the statement's placeholders is refused, as SQLite
+# refuses it: SQLITE_RANGE (25), "column index out of range". On the Zig route the bind's
+# answer was discarded and the statement ran as though the surplus were not there -- the
+# query below came back with its row and lastErrorCode 0. The V route refused it already.
+# A refused query answers no rows, a refused exec writes nothing, and both say why.
+#
+# Controls: the same statements with the right number of parameters run and leave no error;
+# a list SHORTER than the placeholders binds NULL for the rest (SQLite's rule, both routes).
+def main()
+    var db: SqliteDb? = Sqlite.open(":memory:")
+    if db == nil
+        print("gh87: no db")
+        return
+    var d = db!
+    d.exec("CREATE TABLE t (x REAL, label TEXT)")
+    d.exec("INSERT INTO t VALUES (2.5, 'a')")
+
+    # a query given two parameters for one placeholder
+    var extra = 0
+    for row in d.query("SELECT x FROM t WHERE x > ?", ["1", "2"])
+        extra = extra + 1
+    print("surplus query: rows ${extra} code ${d.lastErrorCode()} error ${d.lastError() orelse "none"}")
+
+    # the same query, right count: the row, and no error
+    var ok = 0
+    for row in d.query("SELECT x FROM t WHERE x > ?", ["1"])
+        ok = ok + 1
+    print("exact query: rows ${ok} code ${d.lastErrorCode()}")
+
+    # an exec given three parameters for two placeholders writes nothing
+    d.exec("INSERT INTO t VALUES (?, ?)", ["3.5", "b", "c"])
+    print("surplus exec: code ${d.lastErrorCode()} error ${d.lastError() orelse "none"}")
+    var n = d.query("SELECT count(*) AS n FROM t")
+    print("rows after surplus exec: ${n.at(0).asInt("n")}")
+
+    # the same exec, right count
+    d.exec("INSERT INTO t VALUES (?, ?)", ["3.5", "b"])
+    var m = d.query("SELECT count(*) AS n FROM t")
+    print("rows after exact exec: ${m.at(0).asInt("n")} code ${d.lastErrorCode()}")
+
+    # fewer parameters than placeholders: the rest are NULL
+    var short = d.query("SELECT ?1 AS a, ?2 IS NULL AS b", ["x"])
+    print("short list: a ${short.at(0).asStr("a")} second is null ${short.at(0).asInt("b")} code ${d.lastErrorCode()}")
+    print("gh87: OK")

@@ -5488,6 +5488,15 @@ fi
 unset ZONEINFO
 if [ -n "$zn_bad" ]; then echo "zones: FAILED -- the V route must answer every probe as the tz database does, under the Zig route's names:$zn_bad"; fail=1
 else echo "zones: ok -- $zn_n names, the same list on both routes; the zones section only where a zone is asked for; $zn_total probes of this V's zone database, 1970 through 2037: the V route agrees on every one, the Zig route's table on all but $zn_k (bound $zn_bound), none of them dated 2023 or later"; fi
+echo "── a SQLite statement given more parameters than placeholders is refused (GH-87; 2026-12-26) ──"
+# The Zig route discarded the bind's answer and ran the statement without the surplus; the V
+# route refused it (SQLITE_RANGE). The row holds the two to one answer, with the controls: the
+# right count runs, and a shorter list binds NULL for the rest.
+compare gh87_sqlite_extra_params_test "$WT" test/gh87_sqlite_extra_params_test.zbr "$OUT/control_gh87_sqlite_extra_params_test.txt" "$WT/test/gh87_sqlite_extra_params_test_prog.v"
+echo "── a child's exit status is read whole on Windows (GH-94; 2026-12-26) ──"
+# The Zig route kept the status's low byte (0xC0000005 read as 5), the V route read it signed
+# (-1073741819); both read 3221225477 now, through exitCode(), sys.run and sys.exec_inherit.
+compare gh94_exit_code_whole_status_test "$WT" test/gh94_exit_code_whole_status_test.zbr "$OUT/control_gh94_exit_code_whole_status_test.txt" "$WT/test/gh94_exit_code_whole_status_test_prog.v"
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

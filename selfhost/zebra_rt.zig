@@ -1801,9 +1801,15 @@ pub fn _sys_run(argv: anytype) SysRunResult {
     // std.process.run drains both streams concurrently via Io.File.MultiReader, so
     // delegate rather than hand-roll it. Same contract (both streams + exit code),
     // deadlock-free by construction, and maintained upstream.
-    const r = std.process.run(_allocator, _io, .{
+    //
+    // GH-94: std.process.run's own body, kept here so the child's status is read through
+    // `_zbr_child_status` -- its Term.exited holds the low byte of a Windows status.
+    var child = std.process.spawn(_io, .{
         .argv = argv.items,
         .environ_map = _child_env_map(),
+        .stdin = .ignore,
+        .stdout = .pipe,
+        .stderr = .pipe,
     }) catch |e| return SysRunResult{
         .exit_code = -1,
         .stdout = "",
@@ -1811,11 +1817,44 @@ pub fn _sys_run(argv: anytype) SysRunResult {
         // path -- and a mis-spelt ZEBRA_ZIG took six runs to find. Name argv[0] and why.
         .stderr = _sys_spawn_failure(argv.items, e),
     };
-    const _ec: i64 = switch (r.term) {
+    var mr_buf: std.Io.File.MultiReader.Buffer(2) = undefined;
+    var mr: std.Io.File.MultiReader = undefined;
+    mr.init(_allocator, _io, mr_buf.toStreams(), &.{ child.stdout.?, child.stderr.? });
+    defer mr.deinit();
+    var read_ok = true;
+    while (mr.fill(64, .none)) |_| {} else |err| switch (err) {
+        error.EndOfStream => {},
+        else => read_ok = false,
+    }
+    if (read_ok) mr.checkAnyError() catch { read_ok = false; };
+    if (!read_ok) {
+        child.kill(_io);
+        return .{ .exit_code = -1, .stdout = "", .stderr = "sys.run: the child's output could not be read\n" };
+    }
+    const ec = _zbr_child_status(&child);
+    const out = mr.toOwnedSlice(0) catch @panic("OOM");
+    const err_text = mr.toOwnedSlice(1) catch @panic("OOM");
+    return .{ .exit_code = ec, .stdout = out, .stderr = err_text };
+}
+// GH-94: a waited-for child's status as a program reads it. On Windows the WHOLE status
+// Windows records -- std's Term.exited keeps only its low byte, so an access violation
+// (0xC0000005) read as 5, the same as sys.exit(5). Elsewhere the exit code, and -1 for a
+// child a signal ended (unchanged). Waits for the child; reaps it on every path.
+fn _zbr_child_status(child: *std.process.Child) i64 {
+    if (comptime builtin.target.os.tag == .windows) {
+        if (child.id) |h| {
+            _ = _zbr_win_proc.WaitForSingleObject(h, 0xFFFFFFFF);
+            var code: u32 = 0;
+            const ok = _zbr_win_proc.GetExitCodeProcess(h, &code).toBool();
+            _ = child.wait(_io) catch {};
+            return if (ok) @as(i64, code) else -1;
+        }
+    }
+    const term = child.wait(_io) catch return -1;
+    return switch (term) {
         .exited => |code| @intCast(code),
-        else => -1,
+        else    => -1,
     };
-    return .{ .exit_code = _ec, .stdout = r.stdout, .stderr = r.stderr };
 }
 pub fn _sys_exec_inherit(argv: anytype) i64 {
     var child = std.process.spawn(_io, .{
@@ -1829,11 +1868,7 @@ pub fn _sys_exec_inherit(argv: anytype) i64 {
         std.debug.print("{s}", .{_sys_spawn_failure(argv.items, e)});
         return -1;
     };
-    const term = child.wait(_io) catch return -1;
-    return switch (term) {
-        .exited => |code| @intCast(code),
-        else    => -1,
-    };
+    return _zbr_child_status(&child);
 }
 pub const _SysProcess = struct {
     child: std.process.Child,
@@ -1984,7 +2019,9 @@ pub fn _sys_process_is_running(p: *_SysProcess) bool {
         p.alive = false;
         var info: std.os.windows.PROCESS.BASIC_INFORMATION = undefined;
         p.exit_code = switch (std.os.windows.ntdll.NtQueryInformationProcess(handle, .BasicInformation, &info, @sizeOf(std.os.windows.PROCESS.BASIC_INFORMATION), null)) {
-            .SUCCESS => @as(i64, @intCast(@as(u8, @truncate(@intFromEnum(info.ExitStatus))))),
+            // GH-94: the whole status, as Windows records it. Cut to its low byte, a crash
+            // (0xC0000005, access violation) read as exit 5, the same as sys.exit(5).
+            .SUCCESS => @as(i64, @intFromEnum(info.ExitStatus)),
             else => -1,
         };
         return false;
@@ -2484,6 +2521,7 @@ pub const _BuildTarget = struct {
     name:     []const u8,
     entry:    []const u8,
     platform: ?[]const u8 = null,
+    option:   ?[]const u8 = null,   // GH-167: the first option key, for the refusal
     linked:   ?*_BuildTarget = null,
 };
 pub const _Build = struct { targets: std.ArrayList(*_BuildTarget) };
@@ -2508,8 +2546,10 @@ pub fn _build_target_link_lib(t: *_BuildTarget, dep: *_BuildTarget) *_BuildTarge
 pub fn _build_target_platform(t: *_BuildTarget, p: []const u8) *_BuildTarget {
     t.platform = p; return t;
 }
-pub fn _build_target_option(t: *_BuildTarget, _k: []const u8, _v: []const u8) *_BuildTarget {
-    _ = _k; _ = _v; return t;
+pub fn _build_target_option(t: *_BuildTarget, k: []const u8, v: []const u8) *_BuildTarget {
+    _ = v;
+    if (t.option == null) t.option = k;
+    return t;
 }
 pub fn _build_dep_stub(_n: []const u8, _v: []const u8) void { _ = _n; _ = _v; }
 /// `b.requires("^1.0")`: the version range is checked by the COMPILER's front end (a
@@ -2583,6 +2623,22 @@ pub fn _build_run(b: *_Build) void {
     // `zebra build`'s --release / --turbo / --cpu / --single-threaded (set by the compiler).
     const bflags_env = _sys_getenv("ZEBRA_BUILD_FLAGS");
     defer if (bflags_env) |f| _allocator.free(f);
+    // GH-167: `platform` and `option` are recorded and NOT applied -- zebra build cannot
+    // cross-compile or pass a zig option through -- so a target that sets either is refused
+    // before anything is built. Building it anyway made a host Debug binary and reported
+    // success, which a user reads as the Linux or ReleaseSafe build they asked for.
+    var refused = false;
+    for (b.targets.items) |t| {
+        if (t.platform) |pl| {
+            std.debug.print("build: {s}: platform(\"{s}\") is not applied yet: zebra build cannot cross-compile, so it would build for this machine. Remove the call to build for this machine.\n", .{ t.name, pl });
+            refused = true;
+        }
+        if (t.option) |k| {
+            std.debug.print("build: {s}: option(\"{s}\", ...) is not applied yet: zebra build passes no option through to zig. Remove the call; for an optimised build run `zebra build --release`.\n", .{ t.name, k });
+            refused = true;
+        }
+    }
+    if (refused) std.process.exit(1);
     std.Io.Dir.cwd().createDirPath(_io, "zig-out/bin") catch {};
     for (b.targets.items) |t| {
         switch (t.kind) {
@@ -6510,20 +6566,27 @@ pub const _SqliteDbInner = struct {
         std.debug.print("sqlite: {s} failed: {s} (code {d})\n", .{ what, msg, code });
     }
 
-    pub fn _bind(stmt: *_sqlite3_stmt, params: []const _SqliteParam) void {
+    // GH-87: each bind's answer is SQLite's, and the first refusal is returned (SQLITE_OK
+    // when every parameter was bound). A parameter past the statement's placeholders is
+    // SQLITE_RANGE ("column index out of range"); it was discarded, so the statement ran as
+    // though the surplus were not there. Fewer parameters than placeholders bind NULL for
+    // the rest, which is SQLite's rule, the same on the V route.
+    pub fn _bind(stmt: *_sqlite3_stmt, params: []const _SqliteParam) c_int {
         for (params, 0..) |p, i| {
             const idx: c_int = @as(c_int, @intCast(i)) + 1;
-            switch (p) {
-                .int   => |v| _ = sqlite3_bind_int64(stmt, idx, v),
-                .float => |v| _ = sqlite3_bind_double(stmt, idx, v),
-                .text  => |v| {
-                    const cz = _allocator.dupeSentinel(u8, v, 0) catch return;
+            const rc: c_int = switch (p) {
+                .int   => |v| sqlite3_bind_int64(stmt, idx, v),
+                .float => |v| sqlite3_bind_double(stmt, idx, v),
+                .text  => |v| blk: {
+                    const cz = _allocator.dupeSentinel(u8, v, 0) catch @panic("OOM");
                     defer _allocator.free(cz);
-                    _ = sqlite3_bind_text(stmt, idx, cz, -1, _SQLITE_TRANSIENT);
+                    break :blk sqlite3_bind_text(stmt, idx, cz, -1, _SQLITE_TRANSIENT);
                 },
-                .null_ => _ = sqlite3_bind_null(stmt, idx),
-            }
+                .null_ => sqlite3_bind_null(stmt, idx),
+            };
+            if (rc != _SQLITE_OK) return rc;
         }
+        return _SQLITE_OK;
     }
     // BUG-716: the step's answer was discarded, so a write refused by a lock, a constraint
     // or a full disk reported nothing at all.
@@ -6537,7 +6600,11 @@ pub const _SqliteDbInner = struct {
             return;
         }
         defer _ = sqlite3_finalize(stmt);
-        _bind(stmt, params);
+        const brc = _bind(stmt, params);
+        if (brc != _SQLITE_OK) {
+            self._fail(what, brc);
+            return;
+        }
         const rc = sqlite3_step(stmt);
         if (rc != _SQLITE_DONE and rc != _SQLITE_ROW) self._fail(what, rc);
     }
@@ -6555,7 +6622,11 @@ pub const _SqliteDbInner = struct {
             return rows;
         }
         defer _ = sqlite3_finalize(stmt);
-        _bind(stmt, params);
+        const brc = _bind(stmt, params);
+        if (brc != _SQLITE_OK) {
+            self._fail("query", brc);
+            return rows;
+        }
         const ncols = sqlite3_column_count(stmt);
         var rc = sqlite3_step(stmt);
         while (rc == _SQLITE_ROW) : (rc = sqlite3_step(stmt)) {
@@ -6670,7 +6741,8 @@ pub const _SqliteDbInner = struct {
         var stmt: *_sqlite3_stmt = undefined;
         if (sqlite3_prepare_v2(self.db, isql, -1, &stmt, null) != _SQLITE_OK) return null;
         defer _ = sqlite3_finalize(stmt);
-        _bind(stmt, params);
+        // a refused bind: the walk below binds again and reports it
+        if (_bind(stmt, params) != _SQLITE_OK) return null;
         const bases = _allocator.alloc(usize, names.len) catch return null;
         // BUG-710: the payload starts after `_segment` and ONE key column per nesting level
         // (`_key` at depth 1; `_k1`, `_k2`... deeper), not always after two. They are counted
@@ -6722,7 +6794,11 @@ pub const _SqliteDbInner = struct {
             return rows;
         }
         defer _ = sqlite3_finalize(stmt);
-        _bind(stmt, params);
+        const brc = _bind(stmt, params);
+        if (brc != _SQLITE_OK) {
+            self._fail("querySegments", brc);
+            return rows;
+        }
         while (true) {
             const ncols = sqlite3_column_count(stmt);   // re-read: each segment has its own shape
             var rc = sqlite3_step(stmt);

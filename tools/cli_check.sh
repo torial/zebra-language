@@ -1,4 +1,5 @@
 #!/usr/bin/env bash
+# pins: GH-167 `zebra build` refuses a target's platform(...) / option(...) by name and builds nothing (they were recorded and silently not applied)
 # pins: GH-122 a `use`d C source on --module-path compiles and links; the refusal names what was searched where
 # pins: GH-121 a space-form flag before the subcommand (`zebra --module-path DIR test F`) still selects the subcommand; its value is not positional
 # pins: GH-120 `zebra test` with no test to run (none in the file, or a filter selecting none) is refused before building, never a zig error
@@ -418,6 +419,46 @@ chk "\`zebra build\` REFUSES a build.zbr whose b.requires range excludes this co
 chk "  ... and no binary was produced (the refusal is in the front end, before any build runs)" \
     "$([ ! -e "$W/proj_req/demo" ] && [ ! -e "$W/proj_req/demo.exe" ] && [ ! -e "$W/proj_req/zig-out/bin/demo" ] && [ ! -e "$W/proj_req/zig-out/bin/demo.exe" ] && echo 0 || echo 1)" \
     "files=[$(ls "$W/proj_req" | tr '\n' ' ')]"
+
+# ---- GH-167 (2026-12-26): `platform` / `option` are recorded and not applied ----------
+# zebra build cannot cross-compile or pass a zig option through, and it built such a target
+# for this machine in Debug and reported success. Each is now refused by name, before ANY
+# target is built: the plain target listed first must not be built either. The control --
+# a build with neither builds -- is the BUG-720 and --release legs below.
+mkdir -p "$W/proj_plat" "$W/proj_opt"
+g167_ext=""; case "$(uname -s)" in MINGW*|MSYS*|CYGWIN*) g167_ext=".exe";; esac
+for d in proj_plat proj_opt; do
+cat > "$W/$d/app.zbr" <<'ZBR'
+def main()
+    print("app ran")
+ZBR
+done
+cat > "$W/proj_plat/build.zbr" <<'ZBR'
+def main()
+    var b = Build.new()
+    var first = b.exe("first", "app.zbr")
+    var app = b.exe("demo", "app.zbr")
+    app.platform("x86_64-linux")
+ZBR
+cat > "$W/proj_opt/build.zbr" <<'ZBR'
+def main()
+    var b = Build.new()
+    var app = b.exe("demo", "app.zbr")
+    app.option("optimize", "ReleaseSafe")
+ZBR
+( cd "$W/proj_plat" && timeout "$TMO" "$ZEBRA" build >"$O" 2>"$E" </dev/null )
+RC=$?; ERR=$(tr -d '\r' < "$E")
+chk "\`zebra build\` REFUSES a target's platform(...), naming the target and the triple (GH-167)" \
+    "$([ "$RC" != 0 ] && case "$ERR" in *'build: demo: platform("x86_64-linux") is not applied yet'*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep -m1 'build:')]"
+chk "  ... and builds nothing, not even the plain target listed before it" \
+    "$([ ! -e "$W/proj_plat/zig-out/bin/first$g167_ext" ] && [ ! -e "$W/proj_plat/zig-out/bin/demo$g167_ext" ] && echo 0 || echo 1)" \
+    "bin=[$(ls "$W/proj_plat/zig-out/bin" 2>/dev/null | tr '\n' ' ')]"
+( cd "$W/proj_opt" && timeout "$TMO" "$ZEBRA" build >"$O" 2>"$E" </dev/null )
+RC=$?; ERR=$(tr -d '\r' < "$E")
+chk "\`zebra build\` REFUSES a target's option(...), naming the key and \`--release\` (GH-167)" \
+    "$([ "$RC" != 0 ] && [ ! -e "$W/proj_opt/zig-out/bin/demo$g167_ext" ] && case "$ERR" in *'build: demo: option("optimize", ...) is not applied yet'*'zebra build --release'*) echo 0;; *) echo 1;; esac || echo 1)" \
+    "exit=$RC stderr=[$(echo "$ERR" | grep -m1 'build:')]"
 
 # ---- `zebra test --list` / `--only` (zebra-ide's tests pane, 2026-09-09) -----------
 # `--list` is front-end only: label<TAB>line per test that WOULD run, from the harness's

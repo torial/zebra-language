@@ -3890,8 +3890,8 @@ def main()
 
     # exe(name, entry_source) → BuildTarget
     var app = b.exe("myapp", "src/main.zbr")
-    app.platform("x86_64-linux")      # recorded; NOT applied yet (no cross-compiling)
-    app.option("optimize", "Debug")    # recorded; NOT applied yet -- use `zebra build --release`
+    # app.platform("x86_64-linux")    # not applied yet: `zebra build` refuses it (no cross-compiling)
+    # app.option("optimize", "Debug")  # not applied yet: refused -- use `zebra build --release`
 
     # lib(name, entry_source) → BuildTarget
     var lib = b.lib("mylib", "src/lib.zbr")
@@ -3923,8 +3923,10 @@ def main()
 sources and prebuilt libraries a module `use`s, SQLite when the program opens a database,
 libc), so a program that runs builds too (BUG-720). On Windows the file is
 `zig-out/bin/<name>.exe`. `zebra build --release` (and `--turbo`, `--cpu=`,
-`--single-threaded`) applies to every target; `.option(...)` and `.platform(...)` are recorded
-but not applied yet. `lib` and `test_` targets are stubs that print a "not yet implemented"
+`--single-threaded`) applies to every target. `.option(...)` and `.platform(...)` are not
+applied yet, so `zebra build` refuses a target that sets either, naming it, before it builds
+anything (GH-167: it used to build such a target for this machine in Debug and report
+success). `lib` and `test_` targets are stubs that print a "not yet implemented"
 message.
 
 **One program, no build file:** `zebra --emit-exe=PATH file.zbr` builds it once and keeps the
@@ -3939,7 +3941,7 @@ the program runs without it.
 **BuildTarget chain methods** all return `self`, so they can be chained:
 
 ```python
-b.exe("app", "src/main.zbr").platform("aarch64-linux").option("optimize", "ReleaseSafe")
+b.exe("app", "src/main.zbr").linkLib(b.lib("core", "src/core.zbr"))
 ```
 
 | Method | Effect |
@@ -3947,8 +3949,8 @@ b.exe("app", "src/main.zbr").platform("aarch64-linux").option("optimize", "Relea
 | `b.exe(name, entry)` | Add an executable target |
 | `b.lib(name, entry)` | Add a library target (stub) |
 | `b.run()` | Compile all registered targets |
-| `target.platform(str)` | Set cross-compilation target triple |
-| `target.option(key, val)` | Pass a build option through to zig |
+| `target.platform(str)` | Not applied yet: `zebra build` refuses it by name (no cross-compiling) |
+| `target.option(key, val)` | Not applied yet: refused by name; `zebra build --release` for an optimised build |
 | `target.linkLib(other)` | Record a lib dependency edge |
 | `b.dependency(name, ver)` | Stub for future package manager |
 | `b.requires(range)` | Refuse to build under a compiler outside `range` (see below) |
@@ -4585,7 +4587,7 @@ Zig 0.17.
 | `sys.cwd()`         | `str`             | Current working directory (absolute path)    |
 | `sys.targetOs()`    | `str`             | The OS the program was BUILT FOR, as Zig names it: `"windows"`, `"linux"`, `"macos"`, `"freebsd"`, ... A cross-compiled program reports its target, not the machine it runs on. A run-time value, not a compile-time fence: both branches of an `if` on it must compile for every target. On the V route a target V does not name reads `"unknown"` (V's `solaris` reads `"illumos"`) |
 | `sys.targetArch()`  | `str`             | The CPU architecture built for, as Zig names it: `"x86_64"`, `"aarch64"`, `"riscv64"`, ... Same rules as `targetOs` |
-| `sys.run(argv)`     | `SysRunResult`    | Spawn subprocess; `{stdout, stderr, exit_code}`. `argv` is a `List(str)`, one element per argument -- `sys.run(["git", "status"])`; no shell splits a string (the same for every `argv` below) |
+| `sys.run(argv)`     | `SysRunResult`    | Spawn subprocess; `{stdout, stderr, exit_code}` (`exit_code` is read as `exitCode()` below: the whole status on Windows). `argv` is a `List(str)`, one element per argument -- `sys.run(["git", "status"])`; no shell splits a string (the same for every `argv` below) |
 | `sys.sleep(ms)`     | void              | Sleep for `ms` milliseconds                  |
 | `sys.readLine()`    | `str?`            | Read one line from stdin (strips `\n`); nil on EOF |
 | `sys.spawn(argv)`   | `SysProcess`      | Start a child (stdin/stdout ignored); `.isRunning()`, `.kill()`, `.pid` |
@@ -4594,7 +4596,7 @@ Zig 0.17.
 | `sys.stdinClosed()` | `bool`   | True once stdin's writer has hung up and nothing is left to read (relays pass EOF on) |
 | `sys.writeStdout(s)` | void    | Raw bytes to stdout, no newline (byte-exact protocol frames) |
 | `sys.spawnPipedIn(argv, cwd)` | `SysProcess` | As `spawnPiped`, but the child starts in `cwd` (a gate runner's "run tools/x.sh in <repo>"). `""` = inherit |
-| `proc.exitCode()`   | `int`             | Exit status once the child has ended (`-1` while running or unknown); POSIX signal → 128+n. Any `SysProcess` |
+| `proc.exitCode()`   | `int`             | Exit status once the child has ended (`-1` while running or unknown); POSIX signal → 128+n; on Windows the whole status, so a crash is its NTSTATUS (`3221225477` = `0xC0000005`, an access violation), never a small code (GH-94). Any `SysProcess` |
 | `sys.memStats()`    | `MemStats`        | Program-arena footprint; `.arenaBytes` (int). High-water for the main allocator. Delta across a frame: `b.arenaBytes - a.arenaBytes`. Under `--census` also `.allocations`, `.allocBytes`, `.liveBytes` (int; `-1` when `.censusOn` is false) |
 
 ### `File` — file I/O (static)
@@ -6551,7 +6553,8 @@ d.commit()      # or d.rollback() to discard
 ### When SQLite refuses a statement
 
 A statement SQLite refuses -- a constraint, a lock held past the busy timeout, a full disk,
-SQL it cannot read -- is printed on stderr and kept for the program to ask (BUG-716):
+SQL it cannot read, more parameters than it has placeholders (`column index out of range`,
+code 25, GH-87) -- is printed on stderr and kept for the program to ask (BUG-716):
 
 ```text
 sqlite: exec failed: NOT NULL constraint failed: users.name (code 19)
@@ -6561,6 +6564,8 @@ sqlite: exec failed: NOT NULL constraint failed: users.name (code 19)
 |---|---|---|
 | `db.lastError()` | `str?` | SQLite's message for the last call's refusal; nil after a call that succeeded |
 | `db.lastErrorCode()` | `int` | SQLite's primary result code (`5` BUSY, `19` CONSTRAINT, `13` FULL, `1` ERROR, ...); 0 when `lastError()` is nil |
+
+A list shorter than the placeholders binds NULL for the rest, as SQLite does.
 
 Each of `exec`, `query`, `querySegments`, `begin`, `commit` and `rollback` clears both at its
 start. **A refused `query` answers an empty list** -- never the rows read before the refusal --

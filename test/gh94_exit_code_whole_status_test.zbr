@@ -1,0 +1,48 @@
+# GH-94: on Windows SysProcess.exitCode(), sys.run's exit_code and sys.exec_inherit kept only
+# the low byte of the status Windows records, so a child that crashed with an access
+# violation (0xC0000005) read as exit 5, the same as sys.exit(5). It is the whole status now: 3221225477.
+#
+# The child is cmd.exe, which ends with any 32-bit status asked of it -- a crash's status,
+# without a crash (a real one is flaky, issue #175). Off Windows the shell ends with 5,
+# and 5 is what exitCode reads; the program prints the same last line on every OS.
+#
+# Control: a child that ends with 7 reads 7, and one that ends with 0 reads 0.
+def waitFor(argv: List(str)): int
+    var p = sys.spawnPipedIn(argv, ".")
+    var waited = 0
+    while p.isRunning() and waited < 30000
+        sys.sleep(20)
+        waited = waited + 20
+    assert not p.isRunning(), "the child did not finish"
+    return p.exitCode()
+
+def shell(code: str): List(str)
+    var a: List(str) = List(str)()
+    if sys.targetOs() == "windows"
+        a.add("cmd.exe")
+        a.add("/c")
+        a.add("exit " + code)
+    else
+        a.add("sh")
+        a.add("-c")
+        a.add("exit " + code)
+    return a
+
+def main()
+    var seven = waitFor(shell("7"))
+    var zero = waitFor(shell("0"))
+    print("plain codes: ${seven} ${zero} run ${sys.run(shell("7")).exit_code} inherit ${sys.exec_inherit(shell("7"))}")
+    if sys.targetOs() == "windows"
+        # -1073741819 is how cmd spells the 32-bit status 0xC0000005
+        var crash = waitFor(shell("-1073741819"))
+        assert crash == 3221225477, "an access violation's status reads whole; got ${crash}"
+        var ran = sys.run(shell("-1073741819")).exit_code
+        assert ran == 3221225477, "sys.run reads the status whole; got ${ran}"
+        var inh = sys.exec_inherit(shell("-1073741819"))
+        assert inh == 3221225477, "sys.exec_inherit reads the status whole; got ${inh}"
+        print("the status is read whole")
+    else
+        var five = waitFor(shell("5"))
+        assert five == 5, "exit 5 reads 5; got ${five}"
+        print("the status is read whole")
+    print("gh94: OK")
