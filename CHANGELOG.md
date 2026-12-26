@@ -23,6 +23,8 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ## Unreleased
 
+- **V runtime: 41 `unsafe` blocks the V compiler does not need are gone.** `selfhost/zebra_rt.v` wrapped nil compares, pointer casts and reference-field initialisers in `unsafe { }` where V asks for none (94 lines of the file carried one; 54 do now). They were found with V master's `v vet -u`, which names an `unsafe` block the program still compiles without; ten emitted programs that between them carry every optional section of the runtime were vetted, and each named block was read before it went (35 in the common part and the dynamic-library section, 6 in the SQLite section). Nothing a Zebra program does changes: the blocks guarded nothing, and what is left is the code that does need it (C strings read by length, raw memory views, casts across the C boundary). Two things about the vetter for whoever runs it next: it must be given `VFLAGS=-enable-globals` for an emitted program, and when the compiler refuses the file it skips the check with one warning (`skipping `unsafe` block check: the compiler did not accept the file`) and no reason, so a quiet vet is not a clean one. Its verdict is master's; the pinned V 0.5.3 builds and runs the result (the V gate). Not done here: the blocks the emitter itself writes into a plugin host (15 named in one program).
+
 ## Release 0.9.2 — 2026-12-27 (everything since 0.9.1)
 
 ### Read first: what a 0.9.1 program may see change

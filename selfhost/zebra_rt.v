@@ -861,7 +861,7 @@ pub fn zr_stats_hook() {
 // records p under the open block, if any
 @[inline]
 fn zr_rec(zr_kind u8, zr_p voidptr) {
-	if zr_regions.len == 0 || zr_p == unsafe { nil } {
+	if zr_regions.len == 0 || zr_p == nil {
 		return
 	}
 	mut zr_r := zr_regions[zr_regions.len - 1]
@@ -910,7 +910,7 @@ pub fn zr_o[T](zr_x &T) &T {
 // first full run's 13.8 million "frees" freed nothing. Without the collector
 // it is V's free, which matches V's allocator (_aligned_malloc on Windows).
 fn zr_free_block(zr_p voidptr) bool {
-	if zr_p == unsafe { nil } {
+	if zr_p == nil {
 		return false
 	}
 	$if gcboehm ? {
@@ -930,7 +930,7 @@ fn zr_free_block(zr_p voidptr) bool {
 // is asked for and freed; without one the array frees itself, header and all.
 // A slice's storage is its owner's and a nofree array's is nobody's: left.
 fn zr_free_array(mut zr_a []u8) bool {
-	if zr_a.data == unsafe { nil } || zr_a.flags.has(.is_slice) || zr_a.flags.has(.nofree) {
+	if zr_a.data == nil || zr_a.flags.has(.is_slice) || zr_a.flags.has(.nofree) {
 		return false
 	}
 	$if gcboehm ? {
@@ -949,7 +949,7 @@ fn zr_region_free(zr_kind u8, zr_p voidptr) int {
 	mut zr_n := 0
 	match zr_kind {
 		zr_k_list {
-			mut zr_v := unsafe { &ZListView(zr_p) }
+			mut zr_v := &ZListView(zr_p)
 			if zr_free_array(mut zr_v.items) {
 				zr_n++
 			}
@@ -965,7 +965,7 @@ fn zr_region_free(zr_kind u8, zr_p voidptr) int {
 			}
 		}
 		zr_k_sb {
-			mut zr_v := unsafe { &ZSbView(zr_p) }
+			mut zr_v := &ZSbView(zr_p)
 			if zr_free_array(mut zr_v.parts) {
 				zr_n++
 			}
@@ -1003,15 +1003,15 @@ fn zr_poison(zr_kind u8, zr_p voidptr, zr_site string) {
 			}
 		}
 		zr_k_list {
-			mut zr_v := unsafe { &ZListView(zr_p) }
+			mut zr_v := &ZListView(zr_p)
 			zr_v.items.clear() // a later .at() is the runtime's bounds refusal
 		}
 		zr_k_map, zr_k_set {
-			mut zr_v := unsafe { &ZMapView(zr_p) }
+			mut zr_v := &ZMapView(zr_p)
 			zr_v.m.clear()
 		}
 		zr_k_sb {
-			mut zr_v := unsafe { &ZSbView(zr_p) }
+			mut zr_v := &ZSbView(zr_p)
 			zr_v.parts.clear()
 		}
 		else {}
@@ -1511,7 +1511,7 @@ pub fn zdynlib_sym(zr_l &ZDynLib, zr_name string) voidptr {
 		panic('DynLib.lookup: ' + zr_name + ': the library ' + zr_l.path + ' was closed (DynLib.close)')
 	}
 	zr_p := dl.sym(zr_l.h, zr_name)
-	if zr_p == unsafe { nil } {
+	if zr_p == nil {
 		panic('DynLib.lookup: symbol not found: ' + zr_name)
 	}
 	return zr_p
@@ -2581,7 +2581,7 @@ pub fn (mut zr_r ZSysProcess) write(zr_data string) bool {
 
 // whatever stdout already holds (a few blocks at most per call), '' when nothing is pending
 pub fn (mut zr_r ZSysProcess) read_available() string {
-	if zr_r.p == unsafe { nil } {
+	if zr_r.p == nil {
 		return ''
 	}
 	mut zr_out := ''
@@ -2596,7 +2596,7 @@ pub fn (mut zr_r ZSysProcess) read_available() string {
 }
 
 pub fn (mut zr_r ZSysProcess) read_err_available() string {
-	if zr_r.p == unsafe { nil } {
+	if zr_r.p == nil {
 		return ''
 	}
 	mut zr_out := ''
@@ -2616,7 +2616,7 @@ pub fn (mut zr_r ZSysProcess) read_err_available() string {
 // finds nothing there to close twice. (Until 2026-12-22 the call was accepted, said once
 // on stderr and not acted on: a child waiting for EOF never ended.)
 pub fn (mut zr_r ZSysProcess) close_stdin() {
-	if zr_r.p == unsafe { nil } || zr_r.stdin_closed {
+	if zr_r.p == nil || zr_r.stdin_closed {
 		return
 	}
 	zr_r.stdin_closed = true
@@ -2911,7 +2911,7 @@ fn (mut zr_p ZJsonParser) value(zr_parent &ZJson) ?&ZJson {
 		zr_p.i++
 		mut zr_n := &ZJson{
 			kind:   zjk_object
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 		zr_p.ws()
 		if zr_p.at(`}`) {
@@ -2951,7 +2951,7 @@ fn (mut zr_p ZJsonParser) value(zr_parent &ZJson) ?&ZJson {
 		zr_p.i++
 		mut zr_n := &ZJson{
 			kind:   zjk_array
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 		zr_p.ws()
 		if zr_p.at(`]`) {
@@ -2979,26 +2979,26 @@ fn (mut zr_p ZJsonParser) value(zr_parent &ZJson) ?&ZJson {
 		return &ZJson{
 			kind:   zjk_string
 			s:      zr_txt
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 	}
 	if zr_p.word('true') {
 		return &ZJson{
 			kind:   zjk_bool
 			b:      true
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 	}
 	if zr_p.word('false') {
 		return &ZJson{
 			kind:   zjk_bool
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 	}
 	if zr_p.word('null') {
 		return &ZJson{
 			kind:   zjk_null
-			parent: unsafe { zr_parent }
+			parent: zr_parent
 		}
 	}
 	zr_t := zr_p.number() or { return none }
@@ -3152,7 +3152,7 @@ fn zjson_number(zr_t string, zr_parent &ZJson) &ZJson {
 			return &ZJson{
 				kind:   zjk_int
 				i:      zr_v
-				parent: unsafe { zr_parent }
+				parent: zr_parent
 			}
 		}
 	} else {
@@ -3161,14 +3161,14 @@ fn zjson_number(zr_t string, zr_parent &ZJson) &ZJson {
 			return &ZJson{
 				kind:   zjk_float
 				f:      zr_f
-				parent: unsafe { zr_parent }
+				parent: zr_parent
 			}
 		}
 	}
 	return &ZJson{
 		kind:   zjk_numtext
 		s:      zr_t.clone()
-		parent: unsafe { zr_parent }
+		parent: zr_parent
 	}
 }
 
@@ -3286,7 +3286,7 @@ pub fn zjson_try_bool(zr_j &ZJson) ?bool {
 // the object itself (a handle), when it is one
 pub fn zjson_try_obj(zr_j &ZJson) ?&ZJson {
 	if zr_j.kind == zjk_object {
-		return unsafe { zr_j }
+		return zr_j
 	}
 	return none
 }
@@ -3562,7 +3562,7 @@ fn zjson_copy(zr_j &ZJson, zr_parent &ZJson) &ZJson {
 		i:      zr_j.i
 		f:      zr_j.f
 		s:      zr_j.s
-		parent: unsafe { zr_parent }
+		parent: zr_parent
 	}
 	for zr_k, zr_v in zr_j.obj {
 		zr_n.obj[zr_k] = zjson_copy(zr_v, zr_n)
@@ -3590,17 +3590,17 @@ fn zjson_want_array(zr_j &ZJson) {
 fn zjson_set(zr_j &ZJson, zr_k string, zr_c &ZJson) {
 	mut zr_w := unsafe { zr_j }
 	if zr_k in zr_w.obj {
-		mut zr_old := zr_w.obj[zr_k] or { unsafe { nil } }
+		mut zr_old := zr_w.obj[zr_k] or { nil }
 		if !isnil(zr_old) {
 			zr_old.parent = unsafe { nil }
 		}
 	}
-	zr_w.obj[zjson_own(zr_k)] = unsafe { zr_c }
+	zr_w.obj[zjson_own(zr_k)] = zr_c
 }
 
 fn zjson_push(zr_j &ZJson, zr_c &ZJson) {
 	mut zr_w := unsafe { zr_j }
-	zr_w.arr << unsafe { zr_c }
+	zr_w.arr << zr_c
 }
 
 // put / append of a JsonValue: a SNAPSHOT (BUG-722), taken before it is
@@ -3619,7 +3619,7 @@ pub fn zjson_put_str(zr_j &ZJson, zr_k string, zr_v string) {
 	zjson_set(zr_j, zr_k, &ZJson{
 		kind:   zjk_string
 		s:      zjson_own(zr_v)
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3628,7 +3628,7 @@ pub fn zjson_put_int(zr_j &ZJson, zr_k string, zr_v i64) {
 	zjson_set(zr_j, zr_k, &ZJson{
 		kind:   zjk_int
 		i:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3637,7 +3637,7 @@ pub fn zjson_put_float(zr_j &ZJson, zr_k string, zr_v f64) {
 	zjson_set(zr_j, zr_k, &ZJson{
 		kind:   zjk_float
 		f:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3646,7 +3646,7 @@ pub fn zjson_put_bool(zr_j &ZJson, zr_k string, zr_v bool) {
 	zjson_set(zr_j, zr_k, &ZJson{
 		kind:   zjk_bool
 		b:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3663,7 +3663,7 @@ pub fn zjson_append_str(zr_j &ZJson, zr_v string) {
 	zjson_push(zr_j, &ZJson{
 		kind:   zjk_string
 		s:      zjson_own(zr_v)
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3672,7 +3672,7 @@ pub fn zjson_append_int(zr_j &ZJson, zr_v i64) {
 	zjson_push(zr_j, &ZJson{
 		kind:   zjk_int
 		i:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3681,7 +3681,7 @@ pub fn zjson_append_float(zr_j &ZJson, zr_v f64) {
 	zjson_push(zr_j, &ZJson{
 		kind:   zjk_float
 		f:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -3690,7 +3690,7 @@ pub fn zjson_append_bool(zr_j &ZJson, zr_v bool) {
 	zjson_push(zr_j, &ZJson{
 		kind:   zjk_bool
 		b:      zr_v
-		parent: unsafe { zr_j }
+		parent: zr_j
 	})
 }
 
@@ -4019,8 +4019,8 @@ fn zsqlite_rows(zr_db &sqlite.DB, zr_sql_text string, zr_params []string) ![]&ZS
 	zr_ncols := C.sqlite3_column_count(zr_stmt)
 	mut zr_names := []string{cap: int(zr_ncols)}
 	for zr_i in 0 .. zr_ncols {
-		zr_nm := unsafe { &u8(C.sqlite3_column_name(zr_stmt, zr_i)) }
-		zr_names << if zr_nm != unsafe { nil } { unsafe { tos_clone(zr_nm) } } else { '' }
+		zr_nm := &u8(C.sqlite3_column_name(zr_stmt, zr_i))
+		zr_names << if zr_nm != nil { unsafe { tos_clone(zr_nm) } } else { '' }
 	}
 	for zr_i, zr_p in zr_params {
 		zr_code = C.sqlite3_bind_text(zr_stmt, zr_i + 1, voidptr(zr_p.str), zr_p.len, 0)
@@ -4092,8 +4092,8 @@ fn zsqlite_col_val(zr_stmt &C.sqlite3_stmt, zr_i i32) ZSqliteVal {
 		}
 	}
 	if zr_t == 3 {
-		zr_p := unsafe { &u8(C.sqlite3_column_text(zr_stmt, zr_i)) }
-		if zr_p == unsafe { nil } {
+		zr_p := &u8(C.sqlite3_column_text(zr_stmt, zr_i))
+		if zr_p == nil {
 			return ZSqliteVal{
 				kind: 5
 			}
@@ -4110,10 +4110,10 @@ fn zsqlite_col_val(zr_stmt &C.sqlite3_stmt, zr_i i32) ZSqliteVal {
 		}
 	}
 	if zr_t == 4 {
-		zr_p := unsafe { &u8(C.sqlite3_column_blob(zr_stmt, zr_i)) }
+		zr_p := &u8(C.sqlite3_column_blob(zr_stmt, zr_i))
 		zr_n := C.sqlite3_column_bytes(zr_stmt, zr_i)
 		mut zr_s := ''
-		if zr_p != unsafe { nil } && zr_n > 0 {
+		if zr_p != nil && zr_n > 0 {
 			zr_s = unsafe { zr_p.vstring_with_len(int(zr_n)).clone() }
 		}
 		zr_iv := C.sqlite3_column_int64(zr_stmt, zr_i)
@@ -7758,9 +7758,7 @@ pub fn zfmt_f(zf_fmt string, zf_v []f64) string {
 pub fn zfmt_one(zf_x f64, zf_prec int) string {
 	mut zf_buf := [512]u8{}
 	zf_n := zfmt_val(unsafe { &zf_buf[0] }, 512, 0, zf_x, zf_prec)
-	unsafe {
-		zf_buf[if zf_n < 511 { zf_n } else { 511 }] = 0
-	}
+	zf_buf[if zf_n < 511 { zf_n } else { 511 }] = 0
 	return unsafe { tos_clone(&zf_buf[0]) }
 }
 
