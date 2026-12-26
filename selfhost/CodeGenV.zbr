@@ -1762,6 +1762,7 @@ class VGen
         .union_variants = HashMap(str, List(str))()
         .current_file = ""
         .has_globals = false
+        .uses_gui = false
         .sig_conflicts = List(str)()
         .sig_home = Module("", List(Decl)())
         .sig_has_home = false
