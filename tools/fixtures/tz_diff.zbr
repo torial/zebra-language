@@ -1,0 +1,23 @@
+# tz_diff.zbr -- every probe of tz_sweep's probes.tsv on which this route's DateTime.inZone
+# does not give the database's offset: zone, unix, UTC time, wanted seconds, got seconds or nil.
+#   zebra tz_diff.zbr -- <probes.tsv>
+def main()
+    var args = sys.args()
+    var seen = 0
+    var out = 0
+    for line in File.readLines(args.at(1))
+        if line != ""
+            var f = line.split("\t")
+            var name: str = f.at(0)
+            var unix = f.at(1).toInt()
+            var want = f.at(2).toInt()
+            seen = seen + 1
+            var when = DateTime.fromEpoch(unix * 1000)
+            if when.inZone(name) as z
+                if z.offsetMinutes * 60 != want
+                    out = out + 1
+                    print("${name}\t${unix}\t${when.toIso8601()}\t${want}\t${z.offsetMinutes * 60}")
+            else
+                out = out + 1
+                print("${name}\t${unix}\t${when.toIso8601()}\t${want}\tnil")
+    print("#\t${seen} probes read\t${out} listed")

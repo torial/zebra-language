@@ -107,6 +107,7 @@
 # pins: GH-171 on the V route the empty path names nothing: the queries false / -1 / nil, the five deletes touching nothing, the try forms true (the empty path row: tools/empty_path_check.sh --v, six legs behind its control)
 # pins: GH-172 on the V route Dir.list, File.listDir and Dir.walk of a directory that cannot be listed stop the program in the Zig route's words (the listings row: test/gh172_list_missing_dir_test.zbr in its six modes on each route)
 # pins: GH-148 GH-144 on the V route a char's ASCII methods ask the code point and a char in a tuple prints as the char (the two compare rows after the listings row)
+# pins: GH-174 on the V route DateTime.inZone answers for the Zig table's names with the tz database's offsets, and inCalendar is the Gregorian view (the zones section: seven compare rows and the `zones` row -- the two name lists, the section only where asked for, tools/tz_sweep.v's probes on both routes)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -926,7 +927,7 @@ compare v_path_hash_b64_test "$WT" test/v_path_hash_b64_test.zbr "$OUT/control_v
 echo "── the DateTime core (2026-12-22) ──"
 # v_datetime_core: DateTime.of / fromEpoch / local, the calendar fields, weekday, add*,
 # before / after / equals, the intervals, toIso8601, format, == and < (inZone and
-# inCalendar are refused by name).
+# inCalendar have their own section, GH-174).
 compare v_datetime_core_test "$WT" test/v_datetime_core_test.zbr "$OUT/control_v_datetime_core_test.txt" "$WT/test/v_datetime_core_test_prog.v"
 echo "── generic classes: one plain class per instance the program names (2026-12-23) ──"
 # The V route writes a class with type parameters as one plain class per instance the program
@@ -5413,6 +5414,80 @@ echo "── a char's ASCII methods ask the code point; a char in a tuple prints
 for t in gh148_char_ascii_codepoint_test gh144_char_in_tuple_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
+echo "── DateTime.inZone and inCalendar on the V route: the Zig route's zone names, the tz database's offsets (GH-174; 2026-12-26) ──"
+# The V route refused both by name until now. inZone answers for the names of the Zig route's
+# table (`_tz_table`: a name one route knows the other knows) with the offset V's zone
+# database gives; inCalendar is the Gregorian view, as the Zig route's is. Where the database
+# is read from is V's order -- ZONEINFO, the system's zone files (off Windows), the
+# zoneinfo.zip of the V that built the program, the copy compiled in -- so every row here
+# sets ZONEINFO to THIS V's zip: the rows' answers are the build's, not the machine's.
+zn_zip="$(dirname "$V")/vlib/time/tzdata/zoneinfo.zip"
+export ZONEINFO="$zn_zip"
+# The fixtures the Zig route already had, line for line (gh173_zone_offsets_now_test is the
+# nine zones the table had wrong for today, its expected values the database's).
+for t in datetime_inzone_test bug711_inzone_nil_test gh107_inzone_instant_test gh107_datetime_containers_test datetime_test bug721_runtime_fields_test gh173_zone_offsets_now_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+# One row for what no fixture's lines can say:
+#  (1) the V runtime's list of names IS the Zig table's, in its order;
+#  (2) the zones section and `import time.tzdata as _` are in a program that calls inZone and
+#      in no other (datetime_test calls inCalendar and no zone);
+#  (3) the whole range: tools/tz_sweep.v (V's own time module, not the emitted runtime) reads
+#      the table's names and finds every change of offset from 1970 through 2037 in this V's
+#      zip, proving first that it sees New York's two changes in 2000 and none for Phoenix.
+#      tools/fixtures/tz_diff.zbr then asks each route for the offset at every probe (the
+#      second before and the first second of each change, and two days of every year). The
+#      V route must agree on ALL of them. The Zig route's table is a model of today's rules
+#      (GH-173): it must agree on every probe dated 2023 or later, and the count of earlier
+#      ones it differs on must not grow past zn_bound (it falls by itself as the table is
+#      extended back: lower the number then).
+rows=$((rows + 1))
+zn_bound=3524
+zn_t=$'\t'
+zn_bad=""; zn_total=0; zn_k="?"
+zn_z=$(sed -n '/^pub const _tz_table/,/^};/p' "$WT/selfhost/stdlib_preamble.zig" | grep -o '\.name = "[^"]*"' | cut -d'"' -f2)
+zn_v=$(sed -n '/^const zr_zone_names = \[/,/^\]/p' "$WT/selfhost/zebra_rt.v" | grep -o "'[^']*'" | tr -d "'")
+zn_n=$(printf '%s\n' "$zn_z" | grep -c .)
+if [ "$zn_n" = 0 ]; then zn_bad="$zn_bad NO-CONTROL(no-name-was-read-from-_tz_table)"
+elif [ "$zn_z" != "$zn_v" ]; then zn_bad="$zn_bad names($(diff <(printf '%s\n' "$zn_z") <(printf '%s\n' "$zn_v") | grep -c '^[<>]')-lines-differ-between-_tz_table-and-zr_zone_names)"; fi
+if ! grep -q '^import time\.tzdata as _$' "$WT/test/datetime_inzone_test_prog.v" 2>/dev/null; then zn_bad="$zn_bad no-tzdata-import-in-a-program-that-calls-inZone"; fi
+if [ ! -f "$WT/test/datetime_test_prog.v" ]; then zn_bad="$zn_bad NO-CONTROL(datetime_test-was-not-emitted)"
+elif grep -q 'time\.tzdata\|zr_zone_names' "$WT/test/datetime_test_prog.v"; then zn_bad="$zn_bad the-zones-section-is-in-a-program-that-asks-for-no-zone"; fi
+rm -rf "$OUT/tz"; mkdir -p "$OUT/tz"
+zn_probes="$OUT/tz/probes.tsv"
+if [ ! -f "$zn_zip" ]; then zn_bad="$zn_bad NO-CONTROL(no-zoneinfo.zip-beside-this-V:$zn_zip)"
+elif ! "$V" -o "$OUT/tz/tz_sweep" "$WT/tools/tz_sweep.v" > "$OUT/tz/sweep_build.txt" 2>&1; then zn_bad="$zn_bad NO-CONTROL(tools/tz_sweep.v-did-not-build:$(grep -m1 -i error "$OUT/tz/sweep_build.txt" | cut -c1-100 | tr ' ' '_'))"
+else
+  zn_exe="$OUT/tz/tz_sweep.exe"; [ -x "$zn_exe" ] || zn_exe="$OUT/tz/tz_sweep"
+  "$zn_exe" "$WT/selfhost/stdlib_preamble.zig" "$OUT/tz" > "$OUT/tz/sweep.txt" 2>&1; zn_rc=$?
+  if [ $zn_rc != 0 ] || ! grep -q '^control: ok' "$OUT/tz/sweep.txt" || [ ! -s "$zn_probes" ]; then zn_bad="$zn_bad NO-CONTROL(the-sweep-exited-$zn_rc:$(grep -m1 -i -E 'refus|control|error' "$OUT/tz/sweep.txt" | cut -c1-100 | tr ' ' '_'))"
+  else
+    zn_total=$(grep -c . "$zn_probes")
+    # the V route: every probe
+    (cd "$WT" && "$ZEBRA" --target v --output-dir "$OUT/tz" tools/fixtures/tz_diff.zbr > "$OUT/tz/diff_emit.txt" 2>&1)
+    if [ ! -f "$OUT/tz/tz_diff.v" ]; then zn_bad="$zn_bad tz_diff-not-emitted($(grep -m1 -i -E 'refused|error' "$OUT/tz/diff_emit.txt" | cut -c1-100 | tr ' ' '_'))"
+    elif ! "$V" -gc none -enable-globals -o "$OUT/tz/tz_diff_v" "$OUT/tz/tz_diff.v" > "$OUT/tz/diff_build.txt" 2>&1; then zn_bad="$zn_bad V-did-not-build-tz_diff($(grep -m1 -i error "$OUT/tz/diff_build.txt" | cut -c1-100 | tr ' ' '_'))"
+    else
+      zn_dexe="$OUT/tz/tz_diff_v.exe"; [ -x "$zn_dexe" ] || zn_dexe="$OUT/tz/tz_diff_v"
+      "$zn_dexe" "$zn_probes" > "$OUT/tz/diff_v.txt" 2> "$OUT/tz/diff_v_err.txt"; zn_vrc=$?
+      zn_vlast=$(tail -1 "$OUT/tz/diff_v.txt" | tr -d '\r')
+      if [ $zn_vrc != 0 ] || [ "$zn_vlast" != "#${zn_t}$zn_total probes read${zn_t}0 listed" ]; then zn_bad="$zn_bad the-V-route-differs-from-its-own-database(exit-$zn_vrc:$(tr '\t ' '__' <<<"$zn_vlast"):first:$(head -1 "$OUT/tz/diff_v.txt" | tr -d '\r' | tr '\t ' '__' | cut -c1-90))"; fi
+    fi
+    # the Zig route: every probe from 2023 on, and no more of the earlier ones than before
+    (cd "$WT" && "$ZEBRA" tools/fixtures/tz_diff.zbr -- "$zn_probes" > "$OUT/tz/diff_zig.txt" 2> "$OUT/tz/diff_zig_err.txt"); zn_zrc=$?
+    zn_zlast=$(tail -1 "$OUT/tz/diff_zig.txt" | tr -d '\r')
+    case "$zn_zlast" in
+      "#${zn_t}$zn_total probes read${zn_t}"*" listed") zn_k=${zn_zlast##*read${zn_t}}; zn_k=${zn_k% listed} ;;
+      *) zn_bad="$zn_bad NO-CONTROL(the-Zig-route-exited-$zn_zrc-and-ended:$(tr '\t ' '__' <<<"$zn_zlast" | cut -c1-80))" ;;
+    esac
+    zn_late=$(tr -d '\r' < "$OUT/tz/diff_zig.txt" | awk -F'\t' '$1 !~ /^#/ && $3 >= "2023"' | wc -l)
+    if [ "$zn_late" != 0 ]; then zn_bad="$zn_bad the-Zig-route-differs-from-the-database-on-$zn_late-probes-dated-2023-or-later(first:$(tr -d '\r' < "$OUT/tz/diff_zig.txt" | awk -F'\t' '$1 !~ /^#/ && $3 >= "2023"' | head -1 | tr '\t ' '__' | cut -c1-90))"; fi
+    case "$zn_k" in ''|*[!0-9]*) ;; *) if [ "$zn_k" -gt "$zn_bound" ]; then zn_bad="$zn_bad the-Zig-route-differs-on-$zn_k-probes,-more-than-the-$zn_bound-it-did"; fi ;; esac
+  fi
+fi
+unset ZONEINFO
+if [ -n "$zn_bad" ]; then echo "zones: FAILED -- the V route must answer every probe as the tz database does, under the Zig route's names:$zn_bad"; fail=1
+else echo "zones: ok -- $zn_n names, the same list on both routes; the zones section only where a zone is asked for; $zn_total probes of this V's zone database, 1970 through 2037: the V route agrees on every one, the Zig route's table on all but $zn_k (bound $zn_bound), none of them dated 2023 or later"; fi
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

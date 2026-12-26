@@ -2787,11 +2787,25 @@ pub const Calendar = struct {
 // ── IANA Timezone support ─────────────────────────────────────────────────────
 // Common IANA zones: UTC offset in minutes (std/dst) and DST rule index.
 // DST rules: 0=none, 1=US (2nd Sun Mar → 1st Sun Nov), 2=EU (last Sun Mar → last Sun Oct),
-//            3=AU East (1st Sun Oct → 1st Sun Apr), 4=NZ (last Sun Sep → 1st Sun Apr).
+//            3=AU East (1st Sun Oct → 1st Sun Apr), 4=NZ (last Sun Sep → 1st Sun Apr),
+//            5=Egypt (since 2023: last Fri Apr → last Thu Oct), 6=Chile (since 2019: Sun>=2 Sep
+//            04:00Z → Sun>=2 Apr 03:00Z).
+// GH-173: a row can CHANGE once. From `since` (UTC epoch ms) on, std/dst/rule apply; before it,
+// prev_std/prev_dst/prev_rule do. A row with no change keeps `since` at its minimum. Every
+// value is the tz database's (tzdata 2026f, read transition by transition).
 // Dead-stripped by the linker when DateTime.inZone() is never called — zero size if unused.
 // BUG-711: a name outside this table is NIL (`inZone` returns `DateTime?`), never UTC; a
 // literal one is refused at `-c` (TypeChecker's ianaZones, kept equal by surface_inventory).
-pub const _TzEntry = struct { name: []const u8, std: i16, dst: i16, rule: u8 };
+pub const _TzEntry = struct {
+    name: []const u8,
+    std: i16,
+    dst: i16,
+    rule: u8,
+    since: i64 = std.math.minInt(i64),
+    prev_std: i16 = 0,
+    prev_dst: i16 = 0,
+    prev_rule: u8 = 0,
+};
 pub const _tz_table = [_]_TzEntry{
     .{ .name = "UTC",                         .std = 0,    .dst = 0,    .rule = 0 },
     .{ .name = "Etc/UTC",                     .std = 0,    .dst = 0,    .rule = 0 },
@@ -2802,12 +2816,16 @@ pub const _tz_table = [_]_TzEntry{
     .{ .name = "America/Kentucky/Louisville", .std = -300, .dst = -240, .rule = 1 },
     .{ .name = "America/Toronto",             .std = -300, .dst = -240, .rule = 1 },
     .{ .name = "America/Chicago",             .std = -360, .dst = -300, .rule = 1 },
-    .{ .name = "America/Winnipeg",            .std = -360, .dst = -300, .rule = 1 },
+    // Manitoba kept the DST it began on 2026-03-08 (08:00Z).
+    .{ .name = "America/Winnipeg",            .std = -300, .dst = -300, .rule = 0,
+       .since = 1772956800000, .prev_std = -360, .prev_dst = -300, .prev_rule = 1 },
     .{ .name = "America/Mexico_City",         .std = -360, .dst = -360, .rule = 0 },
     .{ .name = "America/Denver",              .std = -420, .dst = -360, .rule = 1 },
     .{ .name = "America/Phoenix",             .std = -420, .dst = -420, .rule = 0 },
     .{ .name = "America/Los_Angeles",         .std = -480, .dst = -420, .rule = 1 },
-    .{ .name = "America/Vancouver",           .std = -480, .dst = -420, .rule = 1 },
+    // British Columbia kept the DST it began on 2026-03-08 (10:00Z).
+    .{ .name = "America/Vancouver",           .std = -420, .dst = -420, .rule = 0,
+       .since = 1772964000000, .prev_std = -480, .prev_dst = -420, .prev_rule = 1 },
     .{ .name = "America/Anchorage",           .std = -540, .dst = -480, .rule = 1 },
     .{ .name = "America/Adak",               .std = -600, .dst = -540, .rule = 1 },
     .{ .name = "Pacific/Honolulu",            .std = -600, .dst = -600, .rule = 0 },
@@ -2815,7 +2833,9 @@ pub const _tz_table = [_]_TzEntry{
     .{ .name = "America/Lima",                .std = -300, .dst = -300, .rule = 0 },
     .{ .name = "America/Sao_Paulo",           .std = -180, .dst = -180, .rule = 0 },
     .{ .name = "America/Argentina/Buenos_Aires",.std = -180, .dst = -180, .rule = 0 },
-    .{ .name = "America/Santiago",            .std = -180, .dst = -180, .rule = 0 },
+    // Chile: -04:00 with summer time since 2019; the row answered -03:00 all year before.
+    .{ .name = "America/Santiago",            .std = -240, .dst = -180, .rule = 6,
+       .since = 1546300800000, .prev_std = -180, .prev_dst = -180, .prev_rule = 0 },
     .{ .name = "Europe/London",               .std = 0,    .dst = 60,   .rule = 2 },
     .{ .name = "Europe/Dublin",               .std = 0,    .dst = 60,   .rule = 2 },
     .{ .name = "Europe/Lisbon",               .std = 0,    .dst = 60,   .rule = 2 },
@@ -2847,7 +2867,9 @@ pub const _tz_table = [_]_TzEntry{
     .{ .name = "Asia/Colombo",                .std = 330,  .dst = 330,  .rule = 0 },
     .{ .name = "Asia/Kathmandu",              .std = 345,  .dst = 345,  .rule = 0 },
     .{ .name = "Asia/Dhaka",                  .std = 360,  .dst = 360,  .rule = 0 },
-    .{ .name = "Asia/Almaty",                 .std = 360,  .dst = 360,  .rule = 0 },
+    // Kazakhstan moved to +05:00 on 2024-02-29 (18:00Z).
+    .{ .name = "Asia/Almaty",                 .std = 300,  .dst = 300,  .rule = 0,
+       .since = 1709229600000, .prev_std = 360, .prev_dst = 360, .prev_rule = 0 },
     .{ .name = "Asia/Yangon",                 .std = 390,  .dst = 390,  .rule = 0 },
     .{ .name = "Asia/Bangkok",                .std = 420,  .dst = 420,  .rule = 0 },
     .{ .name = "Asia/Ho_Chi_Minh",            .std = 420,  .dst = 420,  .rule = 0 },
@@ -2869,7 +2891,7 @@ pub const _tz_table = [_]_TzEntry{
     .{ .name = "Pacific/Auckland",            .std = 720,  .dst = 780,  .rule = 4 },
     .{ .name = "Pacific/Fiji",                .std = 720,  .dst = 720,  .rule = 0 },
     .{ .name = "Pacific/Guam",                .std = 600,  .dst = 600,  .rule = 0 },
-    .{ .name = "Africa/Cairo",                .std = 120,  .dst = 120,  .rule = 0 },
+    .{ .name = "Africa/Cairo",                .std = 120,  .dst = 180,  .rule = 5 },
     .{ .name = "Africa/Nairobi",              .std = 180,  .dst = 180,  .rule = 0 },
     .{ .name = "Africa/Johannesburg",         .std = 120,  .dst = 120,  .rule = 0 },
     .{ .name = "Africa/Lagos",                .std = 60,   .dst = 60,   .rule = 0 },
@@ -2925,8 +2947,10 @@ pub fn _tz_eu_dst_active(epoch_ms: i64) bool {
 
 pub fn _tz_au_east_dst_active(epoch_ms: i64, std_min: i16) bool {
     // AU Eastern DST: 1st Sunday October 02:00 LST → 1st Sunday April 03:00 LDT
-    const g = _dt_to_gregorian(epoch_ms);
     const std_ms: i64 = @as(i64, std_min) * 60000;
+    // GH-173: the month in local standard time, not UTC's (on 30 September UTC it is
+    // already 1 October in Sydney when summer time begins).
+    const g = _dt_to_gregorian(epoch_ms + std_ms);
     const dst_ms: i64 = std_ms + 3600000;
 
     // May–September: always standard time
@@ -2948,8 +2972,10 @@ pub fn _tz_au_east_dst_active(epoch_ms: i64, std_min: i16) bool {
 
 pub fn _tz_nz_dst_active(epoch_ms: i64, std_min: i16) bool {
     // NZ DST: last Sunday September 02:00 NZST → 1st Sunday April 03:00 NZDT
-    const g = _dt_to_gregorian(epoch_ms);
     const std_ms: i64 = @as(i64, std_min) * 60000;
+    // GH-173: the month in local standard time, not UTC's (on 30 September UTC it is
+    // already 1 October in Sydney when summer time begins).
+    const g = _dt_to_gregorian(epoch_ms + std_ms);
     const dst_ms: i64 = std_ms + 3600000;
 
     // May–August: always standard time
@@ -2968,21 +2994,56 @@ pub fn _tz_nz_dst_active(epoch_ms: i64, std_min: i16) bool {
     }
 }
 
+// GH-173: Egypt, since 2023 (tzdata `Rule Egypt 2023 max`): summer time from the last Friday
+// of April 00:00 EET to the last Thursday of October 24:00 EEST, i.e. Thursday 22:00Z to
+// Thursday 21:00Z. Before 2023 it answers standard time, as the row always did.
+pub fn _tz_egypt_dst_active(epoch_ms: i64) bool {
+    const g = _dt_to_gregorian(epoch_ms + 7200000);
+    if (g.year < 2023) return false;
+    const apr30 = @divFloor(_dt_from_gregorian(g.year, 4, 30, 0, 0, 0).epoch_ms, 86400000);
+    const last_fri_apr = apr30 - @mod(apr30 - 1, 7); // Fridays: epoch_days % 7 == 1
+    const dst_start = last_fri_apr * 86400000 - 7200000; // 00:00 EET
+    const oct31 = @divFloor(_dt_from_gregorian(g.year, 10, 31, 0, 0, 0).epoch_ms, 86400000);
+    const last_thu_oct = oct31 - @mod(oct31 - 0, 7); // Thursdays: epoch_days % 7 == 0
+    const dst_end = (last_thu_oct + 1) * 86400000 - 10800000; // 24:00 EEST
+    return epoch_ms >= dst_start and epoch_ms < dst_end;
+}
+
+// GH-173: Chile, since 2019 (tzdata `Rule Chile`): -03:00 from the first Sunday on or after
+// 2 September at 04:00Z (the 9th in 2022) to the first Sunday on or after 2 April at 03:00Z.
+// The row's `since` keeps the years before 2019 as they were.
+pub fn _tz_chile_dst_active(epoch_ms: i64) bool {
+    const g = _dt_to_gregorian(epoch_ms - 14400000);
+    const apr2 = @divFloor(_dt_from_gregorian(g.year, 4, 2, 0, 0, 0).epoch_ms, 86400000);
+    const dst_end = _tz_first_sun_on_or_after(apr2) * 86400000 + 10800000;
+    const sep_first: i64 = if (g.year == 2022) 9 else 2;
+    const sep = @divFloor(_dt_from_gregorian(g.year, 9, sep_first, 0, 0, 0).epoch_ms, 86400000);
+    const dst_start = _tz_first_sun_on_or_after(sep) * 86400000 + 14400000;
+    return epoch_ms < dst_end or epoch_ms >= dst_start;
+}
+
 pub fn _dt_in_zone(dt: _DateTime, zone: []const u8) ?_DateTime {
     for (&_tz_table) |*entry| {
         if (std.mem.eql(u8, entry.name, zone)) {
             // GH-107: the instant stays; the value carries the zone's offset at that instant.
-            if (entry.std == entry.dst or entry.rule == 0) {
-                return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = entry.std };
+            // GH-173: before the row's change, its previous state applies.
+            const before = dt.epoch_ms < entry.since;
+            const z_std = if (before) entry.prev_std else entry.std;
+            const z_dst = if (before) entry.prev_dst else entry.dst;
+            const z_rule = if (before) entry.prev_rule else entry.rule;
+            if (z_std == z_dst or z_rule == 0) {
+                return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = z_std };
             }
-            const in_dst = switch (entry.rule) {
-                1 => _tz_us_dst_active(dt.epoch_ms, entry.std),
+            const in_dst = switch (z_rule) {
+                1 => _tz_us_dst_active(dt.epoch_ms, z_std),
                 2 => _tz_eu_dst_active(dt.epoch_ms),
-                3 => _tz_au_east_dst_active(dt.epoch_ms, entry.std),
-                4 => _tz_nz_dst_active(dt.epoch_ms, entry.std),
+                3 => _tz_au_east_dst_active(dt.epoch_ms, z_std),
+                4 => _tz_nz_dst_active(dt.epoch_ms, z_std),
+                5 => _tz_egypt_dst_active(dt.epoch_ms),
+                6 => _tz_chile_dst_active(dt.epoch_ms),
                 else => false,
             };
-            return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = if (in_dst) entry.dst else entry.std };
+            return .{ .epoch_ms = dt.epoch_ms, .offsetMinutes = if (in_dst) z_dst else z_std };
         }
     }
     return null; // BUG-711: an unknown zone has no answer; UTC would be a fabricated one

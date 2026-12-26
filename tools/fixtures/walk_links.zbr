@@ -1,0 +1,18 @@
+# Dir.walk and Dir.list of the tree named by the first argument, sorted, one name a line.
+# For the WSL witness of "Dir.walk lists regular files only" (GH-172): the tree has a file
+# link, a directory link, a dangling link and a fifo in it.
+def main()
+    var root: str = sys.args().at(1)
+    var ws = List(str)()
+    for p in Dir.walk(root)
+        ws.add(p)
+    ws.sort()
+    for p in ws
+        print("walk ${p}")
+    var ls = List(str)()
+    for n in Dir.list(root)
+        ls.add(n)
+    ls.sort()
+    for n in ls
+        print("list ${n}")
+    print("done")

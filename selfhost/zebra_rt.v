@@ -1906,6 +1906,67 @@ pub fn zdatetime_from_epoch(zr_ms i64) ZDateTime {
 	}
 }
 
+// == zones begin ==
+// DateTime.inZone (GH-174). The NAMES are the Zig route's table (`_tz_table` in
+// selfhost/stdlib_preamble.zig, 82 of them: tools/v_check.sh holds the two lists together), so
+// a name one route knows the other knows. The OFFSETS are the zone database's, which V reads
+// from ZONEINFO, then (off Windows) the system's zone files, then the zoneinfo.zip of the V
+// that built the program, then the copy `import time.tzdata` compiles into the program: so a
+// program answers from the machine's own zone data where it has some, and never without any.
+// A name outside the list is none (BUG-711: never UTC). A listed zone whose data cannot be
+// read stops the program: none there would read as "no such zone".
+const zr_zone_names = [
+	'UTC', 'Etc/UTC', 'Etc/GMT', 'America/New_York', 'America/Detroit',
+	'America/Indiana/Indianapolis', 'America/Kentucky/Louisville', 'America/Toronto',
+	'America/Chicago', 'America/Winnipeg', 'America/Mexico_City', 'America/Denver',
+	'America/Phoenix', 'America/Los_Angeles', 'America/Vancouver', 'America/Anchorage',
+	'America/Adak', 'Pacific/Honolulu', 'America/Bogota', 'America/Lima', 'America/Sao_Paulo',
+	'America/Argentina/Buenos_Aires', 'America/Santiago', 'Europe/London', 'Europe/Dublin',
+	'Europe/Lisbon', 'Europe/Paris', 'Europe/Berlin', 'Europe/Amsterdam', 'Europe/Rome',
+	'Europe/Madrid', 'Europe/Brussels', 'Europe/Vienna', 'Europe/Warsaw', 'Europe/Prague',
+	'Europe/Stockholm', 'Europe/Oslo', 'Europe/Copenhagen', 'Europe/Zurich', 'Europe/Athens',
+	'Europe/Helsinki', 'Europe/Bucharest', 'Europe/Kyiv', 'Europe/Istanbul', 'Europe/Moscow',
+	'Europe/Minsk', 'Asia/Dubai', 'Asia/Tehran', 'Asia/Kabul', 'Asia/Karachi', 'Asia/Kolkata',
+	'Asia/Colombo', 'Asia/Kathmandu', 'Asia/Dhaka', 'Asia/Almaty', 'Asia/Yangon', 'Asia/Bangkok',
+	'Asia/Ho_Chi_Minh', 'Asia/Jakarta', 'Asia/Shanghai', 'Asia/Hong_Kong', 'Asia/Singapore',
+	'Asia/Taipei', 'Asia/Kuala_Lumpur', 'Asia/Seoul', 'Asia/Tokyo', 'Australia/Darwin',
+	'Australia/Adelaide', 'Australia/Perth', 'Australia/Brisbane', 'Australia/Sydney',
+	'Australia/Melbourne', 'Australia/Hobart', 'Pacific/Auckland', 'Pacific/Fiji', 'Pacific/Guam',
+	'Africa/Cairo', 'Africa/Nairobi', 'Africa/Johannesburg', 'Africa/Lagos', 'Atlantic/Azores',
+	'Atlantic/Cape_Verde',
+]
+
+__global (
+	zr_zone_mu   sync.Mutex
+	zr_zone_locs map[string]&time.Location // a zone's data is read once a program
+)
+
+pub fn zdt_in_zone(zr_d ZDateTime, zr_name string) ?ZDateTime {
+	if zr_name !in zr_zone_names {
+		return none
+	}
+	zr_zone_mu.lock()
+	zr_loc := zr_zone_locs[zr_name] or {
+		zr_new := time.load_location(zr_name) or {
+			zr_zone_mu.unlock()
+			zbr_panic("DateTime.inZone failed on '${zr_name}': ${err.msg()}")
+		}
+		zr_zone_locs[zr_name] = zr_new
+		zr_new
+	}
+	zr_zone_mu.unlock()
+	// the instant stays (GH-107); the value carries the zone's offset at that instant, to the
+	// minute (an offset with seconds in it, a zone's local mean time, is floored)
+	zr_off := zr_loc.offset_at(zdt_fdiv(zr_d.epoch_ms, 1000)) or {
+		zbr_panic("DateTime.inZone failed on '${zr_name}': ${err.msg()}")
+	}
+	return ZDateTime{
+		epoch_ms:       zr_d.epoch_ms
+		offset_minutes: zdt_fdiv(i64(zr_off), 60)
+	}
+}
+// == zones end ==
+
 // floor division and its remainder (the divisor is positive everywhere here)
 @[inline]
 fn zdt_fdiv(zr_a i64, zr_b i64) i64 {
@@ -1998,6 +2059,31 @@ pub fn zdt_field(zr_d ZDateTime, zr_which int) i64 {
 // Monday 1 ... Sunday 7 (day 0 of the epoch was a Thursday)
 pub fn zdt_weekday(zr_d ZDateTime) i64 {
 	return zdt_fmod(zdt_fdiv(zdt_local_ms(zr_d), 86400000) + 3, 7) + 1
+}
+
+// DateTime.inCalendar: the Gregorian view of the value's local date, whichever calendar is
+// named. It is the one calendar either route has: the Zig route's _dt_in_calendar does not
+// read its argument either, and `era` is empty there too.
+pub struct ZCalendarView {
+pub:
+	year       i64
+	month      i64
+	day        i64
+	weekday    i64
+	month_name string
+	era        string
+}
+
+pub fn zdt_in_calendar(zr_d ZDateTime, zr_cal string) ZCalendarView {
+	zr_g := zdt_to_gregorian(zdt_local_ms(zr_d))
+	return ZCalendarView{
+		year:       zr_g.year
+		month:      zr_g.month
+		day:        zr_g.day
+		weekday:    zdt_weekday(zr_d)
+		month_name: zdt_long_months[int(zr_g.month)]
+		era:        ''
+	}
 }
 
 pub fn zdt_add_ms(zr_d ZDateTime, zr_ms i64) ZDateTime {

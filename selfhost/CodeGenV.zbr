@@ -2768,9 +2768,12 @@ class VGen
             if name == "equals": return "(" + obj + ".epoch_ms == " + other + ".epoch_ms)"
             if name == "daysBetween": return "zdt_days_between(" + obj + ", " + other + ")"
             if name == "secondsBetween": return "zdt_seconds_between(" + obj + ", " + other + ")"
-        if name == "inZone" or name == "inCalendar"
-            .refuse("DateTime." + name + " (zones and calendars are not on the V route yet)", span)
-            return obj
+        # GH-174: the runtime's zones section answers from the zone database, for the Zig
+        # route's 82 names; `?ZDateTime`, none for a name outside them
+        if name == "inZone" and args.count() == 1: return "zdt_in_zone(" + obj + ", " + a + ")"
+        # the Gregorian view, whichever calendar is named (the Zig route's _dt_in_calendar)
+        if name == "inCalendar" and args.count() == 0: return "zdt_in_calendar(" + obj + ", 'gregorian')"
+        if name == "inCalendar" and args.count() == 1: return "zdt_in_calendar(" + obj + ", " + a + ")"
         .refuse("DateTime." + name + " (no such method of a DateTime with " + args.count().toString() + " argument(s) on the V route)", span)
         return obj
 
@@ -6777,6 +6780,8 @@ class VGen
                 var sow: str = .staticOwner(m.object)
                 if sow == "Math"
                     return "f64"   # Math.PI, Math.E, ...: every constant is a float
+                if sow == "Calendar"
+                    return "string"   # Calendar.Gregorian ...: a calendar's name
                 if sow != "" and .isClassName(sow)
                     var sgm: str = .staticVarOf(sow, m.member)
                     if sgm != ""
@@ -6796,6 +6801,10 @@ class VGen
                     return "string"   # scheme, host, path, query
                 if ot == "ZDateTime"
                     return "i64"   # year ... second, weekday, epoch_ms, offsetMinutes
+                if ot == "ZCalendarView"
+                    if m.member == "monthName" or m.member == "era"
+                        return "string"
+                    return "i64"   # year, month, day, weekday
                 # `s.len`, `xs.len`: an int (a lambda's result is typed by its expression:
                 # `words.map(def(w: str) = w.len)` had no result type)
                 if (m.member == "len" or m.member == "length") and (ot == "string" or ot.startsWith("ZList[") or ot.startsWith("ZMap[") or ot.startsWith("ZSet["))
@@ -6918,6 +6927,10 @@ class VGen
                                 return "i64"
                             if cm.member == "before" or cm.member == "after" or cm.member == "equals"
                                 return "bool"
+                            if cm.member == "inZone"
+                                return "?ZDateTime"
+                            if cm.member == "inCalendar"
+                                return "ZCalendarView"
                             if cm.member == "format" or cm.member == "toIso8601" or cm.member == "toString"
                                 return "string"
                         if jowner == "Sqlite" and cm.member == "open"
@@ -11147,6 +11160,12 @@ class VGen
         var owner: str = .staticOwner(m.object)
         if owner == "Math" and m.member == "PI"
             return "math.pi"
+        if owner == "Calendar"
+            # the Zig runtime's Calendar constants: each is its own name in lower case
+            if m.member == "Gregorian" or m.member == "Hebrew" or m.member == "Islamic" or m.member == "Persian" or m.member == "Julian"
+                return "'" + m.member.lower() + "'"
+            .refuse("Calendar." + m.member + " (the calendars named are Gregorian, Hebrew, Islamic, Persian and Julian)", m.span)
+            return "''"
         if owner == "Math"
             # the Zig route's std.math constants, V's under the same digits
             .needs_math = true
@@ -11187,6 +11206,12 @@ class VGen
             return obj + ".f" + m.member   # a tuple's element by position
         if ot == "ZHttpResponse" and m.member != "status" and m.member != "text"
             .refuse("HttpResponse." + m.member + " (a response's fields are status and text; its headers are a list of pairs no Zebra type spells, and are set with withHeader)", m.span)
+        if ot == "ZCalendarView"
+            if m.member == "monthName": return obj + ".month_name"
+            if m.member == "year" or m.member == "month" or m.member == "day" or m.member == "weekday" or m.member == "era"
+                return obj + "." + m.member
+            .refuse("CalendarView." + m.member + " (a calendar view has year, month, day, weekday, monthName and era)", m.span)
+            return "i64(0)"
         if ot == "ZDateTime"
             # a DateTime's calendar fields are read off its wall clock, not stored
             var dtf: int = dateTimeField(m.member)
@@ -14561,6 +14586,19 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
         var hb: int = rt_text.indexOf("// == hashes end ==")
         if ha >= 0 and hb > ha
             rt_text = rt_text.substring(0, ha) + "// (the hashes section is left out: the program names none of them)\n" + rt_text.substring(hb + "// == hashes end ==".len, rt_text.len)
+    # the runtime's zones section (DateTime.inZone, GH-174) goes in only when the program
+    # names it, and with it `import time.tzdata as _`: V's own copy of the zone database,
+    # compiled into the program (400 KB) so that a machine with no zone files still answers.
+    # `as _`: the module is imported for what it registers, and names nothing a local could
+    # shadow, so it is not in the vSafe check's list below.
+    var needs_zones: bool = body.contains("zdt_in_zone(")
+    if needs_zones
+        head = head + "import time.tzdata as _\n"
+    else
+        var ta: int = rt_text.indexOf("// == zones begin ==")
+        var tb: int = rt_text.indexOf("// == zones end ==")
+        if ta >= 0 and tb > ta
+            rt_text = rt_text.substring(0, ta) + "// (the zones section is left out: the program asks for no zone)\n" + rt_text.substring(tb + "// == zones end ==".len, rt_text.len)
     # the runtime's compress section (V's compress.gzip and its deflate) goes in, with its
     # import, only when the program names it
     var needs_compress: bool = body.contains("zcompress_")

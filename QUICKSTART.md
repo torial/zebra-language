@@ -4991,6 +4991,15 @@ its rules recently, such as Vancouver keeping summer time from 8 March 2026 or A
 to +05:00 in 2024, answers the new offset from the instant of the change. Earlier years are
 modelled only as far back as each zone's current rules (US summer time since 2007, EU since
 1996), so a date before that can be an hour off (GH-173).
+
+**On the V route** the zone names are the same table's, and the offset is read from the tz
+database itself: `ZONEINFO` if it is set (a folder of zone files or a `zoneinfo.zip`), then
+the system's zone files (not on Windows), then the `zoneinfo.zip` of the V that built the
+program, then a copy compiled into the program. A V-route program therefore answers from the
+machine's own zone data where it has some. It is right for every year the database covers,
+so the two routes can differ for a date before the table's rules, and for a zone whose
+government changed it after the release's table was written. A zone in the table whose data
+cannot be read stops the program, naming the zone; nil is only ever "no such zone".
 The table's zones are listed in `docs/SURFACE.md`.  It is dead-stripped by the
 linker when `inZone` is never called — **zero binary-size cost if unused**.
 
