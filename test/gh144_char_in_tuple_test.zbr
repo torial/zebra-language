@@ -1,0 +1,14 @@
+# GH-144: a char literal inside a tuple prints as the char, single-quoted as in a list. On the
+# Zig route a bare c'c' in a tuple literal was an integer to Zig, so it printed as 99. A char
+# variable in a tuple already printed right (the control on the second line).
+def main()
+    print((1.5, c'c', true))
+    var z = c'z'
+    print((z, 2))
+    print((c'q', "s"))
+    print("${(c'w', 1)}")
+    var pairs = [(c'a', 1), (c'b', 2)]
+    print(pairs)
+    var t = (c'é', 0)
+    var (ch, n) = t
+    print("${ch.toString()} ${n}")

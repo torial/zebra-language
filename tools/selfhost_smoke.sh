@@ -1747,6 +1747,9 @@ smoke_run_fail test/gh162_http_status_runtime_test.zbr "HttpResponse.new: 70000 
 smoke_run test/gh165_iface_keyword_methods_test.zbr "gh165: 48"
 smoke_run test/gh166_json_strict_ok_test.zbr "gh166: 3 2.5 p true"
 smoke_run test/gh169_gunzip_trailer_test.zbr "gh169: 24 nil nil"
+# GH-144: a char literal inside a tuple prints as the char, not its code point
+smoke_run test/gh144_char_in_tuple_test.zbr "(1.5, 'c', true)"
+smoke_run test/gh144_char_in_tuple_test.zbr "('w', 1)"
 # GH-148: a char's ASCII methods ask the code point; U+0130 was a digit, U+0141 upper-cased to A
 smoke_run test/gh148_char_ascii_codepoint_test.zbr "İ d=false a=false s=false u=false l=false U=İ L=İ"
 smoke_run test/gh148_char_ascii_codepoint_test.zbr "Ł d=false a=false s=false u=false l=false U=Ł L=Ł"

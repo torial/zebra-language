@@ -17148,7 +17148,19 @@ struct Generator
                 while ti < tu.elems.len
                     if ti > 0
                         w.emit(", ")
+                    # GH-144: in a Zig tuple a bare 'c' is a comptime_int, so the element
+                    # printed as its code point ((1.5, 99, true)). A char is a u21.
+                    var tu_char: bool = false
+                    branch tu.elems.at(ti)
+                        on Expr.char_lit
+                            tu_char = true
+                        else
+                            pass
+                    if tu_char
+                        w.emit("@as(u21, ")
                     genExpr(tu.elems.at(ti))
+                    if tu_char
+                        w.emit(")")
                     ti += 1
                 w.emit("}")
             on Expr.type_check as tc2
