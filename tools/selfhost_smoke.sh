@@ -2492,6 +2492,20 @@ if got=$(zbr_run_retrying "$ZEBRA" test/prog_args_passthrough_test.zbr -- alpha 
 else
     echo "  FAIL: prog_args_passthrough_test_run" >&2; echo "    got: $got" >&2; FAIL=$((FAIL + 1))
 fi
+# GH-170: nothing after a program's first `--` is a flag, and the compiler leaves alone what
+# follows its own `--` (`-c`, `--target v`, `--out` used to be taken by the driver). Three
+# command lines; each was red on the previous compiler.
+gh170_case() {
+    local label="$1" expected="$2"; shift 2
+    if got=$(zbr_run_retrying "$ZEBRA" test/gh170_arg_dashdash_test.zbr -- "$@" 2>&1) && grep -qF -- "$expected" <<<"$got"; then
+        echo "  PASS: gh170_arg_dashdash_test_run_$label"; PASS=$((PASS + 1))
+    else
+        echo "  FAIL: gh170_arg_dashdash_test_run_$label" >&2; echo "    got: $got" >&2; FAIL=$((FAIL + 1))
+    fi
+}
+gh170_case dashdash "gh170: v=true c=false out=a.bin target= x=false dd=false pos=-x|-|y|--|z|" -v --out=a.bin -- -x - y -- z
+gh170_case lonedash "gh170: v=false c=false out= target= x=false dd=false pos=-|in.txt|" - in.txt
+gh170_case driverflags "gh170: v=false c=true out= target=v x=false dd=false pos=v|" -c --target v
 # BUG-227. Verified to FAIL against the unfixed compiler before being registered — the
 # separators are multi-character on purpose, since tokenizeSequence and tokenizeAny agree
 # on a single-char `seps` and a fixture using "," would have passed under the bug.

@@ -7512,25 +7512,37 @@ pub fn _crypto_equal(a: []const u8, b: []const u8) bool {
 }
 pub const ArgResult = struct {
     _raw: []const []const u8,
+    // GH-170: nothing after the first argument that is exactly `--` is a flag. flag, contains
+    // and option (both value forms) read only the arguments before it, and the `--` itself is
+    // seen by nothing; positional counts every argument after it. The compiler reads its own
+    // flags through this type, so before this `zebra a.zbr -- -c` was taken as `-c`. The V
+    // route's ZArgs (zebra_rt.v) follows the same rule.
+    fn _flags(self: ArgResult) []const []const u8 {
+        for (self._raw, 0..) |a, i| {
+            if (std.mem.eql(u8, a, "--")) return self._raw[0..i];
+        }
+        return self._raw;
+    }
     pub fn flag(self: ArgResult, long: []const u8, short: []const u8) bool {
-        for (self._raw) |a| { if (std.mem.eql(u8, a, long)) return true; if (std.mem.eql(u8, a, short)) return true; }
+        for (self._flags()) |a| { if (std.mem.eql(u8, a, long)) return true; if (std.mem.eql(u8, a, short)) return true; }
         return false;
     }
     pub fn contains(self: ArgResult, name_: []const u8) bool {
-        for (self._raw) |a| { if (std.mem.eql(u8, a, name_)) return true; }
+        for (self._flags()) |a| { if (std.mem.eql(u8, a, name_)) return true; }
         return false;
     }
     pub fn option(self: ArgResult, name_: []const u8, default_val: []const u8) []const u8 {
+        const fl = self._flags();
         // --flag=value form
-        for (self._raw) |a| {
+        for (fl) |a| {
             if (std.mem.startsWith(u8, a, name_) and a.len > name_.len and a[name_.len] == '=') {
                 return a[name_.len + 1..];
             }
         }
-        // --flag value form (space-separated)
+        // --flag value form (space-separated); `--name --` is the default, never "--"
         var i: usize = 0;
-        while (i + 1 < self._raw.len) : (i += 1) {
-            if (std.mem.eql(u8, self._raw[i], name_)) return self._raw[i + 1];
+        while (i + 1 < fl.len) : (i += 1) {
+            if (std.mem.eql(u8, fl[i], name_)) return fl[i + 1];
         }
         return default_val;
     }
@@ -7565,9 +7577,15 @@ pub const ArgResult = struct {
         return "";
     }
     pub fn positional(self: ArgResult, idx: i64) ?[]const u8 {
+        // GH-170: before the first `--`, an operand is a word not starting with `-`, or a lone
+        // `-` (standard input, by convention); after it, every argument is one, a later `--`
+        // included. A value written `--name value` counts too: nothing here knows which flags
+        // take values, so a program that reads positionals writes values as `--name=value`.
         var pos: usize = 0;
+        var after = false;
         for (self._raw) |a| {
-            if (!std.mem.startsWith(u8, a, "-")) {
+            if (!after and std.mem.eql(u8, a, "--")) { after = true; continue; }
+            if (after or !std.mem.startsWith(u8, a, "-") or a.len == 1) {
                 if (pos == @as(usize, @intCast(idx))) return a;
                 pos += 1;
             }

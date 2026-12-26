@@ -1,0 +1,30 @@
+# GH-170: nothing after the first `--` in a program's own command line is a flag, and the
+# compiler (which reads its own flags through Arg) leaves alone what follows ITS `--`.
+#
+# Two different `--` are in play. `zebra a.zbr -- ARGS` hands ARGS to the program; inside
+# ARGS, the program's own first `--` ends its options. Registered in tools/selfhost_smoke.sh
+# with three command lines:
+#   -- -v --out=a.bin -- -x - y -- z   v=true out=a.bin x=false dd=false pos=-x|-|y|--|z|
+#   -- - in.txt                         a lone `-` is an operand: pos=-|in.txt|
+#   -- -c --target v                    the program RUNS (the compiler neither checks nor
+#                                       emits V) and sees c=true target=v
+# Before the fix the first line gave x=true and an option `--out` read from past the `--`
+# would have been seen; the third did not run the program at all.
+
+def main()
+    var a = Arg.parse()
+    var v = a.flag("-v", "--verbose")
+    var c = a.flag("-c", "--check")
+    var outv = a.option("--out", "")
+    var target = a.option("--target", "")
+    var x = a.contains("-x")
+    var dd = a.contains("--")
+    var pos = ""
+    var i = 0
+    while i < 20
+        var p = a.positional(i)
+        if p == nil
+            break
+        pos = pos + p! + "|"
+        i = i + 1
+    print("gh170: v=${v} c=${c} out=${outv} target=${target} x=${x} dd=${dd} pos=${pos}")

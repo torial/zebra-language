@@ -4632,9 +4632,16 @@ var present  = args.contains("--dry-run")    # bool
 
 `args.flag(long, short)` takes a short name too (`args.flag("--verbose", "-v")`); the one-name
 form is the same call with no short name, on both routes (the V route since 2026-12-25).
-`test/v_arg_test.zbr` holds what each call answers for one command line. With compile-and-run
-(`zebra prog.zbr -- args`) do not give the program an argument spelled like a flag of `zebra`
-itself (`--out`, `--target`, `--output-dir`, `-c`): the driver takes it (GH-170).
+`test/v_arg_test.zbr` holds what each call answers for one command line.
+
+Nothing after the first `--` is a flag (GH-170). `flag`, `contains` and `option` read only the
+arguments before it, and the `--` itself is seen by none of them. `positional(n)` counts
+everything after it, a later `--` included, and before it the words that do not start with `-`,
+plus a lone `-`. So `prog -v -- -x in.txt` has the flag `-v` and the positionals `-x` and
+`in.txt`. An option's value written with a space (`--name left`) also counts as a positional:
+nothing knows which flags take values, so a program that reads positionals should ask for
+`--name=left`. With compile-and-run, `zebra prog.zbr -- args` hands `args` to the program
+whatever they are spelled like: `zebra prog.zbr -- -c` runs the program, which sees `-c`.
 
 ### `Math` — mathematics
 
