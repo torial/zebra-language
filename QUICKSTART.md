@@ -4986,6 +4986,11 @@ so call `inZone` again on the result to re-read the zone.  The result is a
 UTC answer.  A literal name outside the table is refused at `-c`, naming the
 nearest real zone (`inZone("America/Phonix")` -> did you mean "America/Phoenix"?),
 and so is a call with no argument; a name computed at run time is nil instead.
+The offsets are the tz database's for today and later (tzdata 2026f): a zone that changed
+its rules recently, such as Vancouver keeping summer time from 8 March 2026 or Almaty moving
+to +05:00 in 2024, answers the new offset from the instant of the change. Earlier years are
+modelled only as far back as each zone's current rules (US summer time since 2007, EU since
+1996), so a date before that can be an hour off (GH-173).
 The table's zones are listed in `docs/SURFACE.md`.  It is dead-stripped by the
 linker when `inZone` is never called — **zero binary-size cost if unused**.
 

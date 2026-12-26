@@ -534,6 +534,14 @@ smoke test/stdlib_file_test.zbr
 smoke test/stdlib_misc_test.zbr
 smoke test/stdlib_path_test.zbr
 smoke test/datetime_inzone_test.zbr
+# GH-173: current offsets are the tz database's (each expected value read from tzdata 2026f)
+smoke_run test/gh173_zone_offsets_now_test.zbr "America/Vancouver 1798286400 -420"
+smoke_run test/gh173_zone_offsets_now_test.zbr "Asia/Almaty 1709229600 300"
+smoke_run test/gh173_zone_offsets_now_test.zbr "Africa/Cairo 1682632800 180"
+smoke_run test/gh173_zone_offsets_now_test.zbr "America/Santiago 1712458800 -240"
+smoke_run test/gh173_zone_offsets_now_test.zbr "Australia/Sydney 1696089600 660"
+smoke_run test/gh173_zone_offsets_now_test.zbr "Australia/Adelaide 1696091400 630"
+smoke_run test/gh173_zone_offsets_now_test.zbr "America/Winnipeg 1798286400 -300"
 # Combined integration test: all stdlib additions together.
 smoke test/stdlib_additions_test.zbr
 

@@ -1,0 +1,48 @@
+# GH-173: zones whose CURRENT offset the table had wrong. Every expected value below is the tz
+# database's (tzdata 2026f, swept on 2026-12-26 by tools of the V seat: each transition read
+# from the zone files), never the compiler's. Each zone has a probe just before and just
+# after the change, so a row that ignores the change, or applies it too early, fails a line.
+# Times are UTC epoch seconds.
+def off(z: str, s: int): int
+    return DateTime.fromEpoch(s * 1000).inZone(z)!.offsetMinutes
+
+def show(z: str, s: int)
+    print("${z} ${s} ${off(z, s)}")
+
+def main()
+    # Vancouver: Pacific time on the US rule until DST began 2026-03-08T10:00Z, which it kept.
+    show("America/Vancouver", 1762074000 - 1)     # 2025-11-02 summer, last second: -420
+    show("America/Vancouver", 1766750400)         # 2025-12-26 winter: -480
+    show("America/Vancouver", 1772964000 - 1)     # just before 2026-03-08T10:00Z: -480
+    show("America/Vancouver", 1772964000)         # from then on: -420
+    show("America/Vancouver", 1798286400)         # 2026-12-26: -420
+    # Winnipeg: the same at 2026-03-08T08:00Z, -360/-300 -> -300.
+    show("America/Winnipeg", 1766750400)          # 2025-12-26: -360
+    show("America/Winnipeg", 1772956800)          # 2026-03-08T08:00Z: -300
+    show("America/Winnipeg", 1798286400)          # 2026-12-26: -300
+    # Almaty: +06:00 until 2024-02-29T18:00Z, +05:00 since.
+    show("Asia/Almaty", 1709229600 - 1)           # +360
+    show("Asia/Almaty", 1709229600)               # +300
+    # Cairo: summer time again since 2023 (last Friday of April -> last Thursday of October).
+    show("Africa/Cairo", 1656676800)              # 2022-07-01: 120 (no summer time that year)
+    show("Africa/Cairo", 1682632800 - 1)          # 2023-04-27T21:59:59Z: 120
+    show("Africa/Cairo", 1682632800)              # 2023-04-27T22:00Z: 180
+    show("Africa/Cairo", 1698354000 - 1)          # 2023-10-26T20:59:59Z: 180
+    show("Africa/Cairo", 1698354000)              # 2023-10-26T21:00Z: 120
+    show("Africa/Cairo", 2076958800 - 1)          # 2035-10-25 summer: 180
+    # Santiago: -04:00 April to September, -03:00 otherwise.
+    show("America/Santiago", 1712458800 - 1)      # 2024-04-07T02:59:59Z: -180
+    show("America/Santiago", 1712458800)          # 2024-04-07T03:00Z: -240
+    show("America/Santiago", 1662868800 - 1)      # 2022-09-11T03:59:59Z: -240 (Sun>=9 that year)
+    show("America/Santiago", 1662868800)          # 2022-09-11T04:00Z: -180
+    show("America/Santiago", 2072318400)          # 2035-09-02T04:00Z: -180
+    # Australia: summer time begins on the first Sunday of October at 02:00 local standard time,
+    # which is 30 September in UTC. In 2023 the 1st was a Sunday.
+    show("Australia/Sydney", 1696089600 - 1)      # 2023-09-30T15:59:59Z: 600
+    show("Australia/Sydney", 1696089600)          # 2023-09-30T16:00Z: 660
+    show("Australia/Adelaide", 1696091400 - 1)    # 2023-09-30T16:29:59Z: 570
+    show("Australia/Adelaide", 1696091400)        # 2023-09-30T16:30Z: 630
+    # Controls the change must not move.
+    show("America/New_York", 1798286400)          # -300
+    show("Australia/Sydney", 1798286400)          # 2026-12-26: 660
+    show("Pacific/Auckland", 1798286400)          # 780
