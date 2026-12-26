@@ -4610,7 +4610,7 @@ Zig 0.17.
 | `File.tryDelete(path)`        | `bool`        | Delete without ever failing; true iff the file is gone afterwards (retry on false) |
 | `File.rename(src, dst)`       | void          | Rename/move file                               |
 | `File.copy(src, dst)`         | void          | Copy file                                      |
-| `File.listDir(path)`          | `List(str)`   | List entry names in directory                  |
+| `File.listDir(path)`          | `List(str)`   | Entry names in a directory; stops the program if it cannot be listed, as `Dir.list` |
 | `File.modtime(path)`          | `int?`        | Modification time (ms since epoch); nil if missing — unwrap with `if File.modtime(p) as t` |
 
 The empty path names nothing (GH-171): `File.exists("")`, `isFile`, `isDir` and `Dir.exists` are
@@ -4618,8 +4618,7 @@ false, `size` is -1, `modtime` is nil, and the deletes touch nothing. The workin
 `"."`; note that `Path.dirname("a.txt")` is `""`.
 
 `File.modtime` answers in milliseconds on both routes, so two files written in the same second
-compare as written one after the other. The empty path is not a file: do not ask about it (the
-two routes answer differently today, GH-171).
+compare as written one after the other.
 
 ### `Dir` — directory operations (static)
 
@@ -4631,6 +4630,13 @@ two routes answer differently today, GH-171).
 | `Dir.deleteAll(path)` | void    | Delete directory tree recursively          |
 | `Dir.tryDeleteAll(path)` | `bool` | Delete a tree without ever failing; true iff it is gone afterwards (retry on false) |
 | `Dir.exists(path)`    | `bool`  | True if directory exists                   |
+| `Dir.list(path)`      | `List(str)` | Entry names, in the order the system gives them |
+| `Dir.walk(root)`      | `List(str)` | Every file under `root`, as `root/sub/name` with `/` separators |
+
+A listing that cannot be made stops the program, naming the call, the path and the reason
+(GH-172): `Dir.list failed on 'data/in': there is no such directory`. The empty path is such a
+directory. So is an error partway through: there is no short list that looks complete. When the
+directory may be missing, ask `Dir.exists(path)` first.
 
 ### `Arg` — command-line argument parsing
 

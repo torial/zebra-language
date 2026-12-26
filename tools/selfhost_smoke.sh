@@ -2514,6 +2514,27 @@ gh170_case driverflags "gh170: v=false c=true out= target=v x=false dd=false pos
 # flag and a `--name=value` AFTER the `--` are positional text.
 gh170_case optdashdash "gh170: v=false c=false out= target= x=false dd=false pos=--out|" --target -- --out
 gh170_case afterdashdash "gh170: v=false c=false out= target= x=false dd=false pos=--out=late|-v|" -- --out=late -v
+# GH-172: a listing that cannot be made stops naming the call, the path and the reason.
+# Run from the repo root (the `ok` mode lists test/). A clean exit is a FAIL, and so is a
+# message that does not name the path, or a leaked .zig path.
+gh172_case() {
+    local mode="$1" expected="$2" want_rc="$3"
+    local rc=0
+    got=$(zbr_run_retrying "$ZEBRA" test/gh172_list_missing_dir_test.zbr -- "$mode" 2>&1) || rc=$?
+    local rc_ok=0
+    if [ "$want_rc" = 0 ]; then [ "$rc" = 0 ] && rc_ok=1; else [ "$rc" != 0 ] && rc_ok=1; fi
+    if [ "$rc_ok" = 1 ] && grep -qF -- "$expected" <<<"$got" && ! grep -q "\.zig:" <<<"$got" && ! grep -q "gh172 got" <<<"$got"; then
+        echo "  PASS: gh172_list_missing_dir_test_run_$mode"; PASS=$((PASS + 1))
+    else
+        echo "  FAIL: gh172_list_missing_dir_test_run_$mode (exit $rc)" >&2; echo "    got: $got" >&2; FAIL=$((FAIL + 1))
+    fi
+}
+gh172_case ok      "gh172 ok: true" 0
+gh172_case list    "Dir.list failed on 'gh172_no_such_dir': there is no such directory" 1
+gh172_case listdir "File.listDir failed on 'gh172_no_such_dir': there is no such directory" 1
+gh172_case walk    "Dir.walk failed on 'gh172_no_such_dir': there is no such directory" 1
+gh172_case empty   "Dir.list failed on '': there is no such directory" 1
+gh172_case file    "Dir.list failed on 'test/gh172_list_missing_dir_test.zbr': " 1
 # BUG-227. Verified to FAIL against the unfixed compiler before being registered — the
 # separators are multi-character on purpose, since tokenizeSequence and tokenizeAny agree
 # on a single-char `seps` and a fixture using "," would have passed under the bug.

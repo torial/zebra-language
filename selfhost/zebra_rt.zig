@@ -3047,6 +3047,52 @@ pub fn _zbr_file_modtime(path: []const u8) ?i64 {
     return st.mtime.toMilliseconds();
 }
 
+/// GH-172: the three listings. A directory that cannot be opened -- the empty path included
+/// (GH-171) -- stops the program naming the call, the path and the reason, as File.delete
+/// does; so does an error partway through, which used to end the loop early and hand back a
+/// short list that looked complete. A program that expects the directory may be missing asks
+/// `Dir.exists(path)` first. The V route stops in the same words (`there is no such directory`).
+pub fn _zbr_list_reason(e: anyerror) []const u8 {
+    return switch (e) {
+        error.FileNotFound => "there is no such directory",
+        error.NotDir => "it is not a directory",
+        error.AccessDenied, error.PermissionDenied => "access is denied",
+        else => @errorName(e),
+    };
+}
+pub fn _zbr_list_open(call: []const u8, path: []const u8) std.Io.Dir {
+    if (path.len == 0 or _zbr_win_attr(path) == .malformed)
+        std.debug.panic("{s} failed on '{s}': there is no such directory", .{ call, path });
+    return std.Io.Dir.cwd().openDir(_io, path, .{ .iterate = true }) catch |e|
+        std.debug.panic("{s} failed on '{s}': {s}", .{ call, path, _zbr_list_reason(e) });
+}
+/// Dir.list and File.listDir: the names in `path`, in the order the system gives them.
+pub fn _zbr_dir_list(call: []const u8, path: []const u8) _ZbrList([]const u8) {
+    var d = _zbr_list_open(call, path);
+    defer d.close(_io);
+    var out = _zbr_new(_ZbrList([]const u8));
+    var it = d.iterate();
+    while (it.next(_io) catch |e| std.debug.panic("{s} failed on '{s}': {s}", .{ call, path, _zbr_list_reason(e) })) |entry| {
+        out.append(_allocator, _allocator.dupe(u8, entry.name) catch @panic("OOM")) catch @panic("OOM");
+    }
+    return out;
+}
+/// Dir.walk: every file under `root`, as `root/rel/path` with forward slashes.
+pub fn _zbr_dir_walk(root: []const u8) _ZbrList([]const u8) {
+    var d = _zbr_list_open("Dir.walk", root);
+    defer d.close(_io);
+    var walker = d.walk(_allocator) catch @panic("OOM");
+    defer walker.deinit();
+    var out = _zbr_new(_ZbrList([]const u8));
+    while (walker.next(_io) catch |e| std.debug.panic("Dir.walk failed under '{s}': {s}", .{ root, _zbr_list_reason(e) })) |entry| {
+        if (entry.kind != .file) continue;
+        const raw = std.fmt.allocPrint(_allocator, "{s}/{s}", .{ root, entry.path }) catch @panic("OOM");
+        for (raw) |*c| if (c.* == '\\') { c.* = '/'; };
+        out.append(_allocator, raw) catch @panic("OOM");
+    }
+    return out;
+}
+
 /// What NT says about `path`, asked the way std's Windows `access()` asks (attributes, no
 /// handle), so the answer comes back as a status rather than std's programmer-bug panic.
 /// `.malformed` is a name NT refuses to parse (OBJECT_NAME_INVALID, OBJECT_PATH_SYNTAX_BAD,

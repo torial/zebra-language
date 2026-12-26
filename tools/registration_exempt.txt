@@ -121,3 +121,4 @@ cue_xmod_lib  # helper module (Arr and its operator cues) for cue_xmod_test; has
 bug827_method_free_lib  # helper module (Box and a same-named free total) for bug827_method_free_test; has no main()
 v_module_names_lib  # helper module (names the root also declares) for v_module_names_test; has no main()
 gh170_arg_dashdash_test  # asserted INLINE in selfhost_smoke.sh (gh170_case: it needs argv after `--`, which no smoke_* helper passes); the registration scanner cannot see the inline form
+gh172_list_missing_dir_test  # asserted INLINE in selfhost_smoke.sh (gh172_case: it needs argv after `--`, which no smoke_* helper passes); the registration scanner cannot see the inline form

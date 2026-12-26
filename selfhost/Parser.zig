@@ -23,6 +23,7 @@ const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_file_exists = _zbr_rt._zbr_file_exists;
 const _zbr_dir_exists = _zbr_rt._zbr_dir_exists;
+const _zbr_dir_list = _zbr_rt._zbr_dir_list;
 const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_show = _zbr_rt._zbr_show;
 
@@ -177,14 +178,7 @@ pub fn _zbr_fn_caseOnlyMatch(path: []const u8) []const u8 {
 // zbr:selfhost/Parser.zbr:122
     var found: []const u8 = "";
 // zbr:selfhost/Parser.zbr:123
-    for ((blk_fld: {
-        var _ld_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, dir, .{ .iterate = true }) catch @panic("File.listDir error");
-        defer _ld_dir.close(_zbr_rt._io);
-        var _ld_list = _zbr_new(_ZbrList([]const u8));
-        var _ld_iter = _ld_dir.iterate();
-        while (_ld_iter.next(_zbr_rt._io) catch null) |_ld_entry| { _ld_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _ld_entry.name) catch @panic("OOM")) catch @panic("OOM"); }
-        break :blk_fld _ld_list;
-    }).items) |name| {
+    for (_zbr_dir_list("File.listDir", dir).items) |name| {
 // zbr:selfhost/Parser.zbr:124
         if (std.mem.eql(u8, name, base)) {
 // zbr:selfhost/Parser.zbr:125

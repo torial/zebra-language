@@ -1,0 +1,31 @@
+# GH-172: Dir.list, File.listDir and Dir.walk on a directory that cannot be listed stop the
+# program naming the call, the path and the reason, the empty path included (GH-171). They
+# used to stop with "Dir.list error" (neither path nor reason) on the Zig route, and to return
+# an empty list on the V route, which reads as "this directory has no entries".
+#
+# The first argument is the mode; registered in tools/selfhost_smoke.sh (gh172_case):
+#   ok        lists this file's own directory and prints how many .zbr names it found (> 0)
+#   list      Dir.list("gh172_no_such_dir")
+#   listdir   File.listDir("gh172_no_such_dir")
+#   walk      Dir.walk("gh172_no_such_dir")
+#   empty     Dir.list("")
+#   file      Dir.list on a path that is a file
+def main()
+    var mode: str = sys.args().at(1)
+    var missing = "gh172_no_such_dir"
+    if mode == "ok"
+        var n = 0
+        for name in Dir.list("test")
+            if name.endsWith(".zbr")
+                n = n + 1
+        print("gh172 ok: ${n > 0}")
+    else if mode == "list"
+        print("gh172 got ${Dir.list(missing).count()}")
+    else if mode == "listdir"
+        print("gh172 got ${File.listDir(missing).count()}")
+    else if mode == "walk"
+        print("gh172 got ${Dir.walk(missing).count()}")
+    else if mode == "empty"
+        print("gh172 got ${Dir.list("").count()}")
+    else if mode == "file"
+        print("gh172 got ${Dir.list("test/gh172_list_missing_dir_test.zbr").count()}")

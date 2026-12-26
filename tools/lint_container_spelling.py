@@ -28,7 +28,7 @@ import sys
 ROOT = pathlib.Path(__file__).resolve().parent.parent
 RAW = ("std.ArrayList(", "std.StringHashMap(", "_zbr_AutoMap(")
 STR = re.compile(r'"(?:[^"\\\n]|\\.)*"')
-FLOOR = 25
+FLOOR = 20   # 25 until GH-172 (2026-12-26) moved Dir.list / File.listDir into the runtime: 23 then
 
 
 # BUG-501 Phase 1a: a CONSTRUCTION spelled in place -- `.empty` / `.init(_allocator)` in an

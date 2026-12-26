@@ -52,6 +52,7 @@ const _atomic_create = _zbr_rt._atomic_create;
 const _sys_go = _zbr_rt._sys_go;
 const _zbr_file_exists = _zbr_rt._zbr_file_exists;
 const _zbr_dir_exists = _zbr_rt._zbr_dir_exists;
+const _zbr_dir_list = _zbr_rt._zbr_dir_list;
 const _zbr_file_delete = _zbr_rt._zbr_file_delete;
 const _zbr_file_try_delete = _zbr_rt._zbr_file_try_delete;
 const _zbr_dir_delete_all = _zbr_rt._zbr_dir_delete_all;
@@ -2068,16 +2069,7 @@ pub const _zbr_ty_MultiCompiler = struct {
             list_dir = ".";
         }
 // zbr:selfhost/main.zbr:1248
-        const entries = (blk_dl: {
-            var _dl_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, list_dir, .{ .iterate = true }) catch @panic("Dir.list error");
-            defer _dl_dir.close(_zbr_rt._io);
-            var _dl_list = _zbr_new(_ZbrList([]const u8));
-            var _dl_iter = _dl_dir.iterate();
-            while (_dl_iter.next(_zbr_rt._io) catch null) |_dl_entry| {
-                _dl_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _dl_entry.name) catch @panic("OOM")) catch @panic("OOM");
-            }
-            break :blk_dl _dl_list;
-        });
+        const entries = _zbr_dir_list("Dir.list", list_dir);
 // zbr:selfhost/main.zbr:1249
         var partial_paths = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:1250
@@ -5762,14 +5754,7 @@ pub fn _zbr_fn_lspWorkspaceDocs(docs: _ZbrMap([]const u8), uri: []const u8) _Zbr
 // zbr:selfhost/main.zbr:3143
     if ((_zbr_file_exists(dir) and _zbr_dir_exists(dir))) {
 // zbr:selfhost/main.zbr:3144
-        for ((blk_fld: {
-            var _ld_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, dir, .{ .iterate = true }) catch @panic("File.listDir error");
-            defer _ld_dir.close(_zbr_rt._io);
-            var _ld_list = _zbr_new(_ZbrList([]const u8));
-            var _ld_iter = _ld_dir.iterate();
-            while (_ld_iter.next(_zbr_rt._io) catch null) |_ld_entry| { _ld_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _ld_entry.name) catch @panic("OOM")) catch @panic("OOM"); }
-            break :blk_fld _ld_list;
-        }).items) |entry| {
+        for (_zbr_dir_list("File.listDir", dir).items) |entry| {
 // zbr:selfhost/main.zbr:3145
             if ((!std.mem.endsWith(u8, entry, ".zbr"))) {
                 continue;
@@ -8516,16 +8501,7 @@ pub fn _zbr_fn_removeScratchDir(path: []const u8) void {
 pub fn _zbr_fn_keepFailedScratch(dir: []const u8, stem: []const u8) void {
     @setRuntimeSafety(true);
 // zbr:selfhost/main.zbr:4680
-    for ((blk_dl: {
-        var _dl_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, dir, .{ .iterate = true }) catch @panic("Dir.list error");
-        defer _dl_dir.close(_zbr_rt._io);
-        var _dl_list = _zbr_new(_ZbrList([]const u8));
-        var _dl_iter = _dl_dir.iterate();
-        while (_dl_iter.next(_zbr_rt._io) catch null) |_dl_entry| {
-            _dl_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _dl_entry.name) catch @panic("OOM")) catch @panic("OOM");
-        }
-        break :blk_dl _dl_list;
-    }).items) |f| {
+    for (_zbr_dir_list("Dir.list", dir).items) |f| {
 // zbr:selfhost/main.zbr:4681
         if ((((((std.mem.endsWith(u8, f, ".exe") or std.mem.endsWith(u8, f, ".pdb")) or std.mem.endsWith(u8, f, ".dll")) or std.mem.endsWith(u8, f, ".lib")) or std.mem.endsWith(u8, f, ".obj")) or std.mem.endsWith(u8, f, ".o"))) {
 // zbr:selfhost/main.zbr:4682
@@ -8548,16 +8524,7 @@ pub fn _zbr_fn_keepFailedScratch(dir: []const u8, stem: []const u8) void {
 // zbr:selfhost/main.zbr:4686
     const prefix: []const u8 = _str_concat(_str_concat("zebra-", stem, _zbr_rt._allocator), "-", _zbr_rt._allocator);
 // zbr:selfhost/main.zbr:4687
-    for ((blk_dl: {
-        var _dl_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, parent, .{ .iterate = true }) catch @panic("Dir.list error");
-        defer _dl_dir.close(_zbr_rt._io);
-        var _dl_list = _zbr_new(_ZbrList([]const u8));
-        var _dl_iter = _dl_dir.iterate();
-        while (_dl_iter.next(_zbr_rt._io) catch null) |_dl_entry| {
-            _dl_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _dl_entry.name) catch @panic("OOM")) catch @panic("OOM");
-        }
-        break :blk_dl _dl_list;
-    }).items) |nm| {
+    for (_zbr_dir_list("Dir.list", parent).items) |nm| {
 // zbr:selfhost/main.zbr:4688
         if ((std.mem.eql(u8, nm, mine) or (!std.mem.startsWith(u8, nm, prefix)))) {
             continue;
@@ -11460,16 +11427,7 @@ pub fn _zbr_fn_resolveNodeApi() ?_zbr_ty_NodeApiPaths {
 // zbr:selfhost/main.zbr:6559
     var versions = _zbr_new(_ZbrList([]const u8));
 // zbr:selfhost/main.zbr:6560
-    const entries = (blk_dl: {
-        var _dl_dir = std.Io.Dir.cwd().openDir(_zbr_rt._io, base, .{ .iterate = true }) catch @panic("Dir.list error");
-        defer _dl_dir.close(_zbr_rt._io);
-        var _dl_list = _zbr_new(_ZbrList([]const u8));
-        var _dl_iter = _dl_dir.iterate();
-        while (_dl_iter.next(_zbr_rt._io) catch null) |_dl_entry| {
-            _dl_list.append(_zbr_rt._allocator, _zbr_rt._allocator.dupe(u8, _dl_entry.name) catch @panic("OOM")) catch @panic("OOM");
-        }
-        break :blk_dl _dl_list;
-    });
+    const entries = _zbr_dir_list("Dir.list", base);
 // zbr:selfhost/main.zbr:6561
     var ei: i64 = 0;
 // zbr:selfhost/main.zbr:6562

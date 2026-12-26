@@ -24313,29 +24313,14 @@ struct Generator
             w.emit("})")
             return
         if mname == "listDir"
-            # BUG-193: File.listDir(path) → List(str) of entry names. Ported from the
-            # bootstrap (src/CodeGen.zig ~7855); mirrors readLines' blk: List(str) form.
-            # entry.name is a slice into the iterator's reused buffer, so dupe each name.
-            w.emit("(blk_fld: {\n")
-            writeIndent()
-            w.emit("    var _ld_dir = std.Io.Dir.cwd().openDir(_io, ")
+            # BUG-193 / GH-172: through the runtime, which names the path and the reason when
+            # the directory cannot be listed (it used to panic "File.listDir error").
+            w.emit("_zbr_dir_list(\"File.listDir\", ")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\".\"")
-            w.emit(", .{ .iterate = true }) catch @panic(\"File.listDir error\");\n")
-            writeIndent()
-            w.emit("    defer _ld_dir.close(_io);\n")
-            writeIndent()
-            w.emit("    var _ld_list = _zbr_new(_ZbrList([]const u8));\n")
-            writeIndent()
-            w.emit("    var _ld_iter = _ld_dir.iterate();\n")
-            writeIndent()
-            w.emit("    while (_ld_iter.next(_io) catch null) |_ld_entry| { _ld_list.append(_allocator, _allocator.dupe(u8, _ld_entry.name) catch @panic(\"OOM\")) catch @panic(\"OOM\"); }\n")
-            writeIndent()
-            w.emit("    break :blk_fld _ld_list;\n")
-            writeIndent()
-            w.emit("})")
+            w.emit(")")
             return
         if mname == "append"
             # Zig 0.16 removed File.seekFromEnd; append = _file_append (read+concat+write).
@@ -26170,67 +26155,19 @@ struct Generator
                 w.emit("\"\"")
             w.emit(")")
             return
-        if mname == "list"
-            w.emit("(blk_dl: {\n")
-            writeIndent()
-            w.emit("    var _dl_dir = std.Io.Dir.cwd().openDir(_io, ")
+        if mname == "list" or mname == "walk"
+            # GH-172: through the runtime, which stops naming the call, the path and the reason
+            # when a directory cannot be listed, the empty path included, and no longer returns a
+            # short list when an error comes partway through.
+            if mname == "list"
+                w.emit("_zbr_dir_list(\"Dir.list\", ")
+            else
+                w.emit("_zbr_dir_walk(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\".\"")
-            w.emit(", .{ .iterate = true }) catch @panic(\"Dir.list error\");\n")
-            writeIndent()
-            w.emit("    defer _dl_dir.close(_io);\n")
-            writeIndent()
-            w.emit("    var _dl_list = _zbr_new(_ZbrList([]const u8));\n")
-            writeIndent()
-            w.emit("    var _dl_iter = _dl_dir.iterate();\n")
-            writeIndent()
-            w.emit("    while (_dl_iter.next(_io) catch null) |_dl_entry| {\n")
-            writeIndent()
-            w.emit("        _dl_list.append(_allocator, _allocator.dupe(u8, _dl_entry.name) catch @panic(\"OOM\")) catch @panic(\"OOM\");\n")
-            writeIndent()
-            w.emit("    }\n")
-            writeIndent()
-            w.emit("    break :blk_dl _dl_list;\n")
-            writeIndent()
-            w.emit("})")
-            return
-        if mname == "walk"
-            w.emit("(blk_dw: {\n")
-            writeIndent()
-            w.emit("    const _dw_root = ")
-            if args.len > 0
-                genExpr(args.at(0).value)
-            else
-                w.emit("\".\"")
-            w.emit(";\n")
-            writeIndent()
-            w.emit("    var _dw_dir = std.Io.Dir.cwd().openDir(_io, _dw_root, .{ .iterate = true }) catch @panic(\"Dir.walk error\");\n")
-            writeIndent()
-            w.emit("    defer _dw_dir.close(_io);\n")
-            writeIndent()
-            w.emit("    var _dw_walker = _dw_dir.walk(_allocator) catch @panic(\"Dir.walk alloc error\");\n")
-            writeIndent()
-            w.emit("    defer _dw_walker.deinit();\n")
-            writeIndent()
-            w.emit("    var _dw_list = _zbr_new(_ZbrList([]const u8));\n")
-            writeIndent()
-            w.emit("    while (_dw_walker.next(_io) catch null) |_dw_entry| {\n")
-            writeIndent()
-            w.emit("        if (_dw_entry.kind != .file) continue;\n")
-            writeIndent()
-            w.emit("        const _dw_raw = std.fmt.allocPrint(_allocator, \"{s}/{s}\", .{ _dw_root, _dw_entry.path }) catch @panic(\"OOM\");\n")
-            writeIndent()
-            w.emit("        for (_dw_raw) |*_dw_c| if (_dw_c.* == '\\\\') { _dw_c.* = '/'; };\n")
-            writeIndent()
-            w.emit("        _dw_list.append(_allocator, _dw_raw) catch @panic(\"OOM\");\n")
-            writeIndent()
-            w.emit("    }\n")
-            writeIndent()
-            w.emit("    break :blk_dw _dw_list;\n")
-            writeIndent()
-            w.emit("})")
+            w.emit(")")
             return
         w.emit("@compileError(\"selfhost: unknown Dir.")
         w.emit(mname)
