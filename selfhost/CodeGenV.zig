@@ -24651,7 +24651,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:12347
             if (std.mem.eql(u8, name, "isDir")) {
 // zbr:selfhost/CodeGenV.zbr:12347
-                return _str_concat(_str_concat("os.is_dir(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
+                return _str_concat(_str_concat("zpath_is_dir(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             }
 // zbr:selfhost/CodeGenV.zbr:12348
             if (std.mem.eql(u8, name, "rename")) {
@@ -24932,7 +24932,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:12422
             if (std.mem.eql(u8, name, "exists")) {
 // zbr:selfhost/CodeGenV.zbr:12422
-                return _str_concat(_str_concat("os.is_dir(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
+                return _str_concat(_str_concat("zpath_is_dir(", a, _zbr_rt._allocator), ")", _zbr_rt._allocator);
             }
 // zbr:selfhost/CodeGenV.zbr:12423
             if (std.mem.eql(u8, name, "createAll")) {

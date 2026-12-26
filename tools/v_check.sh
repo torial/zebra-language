@@ -104,6 +104,9 @@
 # pins: on the V route a generic class's body is written per instance with its arguments in the parameters' places (as a type and as an expression), a static var is each instance's own, `x is Name` with no arguments is true of any instance, and a print shows the Zebra spelling `Pair(str, int){...}` (the generic classes row: test/v_generic_classes_test.zbr)
 # pins: on the V route a tuple has two to five values: shown whole, read by index, taken apart, and a list of them walked by a loop of as many names (the destructure row: test/v_destructure_test.zbr)
 # pins: on the V route a loop with two or three names over a list of pairs or triples takes each tuple apart, `_` skipping a value, as the Zig route does (the destructure row: test/v_destructure_test.zbr)
+# pins: GH-171 on the V route the empty path names nothing: the queries false / -1 / nil, the five deletes touching nothing, the try forms true (the empty path row: tools/empty_path_check.sh --v, six legs behind its control)
+# pins: GH-172 on the V route Dir.list, File.listDir and Dir.walk of a directory that cannot be listed stop the program in the Zig route's words (the listings row: test/gh172_list_missing_dir_test.zbr in its six modes on each route)
+# pins: GH-148 GH-144 on the V route a char's ASCII methods ask the code point and a char in a tuple prints as the char (the two compare rows after the listings row)
 # pins: GH-119 `zebra test --target v` emits the test runner: the Zig runner's RUN / PASS / FAIL lines, its count line and its exit code, a failed assert failing its own test (the test runner row: test/v_test_runner_test.zbr whole and under --only, each against its fresh Zig run)
 # The V target's check (2026-10-20; the docket's item 3, tooling parity): the
 # V side's drift alarm and suites in one run, as `regen_selfhost.sh --check`
@@ -5292,16 +5295,16 @@ echo "── File.modtime on the V route: milliseconds since the epoch, nil for 
 # path and a deleted file have none, eight files 30 ms apart are not all on a whole second,
 # a rewrite moves the time forward, a directory has one). Then one file is read by a small
 # program on each route: the two numbers must be the same, and their seconds must be what
-# `stat` says. The empty path is nil on the V route (as Python's os.stat refuses it) and a
-# time on the Zig route on Windows, which stats the working directory (GH-171): held on the
-# V route alone, and the row says so when the Zig route answers the same.
+# `stat` says. The empty path is nil on both routes (GH-171: until 0.9.2 the Zig route on
+# Windows answered with the working directory's time, and the line was held on the V route
+# alone); the fixture prints it, and the small program asks it of each route again.
 compare v_modtime_test "$WT" test/v_modtime_test.zbr "$OUT/control_v_modtime_test.txt" "$WT/test/v_modtime_test_prog.v"
 # (test/modtime_optional_test.zbr, the corpus's other user, reads QUICKSTART.md by a path
 # relative to the repository root, and this script runs a V program elsewhere: it is not
 # compared here. It emits, and run from the root it prints the Zig route's one line.)
 rows=$((rows + 1))
 mt_bad=""; mt_note=""
-for mt_l in 'a file has a time: true' 'within a minute of the clock: true' 'nothing at the path: nil true' 'sub-second: true' 'later files are never earlier: true' 'a rewrite moves it forward: true' 'a directory has a time: true' 'deleted: nil true' 'v_modtime_test: OK'; do
+for mt_l in 'a file has a time: true' 'within a minute of the clock: true' 'nothing at the path: nil true' 'the empty path: nil true' 'sub-second: true' 'later files are never earlier: true' 'a rewrite moves it forward: true' 'a directory has a time: true' 'deleted: nil true' 'v_modtime_test: OK'; do
   grep -qxF "$mt_l" "$OUT/control_v_modtime_test.txt" 2>/dev/null || mt_bad="$mt_bad NO-CONTROL(the-Zig-route-does-not-print:$(echo "$mt_l" | tr ' ' '_'))"
 done
 if [ -f "$WT/test/v_modtime_test_prog.v" ]; then
@@ -5325,17 +5328,91 @@ case "$mt_v" in ''|*[!0-9]*) mt_bad="$mt_bad the-V-route-read-no-number:$mt_v";;
 # like any int's, which the emit's own tally says (without the type it counts one unknown operand)
 grep -qF '  0 integer operation(s) on an operand of unknown type' "$OUT/mt_num_emit.txt" 2>/dev/null || mt_bad="$mt_bad the-emitter-does-not-know-modtime's-type($(grep -m1 'integer operation' "$OUT/mt_num_emit.txt" 2>/dev/null | cut -c1-60 | tr ' ' '_'))"
 [ "$(sed -n 3p "$OUT/mt_num_v.txt" 2>/dev/null | tr -d '\r')" = 'apart: 0' ] || mt_bad="$mt_bad one-file's-time-less-itself-is-not-0-on-the-V-route"
-# the empty path: nil on the V route; the Zig route's answer is reported, not required
+# the empty path: nil on both routes (GH-171)
 mt_ve=$(sed -n 2p "$OUT/mt_num_v.txt" 2>/dev/null | tr -d '\r'); mt_ze=$(sed -n 2p "$OUT/mt_num_zig.txt" 2>/dev/null | tr -d '\r')
 [ "$mt_ve" = 'the empty path: nil' ] || mt_bad="$mt_bad on-the-V-route-the-empty-path-reads:$(echo "$mt_ve" | tr ' ' '_')"
-if [ "$mt_ze" = 'the empty path: nil' ]; then mt_note="; GH-171 IS ANSWERED on the Zig route (the empty path is nil there too): move that line into test/v_modtime_test.zbr"
-else mt_note="; the empty path is nil on the V route and '$mt_ze' on the Zig route (GH-171), held V-only until then"; fi
+[ "$mt_ze" = 'the empty path: nil' ] || mt_bad="$mt_bad NO-CONTROL(on-the-Zig-route-the-empty-path-reads:$(echo "$mt_ze" | tr ' ' '_'))"
 # a call the runtime does not spell is refused, nothing written
 printf 'def main()\n    var t = File.modtime("a.txt", 1)\n    print("x")\n' > "$OUT/mt_two.zbr"
 (cd "$OUT" && "$ZEBRA" --target v mt_two.zbr > "$OUT/mt_two_emit.txt" 2>&1); mt_rc=$?
 if [ "$mt_rc" = 0 ] || [ -f "$OUT/mt_two.v" ]; then mt_bad="$mt_bad a-two-argument-modtime-was-emitted(exit-$mt_rc)"; fi
 if [ -n "$mt_bad" ]; then echo "modtime: FAILED --$mt_bad"; fail=1
-else echo "modtime: ok -- File.modtime answers as the Zig route does ($(wc -l < "$OUT/control_v_modtime_test.txt") lines: a time near the clock, nil for a missing and a deleted file, sub-second, forward on a rewrite, a directory), one file reads as the same number on both routes ($mt_v, whose seconds are stat's), a two-argument call is refused$mt_note"; fi
+else echo "modtime: ok -- File.modtime answers as the Zig route does ($(wc -l < "$OUT/control_v_modtime_test.txt") lines: a time near the clock, nil for a missing and a deleted file, sub-second, forward on a rewrite, a directory, nil for the empty path), one file reads as the same number on both routes ($mt_v, whose seconds are stat's), a two-argument call is refused$mt_note"; fi
+echo "── the empty path names nothing on the V route: the queries and the five deletes (GH-171; 2026-12-26) ──"
+# tools/empty_path_check.sh --v: the probe built on the V route and started once a mode in a
+# fresh scratch directory holding a sentinel (a fixture cannot hold this: one that failed
+# would delete the directory it ran in). Its control (Dir.deleteAll("sub") removes sub/ and
+# nothing else) must pass or it refuses; then the queries of "" answer false / -1 / nil and
+# the five deletes of "" touch nothing, the two try forms answering true. The runtime says so
+# at each call (zebra_rt.v, "GH-171"). NOT a red on Windows: with the guards taken out the
+# six legs still pass here, since GetFileAttributesW refuses "" -- the guards are the rule
+# written down, where before it was what one system happened to answer.
+rows=$((rows + 1))
+ep_out=$(V="$V" ZEBRA="$ZEBRA" bash "$WT/tools/empty_path_check.sh" --v 2>&1); ep_rc=$?
+ep_last=$(tail -1 <<<"$ep_out" | tr -d '\r')
+if [ "$ep_rc" = 0 ] && [ "$ep_last" = 'empty-path: 6/6 (v route)' ] && grep -q '^control: ok' <<<"$ep_out"; then
+  echo "empty path: ok -- $ep_last; its control removed sub/ and nothing else"
+else echo "empty path: FAILED -- tools/empty_path_check.sh --v exited $ep_rc: $(tail -3 <<<"$ep_out" | tr '\n' ' ' | cut -c1-300)"; fail=1; fi
+echo "── a listing that cannot be made stops the program: the call, the path, the reason (GH-172; 2026-12-26) ──"
+# Dir.list and File.listDir of a directory that is not there returned an EMPTY LIST on the V
+# route (`os.ls(p) or { []string{} }`), and Dir.walk (os.walk_ext) returned nothing for a
+# missing root and skipped a directory it could not list: each reads as "nothing is in
+# there". They stop the program now, in the Zig route's words. test/gh172_list_missing_dir_test.zbr
+# is run in its six modes on each route from the repository root (its `ok` mode lists test/):
+# `ok` prints the same line on both; the four missing-directory modes stop on both with the
+# SAME line after `panic: `; the `file` mode (a path that is a file) stops on both naming the
+# call and the path, and the two reasons are shown, not required to be the same words.
+rows=$((rows + 1))
+g2_bad=""; g2_n=0; g2_file=""
+g2_fx="test/gh172_list_missing_dir_test.zbr"
+g2_v="$WT/test/gh172_list_missing_dir_test_prog.v"
+rm -f "$g2_v" "$OUT/gh172_prog.exe" "$OUT/gh172_prog"
+(cd "$WT" && "$ZEBRA" --target v "$g2_fx" > "$OUT/gh172_emit.txt" 2>&1)
+if [ ! -f "$g2_v" ]; then g2_bad=" not-emitted($(grep -m1 -i error "$OUT/gh172_emit.txt" | cut -c1-120 | tr ' ' '_'))"
+elif ! "$V" -gc none -enable-globals -o "$OUT/gh172_prog" "$g2_v" > "$OUT/gh172_build.txt" 2>&1; then g2_bad=" V-did-not-build-it($(grep -m1 -i error "$OUT/gh172_build.txt" | cut -c1-120 | tr ' ' '_'))"
+else
+  g2_exe="$OUT/gh172_prog.exe"; [ -x "$g2_exe" ] || g2_exe="$OUT/gh172_prog"
+  for g2_m in ok list listdir walk empty file; do
+    g2_n=$((g2_n + 1))
+    case $g2_m in
+      ok)      g2_want="gh172 ok: true" ;;
+      list)    g2_want="Dir.list failed on 'gh172_no_such_dir': there is no such directory" ;;
+      listdir) g2_want="File.listDir failed on 'gh172_no_such_dir': there is no such directory" ;;
+      walk)    g2_want="Dir.walk failed on 'gh172_no_such_dir': there is no such directory" ;;
+      empty)   g2_want="Dir.list failed on '': there is no such directory" ;;
+      file)    g2_want="Dir.list failed on '$g2_fx': " ;;
+    esac
+    # the Zig route's driver says what it compiles on stderr: the program's own line is stdout's
+    (cd "$WT" && "$ZEBRA" "$g2_fx" -- $g2_m > "$OUT/gh172_${g2_m}_zig.txt" 2> "$OUT/gh172_${g2_m}_zig_err.txt"); g2_zrc=$?
+    (cd "$WT" && "$g2_exe" $g2_m > "$OUT/gh172_${g2_m}_v.txt" 2>&1); g2_vrc=$?
+    if [ $g2_m = ok ]; then
+      g2_z=$(tr -d '\r' < "$OUT/gh172_ok_zig.txt"); g2_w=$(tr -d '\r' < "$OUT/gh172_ok_v.txt")
+      if [ "$g2_zrc" != 0 ] || [ "$g2_z" != "$g2_want" ]; then g2_bad="$g2_bad ok(NO-CONTROL:the-Zig-route-exited-$g2_zrc-and-printed:$(head -1 <<<"$g2_z" | cut -c1-100 | tr ' ' '_'))"
+      elif [ "$g2_vrc" != 0 ] || [ "$g2_w" != "$g2_want" ]; then g2_bad="$g2_bad ok(the-V-route-exited-$g2_vrc-and-printed:$(head -1 <<<"$g2_w" | cut -c1-100 | tr ' ' '_'))"; fi
+      continue
+    fi
+    # the line that says why each stopped, from `panic: ` on
+    g2_z=$(grep -h -m1 -F "failed on" "$OUT/gh172_${g2_m}_zig_err.txt" "$OUT/gh172_${g2_m}_zig.txt" | head -1 | tr -d '\r'); g2_z=${g2_z##*panic: }
+    g2_w=$(grep -m1 -F "failed on" "$OUT/gh172_${g2_m}_v.txt" | tr -d '\r'); g2_w=${g2_w##*panic: }
+    if [ "$g2_zrc" = 0 ] || grep -q "gh172 got" "$OUT/gh172_${g2_m}_zig.txt"; then g2_bad="$g2_bad $g2_m(NO-CONTROL:the-Zig-route-went-on,exit-$g2_zrc)"
+    elif [ "$g2_vrc" = 0 ] || grep -q "gh172 got" "$OUT/gh172_${g2_m}_v.txt"; then g2_bad="$g2_bad $g2_m(the-V-program-went-on-with-a-list,exit-$g2_vrc:$(head -1 "$OUT/gh172_${g2_m}_v.txt" | tr -d '\r' | cut -c1-60 | tr ' ' '_'))"
+    elif [ $g2_m = file ]; then
+      case "$g2_z" in "$g2_want"?*) ;; *) g2_bad="$g2_bad file(NO-CONTROL:the-Zig-route-says:$(cut -c1-120 <<<"$g2_z" | tr ' ' '_'))" ;; esac
+      case "$g2_w" in "$g2_want"?*) ;; *) g2_bad="$g2_bad file(the-V-route-says:$(cut -c1-120 <<<"$g2_w" | tr ' ' '_'))" ;; esac
+      g2_file="a path that is a file: '${g2_z#"$g2_want"}' on the Zig route, '${g2_w#"$g2_want"}' on the V route"
+    elif [ "$g2_z" != "$g2_want" ]; then g2_bad="$g2_bad $g2_m(NO-CONTROL:the-Zig-route-says:$(cut -c1-120 <<<"$g2_z" | tr ' ' '_'))"
+    elif [ "$g2_w" != "$g2_want" ]; then g2_bad="$g2_bad $g2_m(the-V-route-says:$(cut -c1-120 <<<"$g2_w" | tr ' ' '_'))"; fi
+  done
+fi
+if [ -n "$g2_bad" ]; then echo "listings: FAILED -- a listing that cannot be made must stop the program on both routes in the same words:$g2_bad"; fail=1
+else echo "listings: ok -- $g2_n modes on each route: one listing made, four of a directory that is not there (Dir.list, File.listDir, Dir.walk, the empty path) stopping with the same line; $g2_file"; fi
+echo "── a char's ASCII methods ask the code point; a char in a tuple prints as the char (GH-148, GH-144; 2026-12-26) ──"
+# Both were the Zig route's defects (a char cut to its low byte before isAlpha and its kin; a
+# char literal in a tuple shown as its number). The V route had neither; these two rows hold
+# it to the Zig route's fixed answers, line for line.
+for t in gh148_char_ascii_codepoint_test gh144_char_in_tuple_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

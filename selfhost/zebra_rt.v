@@ -2550,13 +2550,91 @@ pub fn (mut zr_r ZSysProcess) exit_code() i64 {
 // zlist_of[string] call site here made V 0.5.2 generate that instantiation's
 // body converting the items to json2.Any, and every program's string-list
 // literal read as garbage (2026-10-15; a generic miscompile, to be reported).
+//
+// The runtime's own walk since GH-172 (2026-12-26). It was os.walk_ext, which returns
+// nothing for a root that is not there and skips a directory it cannot list, both without
+// a word: an empty or a short list that reads as complete. This walks as walk_ext did -- each
+// directory's names in os.ls's order, its separator rule -- and lists REGULAR FILES ONLY: a
+// link, to a file or to a directory, is neither followed nor listed (the Zig route's walker
+// keeps entries of kind file; walk_ext listed a link by its name; Dir.list names every
+// entry). A listing that cannot be made stops the program:
+// the root's as `Dir.walk failed on '<root>': <reason>`, one below it as `Dir.walk failed
+// under '<root>': <reason>`, the Zig route's two spellings.
 pub fn zdir_walk(zr_root string) &ZList[string] {
-	mut zr_out := os.walk_ext(zr_root, '', hidden: true)
+	mut zr_out := []string{}
+	zr_walk_into(zr_root, zr_root, true, mut zr_out)
 	for zr_i in 0 .. zr_out.len {
 		zr_out[zr_i] = zr_out[zr_i].replace('\\', '/')
 	}
 	return &ZList[string]{
 		items: zr_out
+	}
+}
+
+fn zr_walk_into(zr_root string, zr_dir string, zr_top bool, mut zr_out []string) {
+	mut zr_names := []string{}
+	if zr_top {
+		zr_names = zr_list_names('Dir.walk', zr_dir)
+	} else {
+		zr_names = os.ls(zr_dir) or {
+			zbr_panic("Dir.walk failed under '${zr_root}': ${zr_list_reason(zr_dir, err)}")
+		}
+	}
+	zr_sep := if zr_dir.ends_with(os.path_separator) { '' } else { os.path_separator }
+	for zr_name in zr_names {
+		zr_p := zr_dir + zr_sep + zr_name
+		if os.is_link(zr_p) {
+			continue
+		}
+		if os.is_dir(zr_p) {
+			zr_walk_into(zr_root, zr_p, false, mut zr_out)
+		} else if zr_is_regular(zr_p) {
+			zr_out << zr_p
+		}
+	}
+}
+
+// what Dir.walk lists: a regular file (no pipe, socket or device; Windows has only files
+// and directories to tell apart here)
+fn zr_is_regular(zr_p string) bool {
+	$if windows {
+		return true
+	} $else {
+		zr_st := os.lstat(zr_p) or { return false }
+		return zr_st.get_filetype() == .regular
+	}
+}
+
+// GH-172: why a listing could not be made, in the Zig route's words. The route asks the
+// file system itself: V's os.ls words the same failure differently on each system. The
+// empty path is a directory that is not there (GH-171), and so is a link to nothing.
+fn zr_list_reason(zr_path string, zr_err IError) string {
+	if zr_path == '' || !os.exists(zr_path) {
+		return 'there is no such directory'
+	}
+	if !os.is_dir(zr_path) {
+		return 'it is not a directory'
+	}
+	// ERROR_ACCESS_DENIED on Windows, EACCES elsewhere
+	$if windows {
+		if zr_err.code() == 5 {
+			return 'access is denied'
+		}
+	} $else {
+		if zr_err.code() == 13 {
+			return 'access is denied'
+		}
+	}
+	return zr_err.msg()
+}
+
+// The names in a directory, or the program stops: `<call> failed on '<path>': <reason>`.
+// Dir.list and File.listDir returned an empty list here until GH-172, which reads as "this
+// directory has no entries". A program that expects the directory may be missing asks
+// Dir.exists first.
+fn zr_list_names(zr_call string, zr_path string) []string {
+	return os.ls(zr_path) or {
+		zbr_panic("${zr_call} failed on '${zr_path}': ${zr_list_reason(zr_path, err)}")
 	}
 }
 
@@ -4469,6 +4547,10 @@ pub fn (zr_a ZArgs) usage() string {
 // Dir.tryDeleteAll takes a file too, as the Zig route's deleteTree does; a link is removed,
 // never followed (os.rmdir_all walks INTO a directory link given as its top).
 pub fn zdir_try_delete_all(zr_path string) bool {
+	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
+	if zr_path == '' {
+		return true
+	}
 	if os.is_dir(zr_path) && !os.is_link(zr_path) {
 		os.rmdir_all(zr_path) or {}
 	} else {
@@ -4480,6 +4562,10 @@ pub fn zdir_try_delete_all(zr_path string) bool {
 }
 
 pub fn zfile_try_delete(zr_path string) bool {
+	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
+	if zr_path == '' {
+		return true
+	}
 	os.rm(zr_path) or {}
 	return !os.exists(zr_path)
 }
@@ -4498,6 +4584,10 @@ fn zr_name_there(zr_path string) bool {
 }
 
 pub fn zfile_delete(zr_path string) {
+	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
+	if zr_path == '' {
+		return
+	}
 	if !zr_name_there(zr_path) {
 		return
 	}
@@ -4509,6 +4599,10 @@ pub fn zfile_delete(zr_path string) {
 }
 
 pub fn zdir_delete(zr_path string) {
+	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
+	if zr_path == '' {
+		return
+	}
 	if !zr_name_there(zr_path) {
 		return
 	}
@@ -4522,6 +4616,10 @@ pub fn zdir_delete(zr_path string) {
 // Dir.deleteAll takes a file as well as a tree, as the Zig route's deleteTree does, and removes
 // a link without walking into it (os.rmdir_all walks INTO a directory link given as its top).
 pub fn zdir_delete_all(zr_path string) {
+	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
+	if zr_path == '' {
+		return
+	}
 	if !zr_name_there(zr_path) {
 		return
 	}
@@ -4583,7 +4681,7 @@ pub fn zsys_exec_inherit(zr_argv &ZList[string]) i64 {
 
 // Dir.list(path): the entries' names
 pub fn zdir_list(zr_path string) &ZList[string] {
-	return zlist_of[string](os.ls(zr_path) or { []string{} })
+	return zlist_of[string](zr_list_names('Dir.list', zr_path))
 }
 
 // the CPU architecture's name as Zig's builtin.target.cpu.arch spells it
@@ -7062,8 +7160,17 @@ pub fn zterm_print(zr_msg string, zr_color string, zr_newline bool) {
 }
 
 // ── File / Path (over V's os) ──────────────────────────────────────────────
+// GH-171: the empty path names nothing -- exists / isFile / isDir / Dir.exists false, size -1,
+// modtime nil. Written at each call, not left to what the system answers for "" (Windows'
+// NT calls resolve an empty name against the working directory's handle: the Zig route's
+// defect, which emptied a working directory through Dir.deleteAll("")).
 pub fn zfile_exists(zr_p string) bool {
-	return os.exists(zr_p)
+	return zr_p != '' && os.exists(zr_p)
+}
+
+// File.isDir and Dir.exists
+pub fn zpath_is_dir(zr_p string) bool {
+	return zr_p != '' && os.is_dir(zr_p)
 }
 
 pub fn zfile_read(zr_p string) string {
@@ -7085,7 +7192,7 @@ pub fn zfile_append(zr_p string, zr_text string) {
 
 pub fn zfile_list_dir(zr_p string) &ZList[string] {
 	return &ZList[string]{
-		items: os.ls(zr_p) or { []string{} }
+		items: zr_list_names('File.listDir', zr_p)
 	}
 }
 
@@ -7215,12 +7322,15 @@ pub fn zpath_absolute(zr_p string) string {
 
 // File.size: the file's bytes, -1 when there is none to ask
 pub fn zfile_size(zr_p string) i64 {
+	if zr_p == '' {
+		return -1 // GH-171
+	}
 	zr_st := os.stat(zr_p) or { return -1 }
 	return i64(zr_st.size)
 }
 
 pub fn zfile_is_file(zr_p string) bool {
-	return os.is_file(zr_p)
+	return zr_p != '' && os.is_file(zr_p)
 }
 
 // File.modtime: when the file was last written, in milliseconds since the Unix epoch; none

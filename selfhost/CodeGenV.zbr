@@ -12344,7 +12344,7 @@ class VGen
             if name == "write": return "zfile_write(" + a + ")"
             if name == "append": return "zfile_append(" + a + ")"
             if name == "listDir": return "zfile_list_dir(" + a + ")"
-            if name == "isDir": return "os.is_dir(" + a + ")"
+            if name == "isDir": return "zpath_is_dir(" + a + ")"   # GH-171: "" names nothing
             if name == "rename": return "os.mv(" + a + ") or {}"
             if name == "delete": return "zfile_delete(" + a + ")"   # GH-70: a refused delete stops the program
             if name == "tryDelete": return "zfile_try_delete(" + a + ")"
@@ -12419,7 +12419,7 @@ class VGen
             .refuse("Net." + name + " (resolve is mapped; the UDP calls are not)", span)
             return "0"
         if ns == "Dir"
-            if name == "exists": return "os.is_dir(" + a + ")"
+            if name == "exists": return "zpath_is_dir(" + a + ")"   # GH-171: "" names nothing
             if name == "createAll": return "os.mkdir_all(" + a + ") or {}"
             if name == "create": return "os.mkdir_all(" + a + ") or {}"   # the Zig backend's createDirPath: every segment
             if name == "list": return "zdir_list(" + a + ")"

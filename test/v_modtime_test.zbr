@@ -23,8 +23,11 @@ def main()
     var missing = File.modtime("v_modtime_test_no_such_zzz.txt")
     var no_missing = missing == nil
     print("nothing at the path: nil ${no_missing}")
-    # (the empty path belongs here: nil on the V route, a time on the Zig route on Windows,
-    # GH-171, so tools/v_check.sh holds that line on the V route alone)
+    # the empty path names nothing (GH-171: on Windows the Zig route answered with the
+    # working directory's time, and this line was held on the V route alone until 0.9.2)
+    var empty = File.modtime("")
+    var no_empty = empty == nil
+    print("the empty path: nil ${no_empty}")
 
     var sub = false
     var forward = true
