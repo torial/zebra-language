@@ -721,6 +721,9 @@ run_fast "stdin-read"    "passed"   bash tools/stdin_read_check.sh
 # elsewhere) answered true on both routes: "absent" was asked of a directory. The Zig route
 # here; `V=<v.exe> bash tools/try_delete_held_check.sh --v` runs the V route by hand.
 run_fast "try-delete-held" "2/2"    bash tools/try_delete_held_check.sh
+# GH-171: the empty path names nothing. On Windows it was the working directory, and
+# Dir.deleteAll("") emptied it. Each call runs in a scratch directory with a sentinel file.
+run_fast "empty-path"      "6/6"    bash tools/empty_path_check.sh
 # DynLib on the V route, library side: an @export class emits a plugin table (ABI 1) whose
 # interface text, FNV hash (checked against a Python oracle) and refusals by method name are
 # checked here with the compiler alone; the V focus set builds and runs it.

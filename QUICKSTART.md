@@ -4609,6 +4609,10 @@ Zig 0.17.
 | `File.listDir(path)`          | `List(str)`   | List entry names in directory                  |
 | `File.modtime(path)`          | `int?`        | Modification time (ms since epoch); nil if missing — unwrap with `if File.modtime(p) as t` |
 
+The empty path names nothing (GH-171): `File.exists("")`, `isFile`, `isDir` and `Dir.exists` are
+false, `size` is -1, `modtime` is nil, and the deletes touch nothing. The working directory is
+`"."`; note that `Path.dirname("a.txt")` is `""`.
+
 `File.modtime` answers in milliseconds on both routes, so two files written in the same second
 compare as written one after the other. The empty path is not a file: do not ask about it (the
 two routes answer differently today, GH-171).

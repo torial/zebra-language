@@ -24399,28 +24399,30 @@ struct Generator
             w.emit(")")
             return
         if mname == "size"
-            w.emit("(blk_fsz: { const _sz_stat = std.Io.Dir.cwd().statFile(_io, ")
+            # GH-171: size / isFile / isDir / modtime and Dir.exists are runtime helpers, so
+            # the rule that the empty path names nothing is written once, beside the deletes.
+            w.emit("_zbr_file_size(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_fsz @as(i64, -1); break :blk_fsz @as(i64, @intCast(_sz_stat.size)); })")
+            w.emit(")")
             return
         if mname == "isFile"
-            w.emit("(blk_fif: { const _if_stat = std.Io.Dir.cwd().statFile(_io, ")
+            w.emit("_zbr_file_is_file(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_fif false; break :blk_fif _if_stat.kind == .file; })")
+            w.emit(")")
             return
         if mname == "isDir"
-            w.emit("(blk_fid: { var _fd_dir = std.Io.Dir.cwd().openDir(_io, ")
+            w.emit("_zbr_dir_exists(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_fid false; _fd_dir.close(_io); break :blk_fid true; })")
+            w.emit(")")
             return
         if mname == "writeLines"
             w.emit("_file_write_lines(")
@@ -24436,18 +24438,12 @@ struct Generator
             w.emit(")")
             return
         if mname == "modtime"
-            w.emit("(blk_mt: {\n")
-            writeIndent()
-            w.emit("    const _mt_stat = std.Io.Dir.cwd().statFile(_io, ")
+            w.emit("_zbr_file_modtime(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_mt @as(?i64, null);\n")
-            writeIndent()
-            w.emit("    break :blk_mt @as(?i64, _mt_stat.mtime.toMilliseconds());\n")
-            writeIndent()
-            w.emit("})")
+            w.emit(")")
             return
         if mname == "rename"
             # Zig 0.16 sig: rename(old_dir, old_sub_path, new_dir, new_sub_path, io).
@@ -26177,12 +26173,12 @@ struct Generator
             w.emit(")")
             return
         if mname == "exists"
-            w.emit("(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_io, ")
+            w.emit("_zbr_dir_exists(")
             if args.len > 0
                 genExpr(args.at(0).value)
             else
                 w.emit("\"\"")
-            w.emit(", .{}) catch break :blk_de false; _de_d.close(_io); break :blk_de true; })")
+            w.emit(")")
             return
         if mname == "list"
             w.emit("(blk_dl: {\n")

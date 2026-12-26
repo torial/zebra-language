@@ -2993,7 +2993,14 @@ pub fn _dt_local() _DateTime {
 /// made here, and any status but success is `false`: a name that cannot be spelled names no
 /// file. It asks for ATTRIBUTES rather than opening a handle, as std does, so a directory and a
 /// file another process holds open are still found. Elsewhere std's `access()` answers.
+///
+/// GH-171: THE EMPTY PATH NAMES NOTHING, here and in every query and delete below. NT resolves
+/// an empty name against the working directory's handle, so on Windows "" WAS the working
+/// directory: it existed, it had a time, and `Dir.deleteAll("")` deleted everything in it. The
+/// rule is written in each function rather than left to what the system answers.
+/// Pinned by tools/empty_path_check.sh.
 pub fn _zbr_file_exists(path: []const u8) bool {
+    if (path.len == 0) return false;
     if (comptime builtin.target.os.tag == .windows) {
         if (std.mem.eql(u8, path, ".") or std.mem.eql(u8, path, "..")) return true;
         return _zbr_win_attr(path) == .found;
@@ -3001,6 +3008,32 @@ pub fn _zbr_file_exists(path: []const u8) bool {
         std.Io.Dir.cwd().access(_io, path, .{}) catch return false;
         return true;
     }
+}
+
+/// File.isDir and Dir.exists.
+pub fn _zbr_dir_exists(path: []const u8) bool {
+    if (path.len == 0) return false; // GH-171
+    var d = std.Io.Dir.cwd().openDir(_io, path, .{}) catch return false;
+    d.close(_io);
+    return true;
+}
+/// File.isFile.
+pub fn _zbr_file_is_file(path: []const u8) bool {
+    if (path.len == 0) return false; // GH-171
+    const st = std.Io.Dir.cwd().statFile(_io, path, .{}) catch return false;
+    return st.kind == .file;
+}
+/// File.size: -1 when there is nothing there.
+pub fn _zbr_file_size(path: []const u8) i64 {
+    if (path.len == 0) return -1; // GH-171
+    const st = std.Io.Dir.cwd().statFile(_io, path, .{}) catch return -1;
+    return @intCast(st.size);
+}
+/// File.modtime: milliseconds since the epoch, nil when there is nothing there.
+pub fn _zbr_file_modtime(path: []const u8) ?i64 {
+    if (path.len == 0) return null; // GH-171
+    const st = std.Io.Dir.cwd().statFile(_io, path, .{}) catch return null;
+    return st.mtime.toMilliseconds();
 }
 
 /// What NT says about `path`, asked the way std's Windows `access()` asks (attributes, no
@@ -3037,6 +3070,7 @@ pub fn _zbr_win_attr(path: []const u8) _ZbrWinAttr {
 /// no-op for the deletes that tolerate "not found", `true` for the two `try` forms (whose
 /// contract is "absent afterwards"). Every other outcome is std's, unchanged.
 pub fn _zbr_file_delete(path: []const u8) void {
+    if (path.len == 0) return; // GH-171
     if (_zbr_win_attr(path) == .malformed) return;
     // BUG-307/308: already-gone is fine; any other failure names the file and the error.
     std.Io.Dir.cwd().deleteFile(_io, path) catch |e| {
@@ -3045,17 +3079,20 @@ pub fn _zbr_file_delete(path: []const u8) void {
 }
 /// BUG-308: TRUE iff the file is absent afterwards (already-gone counts), never panics.
 pub fn _zbr_file_try_delete(path: []const u8) bool {
+    if (path.len == 0) return true; // GH-171
     if (_zbr_win_attr(path) == .malformed) return true;
     std.Io.Dir.cwd().deleteFile(_io, path) catch |e| return e == error.FileNotFound;
     return true;
 }
 pub fn _zbr_dir_delete(path: []const u8) void {
+    if (path.len == 0) return; // GH-171
     if (_zbr_win_attr(path) == .malformed) return;
     std.Io.Dir.cwd().deleteDir(_io, path) catch |e| {
         if (e != error.FileNotFound) @panic("Dir.delete error");
     };
 }
 pub fn _zbr_dir_delete_all(path: []const u8) void {
+    if (path.len == 0) return; // GH-171: this one emptied the working directory
     if (_zbr_win_attr(path) == .malformed) return;
     std.Io.Dir.cwd().deleteTree(_io, path) catch @panic("Dir.deleteAll error");
 }
@@ -3066,6 +3103,7 @@ pub fn _zbr_dir_delete_all(path: []const u8) void {
 /// without delete sharing, in a read-only directory) answered TRUE while it was still there.
 /// Pinned by tools/try_delete_held_check.sh, which makes such a file.
 pub fn _zbr_dir_try_delete_all(path: []const u8) bool {
+    if (path.len == 0) return true; // GH-171: and so did this one
     if (_zbr_win_attr(path) == .malformed) return true;
     std.Io.Dir.cwd().deleteTree(_io, path) catch {};
     return !_zbr_path_left(path);

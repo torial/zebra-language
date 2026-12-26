@@ -1,0 +1,38 @@
+# GH-171 probe for tools/empty_path_check.sh: the empty path names nothing. One mode per run,
+# given as the first argument; the runner starts it with its working directory in a fresh
+# scratch directory and looks at what survived.
+#
+# SAFETY: the calls under test may delete the WORKING DIRECTORY's contents if the bug is
+# there. So before anything else the program looks for the runner's sentinel file, and exits 3
+# having touched nothing when it is not in a directory made for this. Do not remove that check.
+def main()
+    if not File.exists("gh171_sentinel")
+        print("REFUSED: no gh171_sentinel here; not a scratch directory")
+        sys.exit(3)
+    var args = sys.args()
+    var mode: str = args.at(1)
+    var e: str = ""
+    if mode == "query"
+        var t = "a time"
+        if File.modtime(e) == nil
+            t = "nil"
+        print("exists=${File.exists(e)} isDir=${File.isDir(e)} isFile=${File.isFile(e)} size=${File.size(e)} modtime=${t} dirExists=${Dir.exists(e)}")
+    else if mode == "file-delete"
+        File.delete(e)
+        print("returned")
+    else if mode == "file-try"
+        print("said ${File.tryDelete(e)}")
+    else if mode == "dir-delete"
+        Dir.delete(e)
+        print("returned")
+    else if mode == "dir-deleteall"
+        Dir.deleteAll(e)
+        print("returned")
+    else if mode == "dir-try"
+        print("said ${Dir.tryDeleteAll(e)}")
+    else if mode == "control"
+        Dir.deleteAll("sub")
+        print("returned")
+    else
+        print("unknown mode ${mode}")
+        sys.exit(4)

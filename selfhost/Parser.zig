@@ -22,6 +22,7 @@ const _ZbrList = _zbr_rt._ZbrList;
 const _ZbrMap = _zbr_rt._ZbrMap;
 const _zbr_new = _zbr_rt._zbr_new;
 const _zbr_file_exists = _zbr_rt._zbr_file_exists;
+const _zbr_dir_exists = _zbr_rt._zbr_dir_exists;
 const _zbr_split = _zbr_rt._zbr_split;
 const _zbr_show = _zbr_rt._zbr_show;
 
@@ -167,7 +168,7 @@ pub fn _zbr_fn_caseOnlyMatch(path: []const u8) []const u8 {
         }
     }
 // zbr:selfhost/Parser.zbr:119
-    if ((!(blk_de: { var _de_d = std.Io.Dir.cwd().openDir(_zbr_rt._io, dir, .{}) catch break :blk_de false; _de_d.close(_zbr_rt._io); break :blk_de true; }))) {
+    if ((!_zbr_dir_exists(dir))) {
 // zbr:selfhost/Parser.zbr:120
         return "";
     }
