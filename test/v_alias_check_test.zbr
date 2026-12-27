@@ -3,9 +3,10 @@
 # checked once, where it is declared. Until this test the V route refused every such alias
 # ("type alias Bounded with parameters or a constraint"), so a program with one had no V build.
 # The values come from sys.args().count() (1 here) so that nothing folds at compile time.
-# (No alias-typed name is an operand of `+` here: the checker cannot type one, on either route: #89.
-# No local is named `value` or like an alias's parameter: the Zig route's inline check declares those
-# names in the function and zig refuses the shadowing (#181); the V route's check is a function of its own.)
+# (This file was written before #89 and GH-181 were fixed, so no alias-typed name is an operand of `+`
+# here and no local is named `value` or like an alias's parameter. Those shapes are in
+# gh89_alias_operand_add_test, gh181_alias_check_shadow_test and v_alias_chain_test, all compared on
+# both routes by the same row of tools/v_check.sh.)
 type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
 type PositiveInt = int where value > 0
 type NonEmptyStr = str where value.len > 0

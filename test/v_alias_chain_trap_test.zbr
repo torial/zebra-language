@@ -1,0 +1,11 @@
+# The OUTER alias's own constraint is broken (Small: value < 10), the alias under it holds
+# (Pos: value > 0). Both routes must stop here with the same words.
+type Pos = int where value > 0
+type Small = Pos where value < 10
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var s: Small = n + 40
+    print("not reached")
+    print(s)

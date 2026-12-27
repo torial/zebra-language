@@ -1,0 +1,42 @@
+# An alias whose base is another alias, on both routes. The type is the innermost base's
+# (int, str), so a chained name is an operand of `+` like its base (#89 fixed the single hop;
+# this pins the chain). A local DECLARED with a chained alias is checked against that alias's
+# own `where` (v_alias_chain_trap_test breaks it and must stop). The `where` of the alias UNDER
+# it is not tested today, on either route (v_alias_chain_inner_test; #183 asks whether it should be).
+# A local named `value`, and one named like an alias's parameter (`top`), stand beside a checked
+# declaration here: GH-181's shape, on the chain.
+# The values come from sys.args().count() (1 here) so that nothing folds at compile time.
+type Pos = int where value > 0
+type Small = Pos where value < 10
+type Tiny = Small
+type Level(top: int) = Small where value <= top
+type Word = str where value.len > 0
+type Tag = Word
+
+def next(s: Small): int
+    return s + 1
+
+def join(a: Tag, b: Word): str
+    return a + b
+
+def main()
+    var n = sys.args().count()
+    var a: Pos = n + 2
+    var b: Small = n + 3
+    var c: Tiny = n + 4
+    var d: Level(7) = n + 5
+    print(a + b)
+    print(b + c)
+    print(1 + c + d)
+    print(next(b))
+    var sum: int = a + b + c + d
+    print(sum)
+    var t: Tag = "ab"
+    var w: Word = "cd"
+    print(join(t, w))
+    print(t + "!")
+    var value = 2
+    var top = 9
+    var e: Level(9) = value + top - 4
+    print(e + value)
+    print("v_alias_chain: OK")

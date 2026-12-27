@@ -1361,6 +1361,11 @@ smoke_run test/gh181_alias_check_shadow_test.zbr "gh181: OK"
 smoke_run test/gh182_imported_alias_test.zbr "gh182: OK"
 smoke_run_fail test/gh182_imported_alias_trap_test.zbr "type constraint 'Bounded' failed"
 smoke_run test/gh89_alias_operand_add_test.zbr "gh89: OK"
+# an alias whose base is an alias: the type is the innermost base's, the outer `where` is tested, and the
+# one under it is NOT, today, on either route (#183): v_alias_chain_inner_test runs through and says so.
+smoke_run test/v_alias_chain_test.zbr "v_alias_chain: OK"
+smoke_run_fail test/v_alias_chain_trap_test.zbr "type constraint 'Small' failed"
+smoke_run test/v_alias_chain_inner_test.zbr "after"
 
 # BUG: for-loop iterator variable collision — two loops with the same var name in the same scope.
 smoke_run test/iter_collision_test.zbr "abc xyz 2 1"

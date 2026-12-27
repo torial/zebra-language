@@ -1,0 +1,15 @@
+# The value breaks the constraint of the alias UNDER the one written (Pos: value > 0) and holds the
+# written alias's own (Small: value < 10). Today that RUNS THROUGH on both routes: an alias whose base
+# is a constrained alias tests only its own `where`. #183 asks whether it should stop instead. Until
+# that is decided this file pins what both routes do, and the V gate compares their outputs, so a
+# change made on one route alone is seen. When #183 is settled the other way, this file becomes a trap
+# (its last two lines are then never printed) and its registrations change with it.
+type Pos = int where value > 0
+type Small = Pos where value < 10
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var s: Small = n - 6
+    print("after")
+    print(s)
