@@ -6605,6 +6605,10 @@ is reported as absent. It also needs Zig 0.17 (the version the compiler pins): u
 Zig 0.16 the runtime always binds its own fallback, so `querySegments` refuses even
 with the fork linked.
 
+On the V route (`--target v`) the SQLite is V's own, which has no stored procedures
+either: `querySegments` makes the same refusal there and returns no rows, and
+`lastError()` reads the same. The fork is linked on the Zig route only.
+
 ### Closing
 
 ```zebra

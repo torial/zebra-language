@@ -3997,6 +3997,20 @@ pub fn (mut zr_d ZSqliteDb) query(zr_sql_text string, zr_params &ZList[string]) 
 	return zr_out
 }
 
+// querySegments(sql, params): a stored procedure's result sets (the Zig runtime's
+// _fetchSegments). The SQLite the V route links is V's own, which has no stored procedures,
+// so this refuses by name for ANY statement and answers no rows: a plain SELECT's rows must
+// never read as a procedure's answer (GH-177). lastError() and lastErrorCode() read as they
+// do on the Zig route with the vanilla SQLite; the stderr line says what is true here.
+pub fn (mut zr_d ZSqliteDb) query_segments(zr_sql_text string, zr_params &ZList[string]) &ZList[&ZSqliteRow] {
+	zr_d.zr_clear_err()
+	eprintln('SQLite querySegments error: this SQLite has no stored procedures -- querySegments needs one built with them (the V route links V\'s own SQLite, which has none; zebra-sprocket\'s sqlite3.c is linked on the Zig route); use query() for an ordinary statement')
+	zr_d.has_err = true
+	zr_d.last_err = 'this SQLite has no stored procedures (querySegments needs zebra-sprocket\'s sqlite3.c)'
+	zr_d.last_code = 1 // SQLITE_ERROR
+	return new_zlist[&ZSqliteRow]()
+}
+
 // GH-81: a query's rows, walked here. V's exec_param_many hands every column back as text
 // and keeps no column type, so a row could not tell a REAL from an INTEGER or a TEXT; this
 // is that function's walk (the same prepare, text binds, step and error) with the type

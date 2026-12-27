@@ -35,6 +35,7 @@
 # pins: BUG-713 `${n:c}` on an int is one byte on the V route, and traps out of 0..255 with the Zig route's words (the fmt_c row)
 # pins: BUG-716 a refused SQLite statement is printed and kept on the V route as on the Zig route, where it panicked (the sqlite row)
 # pins: BUG-717 busyMs on the V route, placed by name before position (the sqlite row: `Sqlite.open(p, busyMs: 0)` leaves write-ahead on)
+# pins: GH-177 SqliteDb.querySegments on the V route refuses by name and answers no rows, as the Zig route does on a SQLite without stored procedures (the querySegments row)
 # pins: BUG-726 Net.resolve on the V route answers what the Zig route answers, and refuses text that is no host name in the same words (the net row)
 # pins: BUG-723 a container printed, interpolated or joined on the V route is the Zig route's text, and s.chars() / s.bytes() are values there too (the show row)
 # pins: BUG-734 Json.parse answers nil past 256 levels of nesting on the V route as on the Zig route (the show row's jd_fix)
@@ -5502,6 +5503,12 @@ echo "── a Math constant divided by an integer is float division (GH-178; 20
 # to @divTrunc (1). CodeGenV types every Math member f64 and always divided as floats; the
 # row holds the two routes to one answer.
 compare gh178_math_constant_division_test "$WT" test/gh178_math_constant_division_test.zbr "$OUT/control_gh178_math_constant_division_test.txt" "$WT/test/gh178_math_constant_division_test_prog.v"
+echo "── SqliteDb.querySegments on a SQLite without stored procedures: refused by name, no rows (GH-177; 2026-12-26) ──"
+# The emit was refused (`ZSqliteDb.query_segments`: the runtime declared no such method). V's
+# own SQLite has no stored procedures, so the V route's answer is the Zig route's on the
+# vanilla SQLite: a refusal on stderr, no rows for any statement, a plain SELECT included.
+compare sqlite_query_segments_test "$WT" test/sqlite_query_segments_test.zbr "$OUT/control_sqlite_query_segments_test.txt" "$WT/test/sqlite_query_segments_test_prog.v"
+if ! grep -q 'this SQLite has no stored procedures -- querySegments needs one built with them' "$OUT/sqlite_query_segments_test_v_err.txt" 2>/dev/null; then echo "querySegments: FAILED -- the V program did not say the refusal on stderr"; fail=1; fi
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

@@ -6936,7 +6936,7 @@ class VGen
                                 return "string"
                         if jowner == "Sqlite" and cm.member == "open"
                             return "?&ZSqliteDb"
-                        if ot == "&ZSqliteDb" and cm.member == "query"
+                        if ot == "&ZSqliteDb" and (cm.member == "query" or cm.member == "querySegments")   # GH-177
                             return "&ZList[&ZSqliteRow]"
                         if ot == "&ZSqliteDb" and cm.member == "journalMode"
                             return "string"
@@ -12003,7 +12003,10 @@ class VGen
             return obj + ".last_error()"
         if rtype == "&ZSqliteDb" and name == "lastErrorCode" and args.count() == 0
             return obj + ".last_error_code()"
-        if rtype == "&ZSqliteDb" and (name == "exec" or name == "query") and args.count() == 2
+        if rtype == "&ZSqliteDb" and (name == "exec" or name == "query" or name == "querySegments") and args.count() == 2
+            var sq_m: str = name
+            if name == "querySegments"
+                sq_m = "query_segments"   # GH-177: the runtime's name for it
             var sq_q: str = .exprStr(args.at(0).value)   # BUG-881: the statement's text, then its parameters
             var sq_k: int = .seqOpen(sq_q, .opHow(args.at(0).value))
             var sq_p: str = .sqliteParamsStr(args.at(1).value)
@@ -12011,9 +12014,12 @@ class VGen
                 .seqSee(.opHow(args.at(1).value))
             sq_q = .seqText(sq_k)
             .seqCut(sq_k)
-            return obj + "." + name + "(" + sq_q + ", " + sq_p + ")"
-        if rtype == "&ZSqliteDb" and (name == "exec" or name == "query") and args.count() == 1
-            return obj + "." + name + "(" + .argsStr(args) + ", new_zlist[string]())"   # without parameters
+            return obj + "." + sq_m + "(" + sq_q + ", " + sq_p + ")"
+        if rtype == "&ZSqliteDb" and (name == "exec" or name == "query" or name == "querySegments") and args.count() == 1
+            var sq_m1: str = name
+            if name == "querySegments"
+                sq_m1 = "query_segments"
+            return obj + "." + sq_m1 + "(" + .argsStr(args) + ", new_zlist[string]())"   # without parameters
         if rtype == "string" and name == "toInt" and args.count() == 0
             return obj + ".i64()"   # parsed, not cast
         if rtype == "string" and name == "toFloat" and args.count() == 0
