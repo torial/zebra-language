@@ -6203,6 +6203,10 @@ After each `var x: AliasType = expr` declaration, the compiler emits:
 
 The check fires at runtime when the variable is initialized, not when the alias is declared.
 
+On the V route (`--target v`) the same test is one function per alias, called after the
+declaration with the local and the alias's parameters (`zr_alias_check_<name>(x, ...)`); it
+stops the program with the same message.
+
 ### --turbo strips checks
 
 Pass `--turbo` to compile with contracts and type-alias checks stripped.

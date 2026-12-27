@@ -1,0 +1,64 @@
+# A type alias with a `where`, and one with parameters, on both routes. The type is the base's
+# wherever it is named (a field, a parameter, a result); a local DECLARED as the alias is
+# checked once, where it is declared. Until this test the V route refused every such alias
+# ("type alias Bounded with parameters or a constraint"), so a program with one had no V build.
+# The values come from sys.args().count() (1 here) so that nothing folds at compile time.
+# (No alias-typed name is an operand of `+` here: the checker cannot type one, on either route: #89.
+# No local is named `value` or like an alias's parameter: the Zig route's inline check declares those
+# names in the function and zig refuses the shadowing (#181); the V route's check is a function of its own.)
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+type PositiveInt = int where value > 0
+type NonEmptyStr = str where value.len > 0
+type Ratio = float where value >= 0.0 and value <= 1.0
+type Plain(n: int) = int
+
+struct Range
+    var lo: int
+    var hi: int
+
+type ValidRange = Range where value.lo < value.hi
+
+class Meter
+    var level: PositiveInt
+    cue init(level: int)
+        .level = level
+    def raised(by: PositiveInt): PositiveInt
+        var next: PositiveInt = .level * by
+        return next
+
+def half(x: Bounded(0, 100)): int
+    return x / 2
+
+def main()
+    var n = sys.args().count()
+    var score: Bounded(0, 100) = 84 + n
+    var neg: Bounded(-50, 50) = n - 21
+    var name: NonEmptyStr = "ab"
+    var r: Ratio = 0.5
+    var vr: ValidRange = Range(lo: n, hi: 10)
+    var p: Plain(3) = 7
+    var small: Bounded(1, 9) = 5
+    print(score)
+    print(neg)
+    print(name + "!")
+    print(r * 2.0 == 1.0)
+    print(vr.hi - vr.lo)
+    print(p)
+    print(small)
+    print(half(score))
+    var m = Meter(3)
+    print(m.raised(4))
+    var total = 0
+    for i in 1..4
+        var step: Bounded(1, 3) = i
+        total = total + i
+        print(step)
+    print(total)
+    var shared: PositiveInt = n + 9
+    var bump = def()
+        shared = shared * 2
+    bump()
+    print(shared)
+    var again: Bounded(0, 100) = score - 80
+    print(again)
+    print("v_alias_check: OK")

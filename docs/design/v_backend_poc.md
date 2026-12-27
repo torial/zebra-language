@@ -1380,8 +1380,10 @@ Twenty-eight rounds:
    `mut:` (a class's methods are all `mut self`); `implements` emits
    nothing (V's interfaces are structural); an interface-typed parameter
    is `mut`; an interface's methods have signatures and return types like
-   a class's. A simple `type Alias = Base` resolves to its base wherever
-   named (V's `type` makes a distinct type). An untyped list literal takes
+   a class's. A `type Alias = Base` resolves to its base wherever
+   named (V's `type` makes a distinct type); one with a `where`, or with
+   parameters, is the base too, and a local declared with it is tested
+   once by `zr_alias_check_<name>` (GH-180). An untyped list literal takes
    its first element's type.
 2. A name that is a V import (`time`) or a V type (`map`, `string`,
    `int`) is suffixed. **Capture closures** declare their captures at the

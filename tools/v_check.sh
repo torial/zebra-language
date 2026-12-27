@@ -37,6 +37,7 @@
 # pins: BUG-717 busyMs on the V route, placed by name before position (the sqlite row: `Sqlite.open(p, busyMs: 0)` leaves write-ahead on)
 # pins: GH-176 FTS5 and RTREE are compiled into the V route's SQLite as into the Zig route's (the bug686 row: test/bug686_sqlite_features_test.zbr on both routes)
 # pins: GH-177 SqliteDb.querySegments on the V route refuses by name and answers no rows, as the Zig route does on a SQLite without stored procedures (the querySegments row)
+# pins: GH-180 a type alias with a `where`, and one with parameters, is taken on the V route and a local declared with it is tested once, with the Zig route's words (the alias_where row: test/v_alias_check_test.zbr compared, four programs that break a constraint stop alike on both routes)
 # pins: BUG-726 Net.resolve on the V route answers what the Zig route answers, and refuses text that is no host name in the same words (the net row)
 # pins: BUG-723 a container printed, interpolated or joined on the V route is the Zig route's text, and s.chars() / s.bytes() are values there too (the show row)
 # pins: BUG-734 Json.parse answers nil past 256 levels of nesting on the V route as on the Zig route (the show row's jd_fix)
@@ -1283,6 +1284,53 @@ if [ "$g110_irc" = 0 ] || [ -f "$OUT/g110_iface.v" ] || ! grep -q "1 of 1 requir
 rows=$((rows + g110_n))
 if [ -n "$g110_bad" ]; then echo "gh110: FAILED -- a contract is not held alike on both routes:$g110_bad"; fail=1
 else echo "gh110: ok -- 6 programs that breach a require, an ensure (a method's, a void def's, one a def-level catch clause returns through), an invariant (a method's, a cue init's) stop on both routes with the same words, each runs to its end under --turbo on both with no check in the emitted V, and a clause on an interface's method is refused with nothing written"; fi
+echo "── a type alias with a where, and one with parameters, on the V route (2026-12-27) ──"
+# Until this row the V route refused every alias with a `where` or with parameters ("type alias
+# Bounded with parameters or a constraint", at line 0), so a program with one had no V build:
+# three corpus programs. The type is the base's wherever it is named; a local DECLARED as the
+# alias is checked once, there, by a function of the value and the alias's parameters
+# (zr_alias_check_<name>), where the Zig route writes the same test inline. v_alias_check_test
+# holds the shapes (the outputs compared); two of the corpus programs ride beside it; four
+# programs each declare a local that breaks its constraint and must stop on BOTH routes after
+# "before", before "not reached", with the same words; --turbo must strip the check on both.
+# Every program here is ONE module and names no local `value`: the Zig route's control does not
+# test a local of an imported alias (#182) and does not compile beside such a name (#181).
+for t in v_alias_check_test refinement_type_test type_alias_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+al_want() {
+  case $1 in
+    plain)  printf "type constraint 'PositiveInt' failed" ;;
+    param)  printf "type constraint 'Bounded' failed" ;;
+    str)    printf "type constraint 'NonEmptyStr' failed" ;;
+    struct) printf "type constraint 'ValidRange' failed" ;;
+  esac
+}
+al_bad=""; al_n=0
+for t in plain param str struct; do
+  al_n=$((al_n + 1))
+  cp "$WT/test/v_alias_${t}_trap_test.zbr" "$OUT/al_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" al_$t.zbr > "$OUT/al_${t}_zig_out.txt" 2> "$OUT/al_${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/al_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v al_$t.zbr > "$OUT/al_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/al_$t.v" ]; then al_bad="$al_bad $t(nothing emitted: $(refusal_lines "$OUT/al_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/al_$t.v" > "$OUT/al_${t}_v_out.txt" 2> "$OUT/al_${t}_v_err.txt"); vrc=$?
+  zmsg=$(grep -o 'panic: .*' "$OUT/al_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  vmsg=$(grep -o 'V panic: .*' "$OUT/al_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$(al_want $t)" ] || grep -q 'not reached' "$OUT/al_${t}_zig_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/al_${t}_zig_out.txt"); then al_bad="$al_bad $t(NO CONTROL: zig exit $zrc said '$zmsg')"
+  elif [ "$vrc" = 0 ] || grep -q 'not reached' "$OUT/al_${t}_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/al_${t}_v_out.txt") || [ "$vmsg" != "$zmsg" ]; then al_bad="$al_bad $t(v exit $vrc said '$vmsg', zig said '$zmsg')"; fi
+  # --turbo: the same program runs to its last line on both routes, and the emitted V has no check
+  (cd "$OUT" && "$ZEBRA" --turbo al_$t.zbr > "$OUT/al_${t}_zigt_out.txt" 2> "$OUT/al_${t}_zigt_err.txt"); ztrc=$?
+  rm -f "$OUT/al_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v --turbo al_$t.zbr > "$OUT/al_${t}_emit_t.txt" 2>&1)
+  if [ ! -f "$OUT/al_$t.v" ]; then al_bad="$al_bad $t(--turbo: nothing emitted)"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/al_$t.v" > "$OUT/al_${t}_vt_out.txt" 2> "$OUT/al_${t}_vt_err.txt"); vtrc=$?
+  if [ "$ztrc" != 0 ] || ! grep -qx 'not reached' <(tr -d '\r' < "$OUT/al_${t}_zigt_out.txt"); then al_bad="$al_bad $t(--turbo NO CONTROL: zig exit $ztrc)"
+  elif [ "$vtrc" != 0 ] || ! grep -qx 'not reached' <(tr -d '\r' < "$OUT/al_${t}_vt_out.txt") || grep -q "zr_alias_check_" "$OUT/al_$t.v"; then al_bad="$al_bad $t(--turbo: v exit $vtrc, $(grep -c "zr_alias_check_" "$OUT/al_$t.v") line(s) of the check left)"; fi
+done
+rows=$((rows + al_n))
+if [ -n "$al_bad" ]; then echo "alias_where: FAILED -- a constraint is not held alike on both routes:$al_bad"; fail=1
+else echo "alias_where: ok -- 4 programs whose local breaks its alias's constraint (an int, an int under an alias with parameters, a str, a struct) stop on both routes with the same words, and each runs to its end under --turbo on both, the V file without the check"; fi
 echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
 # The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
 # for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all

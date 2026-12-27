@@ -1,0 +1,8 @@
+type NonEmptyStr = str where value.len > 0
+
+def main()
+    var empty = "x".substring(1, 1)
+    print("before")
+    var name: NonEmptyStr = empty
+    print("not reached")
+    print(name)

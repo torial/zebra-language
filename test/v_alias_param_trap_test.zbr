@@ -1,0 +1,9 @@
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var ok: Bounded(0, 100) = n + 98
+    var score: Bounded(0, 100) = n + 100
+    print("not reached")
+    print(ok * score)

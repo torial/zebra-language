@@ -23,7 +23,7 @@ use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structR
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
 use CgHelpers exposing StrSet, bodyHasAssert
-use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span, ExprDictLit, StmtDestruct, Modifiers, TupleTypeRef, AliasAppliedTypeRef, FnTypeRef, ExprTuple, ExprToNonNil, ExprIsNil, ExprOrelse, DictEntry, ExprSetLit, ExprArrayLit, ExceptField, ExprOld, ExprOptChain, StructFieldPat, StructPat, StmtWith, StmtContract, StmtYield, DeclMixin, DeclExtend, TypeParam
+use Ast exposing Module, Decl, DeclNamespace, DeclClass, DeclStruct, DeclEnum, EnumMember, DeclUnion, UnionVariant, DeclMethod, DeclVar, DeclInit, Param, ParamMode, TypeRef, NamedTypeRef, GenericTypeRef, Stmt, StmtIf, ElseIf, StmtWhile, StmtAllocate, StmtCopyOut, StmtForIn, StmtForNum, StmtReturn, StmtAssert, StmtAssign, AssignOp, StmtPrint, StmtBranch, BranchOn, StmtRaise, StmtTryCatch, StmtIn, CatchClause, ExprTry, ExprCatch, Expr, ExprIntLit, IntBase, ExprFloatLit, ExprBoolLit, ExprCharLit, ExprSlice, ExprCast, ExprChainedCmp, ExprLambda, LambdaBody, DeclSig, ExprExcept, DeclInterface, DeclTypeAlias, ExprStringLit, StringKind, ExprStringInterp, StringPart, ExprIdent, ExprMember, ExprCall, Arg, ExprIndex, ExprBinary, BinaryOp, ExprUnary, UnaryOp, ExprListLit, ExprIf, ExprTypeCheck, Span, ExprDictLit, StmtDestruct, Modifiers, TupleTypeRef, AliasAppliedTypeRef, FnTypeRef, ExprTuple, ExprToNonNil, ExprIsNil, ExprOrelse, DictEntry, ExprSetLit, ExprArrayLit, ExceptField, ExprOld, ExprOptChain, StructFieldPat, StructPat, StmtWith, StmtContract, StmtYield, DeclMixin, DeclExtend, TypeParam
 
 # a callee's parameters, for named arguments and defaults at the call
 # (and which are references, hence `mut`)
@@ -1648,6 +1648,7 @@ class VGen
     var sig_shapes: HashMap(str, str) # a V shape (param types with mut, the return) -> the first sig declared with it
     var narrowed: List(str)           # the nilable locals Zebra narrows in the current block: read as zunwrap(?T(x))
     var aliases: HashMap(str, TypeRef)   # `type Alias = Base`: resolved to the base wherever named
+    var alias_checks: HashMap(str, DeclTypeAlias)   # the aliases with a `where`: a local DECLARED as one is checked (zr_alias_check_<Name>)
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var lam_param_hint: str           # the V type an untyped parameter of the NEXT lambda takes ("" = none): `xs.sort(def(a, b) = a > b)`
     var lam_ret_hint: str             # and the V type it returns when it declares none and its body is a block
@@ -1834,6 +1835,7 @@ class VGen
         .sig_shapes = HashMap(str, str)()
         .narrowed = List(str)()
         .aliases = HashMap(str, TypeRef)()
+        .alias_checks = HashMap(str, DeclTypeAlias)()
         .renames = HashMap(str, str)()
         .bound_rn = List(str)()
         .loop_else = ""
@@ -2487,6 +2489,12 @@ class VGen
                 return "voidptr"
             on TypeRef.void_
                 return ""
+            on TypeRef.alias_applied as aa
+                # `Bounded(0, 100)`: the alias's base (the arguments belong to its check, at a declaration)
+                if .aliases.get(aa.name) as ab
+                    return .vType(ab)
+                .refused.add("the type " + aa.name + "(...) (no alias of that name)")
+                return "voidptr"
             on TypeRef.nilable as inner
                 return "?" + .vType(inner)
             on TypeRef.ref_to as inner
@@ -4519,8 +4527,9 @@ class VGen
                     if sgn.return_type as sgr
                         .sig_rets.set(sgn.name, sgr)
                 on Decl.type_alias_ as ta
-                    if ta.params.count() == 0 and ta.constraint == nil
-                        .aliases.set(ta.name, ta.base)
+                    .aliases.set(ta.name, ta.base)   # (with parameters or a `where` too: the type is the base's)
+                    if ta.constraint != nil
+                        .alias_checks.set(ta.name, ta)
                 else
                     pass
 
@@ -4938,6 +4947,7 @@ class VGen
         g.sig_canon = .sig_canon
         g.emitted_globals = .emitted_globals
         g.aliases = .aliases
+        g.alias_checks = .alias_checks
         g.narrowed = .narrowed
         g.rt_fns = .rt_fns
         g.rt_types = .rt_types
@@ -5301,9 +5311,10 @@ class VGen
             on Decl.namespace_ as ns
                 .refuse("namespace " + ns.name + " (it reached the emitter unflattened: lowerNamespaces missed it)", ns.span)
             on Decl.type_alias_ as ta
-                if ta.params.count() > 0 or ta.constraint != nil
-                    .refuse("type alias " + ta.name + " with parameters or a constraint", ta.span)
-                # else: resolved to its base wherever named; nothing emitted
+                # resolved to its base wherever named: no V type. A `where` is a function,
+                # called where a local is declared as the alias (genLocal)
+                if ta.constraint as tac
+                    .genAliasCheck(ta, tac)
             on Decl.mixin_ as mx
                 .refuse("mixin " + mx.name, mx.span)
             on Decl.extend_ as ex
@@ -6669,6 +6680,68 @@ class VGen
         .line("if !(" + cs + ") {")
         .line("\tzbr_panic(" + .vStringLit(kind + " failed" + at + " in '" + context + "'") + ")")
         .line("}")
+
+    # `type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi`: the constraint as a
+    # function of the value and the alias's parameters. The Zig route writes the same test inline
+    # after the declaration of a local of the alias's type, and nowhere else (a parameter, a field
+    # and a later assignment are not checked there either); --turbo leaves it out on both routes.
+    def genAliasCheck(ta: DeclTypeAlias, c: Expr)
+        if .strip_contracts
+            return
+        var ps = List(Param)()
+        ps.add(Param(ta.span, ParamMode.normal, "value", ta.base, nil))
+        for ap in ta.params
+            if ap.type_ != nil
+                ps.add(Param(ap.span, ParamMode.normal, ap.name, ap.type_, nil))
+            else
+                ps.add(Param(ap.span, ParamMode.normal, ap.name, TypeRef.named(NamedTypeRef(ap.span, "int")), nil))   # (the Zig route's i64)
+        .current_params = ps
+        .current_ret = ""
+        .region_depth = 0
+        .fn_region_base = 0
+        .loop_region_base = 0
+        .in_method = false
+        var psig: str = .genParams(ps)
+        .resetLocals(ps)
+        for other in .alias_checks.keys()
+            if other != ta.name and snakeCase(other) == snakeCase(ta.name)
+                .refuse("the aliases " + ta.name + " and " + other + " (their checks would be one V function: V spells a function in snake_case)", ta.span)
+                return
+        .line("fn zr_alias_check_" + snakeCase(ta.name) + "(" + psig + ") {")
+        .depth = .depth + 1
+        var cs: str = .exprStr(c)   # (rendered once: a render binds temporaries)
+        .line("if !(" + cs + ") {")
+        .line("\tzbr_panic(" + .vStringLit("type constraint '" + ta.name + "' failed") + ")")
+        .line("}")
+        .depth = .depth - 1
+        .line("}")
+        .line("")
+
+    # after `var x: Alias = v` (or `var x: Alias(a, b) = v`) of an alias with a `where`: its check
+    def aliasCheckCall(v: DeclVar)
+        if .strip_contracts
+            return
+        if v.type_ as vt
+            var an: str = ""
+            var aargs = List(Expr)()
+            branch vt
+                on TypeRef.named as atn
+                    an = atn.name
+                on TypeRef.alias_applied as aap
+                    an = aap.name
+                    aargs = aap.args
+                else
+                    pass
+            if an == ""
+                return
+            if .alias_checks.get(an) as ad
+                if aargs.count() != ad.params.count()
+                    .refuse("the alias " + an + " takes " + ad.params.count().toString() + " value(s) and this declaration gives " + aargs.count().toString(), v.span)
+                    return
+                var call: str = "zr_alias_check_" + snakeCase(an) + "(" + .exprStr(Expr.ident(ExprIdent(v.span, v.name)))
+                for aa in aargs
+                    call = call + ", " + .exprStr(aa)
+                .line(call + ")")
 
     # the invariant of the class or struct being emitted, as a method of it
     def genInvariantCheck(owner: str, recv: str)
@@ -9087,6 +9160,7 @@ class VGen
             else
                 .uncell(v.name)      # (a second `var` of a name whose first was a cell, of another type)
                 .line("mut " + name + " := " + rhs)
+            .aliasCheckCall(v)
         else
             if v.type_ as t
                 .local_types.set(v.name, .vType(t))
@@ -9096,6 +9170,7 @@ class VGen
                 else
                     .uncell(v.name)
                     .line("mut " + name + " := " + .zeroOf(.vType(t)))
+                .aliasCheckCall(v)
             else
                 .refuse("var " + v.name + " without a type or a value", v.span)
 

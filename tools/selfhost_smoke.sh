@@ -1348,6 +1348,13 @@ smoke_run test/bug119_list_field_param_test.zbr "bug119_list_field_param: OK"
 # Type aliases: transparent alias + where-clause constraint check at variable declaration.
 smoke_run test/type_alias_test.zbr "hello"
 smoke_run test/refinement_type_test.zbr "85"
+# GH-180: the shapes the V route's row compares (tools/v_check.sh), and the four programs whose local breaks its
+# alias's constraint. Here they hold the Zig route's side: the words the V route must say too.
+smoke_run test/v_alias_check_test.zbr "v_alias_check: OK"
+smoke_run_fail test/v_alias_plain_trap_test.zbr "type constraint 'PositiveInt' failed"
+smoke_run_fail test/v_alias_param_trap_test.zbr "type constraint 'Bounded' failed"
+smoke_run_fail test/v_alias_str_trap_test.zbr "type constraint 'NonEmptyStr' failed"
+smoke_run_fail test/v_alias_struct_trap_test.zbr "type constraint 'ValidRange' failed"
 
 # BUG: for-loop iterator variable collision — two loops with the same var name in the same scope.
 smoke_run test/iter_collision_test.zbr "abc xyz 2 1"

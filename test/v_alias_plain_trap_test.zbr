@@ -1,0 +1,8 @@
+type PositiveInt = int where value > 0
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var count: PositiveInt = n - 5
+    print("not reached")
+    print(count)
