@@ -893,14 +893,17 @@ run_daily "node-addon"   "node-addon tests: PASS" bash tools/node_addon_test.sh
 # modules within their refusal baseline and `v -check` clean; a nil unwrap naming its
 # place; stdin polled without blocking; and the V-built compiler answering the LSP. It was
 # in no tier until 2026-10-30, and that is how the V route sat broken from 9bc1796 until
-# the corpus census happened to build it. Built under the V the engine pins (master
-# c4dee97 since 2026-11-15 -- its net.http checks certificates by default, BUG-748; b399a50
-# from 2026-11-08, ee6d62a before -- engine docs/V_HOST_PORT.md, "The V pin moved");
-# V=<v.exe> overrides, and the gate REFUSES (exit 2) when that V is not installed.
-run_v "v-check" "v_check: ok" env V="${V:-/c/Projects/v-c4dee97/v.exe}" bash tools/v_check.sh
+# the corpus census happened to build it. Built under the pinned V, the 0.5.3 release
+# (c53fad0), the local default since 2026-12-27; before it master c4dee97 (2026-11-15 --
+# its net.http checks certificates by default, BUG-748), b399a50 from 2026-11-08, ee6d62a
+# before (engine docs/V_HOST_PORT.md, "The V pin moved"). c4dee97 stays installed as the
+# control; the one known difference is that 0.5.3 does not clone a slice (vlang/v#33526,
+# fixed on master). V=<v.exe> overrides, and the gate REFUSES (exit 2) when that V is not
+# installed.
+run_v "v-check" "v_check: ok" env V="${V:-/c/Projects/v-0.5.3/v.exe}" bash tools/v_check.sh
 # DynLib on the V route: the plugin built with clang, loaded by a hand-written V host --
 # hello, 4200 calls from 21 threads, and the hash and ABI refusals as negative controls.
-run_v "v-plugin" "v-plugin: 16/16" env V="${V:-/c/Projects/v-c4dee97/v.exe}" CLANG="${CLANG:-/c/Projects/llvm-mingw/bin/clang.exe}" bash tools/v_plugin_check.sh
+run_v "v-plugin" "v-plugin: 16/16" env V="${V:-/c/Projects/v-0.5.3/v.exe}" CLANG="${CLANG:-/c/Projects/llvm-mingw/bin/clang.exe}" bash tools/v_plugin_check.sh
 # -- Did every gate actually RUN? ---------------------------------------------
 #
 # The summary used to print "$PASSED/$PASSED PASS" -- both numbers the same, which is a

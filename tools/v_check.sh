@@ -136,11 +136,11 @@ set -u
 source "$(dirname "${BASH_SOURCE[0]}")/zig_toolchain.sh"   # the PINNED zig, also standalone (hazard_lint H14)
 WT=$(cd "$(dirname "$0")/.." && pwd)
 ZEBRA="$WT/zig-out/bin/zebra.exe"
-# the pin (vlang/v master c4dee97 since 2026-11-15; b399a50 from 11-08), as tools/gates.sh
-# passes it: the crypto row needs V's crypto.argon2, which 0.5.2 (the default here until
+# the pin (the V 0.5.3 release, c53fad0, since 2026-12-27; master c4dee97 from 2026-11-15,
+# b399a50 from 11-08), as tools/gates.sh passes it: the crypto row needs V's crypto.argon2, which 0.5.2 (the default here until
 # 2026-11-12) lacks, and the certs row needs net.http's certificate check on by default,
 # which b399a50 lacks
-V=${V:-/c/Projects/v-c4dee97/v.exe}
+V=${V:-/c/Projects/v-0.5.3/v.exe}
 [ "${1:-}" = "--v" ] && V=$2
 # V master retries a build whose C does not compile with a cached V 0.5.2 ("retrying with
 # `...v1-fallback/0.5.2/v.exe`"): a row could then be judged by a compiler it does not name.
@@ -3814,7 +3814,7 @@ for f in vlib/net/http/http.v vlib/net/http/request.v; do
   if [ "$cert_fields" = 0 ]; then cert_bad="$cert_bad $f(no \`validate bool\` field: the file's shape changed and this leg can no longer tell)"
   elif [ "$cert_on" != "$cert_fields" ]; then cert_bad="$cert_bad $f($cert_on of $cert_fields \`validate\` fields default to true)"; fi
 done
-if [ -n "$cert_bad" ]; then echo "certs: FAILED -- this V does not verify HTTPS certificates by default, or it cannot be told:$cert_bad -- use a V at or after vlang/v 40774847a9 (the pin, /c/Projects/v-c4dee97/v.exe)"; fail=1
+if [ -n "$cert_bad" ]; then echo "certs: FAILED -- this V does not verify HTTPS certificates by default, or it cannot be told:$cert_bad -- use a V at or after vlang/v 40774847a9 (the pin, /c/Projects/v-0.5.3/v.exe)"; fail=1
 else echo "certs: ok -- FetchConfig.validate and Request.validate default to true in $cert_root/vlib/net/http"; fi
 echo "── a container printed, interpolated or joined is the Zig route's text; Json.parse stops at 256 levels (BUG-723, BUG-734) ──"
 rows=$((rows + 1))

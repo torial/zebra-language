@@ -317,9 +317,11 @@ per-tier counts, computed from the registrations rather than written down.
 It runs only the gates registered `run_v` -- today two, `v-check` and `v-plugin` (2026-12-09)
 <!-- doc-gen: 2 = grep -cE '^[[:space:]]*(run|pin)_v "' tools/gates.sh --> -- and no ladder
 tier runs or counts them, because they need a V toolchain the ladder does not and answer a
-different question. `v-check` is `tools/v_check.sh` under the V the engine pins (master c4dee97
-since 2026-11-15 -- its net.http checks certificates by default, BUG-748 -- b399a50 from
-2026-11-08, ee6d62a before; `V=<v.exe>` overrides): the v_poc examples and the five selfhost dumps emitted to V, built
+different question. `v-check` is `tools/v_check.sh` under the pinned V, the 0.5.3 release
+(c53fad0, the local default since 2026-12-27; master c4dee97 from 2026-11-15 -- its net.http
+checks certificates by default, BUG-748 -- b399a50 from 2026-11-08, ee6d62a before; c4dee97
+stays installed as the control, and the one known difference is that 0.5.3 does not clone a
+slice, vlang/v#33526, fixed on master; `V=<v.exe>` overrides): the v_poc examples and the five selfhost dumps emitted to V, built
 and run, each diffed against a FRESH Zig run; the route's modules (CodeGen, Checker, main)
 within their refusal baseline and `v -check` clean; a nil unwrap naming its place; stdin
 polled without blocking; the V-built compiler answering the LSP; a runtime name
