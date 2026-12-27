@@ -1,0 +1,4 @@
+# A `# =>` claim on a line where no print ends is refused at -c.
+def main()
+    var x = 1  # => 1
+    print(x)

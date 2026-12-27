@@ -1,0 +1,15 @@
+# redcheck: passes-on-base a plain run must not change because of a claim, and on the base a claim was already a plain comment
+# Output claims (docs/design/claims_and_contract_coverage.md): a `# =>` comment after a
+# one-argument print is parsed and kept, and a plain run ignores it -- including a claim
+# that is wrong. Only `zebra test` and `--claims` check claims.
+def main()
+    var text = "Hello"
+    print(text.len())              # => 5
+    print(text[0])                 #=>72
+    print("a # => b")
+    print(
+        text
+    )   # => Hello
+    print(text.len() * 2)          # => 11
+    # a plain comment
+    print("claims plain run: OK")

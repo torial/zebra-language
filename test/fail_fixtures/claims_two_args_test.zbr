@@ -1,0 +1,3 @@
+# A `# =>` claim on a print with two arguments is refused at -c.
+def main()
+    print(1, 2)  # => 1 2

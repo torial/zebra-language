@@ -1370,6 +1370,16 @@ smoke_run_fail test/v_alias_chain_inner_trap_test.zbr "type constraint 'Pos' fai
 smoke_run_fail test/v_alias_chain_bare_trap_test.zbr "type constraint 'Pos' failed"
 smoke_run_fail test/v_alias_chain_param_trap_test.zbr "type constraint 'Bounded' failed"
 
+# Output claims (docs/design/claims_and_contract_coverage.md), the front-end half: a
+# `# =>` comment after a one-argument print is kept and a plain run ignores it (a wrong
+# claim included); a claim anywhere else is refused at -c with its line and column.
+smoke_run test/claims_plain_run_test.zbr "claims plain run: OK"
+smoke_tc_fail test/fail_fixtures/claims_stray_test.zbr 'claims_stray_test.zbr:3:16: error: `# =>` marks an output claim, and no print(...) ends on this line'
+smoke_tc_fail test/fail_fixtures/claims_own_line_test.zbr 'claims_own_line_test.zbr:4:5: error: `# =>` marks an output claim'
+smoke_tc_fail test/fail_fixtures/claims_two_args_test.zbr 'claims_two_args_test.zbr:3:18: error: a `# =>` claim needs a print with one argument; this print has 2'
+smoke_tc_fail test/fail_fixtures/claims_empty_test.zbr 'claims_empty_test.zbr:3:15: error: an empty `# =>` claim'
+smoke_tc_fail test/fail_fixtures/claims_multiline_first_line_test.zbr 'claims_multiline_first_line_test.zbr:3:13: error: `# =>` marks an output claim, and no print(...) ends on this line (on a print that spans lines, the claim goes on its last line)'
+
 # BUG: for-loop iterator variable collision — two loops with the same var name in the same scope.
 smoke_run test/iter_collision_test.zbr "abc xyz 2 1"
 

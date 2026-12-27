@@ -41,7 +41,7 @@ def dumpStmt(n: PNode, depth: int)
         on PNode.stmt_expr
             print(pad(depth) + "expr")
         on PNode.stmt_print as ps
-            print(pad(depth) + "print args=" + ps.len.toString())
+            print(pad(depth) + "print args=" + ps.args.len.toString())
         on PNode.stmt_assert
             print(pad(depth) + "assert")
         on PNode.stmt_raise

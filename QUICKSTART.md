@@ -158,6 +158,10 @@ zebra hello.zbr World
 ```zebra
 # line comment — extends to end of line
 
+print(xs.len())   # => 3        output claim: `# =>` after a one-argument print states the
+                                # line it prints; checked only under `zebra test` / `--claims`
+                                # (being built). A `# =>` on any other line is refused at -c.
+
 /# block comment — may span multiple lines #/
 
 /#

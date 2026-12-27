@@ -1,0 +1,4 @@
+# A `# =>` claim on a line of its own is refused at -c.
+def main()
+    print(1)
+    # => 1

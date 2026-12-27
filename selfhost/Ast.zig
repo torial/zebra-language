@@ -1155,15 +1155,21 @@ pub const _zbr_ty_StmtPrint = struct {
     span: _zbr_ty_Span = undefined,
     args: _ZbrList(_zbr_ty_Expr) = undefined,
     newline: bool = undefined,
+    claim: ?[]const u8 = undefined,
+    claim_line: i64 = undefined,
     pub fn init(span: _zbr_ty_Span, args: _ZbrList(_zbr_ty_Expr), newline: bool) _zbr_ty_StmtPrint {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_StmtPrint = undefined;
-// zbr:selfhost/Ast.zbr:771
+// zbr:selfhost/Ast.zbr:776
             _self.span = span;
-// zbr:selfhost/Ast.zbr:772
+// zbr:selfhost/Ast.zbr:777
             _self.args = args;
-// zbr:selfhost/Ast.zbr:773
+// zbr:selfhost/Ast.zbr:778
             _self.newline = newline;
+// zbr:selfhost/Ast.zbr:779
+            _self.claim = null;
+// zbr:selfhost/Ast.zbr:780
+            _self.claim_line = 0;
         return _self;
     }
 
@@ -1219,11 +1225,11 @@ pub const _zbr_ty_ExprIntLit = struct {
     pub fn init(span: _zbr_ty_Span, text: []const u8, base: _zbr_ty_IntBase) _zbr_ty_ExprIntLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprIntLit = undefined;
-// zbr:selfhost/Ast.zbr:832
+// zbr:selfhost/Ast.zbr:839
             _self.span = span;
-// zbr:selfhost/Ast.zbr:833
+// zbr:selfhost/Ast.zbr:840
             _self.text = _intern(text);
-// zbr:selfhost/Ast.zbr:834
+// zbr:selfhost/Ast.zbr:841
             _self.base = base;
         return _self;
     }
@@ -1236,9 +1242,9 @@ pub const _zbr_ty_ExprFloatLit = struct {
     pub fn init(span: _zbr_ty_Span, text: []const u8) _zbr_ty_ExprFloatLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprFloatLit = undefined;
-// zbr:selfhost/Ast.zbr:843
+// zbr:selfhost/Ast.zbr:850
             _self.span = span;
-// zbr:selfhost/Ast.zbr:844
+// zbr:selfhost/Ast.zbr:851
             _self.text = _intern(text);
         return _self;
     }
@@ -1251,9 +1257,9 @@ pub const _zbr_ty_ExprBoolLit = struct {
     pub fn init(span: _zbr_ty_Span, value: bool) _zbr_ty_ExprBoolLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprBoolLit = undefined;
-// zbr:selfhost/Ast.zbr:853
+// zbr:selfhost/Ast.zbr:860
             _self.span = span;
-// zbr:selfhost/Ast.zbr:854
+// zbr:selfhost/Ast.zbr:861
             _self.value = value;
         return _self;
     }
@@ -1266,9 +1272,9 @@ pub const _zbr_ty_ExprCharLit = struct {
     pub fn init(span: _zbr_ty_Span, text: []const u8) _zbr_ty_ExprCharLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprCharLit = undefined;
-// zbr:selfhost/Ast.zbr:863
+// zbr:selfhost/Ast.zbr:870
             _self.span = span;
-// zbr:selfhost/Ast.zbr:864
+// zbr:selfhost/Ast.zbr:871
             _self.text = _intern(text);
         return _self;
     }
@@ -1289,11 +1295,11 @@ pub const _zbr_ty_ExprStringLit = struct {
     pub fn init(span: _zbr_ty_Span, kind: _zbr_ty_StringKind, text: []const u8) _zbr_ty_ExprStringLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprStringLit = undefined;
-// zbr:selfhost/Ast.zbr:880
+// zbr:selfhost/Ast.zbr:887
             _self.span = span;
-// zbr:selfhost/Ast.zbr:881
+// zbr:selfhost/Ast.zbr:888
             _self.kind = kind;
-// zbr:selfhost/Ast.zbr:882
+// zbr:selfhost/Ast.zbr:889
             _self.text = _intern(text);
         return _self;
     }
@@ -1312,9 +1318,9 @@ pub const _zbr_ty_ExprStringInterp = struct {
     pub fn init(span: _zbr_ty_Span, parts: _ZbrList(_zbr_ty_StringPart)) _zbr_ty_ExprStringInterp {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprStringInterp = undefined;
-// zbr:selfhost/Ast.zbr:896
+// zbr:selfhost/Ast.zbr:903
             _self.span = span;
-// zbr:selfhost/Ast.zbr:897
+// zbr:selfhost/Ast.zbr:904
             _self.parts = parts;
         return _self;
     }
@@ -1327,9 +1333,9 @@ pub const _zbr_ty_ExceptField = struct {
     pub fn init(name: []const u8, value: _zbr_ty_Expr) _zbr_ty_ExceptField {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExceptField = undefined;
-// zbr:selfhost/Ast.zbr:906
+// zbr:selfhost/Ast.zbr:913
             _self.name = _intern(name);
-// zbr:selfhost/Ast.zbr:907
+// zbr:selfhost/Ast.zbr:914
             _self.value = value;
         return _self;
     }
@@ -1343,11 +1349,11 @@ pub const _zbr_ty_ExprExcept = struct {
     pub fn init(span: _zbr_ty_Span, base: _zbr_ty_Expr, fields: _ZbrList(_zbr_ty_ExceptField)) _zbr_ty_ExprExcept {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprExcept = undefined;
-// zbr:selfhost/Ast.zbr:915
+// zbr:selfhost/Ast.zbr:922
             _self.span = span;
-// zbr:selfhost/Ast.zbr:916
+// zbr:selfhost/Ast.zbr:923
             _self.base = base;
-// zbr:selfhost/Ast.zbr:917
+// zbr:selfhost/Ast.zbr:924
             _self.fields = fields;
         return _self;
     }
@@ -1360,9 +1366,9 @@ pub const _zbr_ty_ExprIdent = struct {
     pub fn init(span: _zbr_ty_Span, name: []const u8) _zbr_ty_ExprIdent {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprIdent = undefined;
-// zbr:selfhost/Ast.zbr:926
+// zbr:selfhost/Ast.zbr:933
             _self.span = span;
-// zbr:selfhost/Ast.zbr:927
+// zbr:selfhost/Ast.zbr:934
             _self.name = _intern(name);
         return _self;
     }
@@ -1376,11 +1382,11 @@ pub const _zbr_ty_ExprMember = struct {
     pub fn init(span: _zbr_ty_Span, object: *_zbr_ty_Expr, member: []const u8) _zbr_ty_ExprMember {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprMember = undefined;
-// zbr:selfhost/Ast.zbr:937
+// zbr:selfhost/Ast.zbr:944
             _self.span = span;
-// zbr:selfhost/Ast.zbr:938
+// zbr:selfhost/Ast.zbr:945
             _self.object = object;
-// zbr:selfhost/Ast.zbr:939
+// zbr:selfhost/Ast.zbr:946
             _self.member = _intern(member);
         return _self;
     }
@@ -1394,11 +1400,11 @@ pub const _zbr_ty_Arg = struct {
     pub fn init(span: _zbr_ty_Span, name: ?[]const u8, value: _zbr_ty_Expr) _zbr_ty_Arg {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_Arg = undefined;
-// zbr:selfhost/Ast.zbr:949
+// zbr:selfhost/Ast.zbr:956
             _self.span = span;
-// zbr:selfhost/Ast.zbr:950
+// zbr:selfhost/Ast.zbr:957
             _self.name = name;
-// zbr:selfhost/Ast.zbr:951
+// zbr:selfhost/Ast.zbr:958
             _self.value = value;
         return _self;
     }
@@ -1413,13 +1419,13 @@ pub const _zbr_ty_ExprCall = struct {
     pub fn init(span: _zbr_ty_Span, callee: _zbr_ty_Expr, args: _ZbrList(_zbr_ty_Arg), nid: i64) _zbr_ty_ExprCall {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprCall = undefined;
-// zbr:selfhost/Ast.zbr:960
+// zbr:selfhost/Ast.zbr:967
             _self.span = span;
-// zbr:selfhost/Ast.zbr:961
+// zbr:selfhost/Ast.zbr:968
             _self.callee = callee;
-// zbr:selfhost/Ast.zbr:962
+// zbr:selfhost/Ast.zbr:969
             _self.args = args;
-// zbr:selfhost/Ast.zbr:963
+// zbr:selfhost/Ast.zbr:970
             _self.nid = nid;
         return _self;
     }
@@ -1434,13 +1440,13 @@ pub const _zbr_ty_ExprIndex = struct {
     pub fn init(span: _zbr_ty_Span, object: *_zbr_ty_Expr, index: *_zbr_ty_Expr, nid: i64) _zbr_ty_ExprIndex {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprIndex = undefined;
-// zbr:selfhost/Ast.zbr:974
+// zbr:selfhost/Ast.zbr:981
             _self.span = span;
-// zbr:selfhost/Ast.zbr:975
+// zbr:selfhost/Ast.zbr:982
             _self.object = object;
-// zbr:selfhost/Ast.zbr:976
+// zbr:selfhost/Ast.zbr:983
             _self.index = index;
-// zbr:selfhost/Ast.zbr:977
+// zbr:selfhost/Ast.zbr:984
             _self.nid = nid;
         return _self;
     }
@@ -1455,13 +1461,13 @@ pub const _zbr_ty_ExprSlice = struct {
     pub fn init(span: _zbr_ty_Span, object: *_zbr_ty_Expr, start: ?*_zbr_ty_Expr, stop_: ?*_zbr_ty_Expr) _zbr_ty_ExprSlice {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprSlice = undefined;
-// zbr:selfhost/Ast.zbr:988
+// zbr:selfhost/Ast.zbr:995
             _self.span = span;
-// zbr:selfhost/Ast.zbr:989
+// zbr:selfhost/Ast.zbr:996
             _self.object = object;
-// zbr:selfhost/Ast.zbr:990
+// zbr:selfhost/Ast.zbr:997
             _self.start = start;
-// zbr:selfhost/Ast.zbr:991
+// zbr:selfhost/Ast.zbr:998
             _self.stop_ = stop_;
         return _self;
     }
@@ -1509,15 +1515,15 @@ pub const _zbr_ty_ExprBinary = struct {
     pub fn init(span: _zbr_ty_Span, op: _zbr_ty_BinaryOp, left: *_zbr_ty_Expr, right: *_zbr_ty_Expr, nid: i64) _zbr_ty_ExprBinary {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprBinary = undefined;
-// zbr:selfhost/Ast.zbr:1040
+// zbr:selfhost/Ast.zbr:1047
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1041
+// zbr:selfhost/Ast.zbr:1048
             _self.op = op;
-// zbr:selfhost/Ast.zbr:1042
+// zbr:selfhost/Ast.zbr:1049
             _self.left = left;
-// zbr:selfhost/Ast.zbr:1043
+// zbr:selfhost/Ast.zbr:1050
             _self.right = right;
-// zbr:selfhost/Ast.zbr:1044
+// zbr:selfhost/Ast.zbr:1051
             _self.nid = nid;
         return _self;
     }
@@ -1538,13 +1544,13 @@ pub const _zbr_ty_ExprUnary = struct {
     pub fn init(span: _zbr_ty_Span, op: _zbr_ty_UnaryOp, operand: *_zbr_ty_Expr, nid: i64) _zbr_ty_ExprUnary {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprUnary = undefined;
-// zbr:selfhost/Ast.zbr:1060
+// zbr:selfhost/Ast.zbr:1067
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1061
+// zbr:selfhost/Ast.zbr:1068
             _self.op = op;
-// zbr:selfhost/Ast.zbr:1062
+// zbr:selfhost/Ast.zbr:1069
             _self.operand = operand;
-// zbr:selfhost/Ast.zbr:1063
+// zbr:selfhost/Ast.zbr:1070
             _self.nid = nid;
         return _self;
     }
@@ -1558,11 +1564,11 @@ pub const _zbr_ty_ExprOld = struct {
     pub fn init(span: _zbr_ty_Span, uid: i64, operand: *_zbr_ty_Expr) _zbr_ty_ExprOld {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprOld = undefined;
-// zbr:selfhost/Ast.zbr:1073
+// zbr:selfhost/Ast.zbr:1080
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1074
+// zbr:selfhost/Ast.zbr:1081
             _self.uid = uid;
-// zbr:selfhost/Ast.zbr:1075
+// zbr:selfhost/Ast.zbr:1082
             _self.operand = operand;
         return _self;
     }
@@ -1576,11 +1582,11 @@ pub const _zbr_ty_ExprCast = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr, target: _zbr_ty_TypeRef) _zbr_ty_ExprCast {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprCast = undefined;
-// zbr:selfhost/Ast.zbr:1085
+// zbr:selfhost/Ast.zbr:1092
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1086
+// zbr:selfhost/Ast.zbr:1093
             _self.expr = expr;
-// zbr:selfhost/Ast.zbr:1087
+// zbr:selfhost/Ast.zbr:1094
             _self.target = target;
         return _self;
     }
@@ -1595,13 +1601,13 @@ pub const _zbr_ty_ExprTypeCheck = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr, type_name: []const u8) _zbr_ty_ExprTypeCheck {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprTypeCheck = undefined;
-// zbr:selfhost/Ast.zbr:1099
+// zbr:selfhost/Ast.zbr:1106
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1100
+// zbr:selfhost/Ast.zbr:1107
             _self.expr = expr;
-// zbr:selfhost/Ast.zbr:1101
+// zbr:selfhost/Ast.zbr:1108
             _self.type_name = _intern(type_name);
-// zbr:selfhost/Ast.zbr:1102
+// zbr:selfhost/Ast.zbr:1109
             _self.variant_name = null;
         return _self;
     }
@@ -1615,11 +1621,11 @@ pub const _zbr_ty_ExprChainedCmp = struct {
     pub fn init(span: _zbr_ty_Span, ops: _ZbrList([]const u8), operands: _ZbrList(_zbr_ty_Expr)) _zbr_ty_ExprChainedCmp {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprChainedCmp = undefined;
-// zbr:selfhost/Ast.zbr:1112
+// zbr:selfhost/Ast.zbr:1119
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1113
+// zbr:selfhost/Ast.zbr:1120
             _self.ops = ops;
-// zbr:selfhost/Ast.zbr:1114
+// zbr:selfhost/Ast.zbr:1121
             _self.operands = operands;
         return _self;
     }
@@ -1635,15 +1641,15 @@ pub const _zbr_ty_ExprOptChain = struct {
     pub fn init(span: _zbr_ty_Span, base: *_zbr_ty_Expr, member: []const u8, has_args: bool, args: _ZbrList(_zbr_ty_Arg)) _zbr_ty_ExprOptChain {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprOptChain = undefined;
-// zbr:selfhost/Ast.zbr:1124
+// zbr:selfhost/Ast.zbr:1131
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1125
+// zbr:selfhost/Ast.zbr:1132
             _self.base = base;
-// zbr:selfhost/Ast.zbr:1126
+// zbr:selfhost/Ast.zbr:1133
             _self.member = _intern(member);
-// zbr:selfhost/Ast.zbr:1127
+// zbr:selfhost/Ast.zbr:1134
             _self.has_args = has_args;
-// zbr:selfhost/Ast.zbr:1128
+// zbr:selfhost/Ast.zbr:1135
             _self.args = args;
         return _self;
     }
@@ -1656,9 +1662,9 @@ pub const _zbr_ty_ExprToNonNil = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr) _zbr_ty_ExprToNonNil {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprToNonNil = undefined;
-// zbr:selfhost/Ast.zbr:1137
+// zbr:selfhost/Ast.zbr:1144
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1138
+// zbr:selfhost/Ast.zbr:1145
             _self.expr = expr;
         return _self;
     }
@@ -1671,9 +1677,9 @@ pub const _zbr_ty_ExprIsNil = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr) _zbr_ty_ExprIsNil {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprIsNil = undefined;
-// zbr:selfhost/Ast.zbr:1145
+// zbr:selfhost/Ast.zbr:1152
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1146
+// zbr:selfhost/Ast.zbr:1153
             _self.expr = expr;
         return _self;
     }
@@ -1687,11 +1693,11 @@ pub const _zbr_ty_ExprOrelse = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr, fallback: *_zbr_ty_Expr) _zbr_ty_ExprOrelse {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprOrelse = undefined;
-// zbr:selfhost/Ast.zbr:1156
+// zbr:selfhost/Ast.zbr:1163
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1157
+// zbr:selfhost/Ast.zbr:1164
             _self.expr = expr;
-// zbr:selfhost/Ast.zbr:1158
+// zbr:selfhost/Ast.zbr:1165
             _self.fallback = fallback;
         return _self;
     }
@@ -1706,13 +1712,13 @@ pub const _zbr_ty_ExprCatch = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr, err_var: ?[]const u8, fallback: *_zbr_ty_Expr) _zbr_ty_ExprCatch {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprCatch = undefined;
-// zbr:selfhost/Ast.zbr:1167
+// zbr:selfhost/Ast.zbr:1174
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1168
+// zbr:selfhost/Ast.zbr:1175
             _self.expr = expr;
-// zbr:selfhost/Ast.zbr:1169
+// zbr:selfhost/Ast.zbr:1176
             _self.err_var = err_var;
-// zbr:selfhost/Ast.zbr:1170
+// zbr:selfhost/Ast.zbr:1177
             _self.fallback = fallback;
         return _self;
     }
@@ -1727,13 +1733,13 @@ pub const _zbr_ty_ExprIf = struct {
     pub fn init(span: _zbr_ty_Span, cond: *_zbr_ty_Expr, then_expr: *_zbr_ty_Expr, else_expr: *_zbr_ty_Expr) _zbr_ty_ExprIf {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprIf = undefined;
-// zbr:selfhost/Ast.zbr:1181
+// zbr:selfhost/Ast.zbr:1188
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1182
+// zbr:selfhost/Ast.zbr:1189
             _self.cond = cond;
-// zbr:selfhost/Ast.zbr:1183
+// zbr:selfhost/Ast.zbr:1190
             _self.then_expr = then_expr;
-// zbr:selfhost/Ast.zbr:1184
+// zbr:selfhost/Ast.zbr:1191
             _self.else_expr = else_expr;
         return _self;
     }
@@ -1754,15 +1760,15 @@ pub const _zbr_ty_ExprLambda = struct {
     pub fn init(span: _zbr_ty_Span, params: _ZbrList(_zbr_ty_Param), return_type: ?_zbr_ty_TypeRef, body_: _zbr_ty_LambdaBody, captures: _ZbrList(_zbr_ty_DeclVar)) _zbr_ty_ExprLambda {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprLambda = undefined;
-// zbr:selfhost/Ast.zbr:1201
+// zbr:selfhost/Ast.zbr:1208
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1202
+// zbr:selfhost/Ast.zbr:1209
             _self.params = params;
-// zbr:selfhost/Ast.zbr:1203
+// zbr:selfhost/Ast.zbr:1210
             _self.return_type = return_type;
-// zbr:selfhost/Ast.zbr:1204
+// zbr:selfhost/Ast.zbr:1211
             _self.body_ = body_;
-// zbr:selfhost/Ast.zbr:1205
+// zbr:selfhost/Ast.zbr:1212
             _self.captures = captures;
         return _self;
     }
@@ -1776,11 +1782,11 @@ pub const _zbr_ty_ExprListLit = struct {
     pub fn init(span: _zbr_ty_Span, elem_type: ?_zbr_ty_TypeRef, elems: _ZbrList(_zbr_ty_Expr)) _zbr_ty_ExprListLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprListLit = undefined;
-// zbr:selfhost/Ast.zbr:1215
+// zbr:selfhost/Ast.zbr:1222
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1216
+// zbr:selfhost/Ast.zbr:1223
             _self.elem_type = elem_type;
-// zbr:selfhost/Ast.zbr:1217
+// zbr:selfhost/Ast.zbr:1224
             _self.elems = elems;
         return _self;
     }
@@ -1794,11 +1800,11 @@ pub const _zbr_ty_ExprSetLit = struct {
     pub fn init(span: _zbr_ty_Span, elem_type: ?_zbr_ty_TypeRef, elems: _ZbrList(_zbr_ty_Expr)) _zbr_ty_ExprSetLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprSetLit = undefined;
-// zbr:selfhost/Ast.zbr:1227
+// zbr:selfhost/Ast.zbr:1234
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1228
+// zbr:selfhost/Ast.zbr:1235
             _self.elem_type = elem_type;
-// zbr:selfhost/Ast.zbr:1229
+// zbr:selfhost/Ast.zbr:1236
             _self.elems = elems;
         return _self;
     }
@@ -1811,9 +1817,9 @@ pub const _zbr_ty_DictEntry = struct {
     pub fn init(key: *_zbr_ty_Expr, value: *_zbr_ty_Expr) _zbr_ty_DictEntry {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_DictEntry = undefined;
-// zbr:selfhost/Ast.zbr:1236
+// zbr:selfhost/Ast.zbr:1243
             _self.key = key;
-// zbr:selfhost/Ast.zbr:1237
+// zbr:selfhost/Ast.zbr:1244
             _self.value = value;
         return _self;
     }
@@ -1826,9 +1832,9 @@ pub const _zbr_ty_ExprDictLit = struct {
     pub fn init(span: _zbr_ty_Span, entries: _ZbrList(_zbr_ty_DictEntry)) _zbr_ty_ExprDictLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprDictLit = undefined;
-// zbr:selfhost/Ast.zbr:1244
+// zbr:selfhost/Ast.zbr:1251
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1245
+// zbr:selfhost/Ast.zbr:1252
             _self.entries = entries;
         return _self;
     }
@@ -1841,9 +1847,9 @@ pub const _zbr_ty_ExprArrayLit = struct {
     pub fn init(span: _zbr_ty_Span, elems: _ZbrList(_zbr_ty_Expr)) _zbr_ty_ExprArrayLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprArrayLit = undefined;
-// zbr:selfhost/Ast.zbr:1252
+// zbr:selfhost/Ast.zbr:1259
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1253
+// zbr:selfhost/Ast.zbr:1260
             _self.elems = elems;
         return _self;
     }
@@ -1856,9 +1862,9 @@ pub const _zbr_ty_ExprZigLit = struct {
     pub fn init(span: _zbr_ty_Span, text: []const u8) _zbr_ty_ExprZigLit {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprZigLit = undefined;
-// zbr:selfhost/Ast.zbr:1262
+// zbr:selfhost/Ast.zbr:1269
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1263
+// zbr:selfhost/Ast.zbr:1270
             _self.text = _intern(text);
         return _self;
     }
@@ -1871,9 +1877,9 @@ pub const _zbr_ty_ExprTry = struct {
     pub fn init(span: _zbr_ty_Span, expr: *_zbr_ty_Expr) _zbr_ty_ExprTry {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprTry = undefined;
-// zbr:selfhost/Ast.zbr:1270
+// zbr:selfhost/Ast.zbr:1277
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1271
+// zbr:selfhost/Ast.zbr:1278
             _self.expr = expr;
         return _self;
     }
@@ -1886,9 +1892,9 @@ pub const _zbr_ty_ExprTuple = struct {
     pub fn init(span: _zbr_ty_Span, elems: _ZbrList(_zbr_ty_Expr)) _zbr_ty_ExprTuple {
         @setRuntimeSafety(true);
         var _self: _zbr_ty_ExprTuple = undefined;
-// zbr:selfhost/Ast.zbr:1278
+// zbr:selfhost/Ast.zbr:1285
             _self.span = span;
-// zbr:selfhost/Ast.zbr:1279
+// zbr:selfhost/Ast.zbr:1286
             _self.elems = elems;
         return _self;
     }

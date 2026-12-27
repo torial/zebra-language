@@ -954,10 +954,9 @@ class ASTBuilder
                 const expr = .buildExpr(inner)?
                 return Stmt.expr(expr)
 
-            on PNode.stmt_print as arg_nodes
-                var arg_list: List(PNode) = arg_nodes
+            on PNode.stmt_print as pp
                 var args = List(Expr)()
-                for an in arg_list
+                for an in pp.args
                     args.add(.buildExpr(an)?)
                 # BUG-329: derive the statement's position from its first argument.
                 # PNode.stmt_print carries no line of its own, and a zero span means
@@ -969,7 +968,10 @@ class ASTBuilder
                 var print_span: Span = zspan()
                 if args.len > 0
                     print_span = spanOf(args.at(0))
-                return Stmt.print_(StmtPrint(print_span, args, true))
+                var sp = StmtPrint(print_span, args, true)
+                sp.claim = pp.claim
+                sp.claim_line = pp.claim_line
+                return Stmt.print_(sp)
 
             on PNode.stmt_require as cond_nodes
                 var cond_list: List(PNode) = cond_nodes

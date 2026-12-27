@@ -162,7 +162,7 @@ union PNode
     stmt_yield: ^PYield
     stmt_try_catch: ^PTryCatch
     stmt_expr: ^PNode
-    stmt_print: List(PNode)
+    stmt_print: ^PPrint
     stmt_allocate: ^PAllocate
     stmt_copy_out: ^PCopyOut
     stmt_with: ^PWith
@@ -546,6 +546,20 @@ struct PInit
         .stmts = stmts
         .line = line
         .col = col
+
+# A print statement. `claim` is the text of a `# =>` comment on the line where the
+# statement ends (docs/design/claims_and_contract_coverage.md), at the comment's line
+# and column; nil when there is none.
+struct PPrint
+    var args: List(PNode)
+    var claim: str?
+    var claim_line: int
+    var claim_col: int
+    cue init(args: List(PNode), claim: str?, claim_line: int, claim_col: int)
+        .args = args
+        .claim = claim
+        .claim_line = claim_line
+        .claim_col = claim_col
 
 struct PReturn
     var value: List(PNode)
@@ -946,6 +960,9 @@ class Parser
     var collected_decls: List(PNode)
     var source: str
     var expr_depth: int    # BUG-200: recursion-depth guard for parseExpr
+    # Output claims from the lexer, and whether a print has taken each one.
+    var claims: List(Token.Token)
+    var claim_used: List(bool)
 
     cue init(tokens: List(Token.Token), file_name: str, source: str = "")
         .tokens = tokens
@@ -955,6 +972,23 @@ class Parser
         .collected_decls = List(PNode)()
         .source = source
         .expr_depth = 0
+        .claims = List()
+        .claim_used = List(bool)()
+
+    def setClaims(claims: List(Token.Token))
+        .claims = claims
+        .claim_used = List(bool)()
+        for c in claims
+            .claim_used.add(false)
+
+    # The index of the claim on line `ln`, or -1.
+    def claimOnLine(ln: int): int
+        var i = 0
+        while i < .claims.len
+            if .claims.at(i).line == ln
+                return i
+            i = i + 1
+        return -1
 
     # Contracts pilot (2026-07-30). Every clause here is a property that is ALREADY
     # true — the point is to state it so a violation is reported at the point of
@@ -1555,6 +1589,15 @@ class Parser
         while not .isEof()
             .tryParseTopDeclInto()
             .skipEol()
+        # A claim no print took is refused: ignoring it would be a check that never ran.
+        # Only on a file that otherwise parsed, since a failed declaration skips its prints.
+        if .parse_errors.len == 0
+            var ci = 0
+            while ci < .claims.len
+                if not .claim_used.at(ci)
+                    const ct = .claims.at(ci)
+                    .parse_errors.add(.errorAtPos(ct.line, ct.col, "`# =>` marks an output claim, and no print(...) ends on this line (on a print that spans lines, the claim goes on its last line); write a note as a plain `#` comment"))
+                ci = ci + 1
         if .parse_errors.len > 0
             var msg: str = .parse_errors.at(0)
             var i: int = 1
@@ -2626,8 +2669,23 @@ class Parser
             .advance()
             .expectText("(")?
             const args = .parseCallArgs()?
+            # A `# =>` comment on the line of the closing `)` claims what this prints.
+            var claim: str? = nil
+            var claim_line = 0
+            var claim_col = 0
+            const ci = .claimOnLine(.tokens.at(.pos - 1).line)
+            if ci >= 0
+                const ct = .claims.at(ci)
+                .claim_used.set(ci, true)
+                if args.len <> 1
+                    raise .errorAtPos(ct.line, ct.col, "a `# =>` claim needs a print with one argument; this print has " + args.len.toString())
+                if ct.text.len == 0
+                    raise .errorAtPos(ct.line, ct.col, "an empty `# =>` claim; write the line the print shows after `=>` (an empty line cannot be claimed)")
+                claim = ct.text
+                claim_line = ct.line
+                claim_col = ct.col
             .skipEol()
-            return PNode.stmt_print(args)
+            return PNode.stmt_print(PPrint(args, claim, claim_line, claim_col))
         else
             return .parseExprOrAssignStmt()?
 
@@ -4162,13 +4220,14 @@ class Parser
     # -- Public API ------------------------------------------------------------
 
     static def parse(src: str, file_name: str): PNode throws
-        var toks = Parser.lexWithFile(src, file_name)?
-        var p = Parser(toks, file_name, src)
+        var lex = Parser.lexFullWithFile(src, file_name)?
+        var p = Parser(lex.out, file_name, src)
+        p.setClaims(lex.claims)
         return p.parseModule()?
 
     # BUG-411: a lexer error carries `line:col: error: msg`; the file name is added
     # here, where it is known, so it reads like every parser diagnostic.
-    static def lexWithFile(src: str, file_name: str): List(Token.Token) throws
-        return Lexer.tokenize(src)?
+    static def lexFullWithFile(src: str, file_name: str): Lexer throws
+        return Lexer.lexFull(src)?
     catch |e|
         raise file_name + ":" + e.message

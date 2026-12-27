@@ -1,0 +1,4 @@
+# On a print that spans lines, a claim on its FIRST line is refused at -c.
+def main()
+    print(  # => 1
+        1)

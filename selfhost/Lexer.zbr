@@ -104,6 +104,11 @@ class Lexer
     # Ensure-block context-sensitive keyword tracking
     var afterEnsureEol  : bool
     var ensureBaseDepth : int
+    # Output claims (docs/design/claims_and_contract_coverage.md): every line comment
+    # whose text starts `=>`, as a token holding the claim (trimmed) at the `#`'s line
+    # and column. Not part of `out`: the parser attaches each to the print that ends on
+    # its line, or refuses it.
+    var claims          : List(Token.Token)
 
     cue init()
         src              = ""
@@ -125,12 +130,34 @@ class Lexer
         curLineLevel      = 0
         afterEnsureEol    = false
         ensureBaseDepth   = 0
+        claims            = List()
 
     static def tokenize(source: str): List(Token.Token) throws
         var lex = Lexer()
         lex.src = source
         lex.run()?
         return lex.out
+
+    # The tokens and the output claims together (the parser's entry point).
+    static def lexFull(source: str): Lexer throws
+        var lex = Lexer()
+        lex.src = source
+        lex.run()?
+        return lex
+
+    # Skip a line comment; `pos` is at its `#`. A comment reading `# => text` (any
+    # blanks between `#` and `=>`) is kept in `claims` with the text after `=>`, trimmed.
+    def skipLineComment()
+        var start = pos
+        var ln = line
+        var cl = col()
+        while pos < src.len and src[pos] <> c'\n'
+            pos = pos + 1
+        var j = start + 1
+        while j < pos and (src[j] == c' ' or src[j] == c'\t')
+            j = j + 1
+        if j + 1 < pos and src[j] == c'=' and src[j + 1] == c'>'
+            claims.add(Token.Token(TokenKind.eol(), src[j + 2..pos].trim(), ln, cl))
 
     # Build a positioned diagnostic for an unexpected byte.
     # Mirrors src/Tokenizer.zig's diag handling: special-case '\r' (CRLF
@@ -1158,8 +1185,9 @@ class Lexer
                         atLineStart = true
                         continue
                     on LineKind.comment_only
-                        while pos < src.len and src[pos] <> c'\n'
+                        while pos < src.len and (src[pos] == c' ' or src[pos] == c'\t')
                             pos = pos + 1
+                        skipLineComment()
                         if pos < src.len
                             advanceNewline()
                         atLineStart = true
@@ -1201,8 +1229,7 @@ class Lexer
                 continue
 
             if c == c'#'
-                while pos < src.len and src[pos] <> c'\n'
-                    pos = pos + 1
+                skipLineComment()
                 continue
 
             if c == c'/' and peek1() == c'#'

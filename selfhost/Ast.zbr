@@ -766,11 +766,18 @@ struct StmtPrint
     var span: Span
     var args: List(Expr)
     var newline: bool
+    # An output claim (docs/design/claims_and_contract_coverage.md): the trimmed text
+    # of a `# =>` comment on the line where the statement ends, and that line. nil in a
+    # print without one. Only codegen in `zebra test` / `--claims` mode reads it.
+    var claim: str?
+    var claim_line: int
 
     cue init(span: Span, args: List(Expr), newline: bool)
         .span = span
         .args = args
         .newline = newline
+        .claim = nil
+        .claim_line = 0
 
 # ── Expressions ───────────────────────────────────────────────────────────────
 #

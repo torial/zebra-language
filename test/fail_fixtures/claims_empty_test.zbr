@@ -1,0 +1,3 @@
+# An empty `# =>` claim is refused at -c.
+def main()
+    print(1)  # =>
