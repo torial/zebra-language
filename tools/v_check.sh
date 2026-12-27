@@ -35,6 +35,7 @@
 # pins: BUG-713 `${n:c}` on an int is one byte on the V route, and traps out of 0..255 with the Zig route's words (the fmt_c row)
 # pins: BUG-716 a refused SQLite statement is printed and kept on the V route as on the Zig route, where it panicked (the sqlite row)
 # pins: BUG-717 busyMs on the V route, placed by name before position (the sqlite row: `Sqlite.open(p, busyMs: 0)` leaves write-ahead on)
+# pins: GH-176 FTS5 and RTREE are compiled into the V route's SQLite as into the Zig route's (the bug686 row: test/bug686_sqlite_features_test.zbr on both routes)
 # pins: GH-177 SqliteDb.querySegments on the V route refuses by name and answers no rows, as the Zig route does on a SQLite without stored procedures (the querySegments row)
 # pins: BUG-726 Net.resolve on the V route answers what the Zig route answers, and refuses text that is no host name in the same words (the net row)
 # pins: BUG-723 a container printed, interpolated or joined on the V route is the Zig route's text, and s.chars() / s.bytes() are values there too (the show row)
@@ -5503,6 +5504,13 @@ echo "── a Math constant divided by an integer is float division (GH-178; 20
 # to @divTrunc (1). CodeGenV types every Math member f64 and always divided as floats; the
 # row holds the two routes to one answer.
 compare gh178_math_constant_division_test "$WT" test/gh178_math_constant_division_test.zbr "$OUT/control_gh178_math_constant_division_test.txt" "$WT/test/gh178_math_constant_division_test_prog.v"
+echo "── FTS5 and RTREE in the V route's SQLite (GH-176; 2026-12-26) ──"
+# V builds its SQLite with no feature defines: `no such module: fts5` at run time. A program
+# that names SQLite is emitted with `#flag -DSQLITE_ENABLE_FTS5` and `-DSQLITE_ENABLE_RTREE`,
+# the Zig route's two (BUG-686). Where V links a system SQLite instead of building one, the
+# row asks what that library has, which is not the emitter's to give.
+compare bug686_sqlite_features_test "$WT" test/bug686_sqlite_features_test.zbr "$OUT/control_bug686_sqlite_features_test.txt" "$WT/test/bug686_sqlite_features_test_prog.v"
+if ! grep -q '^#flag -DSQLITE_ENABLE_FTS5$' "$WT/test/bug686_sqlite_features_test_prog.v" 2>/dev/null || ! grep -q '^#flag -DSQLITE_ENABLE_RTREE$' "$WT/test/bug686_sqlite_features_test_prog.v" 2>/dev/null; then echo "bug686: FAILED -- the emitted program does not carry the two SQLite defines"; fail=1; fi
 echo "── SqliteDb.querySegments on a SQLite without stored procedures: refused by name, no rows (GH-177; 2026-12-26) ──"
 # The emit was refused (`ZSqliteDb.query_segments`: the runtime declared no such method). V's
 # own SQLite has no stored procedures, so the V route's answer is the Zig route's on the

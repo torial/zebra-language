@@ -14639,6 +14639,13 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
     # unit of its own -- so its statics and macros never meet V's generated C, which an
     # `#include` of the file would allow. Absolute, since --output-dir puts this file away
     # from the source.
+    # GH-176: V builds its SQLite from the amalgamation with no feature defines, so FTS5
+    # and RTREE compile out (`no such module: fts5` at run time). The Zig route gives its
+    # vendored sqlite3.c these two (BUG-686); as C flags of the program they reach V's
+    # build of the amalgamation, whose object V keys by its flags. Where V links a SQLite
+    # it did not build (pkg-config's, macOS's), the modules are that library's own.
+    if needs_sqlite
+        head = head + "#flag -DSQLITE_ENABLE_FTS5\n#flag -DSQLITE_ENABLE_RTREE\n"
     for cdep in c_deps
         if cdep.contains(" ")
             head = head + "#flag \"" + cdep + "\"\n"

@@ -6439,6 +6439,12 @@ Zebra ships with a bundled SQLite amalgamation (`sqlite3.c`). The compiler injec
 the R*Tree spatial index (`USING rtree(...)`), and the JSON functions (`json_extract` and the rest), on top of the
 SQLite defaults. A program cannot add others yet.
 
+On the V route (`--target v`) the same two modules are asked for: the emitted program carries
+`#flag -DSQLITE_ENABLE_FTS5` and `#flag -DSQLITE_ENABLE_RTREE`, which reach the SQLite V builds
+from its bundled amalgamation (Windows, and Linux without a `sqlite3` pkg-config package). Where V
+links a SQLite it did not build (a `sqlite3` package pkg-config knows, or macOS's own library),
+the modules are whatever that library was built with.
+
 ### Opening a database
 
 ```zebra

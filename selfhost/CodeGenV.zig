@@ -30198,56 +30198,61 @@ pub fn _zbr_fn_generateV(ms: _ZbrList(_zbr_ty_Module), runtime: []const u8, sect
             }
         }
     }
-// zbr:selfhost/CodeGenV.zbr:14642
+// zbr:selfhost/CodeGenV.zbr:14647
+    if (needs_sqlite) {
+// zbr:selfhost/CodeGenV.zbr:14648
+        head = _str_concat(head, "#flag -DSQLITE_ENABLE_FTS5\n#flag -DSQLITE_ENABLE_RTREE\n", _zbr_rt._allocator);
+    }
+// zbr:selfhost/CodeGenV.zbr:14649
     for (c_deps.items) |cdep| {
-// zbr:selfhost/CodeGenV.zbr:14643
+// zbr:selfhost/CodeGenV.zbr:14650
         if ((std.mem.indexOf(u8, cdep, " ") != null)) {
-// zbr:selfhost/CodeGenV.zbr:14644
+// zbr:selfhost/CodeGenV.zbr:14651
             head = _str_concat(_str_concat(_str_concat(head, "#flag \"", _zbr_rt._allocator), cdep, _zbr_rt._allocator), "\"\n", _zbr_rt._allocator);
         } else {
-// zbr:selfhost/CodeGenV.zbr:14646
+// zbr:selfhost/CodeGenV.zbr:14653
             head = _str_concat(_str_concat(_str_concat(head, "#flag ", _zbr_rt._allocator), cdep, _zbr_rt._allocator), "\n", _zbr_rt._allocator);
         }
     }
-// zbr:selfhost/CodeGenV.zbr:14647
+// zbr:selfhost/CodeGenV.zbr:14654
     head = _str_concat(_str_concat(_str_concat(head, "\n// -- the Zebra runtime for V (selfhost/zebra_rt.v), inlined so one file runs --\n", _zbr_rt._allocator), rt_text, _zbr_rt._allocator), "\n// -- the program --\n", _zbr_rt._allocator);
-// zbr:selfhost/CodeGenV.zbr:14649
+// zbr:selfhost/CodeGenV.zbr:14656
     var show_tail: []const u8 = "";
-// zbr:selfhost/CodeGenV.zbr:14650
+// zbr:selfhost/CodeGenV.zbr:14657
     for (g.show_helpers.items) |sh| {
-// zbr:selfhost/CodeGenV.zbr:14651
+// zbr:selfhost/CodeGenV.zbr:14658
         show_tail = _str_concat(_str_concat(show_tail, "\n", _zbr_rt._allocator), sh, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14652
+// zbr:selfhost/CodeGenV.zbr:14659
     if (!std.mem.eql(u8, show_tail, "")) {
-// zbr:selfhost/CodeGenV.zbr:14653
+// zbr:selfhost/CodeGenV.zbr:14660
         show_tail = _str_concat("\n// -- the printers of the nested containers this program prints --", show_tail, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14655
+// zbr:selfhost/CodeGenV.zbr:14662
     var ifc_tail: []const u8 = "";
-// zbr:selfhost/CodeGenV.zbr:14656
+// zbr:selfhost/CodeGenV.zbr:14663
     for (g.ifc_helpers.items) |ih| {
-// zbr:selfhost/CodeGenV.zbr:14657
+// zbr:selfhost/CodeGenV.zbr:14664
         ifc_tail = _str_concat(_str_concat(ifc_tail, "\n", _zbr_rt._allocator), ih, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14658
+// zbr:selfhost/CodeGenV.zbr:14665
     if (!std.mem.eql(u8, ifc_tail, "")) {
-// zbr:selfhost/CodeGenV.zbr:14659
+// zbr:selfhost/CodeGenV.zbr:14666
         show_tail = _str_concat(_str_concat(show_tail, "\n// -- interface methods called on a value that is no name: by-value helpers (BUG-796) --", _zbr_rt._allocator), ifc_tail, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14661
+// zbr:selfhost/CodeGenV.zbr:14668
     var eq_tail: []const u8 = "";
-// zbr:selfhost/CodeGenV.zbr:14662
+// zbr:selfhost/CodeGenV.zbr:14669
     for (g.eq_helpers.items) |eh| {
-// zbr:selfhost/CodeGenV.zbr:14663
+// zbr:selfhost/CodeGenV.zbr:14670
         eq_tail = _str_concat(_str_concat(eq_tail, "\n", _zbr_rt._allocator), eh, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14664
+// zbr:selfhost/CodeGenV.zbr:14671
     if (!std.mem.eql(u8, eq_tail, "")) {
-// zbr:selfhost/CodeGenV.zbr:14665
+// zbr:selfhost/CodeGenV.zbr:14672
         show_tail = _str_concat(_str_concat(show_tail, "\n// -- Zebra's `==` for the classes, structs and containers this program compares (BUG-786) --", _zbr_rt._allocator), eq_tail, _zbr_rt._allocator);
     }
-// zbr:selfhost/CodeGenV.zbr:14666
+// zbr:selfhost/CodeGenV.zbr:14673
     return _zbr_ty_VResult.init(_str_concat(_str_concat(head, body, _zbr_rt._allocator), show_tail, _zbr_rt._allocator), g.refused, g.needs_math, g.has_globals, g.uses_gui, g.rt_unverified, g.arith_unchecked, g.plugin_syms, g.plugin_hosts);
 }
 
