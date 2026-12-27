@@ -3987,7 +3987,7 @@ class VGen
         .line("")
         .line("// a str argument: copied into this library's heap (the host's may be collected under it)")
         .line("fn zp_str(p &u8, n i64) string {")
-        .line("\tif n <= 0 || p == unsafe { nil } {")
+        .line("\tif n <= 0 || p == nil {")
         .line("\t\treturn ''")
         .line("\t}")
         .line("\treturn unsafe { p.vstring_with_len(int(n)) }.clone()")
@@ -4074,7 +4074,7 @@ class VGen
                 .line("\thash  u64")
                 .line("\tself  voidptr")
                 for im in methods
-                    .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = unsafe { nil }")
+                    .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = nil")
                 .line("}")
                 .line("")
                 .line("__global zpt_" + tag + " = &" + tbl + "(unsafe { nil })")
@@ -4085,7 +4085,7 @@ class VGen
                 .line("@[export: '" + sym + "']")
                 .line("fn zpt_" + tag + "_factory() &" + tbl + " {")
                 .line("\tmine := zp_enter()")
-                .line("\tif zpt_" + tag + " == unsafe { nil } {")
+                .line("\tif zpt_" + tag + " == nil {")
                 .line("\t\tzp_lib_init()")
                 .line("\t\tzps_" + tag + " = " + ctorName(c.name) + "()")
                 .line("\t\tzpt_" + tag + " = &" + tbl + "{")
@@ -4147,7 +4147,7 @@ class VGen
         .line("\tmine := zp_enter()")
         for pl in pre
             .line("\t" + pl)
-        .line("\tmut o := unsafe { &" + cls + "(self) }")
+        .line("\tmut o := &" + cls + "(self)")
         var call: str = "o." + mname + "(" + args.join(", ") + ")"
         if rk == "void"
             .line("\t" + call)
@@ -4219,8 +4219,8 @@ class VGen
         .line("}")
         .line("")
         .line("fn zph_take(ctx voidptr, p &u8, n i64) {")
-        .line("\tmut t := unsafe { &ZPluginTaken(ctx) }")
-        .line("\tif n > 0 && p != unsafe { nil } {")
+        .line("\tmut t := &ZPluginTaken(ctx)")
+        .line("\tif n > 0 && p != nil {")
         .line("\t\tt.s = unsafe { p.vstring_with_len(int(n)) }.clone()")
         .line("\t}")
         .line("}")
@@ -4276,7 +4276,7 @@ class VGen
         .line("\thash  u64")
         .line("\tself  voidptr")
         for im in methods
-            .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = unsafe { nil }")
+            .line("\tm_" + vSafe(im.name) + " " + pluginFnType(im) + " = nil")
         .line("}")
         .line("")
         .line("type ZHF_" + iface.name + " = fn () &" + tbl)
@@ -4293,7 +4293,7 @@ class VGen
         .line("fn zph_" + snakeCase(iface.name) + "_lookup(l &ZDynLib, sym string) " + iface.name + " {")
         .line("\tf := ZHF_" + iface.name + "(zdynlib_sym(l, sym))")
         .line("\tt := f()")
-        .line("\tif t == unsafe { nil } {")
+        .line("\tif t == nil {")
         .line("\t\tpanic('DynLib.lookup: ' + sym + ' answered no plugin table')")
         .line("\t}")
         .line("\tif t.abi != 1 {")
@@ -4304,7 +4304,7 @@ class VGen
         .line("\t}")
         .line("\treturn &" + wrap + "{")
         .line("\t\tt:   t")
-        .line("\t\tlib: unsafe { l }")
+        .line("\t\tlib: l")
         .line("\t}")
         .line("}")
         .line("")
@@ -5882,7 +5882,7 @@ class VGen
         # warns, and -prod makes the warning an error: the engine's optimised host did not
         # build for one such field. Nil is the field's zero, as for a class-typed field
         # (structLit); `cue init` assigns it, and an optional sig (`?Namer`) is V's none.
-        if .isSigName(vt): return " = unsafe { nil }"
+        if .isSigName(vt): return " = nil"   # (no `unsafe`: V 0.5.3 and master both take a fn field's nil plain; `v vet -u` names the block)
         return ""
 
     # `extern def name(params): ret` -- a function that lives in C (QUICKSTART 23a) -- is

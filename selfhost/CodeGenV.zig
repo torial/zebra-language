@@ -8042,7 +8042,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:3989
         self.line("fn zp_str(p &u8, n i64) string {");
 // zbr:selfhost/CodeGenV.zbr:3990
-        self.line("\tif n <= 0 || p == unsafe { nil } {");
+        self.line("\tif n <= 0 || p == nil {");
 // zbr:selfhost/CodeGenV.zbr:3991
         self.line("\t\treturn ''");
 // zbr:selfhost/CodeGenV.zbr:3992
@@ -8233,7 +8233,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4076
                 for (methods.items) |im| {
 // zbr:selfhost/CodeGenV.zbr:4077
-                    self.line(_str_concat(_str_concat(_str_concat(_str_concat("\tm_", _zbr_fn_vSafe(im.name), _zbr_rt._allocator), " ", _zbr_rt._allocator), _zbr_fn_pluginFnType(im), _zbr_rt._allocator), " = unsafe { nil }", _zbr_rt._allocator));
+                    self.line(_str_concat(_str_concat(_str_concat(_str_concat("\tm_", _zbr_fn_vSafe(im.name), _zbr_rt._allocator), " ", _zbr_rt._allocator), _zbr_fn_pluginFnType(im), _zbr_rt._allocator), " = nil", _zbr_rt._allocator));
                 }
 // zbr:selfhost/CodeGenV.zbr:4078
                 self.line("}");
@@ -8257,7 +8257,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4087
                 self.line("\tmine := zp_enter()");
 // zbr:selfhost/CodeGenV.zbr:4088
-                self.line(_str_concat(_str_concat("\tif zpt_", tag, _zbr_rt._allocator), " == unsafe { nil } {", _zbr_rt._allocator));
+                self.line(_str_concat(_str_concat("\tif zpt_", tag, _zbr_rt._allocator), " == nil {", _zbr_rt._allocator));
 // zbr:selfhost/CodeGenV.zbr:4089
                 self.line("\t\tzp_lib_init()");
 // zbr:selfhost/CodeGenV.zbr:4090
@@ -8399,7 +8399,7 @@ pub const _zbr_ty_VGen = struct {
             self.line(_str_concat("\t", pl, _zbr_rt._allocator));
         }
 // zbr:selfhost/CodeGenV.zbr:4150
-        self.line(_str_concat(_str_concat("\tmut o := unsafe { &", cls, _zbr_rt._allocator), "(self) }", _zbr_rt._allocator));
+        self.line(_str_concat(_str_concat("\tmut o := &", cls, _zbr_rt._allocator), "(self)", _zbr_rt._allocator));
 // zbr:selfhost/CodeGenV.zbr:4151
         const _zbr_l_call: []const u8 = _str_concat(_str_concat(_str_concat(_str_concat("o.", mname, _zbr_rt._allocator), "(", _zbr_rt._allocator), _zbr_list_join(", ", args.items), _zbr_rt._allocator), ")", _zbr_rt._allocator);
 // zbr:selfhost/CodeGenV.zbr:4152
@@ -8522,9 +8522,9 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4221
         self.line("fn zph_take(ctx voidptr, p &u8, n i64) {");
 // zbr:selfhost/CodeGenV.zbr:4222
-        self.line("\tmut t := unsafe { &ZPluginTaken(ctx) }");
+        self.line("\tmut t := &ZPluginTaken(ctx)");
 // zbr:selfhost/CodeGenV.zbr:4223
-        self.line("\tif n > 0 && p != unsafe { nil } {");
+        self.line("\tif n > 0 && p != nil {");
 // zbr:selfhost/CodeGenV.zbr:4224
         self.line("\t\tt.s = unsafe { p.vstring_with_len(int(n)) }.clone()");
 // zbr:selfhost/CodeGenV.zbr:4225
@@ -8649,7 +8649,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4278
         for (methods.items) |im| {
 // zbr:selfhost/CodeGenV.zbr:4279
-            self.line(_str_concat(_str_concat(_str_concat(_str_concat("\tm_", _zbr_fn_vSafe(im.name), _zbr_rt._allocator), " ", _zbr_rt._allocator), _zbr_fn_pluginFnType(im), _zbr_rt._allocator), " = unsafe { nil }", _zbr_rt._allocator));
+            self.line(_str_concat(_str_concat(_str_concat(_str_concat("\tm_", _zbr_fn_vSafe(im.name), _zbr_rt._allocator), " ", _zbr_rt._allocator), _zbr_fn_pluginFnType(im), _zbr_rt._allocator), " = nil", _zbr_rt._allocator));
         }
 // zbr:selfhost/CodeGenV.zbr:4280
         self.line("}");
@@ -8685,7 +8685,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4295
         self.line("\tt := f()");
 // zbr:selfhost/CodeGenV.zbr:4296
-        self.line("\tif t == unsafe { nil } {");
+        self.line("\tif t == nil {");
 // zbr:selfhost/CodeGenV.zbr:4297
         self.line("\t\tpanic('DynLib.lookup: ' + sym + ' answered no plugin table')");
 // zbr:selfhost/CodeGenV.zbr:4298
@@ -8707,7 +8707,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:4306
         self.line("\t\tt:   t");
 // zbr:selfhost/CodeGenV.zbr:4307
-        self.line("\t\tlib: unsafe { l }");
+        self.line("\t\tlib: l");
 // zbr:selfhost/CodeGenV.zbr:4308
         self.line("\t}");
 // zbr:selfhost/CodeGenV.zbr:4309
@@ -11808,7 +11808,7 @@ pub const _zbr_ty_VGen = struct {
 // zbr:selfhost/CodeGenV.zbr:5885
         if (self.isSigName(vt)) {
 // zbr:selfhost/CodeGenV.zbr:5885
-            return " = unsafe { nil }";
+            return " = nil";
         }
 // zbr:selfhost/CodeGenV.zbr:5886
         return "";
