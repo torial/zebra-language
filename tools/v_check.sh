@@ -1296,9 +1296,12 @@ echo "── a type alias with a where, and one with parameters, on the V route 
 # Since GH-181 / GH-182 / #89 (37cc2ca) the Zig route's check is a function too, an imported alias is
 # tested and an alias-typed name is an operand of `+`: the three fixtures of that commit are compared
 # here on both routes (gh182's imports its aliases from gh182_alias_lib), and so is the chain -- an
-# alias whose base is an alias (v_alias_chain_test), with the trap that breaks the outer `where` and
-# the program that breaks only the one under it, which runs through on both routes today (#183).
-for t in v_alias_check_test refinement_type_test type_alias_test gh89_alias_operand_add_test gh181_alias_check_shadow_test gh182_imported_alias_test v_alias_chain_test v_alias_chain_inner_test; do
+# alias whose base is an alias (v_alias_chain_test). #183: such an alias holds the constraint of every
+# checked alias under it, the innermost tested first: beside the trap that breaks the outer `where`
+# stand three that break only what is UNDER the written alias (a `where` under a `where`, the base of an
+# alias with no `where` of its own, a base with parameters given the outer alias's parameter), and the
+# words are the base's.
+for t in v_alias_check_test refinement_type_test type_alias_test gh89_alias_operand_add_test gh181_alias_check_shadow_test gh182_imported_alias_test v_alias_chain_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
 al_want() {
@@ -1308,6 +1311,9 @@ al_want() {
     str)    printf "type constraint 'NonEmptyStr' failed" ;;
     struct) printf "type constraint 'ValidRange' failed" ;;
     chain)  printf "type constraint 'Small' failed" ;;
+    chain_inner) printf "type constraint 'Pos' failed" ;;
+    chain_bare)  printf "type constraint 'Pos' failed" ;;
+    chain_param) printf "type constraint 'Bounded' failed" ;;
     imported) printf "type constraint 'Bounded' failed" ;;
   esac
 }
@@ -1319,7 +1325,7 @@ al_file() {
 }
 al_bad=""; al_n=0
 cp "$WT/test/gh182_alias_lib.zbr" "$OUT/gh182_alias_lib.zbr"   # the module the imported trap takes its alias from
-for t in plain param str struct chain imported; do
+for t in plain param str struct chain chain_inner chain_bare chain_param imported; do
   al_n=$((al_n + 1))
   cp "$WT/test/$(al_file $t).zbr" "$OUT/al_$t.zbr"
   (cd "$OUT" && "$ZEBRA" al_$t.zbr > "$OUT/al_${t}_zig_out.txt" 2> "$OUT/al_${t}_zig_err.txt"); zrc=$?
@@ -1342,7 +1348,7 @@ for t in plain param str struct chain imported; do
 done
 rows=$((rows + al_n))
 if [ -n "$al_bad" ]; then echo "alias_where: FAILED -- a constraint is not held alike on both routes:$al_bad"; fail=1
-else echo "alias_where: ok -- 6 programs whose local breaks its alias's constraint (an int, an int under an alias with parameters, a str, a struct, an alias whose base is an alias, an alias another module declares) stop on both routes with the same words, and each runs to its end under --turbo on both, the V file without the check"; fi
+else echo "alias_where: ok -- 9 programs whose local breaks its alias's constraint (an int, an int under an alias with parameters, a str, a struct, an alias whose base is an alias: its own where, the where under it, the base of an alias with none of its own, a base with parameters; an alias another module declares) stop on both routes with the same words, and each runs to its end under --turbo on both, the V file without the check"; fi
 echo "── a name that is not there: the deletes and File.exists on both routes (GH-67, GH-68; 2026-12-09) ──"
 # The try forms answer TRUE iff the name is absent afterwards. The V route's answered false
 # for a name that was never there and for one Windows cannot spell (os.rm and os.rmdir_all

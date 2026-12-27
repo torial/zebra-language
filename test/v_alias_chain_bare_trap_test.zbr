@@ -1,0 +1,12 @@
+# #183: an alias with no `where` of its own over a checked alias is checked by the base's constraint:
+# `Count` is `Pos` under another name, and a local declared `Count` must hold `value > 0`. The words
+# are the base's. Until #183 this ran through on both routes.
+type Pos = int where value > 0
+type Count = Pos
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var c: Count = n - 3
+    print("not reached")
+    print(c)

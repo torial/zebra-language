@@ -1648,7 +1648,7 @@ class VGen
     var sig_shapes: HashMap(str, str) # a V shape (param types with mut, the return) -> the first sig declared with it
     var narrowed: List(str)           # the nilable locals Zebra narrows in the current block: read as zunwrap(?T(x))
     var aliases: HashMap(str, TypeRef)   # `type Alias = Base`: resolved to the base wherever named
-    var alias_checks: HashMap(str, DeclTypeAlias)   # the aliases with a `where`: a local DECLARED as one is checked (zr_alias_check_<Name>)
+    var alias_decls: HashMap(str, DeclTypeAlias)   # every alias; one with a `where`, or over such an alias, is CHECKED (aliasChecked): a local DECLARED as it calls zr_alias_check_<name>
     var renames: HashMap(str, str)    # a local's Zebra name -> its V name when renamed
     var lam_param_hint: str           # the V type an untyped parameter of the NEXT lambda takes ("" = none): `xs.sort(def(a, b) = a > b)`
     var lam_ret_hint: str             # and the V type it returns when it declares none and its body is a block
@@ -1835,7 +1835,7 @@ class VGen
         .sig_shapes = HashMap(str, str)()
         .narrowed = List(str)()
         .aliases = HashMap(str, TypeRef)()
-        .alias_checks = HashMap(str, DeclTypeAlias)()
+        .alias_decls = HashMap(str, DeclTypeAlias)()
         .renames = HashMap(str, str)()
         .bound_rn = List(str)()
         .loop_else = ""
@@ -4528,8 +4528,7 @@ class VGen
                         .sig_rets.set(sgn.name, sgr)
                 on Decl.type_alias_ as ta
                     .aliases.set(ta.name, ta.base)   # (with parameters or a `where` too: the type is the base's)
-                    if ta.constraint != nil
-                        .alias_checks.set(ta.name, ta)
+                    .alias_decls.set(ta.name, ta)
                 else
                     pass
 
@@ -4947,7 +4946,7 @@ class VGen
         g.sig_canon = .sig_canon
         g.emitted_globals = .emitted_globals
         g.aliases = .aliases
-        g.alias_checks = .alias_checks
+        g.alias_decls = .alias_decls
         g.narrowed = .narrowed
         g.rt_fns = .rt_fns
         g.rt_types = .rt_types
@@ -5313,8 +5312,8 @@ class VGen
             on Decl.type_alias_ as ta
                 # resolved to its base wherever named: no V type. A `where` is a function,
                 # called where a local is declared as the alias (genLocal)
-                if ta.constraint as tac
-                    .genAliasCheck(ta, tac)
+                if .aliasChecked(ta.name, 0)
+                    .genAliasCheck(ta)
             on Decl.mixin_ as mx
                 .refuse("mixin " + mx.name, mx.span)
             on Decl.extend_ as ex
@@ -6685,7 +6684,12 @@ class VGen
     # function of the value and the alias's parameters. The Zig route writes the same test inline
     # after the declaration of a local of the alias's type, and nowhere else (a parameter, a field
     # and a later assignment are not checked there either); --turbo leaves it out on both routes.
-    def genAliasCheck(ta: DeclTypeAlias, c: Expr)
+    #
+    # #183: an alias whose BASE is a checked alias holds the base's constraint too. Its check calls the
+    # base's first (so the words on failure are the base's: `type constraint 'Pos' failed`), from inside
+    # this function, where the alias's own parameters are in scope: `type Level(top: int) = Bounded(0, top)`
+    # passes `top`. An alias with no `where` of its own over a checked alias is checked by the base's alone.
+    def genAliasCheck(ta: DeclTypeAlias)
         if .strip_contracts
             return
         var ps = List(Param)()
@@ -6703,21 +6707,46 @@ class VGen
         .in_method = false
         var psig: str = .genParams(ps)
         .resetLocals(ps)
-        for other in .alias_checks.keys()
-            if other != ta.name and snakeCase(other) == snakeCase(ta.name)
+        for other in .alias_decls.keys()
+            if other != ta.name and snakeCase(other) == snakeCase(ta.name) and .aliasChecked(other, 0)
                 .refuse("the aliases " + ta.name + " and " + other + " (their checks would be one V function: V spells a function in snake_case)", ta.span)
                 return
         .line("fn zr_alias_check_" + snakeCase(ta.name) + "(" + psig + ") {")
         .depth = .depth + 1
-        var cs: str = .exprStr(c)   # (rendered once: a render binds temporaries)
-        .line("if !(" + cs + ") {")
-        .line("\tzbr_panic(" + .vStringLit("type constraint '" + ta.name + "' failed") + ")")
-        .line("}")
+        var bn: str = aliasBaseName(ta.base)
+        if bn != "" and .aliasChecked(bn, 0)
+            if .alias_decls.get(bn) as bd
+                var bargs: List(Expr) = aliasBaseArgs(ta.base)
+                if bargs.count() != bd.params.count()
+                    .refuse("the alias " + bn + " takes " + bd.params.count().toString() + " value(s) and the alias " + ta.name + ", whose base it is, gives " + bargs.count().toString(), ta.span)
+                else
+                    var bcall: str = "zr_alias_check_" + snakeCase(bn) + "(value"
+                    for ba in bargs
+                        bcall = bcall + ", " + .exprStr(ba)
+                    .line(bcall + ")")
+        if ta.constraint as c
+            var cs: str = .exprStr(c)   # (rendered once: a render binds temporaries)
+            .line("if !(" + cs + ") {")
+            .line("\tzbr_panic(" + .vStringLit("type constraint '" + ta.name + "' failed") + ")")
+            .line("}")
         .depth = .depth - 1
         .line("}")
         .line("")
 
-    # after `var x: Alias = v` (or `var x: Alias(a, b) = v`) of an alias with a `where`: its check
+    # an alias is CHECKED when it has a `where`, or when its base is a checked alias (#183); eight levels,
+    # so that a cycle of aliases ends here and not in the stack
+    def aliasChecked(name: str, hops: int): bool
+        if hops > 8
+            return false
+        if .alias_decls.get(name) as ad
+            if ad.constraint != nil
+                return true
+            var bn: str = aliasBaseName(ad.base)
+            if bn != ""
+                return .aliasChecked(bn, hops + 1)
+        return false
+
+    # after `var x: Alias = v` (or `var x: Alias(a, b) = v`) of a checked alias: its check
     def aliasCheckCall(v: DeclVar)
         if .strip_contracts
             return
@@ -6734,7 +6763,9 @@ class VGen
                     pass
             if an == ""
                 return
-            if .alias_checks.get(an) as ad
+            if not .aliasChecked(an, 0)
+                return
+            if .alias_decls.get(an) as ad
                 if aargs.count() != ad.params.count()
                     .refuse("the alias " + an + " takes " + ad.params.count().toString() + " value(s) and this declaration gives " + aargs.count().toString(), v.span)
                     return
@@ -14581,6 +14612,24 @@ def bodyFalls(stmts: List(Stmt)): bool
     if last is Stmt.return_ or last is Stmt.raise_
         return false
     return true
+
+# the name a type reference gives when it may name an alias (`Pos`, `Bounded(0, top)`); "" for any other shape
+def aliasBaseName(t: TypeRef): str
+    branch t
+        on TypeRef.named as tn
+            return tn.name
+        on TypeRef.alias_applied as ta
+            return ta.name
+        else
+            return ""
+
+# the arguments written with it (`Bounded(0, top)`: two; a bare name: none)
+def aliasBaseArgs(t: TypeRef): List(Expr)
+    branch t
+        on TypeRef.alias_applied as ta
+            return ta.args
+        else
+            return List(Expr)()
 
 def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?, c_deps: List(str) = List(str)(), c_defined: List(str) = List(str)()): VResult
     var g = VGen()

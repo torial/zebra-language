@@ -1,0 +1,12 @@
+# #183: the base is a checked alias WITH parameters, and its written arguments name the outer
+# alias's own parameter: `Level(7)` is `Bounded(0, 7)` and then `value != 3`. 9 breaks the base
+# (the words are `Bounded`'s) and holds the outer `where`.
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+type Level(top: int) = Bounded(0, top) where value != 3
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var l: Level(7) = n + 8
+    print("not reached")
+    print(l)

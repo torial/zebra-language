@@ -1,8 +1,10 @@
 # An alias whose base is another alias, on both routes. The type is the innermost base's
 # (int, str), so a chained name is an operand of `+` like its base (#89 fixed the single hop;
 # this pins the chain). A local DECLARED with a chained alias is checked against that alias's
-# own `where` (v_alias_chain_trap_test breaks it and must stop). The `where` of the alias UNDER
-# it is not tested today, on either route (v_alias_chain_inner_test; #183 asks whether it should be).
+# own `where` AND the `where` of every checked alias under it, the innermost first (#183):
+# v_alias_chain_trap_test breaks the outer one, v_alias_chain_inner_trap_test the one under it,
+# v_alias_chain_bare_trap_test the base of an alias with no `where` of its own, and
+# v_alias_chain_param_trap_test a base with parameters whose arguments name the outer alias's parameter.
 # A local named `value`, and one named like an alias's parameter (`top`), stand beside a checked
 # declaration here: GH-181's shape, on the chain.
 # The values come from sys.args().count() (1 here) so that nothing folds at compile time.
@@ -12,6 +14,9 @@ type Tiny = Small
 type Level(top: int) = Small where value <= top
 type Word = str where value.len > 0
 type Tag = Word
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+type Capped(top: int) = Bounded(0, top) where value != 3
+type Count = Pos
 
 def next(s: Small): int
     return s + 1
@@ -39,4 +44,7 @@ def main()
     var top = 9
     var e: Level(9) = value + top - 4
     print(e + value)
+    var f: Capped(7) = n + 5
+    var g: Count = n + 11
+    print(f + g)
     print("v_alias_chain: OK")

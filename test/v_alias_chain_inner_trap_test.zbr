@@ -1,0 +1,13 @@
+# #183: the value breaks the constraint of the alias UNDER the one written (Pos: value > 0) and holds
+# the written alias's own (Small: value < 10). `Small` is a narrowing of `Pos`, so a value declared
+# `Small` holds both: the check of an alias whose base is a checked alias runs the base's check first,
+# and the words are the base's. Until #183 this ran through on both routes.
+type Pos = int where value > 0
+type Small = Pos where value < 10
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var s: Small = n - 6
+    print("not reached")
+    print(s)
