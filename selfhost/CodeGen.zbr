@@ -1686,6 +1686,31 @@ def depAliasHasCheck(mt: ModuleTypes, alias: str, name: str): bool
         stem = stem.substring(dot + 1, stem.len)
     return mt.hasModuleVar("$achk:" + stem + "." + name)
 
+# #183: the alias a type reference names (`Pos`, `Bounded(0, 9)`), or "".
+def aliasRefName(tr: TypeRef): str
+    if tr is TypeRef.named as n
+        return n.name
+    if tr is TypeRef.alias_applied as aa
+        return aa.name
+    return ""
+
+# #183: whether an alias declared in `decls` carries a check: a `where` of its own, or a base
+# that is a checked alias of the same decls. A base imported into that module from a third one
+# is not seen here (a stated limit). `depth` bounds a chain, as aliasResolvedType does.
+def declsAliasHasCheck(decls: List(Decl), name: str, depth: int): bool
+    if depth > 4
+        return false
+    for d in decls
+        if d is Decl.type_alias_ as ta
+            if ta.name == name
+                if ta.constraint != nil
+                    return true
+                var bn: str = aliasRefName(ta.base)
+                if bn == "" or bn == name
+                    return false
+                return declsAliasHasCheck(decls, bn, depth + 1)
+    return false
+
 def depModuleVarIsLazy(mt: ModuleTypes, alias: str, name: str): bool
     var stem: str = alias
     var dot: int = stem.lastIndexOf(".")
@@ -1814,9 +1839,9 @@ def returnedCaptureLambda(stmts: List(Stmt)): ExprLambda?
 # closure changes lives in a cell and `call` always takes `@This()`: nothing to record.)
 def noteDepCodegenFacts(mt: ModuleTypes, m: Module, strip_contracts: bool)
     mt.dep_struct_recv = mt.dep_struct_recv + structReceiverTable(m.decls, strip_contracts)
-    for ad in m.decls                                   # GH-182
+    for ad in m.decls                                   # GH-182, #183
         if ad is Decl.type_alias_ as adt
-            if adt.constraint != nil
+            if declsAliasHasCheck(m.decls, adt.name, 0)
                 mt.addModuleVar("$achk:" + moduleStemOf(m.file) + "." + adt.name)
     # BUG-295 / BUG-664: its computed module vars and statics, read through accessors.
     for nd in m.decls
@@ -5527,10 +5552,22 @@ struct Generator
     # with a local or parameter named `value`, or like an alias parameter, did not compile.
     # Here `value` and the parameters are this function's own. Emitted under --turbo too
     # (nothing calls it then, and zig does not analyse an uncalled function).
+    #
+    # #183: an alias whose base is itself a checked alias (`type Small = Pos where value < 10`)
+    # runs the base's check first, with the base's words, then its own -- a `Small` holds both.
+    # The base's arguments are emitted here, where the outer alias's parameters are in scope
+    # (`type Level(top: int) = Bounded(0, top)`). An alias with no `where` of its own but a
+    # checked base (`type Small2 = Pos`) gets a function holding the base's check alone.
     def genTypeAliasCheckFn(ta: DeclTypeAlias)
-        if ta.constraint == nil
+        var base_name: str = aliasRefName(ta.base)
+        var base_qual: str? = nil
+        if base_name != "" and base_name != ta.name
+            base_qual = aliasRefCheckQual(base_name, 1)
+        if ta.constraint == nil and base_qual == nil
             return
-        var cons: Expr = ta.constraint!
+        var base_args: List(Expr) = List(Expr)()
+        if ta.base is TypeRef.alias_applied as baa
+            base_args = baa.args
         var base_t: Type_ = typeFromRef(ta.base)
         var names: StrSet = StrSet()
         var sp: StrSet = StrSet()
@@ -5566,18 +5603,66 @@ struct Generator
             param_names = names
         hg = hg.withInferCtx(actx)
         # zig refuses an unused parameter: a constraint that does not read one discards it
-        if not mightUseNameInExpr("value", cons)
+        var value_used: bool = base_qual != nil
+        if ta.constraint != nil
+            if mightUseNameInExpr("value", ta.constraint!)
+                value_used = true
+        if not value_used
             hg.writeIndent()
             w.emit("_ = value;\n")
         for p3 in ta.params
-            if not mightUseNameInExpr(p3.name, cons)
+            var p_used: bool = false
+            if ta.constraint != nil
+                if mightUseNameInExpr(p3.name, ta.constraint!)
+                    p_used = true
+            for ba in base_args
+                if mightUseNameInExpr(p3.name, ba)
+                    p_used = true
+                # an alias argument is carried as an int literal holding its source text
+                # (AstBuilder's type-string encoding), so `Bounded(0, top)` holds `top` there
+                if ba is Expr.int_lit as bil
+                    if bil.text == p3.name
+                        p_used = true
+            if not p_used
                 hg.writeIndent()
                 w.emit("_ = " + p3.name + ";\n")
+        if base_qual != nil
+            hg.writeIndent()
+            w.emit("if (!" + base_qual! + aliasCheckSymbol(base_name) + "(value")
+            for ba2 in base_args
+                w.emit(", ")
+                hg.genExpr(ba2)
+            w.emit(")) std.debug.panic(\"type constraint '" + base_name + "' failed\\n\", .{});\n")
         hg.writeIndent()
         w.emit("return ")
-        hg.genExpr(cons)
+        if ta.constraint != nil
+            hg.genExpr(ta.constraint!)
+        else
+            w.emit("true")
         w.emit(";\n")
         w.emit("}\n")
+
+    # #183: the qualifier through which a checked alias's function is called -- "" for one this
+    # module declares, `_zbr_mod_<m>.` for one a `use ... exposing` brings in -- or nil when the
+    # alias carries no check (no `where` anywhere down its chain).
+    def aliasRefCheckQual(name: str, depth: int): str?
+        if depth > 4
+            return nil
+        var d = findTypeAlias(name)
+        if d != nil
+            if d!.constraint != nil
+                return ""
+            var bn: str = aliasRefName(d!.base)
+            if bn == "" or bn == name
+                return nil
+            if aliasRefCheckQual(bn, depth + 1) != nil
+                return ""
+            return nil
+        if .exposed_from.contains(name)
+            var mod: str = .exposed_from.fetch(name)
+            if depAliasHasCheck(.dep_types, mod, name)
+                return modAliasSymbol(mod) + "."
+        return nil
 
     # BUG-595: the fields of every mixin class `n` adds (already named by
     # AstBuilder.mixinFieldName), in mixin order then declaration order.
@@ -10445,20 +10530,12 @@ struct Generator
                     else
                         pass
                 if alias_lookup_name != ""
-                    var alias_decl = findTypeAlias(alias_lookup_name)
-                    var alias_qual: str = ""
-                    var alias_checked: bool = false
-                    if alias_decl != nil
-                        alias_checked = alias_decl!.constraint != nil
-                    else if .exposed_from.contains(alias_lookup_name)
-                        # GH-182: an alias another module declares is checked by that
-                        # module's function, reached through the import.
-                        var alias_mod: str = .exposed_from.fetch(alias_lookup_name)
-                        if depAliasHasCheck(.dep_types, alias_mod, alias_lookup_name)
-                            alias_qual = modAliasSymbol(alias_mod) + "."
-                            alias_checked = true
-                    if alias_checked
-                        genTypeAliasCheckCall(alias_qual, alias_lookup_name, n.name, alias_value_args)
+                    # GH-182: an alias another module declares is checked by that module's
+                    # function, reached through the import. #183: an alias with no `where` of
+                    # its own is checked when its base is.
+                    var alias_qual: str? = aliasRefCheckQual(alias_lookup_name, 0)
+                    if alias_qual != nil
+                        genTypeAliasCheckCall(alias_qual!, alias_lookup_name, n.name, alias_value_args)
 
     # The constraint check after `var x: Alias = ...`: a call of the alias's own check
     # function (genTypeAliasCheckFn), with the alias's arguments (`Bounded(0, 9)`).

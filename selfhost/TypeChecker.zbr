@@ -1360,9 +1360,13 @@ def populateModuleTypes(mt: ModuleTypes, m: Module)
                 mt.addClass(mct)
             on Decl.type_alias_ as ta
                 mt.addTypeAlias(ta.name)
-                if ta.base is TypeRef.named as tab               # #89
-                    if tab.name != ta.name and aliasBaseName(ta.name) == nil
-                        _alias_bases = _alias_bases + ta.name + "=" + tab.name + "|"
+                var tab_name: str = ""                           # #89
+                if ta.base is TypeRef.named as tab
+                    tab_name = tab.name
+                else if ta.base is TypeRef.alias_applied as taa   # #183: `= Bounded(0, top)`
+                    tab_name = taa.name
+                if tab_name != "" and tab_name != ta.name and aliasBaseName(ta.name) == nil
+                    _alias_bases = _alias_bases + ta.name + "=" + tab_name + "|"
             on Decl.sig_ as sgd
                 # §28a: a `sig` value is callable; `f(1)` on one returns the sig's type.
                 # Registered like `$Arg` (a pseudo-class the member tables already search).

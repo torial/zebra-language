@@ -6287,16 +6287,25 @@ Refinement types are transparent like plain aliases — `Bounded(0, 100)` variab
 
 ### Generated check
 
-After `var score: Bounded(0, 100) = 85`, the compiler emits:
+Each alias with a `where` becomes one function in its module, and a declaration calls it.
+For `type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi` the compiler emits
+(the comparison helpers elided):
 
 ```zig
-{
-    const lo: i64 = 0;
-    const hi: i64 = 100;
-    const value = score;
-    if (!(value >= lo and value <= hi)) std.debug.panic("type constraint 'Bounded' failed\n", .{});
+pub fn _zbr_achk_Bounded(value: i64, lo: i64, hi: i64) bool {
+    return (value >= lo and value <= hi);
 }
 ```
+
+and after `var score: Bounded(0, 100) = 85`:
+
+```zig
+if (!_zbr_achk_Bounded(score, 0, 100)) std.debug.panic("type constraint 'Bounded' failed\n", .{});
+```
+
+Because the check is its own function, a local or parameter named `value` or like an alias
+parameter cannot collide with it (GH-181), and an alias imported from another module is checked
+by calling that module's function (GH-182). The V route emits the same shape (`zr_alias_check_<name>`).
 
 ### --turbo
 
