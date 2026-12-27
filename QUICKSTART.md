@@ -6212,6 +6212,21 @@ local and the alias's parameters (`_zbr_achk_<Name>(x, ...)` on the Zig route,
 and an alias imported from another module is checked by that module's function. A value of
 an alias is its base type everywhere else: `b + 1` on `b: Age` is integer addition.
 
+An alias whose base is a constrained alias holds both constraints (#183): the base is
+checked first, with the base's name in the message, then the alias's own `where`.
+
+```zebra
+type Pos = int where value > 0
+type Small = Pos where value < 10     # a Small is a Pos that is under 10
+type Count = Pos                      # no `where` of its own: checked as a Pos
+
+var s: Small = -5    # panics: type constraint 'Pos' failed
+var c: Count = 0     # panics: type constraint 'Pos' failed
+```
+
+A base with parameters takes its written arguments, which may name the outer alias's own
+parameters: `type Level(top: int) = Bounded(0, top) where value != 3`.
+
 ### --turbo strips checks
 
 Pass `--turbo` to compile with contracts and type-alias checks stripped.
