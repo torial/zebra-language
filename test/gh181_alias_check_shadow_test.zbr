@@ -1,0 +1,28 @@
+# GH-181: a local of a constrained alias compiled to an inline block in the function's own
+# scope, `{ const lo: i64 = 0; const value = x; ... }`, and zig refuses a declaration that
+# shadows an enclosing name. So a function with a local or a parameter named `value`, or
+# named like the alias's parameter, did not compile. The check is a function of its own now.
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+type Pos = int where value > 0
+type Odd(k: int) = int where value % 2 == 1
+
+def takesValue(value: int): int
+    var x: Pos = value
+    return x + 1
+
+def main()
+    var lo = 1
+    var hi = 2
+    var x: Bounded(0, 9) = 3
+    print(x)
+    print(lo + hi)
+    var value = 7
+    var y: Pos = 4
+    print(value + y)
+    var z: Pos = value
+    print(z)
+    print(takesValue(5))
+    var k = 3
+    var o: Odd(1) = k
+    print(o)
+    print("gh181: OK")

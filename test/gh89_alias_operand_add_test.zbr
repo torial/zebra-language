@@ -1,0 +1,33 @@
+# #89: a value typed as an alias of `int` could not be an operand of `+`: codegen typed it by
+# the alias's NAME, which no numeric test knows, and refused a correct program ("cannot infer
+# the type of `b`, an operand of `+`") while `*` passed. The alias is its base type now.
+type Age = int
+type Pos = int where value > 0
+type B(lo: int, hi: int) = int where value >= lo and value <= hi
+type Ratio = float
+type Name = str where value.len > 0
+
+def add(a: int, b: Age): int
+    return a + b
+
+def bump(c: Pos): int
+    return c + 1
+
+def main()
+    print(add(1, 2))
+    var c: Pos = 3
+    print(c + 1)
+    print(1 + c)
+    var d: int = c + 1
+    print(d)
+    var e: B(0, 9) = 3
+    var f: int = e + 1
+    print(f)
+    print(bump(c))
+    var r: Ratio = 0.25
+    print(r + 0.5)
+    var s: Name = "ab"
+    print(s + "!")
+    var a2: Age = 40
+    print(a2 + a2)
+    print("gh89: OK")

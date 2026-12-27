@@ -1,0 +1,15 @@
+# GH-182: a local declared with a constrained alias that ANOTHER module declares was not
+# checked on the Zig route: a value outside the constraint ran on. This file holds the values
+# that pass; gh182_imported_alias_trap_test holds one that must stop.
+use gh182_alias_lib exposing Pos, Bounded, Name, twice
+
+def main()
+    var n = sys.args().count()
+    var p: Pos = n + 4
+    var b: Bounded(0, 9) = n + 7
+    var s: Name = "ab"
+    print(p)
+    print(b)
+    print(s)
+    print(twice(p))
+    print("gh182: OK")

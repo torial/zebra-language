@@ -41,6 +41,41 @@ var _generic_ifaces: str = "|"
 # `Box(int)` types as the class -- the same Type_.named("Box") its constructor call
 # infers to -- and a value so annotated coerces to an interface / dispatches methods.
 var _generic_classes: str = "|"
+# #89: type aliases whose base is a NAMED type ("|Age=int|Pos=int|ValidRange=Range|"), filled by
+# populateModuleTypes, so typeFromRef types a value declared `x: Age` as an int. It typed it
+# Type_.named("Age"), which no numeric test knows, and codegen refused `x + 1` ("cannot infer the
+# type of `x`, an operand of `+`") while `x * 2` passed. An alias with a List / HashMap / tuple
+# base is not entered: its value stays typed by name, as before. Names are one table for the
+# whole compilation, like _generic_classes: two modules declaring one alias name over different
+# bases resolve to the first one seen.
+var _alias_bases: str = "|"
+
+def aliasBaseName(name: str): str?
+    var i: int = _alias_bases.indexOf("|" + name + "=")
+    if i < 0
+        return nil
+    var rest: str = _alias_bases.substring(i + name.len + 2, _alias_bases.len)
+    var j: int = rest.indexOf("|")
+    if j < 0
+        return rest
+    return rest.substring(0, j)
+
+# typeFromName over a chain of aliases (`type A = B`, `type B = int`); four links at most, so
+# a cycle the checker refuses elsewhere cannot hang it here.
+def aliasResolvedType(name: str): Type_?
+    var cur: str = name
+    var hops: int = 0
+    var found: bool = false
+    while hops < 4
+        var nb = aliasBaseName(cur)
+        if nb == nil
+            break
+        cur = nb!
+        found = true
+        hops += 1
+    if not found
+        return nil
+    return typeFromName(cur)
 
 def genericIfaceParams(name: str): str?
     var i: int = _generic_ifaces.indexOf("|" + name + ":")
@@ -970,6 +1005,8 @@ def generatorClassName(fn_name: str): str
 def typeFromRef(tr: TypeRef): Type_
     branch tr
         on TypeRef.named as n
+            if aliasResolvedType(n.name) as art     # #89
+                return art
             return typeFromName(n.name)
         on TypeRef.nilable as inner
             return Type_.optional(typeFromRef(inner))
@@ -1006,8 +1043,11 @@ def typeFromRef(tr: TypeRef): Type_
             for ttr in tt.elems
                 ttelems.add(typeFromRef(ttr))
             return Type_.tuple_(TupleType_(ttelems))
-        on TypeRef.alias_applied
-            # value-parameterized alias — codegen resolves to base type; TC treats as unknown
+        on TypeRef.alias_applied as aar
+            # a value-parameterized alias (`Bounded(0, 9)`) is its base type (#89); one whose
+            # base is not a named type stays unknown_, as before
+            if aliasResolvedType(aar.name) as aart
+                return aart
             return Type_.unknown_
         on TypeRef.fn_type as ftr
             # Inline function-pointer type `def(P): R` — carry R so a call on a
@@ -1320,6 +1360,9 @@ def populateModuleTypes(mt: ModuleTypes, m: Module)
                 mt.addClass(mct)
             on Decl.type_alias_ as ta
                 mt.addTypeAlias(ta.name)
+                if ta.base is TypeRef.named as tab               # #89
+                    if tab.name != ta.name and aliasBaseName(ta.name) == nil
+                        _alias_bases = _alias_bases + ta.name + "=" + tab.name + "|"
             on Decl.sig_ as sgd
                 # §28a: a `sig` value is callable; `f(1)` on one returns the sig's type.
                 # Registered like `$Arg` (a pseudo-class the member tables already search).

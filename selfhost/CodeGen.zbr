@@ -1672,6 +1672,20 @@ def isLazyModuleVar(name: str): bool
 
 # A reference to dep `stem`'s module var `name`: is it lazy there? Recorded by
 # noteDepCodegenFacts (`$mvlazy:`) for every deferred var.
+# GH-181 / GH-182: a constrained alias's check is a function of its own in the module that
+# declares the alias, `pub fn _zbr_achk_<Name>(value: Base, <params>) bool`. A module that
+# imports the alias calls it through the import (`_zbr_mod_lib._zbr_achk_Pos(x)`), so the
+# dependency records which of its aliases carry a check ("$achk:<stem>.<Name>").
+def aliasCheckSymbol(name: str): str
+    return "_zbr_achk_" + name
+
+def depAliasHasCheck(mt: ModuleTypes, alias: str, name: str): bool
+    var stem: str = alias
+    var dot: int = stem.lastIndexOf(".")
+    if dot >= 0
+        stem = stem.substring(dot + 1, stem.len)
+    return mt.hasModuleVar("$achk:" + stem + "." + name)
+
 def depModuleVarIsLazy(mt: ModuleTypes, alias: str, name: str): bool
     var stem: str = alias
     var dot: int = stem.lastIndexOf(".")
@@ -1800,6 +1814,10 @@ def returnedCaptureLambda(stmts: List(Stmt)): ExprLambda?
 # closure changes lives in a cell and `call` always takes `@This()`: nothing to record.)
 def noteDepCodegenFacts(mt: ModuleTypes, m: Module, strip_contracts: bool)
     mt.dep_struct_recv = mt.dep_struct_recv + structReceiverTable(m.decls, strip_contracts)
+    for ad in m.decls                                   # GH-182
+        if ad is Decl.type_alias_ as adt
+            if adt.constraint != nil
+                mt.addModuleVar("$achk:" + moduleStemOf(m.file) + "." + adt.name)
     # BUG-295 / BUG-664: its computed module vars and statics, read through accessors.
     for nd in m.decls
         if nd is Decl.var_ as nv
@@ -5497,11 +5515,69 @@ struct Generator
     # `const _zbr_ty_<A> = <mod>._zbr_ty_<A>;`, which zig refused ("has no member").
     # The defining module now declares it. A parameterised alias has no single type.
     def genTypeAliasDecl(ta: DeclTypeAlias)
-        if ta.params.len > 0
+        if ta.params.len == 0
+            w.emit("pub const " + zbrTypeSymbol(ta.name) + " = ")
+            genType(ta.base)
+            w.emit(";\n")
+        genTypeAliasCheckFn(ta)
+
+    # GH-181: the constraint of an alias with a `where`, as a function of its own. It was an
+    # inline block in the declaring function, `{ const lo: i64 = 0; const value = x; ... }`,
+    # and zig refuses a declaration that shadows a name of an enclosing scope, so a function
+    # with a local or parameter named `value`, or like an alias parameter, did not compile.
+    # Here `value` and the parameters are this function's own. Emitted under --turbo too
+    # (nothing calls it then, and zig does not analyse an uncalled function).
+    def genTypeAliasCheckFn(ta: DeclTypeAlias)
+        if ta.constraint == nil
             return
-        w.emit("pub const " + zbrTypeSymbol(ta.name) + " = ")
+        var cons: Expr = ta.constraint!
+        var base_t: Type_ = typeFromRef(ta.base)
+        var names: StrSet = StrSet()
+        var sp: StrSet = StrSet()
+        names.add("value")
+        if base_t is Type_.string_
+            sp.add("value")
+        w.emit("pub fn " + aliasCheckSymbol(ta.name) + "(value: ")
         genType(ta.base)
+        for p in ta.params
+            w.emit(", " + p.name + ": ")
+            if p.type_ != nil
+                genType(p.type_!)
+                if typeFromRef(p.type_!) is Type_.string_
+                    sp.add(p.name)
+            else
+                w.emit("i64")
+            names.add(p.name)
+        w.emit(") bool {\n")
+        emitSafety()
+        var actx = InferCtx(.module_types, "")
+        actx.withDepTypes(.dep_types)
+        if ns_path != ""
+            actx.withNamespaces(ns_path)
+        actx.bind("value", base_t)
+        for p2 in ta.params
+            if p2.type_ != nil
+                actx.bind(p2.name, typeFromRef(p2.type_!))
+            else
+                actx.bind(p2.name, Type_.int_)
+        var hg = this except
+            indent = indent + 1
+            str_params = sp
+            param_names = names
+        hg = hg.withInferCtx(actx)
+        # zig refuses an unused parameter: a constraint that does not read one discards it
+        if not mightUseNameInExpr("value", cons)
+            hg.writeIndent()
+            w.emit("_ = value;\n")
+        for p3 in ta.params
+            if not mightUseNameInExpr(p3.name, cons)
+                hg.writeIndent()
+                w.emit("_ = " + p3.name + ";\n")
+        hg.writeIndent()
+        w.emit("return ")
+        hg.genExpr(cons)
         w.emit(";\n")
+        w.emit("}\n")
 
     # BUG-595: the fields of every mixin class `n` adds (already named by
     # AstBuilder.mixinFieldName), in mixin order then declaration order.
@@ -10370,47 +10446,29 @@ struct Generator
                         pass
                 if alias_lookup_name != ""
                     var alias_decl = findTypeAlias(alias_lookup_name)
+                    var alias_qual: str = ""
+                    var alias_checked: bool = false
                     if alias_decl != nil
-                        genTypeAliasConstraint(alias_decl!, alias_lookup_name, n.name, alias_value_args)
+                        alias_checked = alias_decl!.constraint != nil
+                    else if .exposed_from.contains(alias_lookup_name)
+                        # GH-182: an alias another module declares is checked by that
+                        # module's function, reached through the import.
+                        var alias_mod: str = .exposed_from.fetch(alias_lookup_name)
+                        if depAliasHasCheck(.dep_types, alias_mod, alias_lookup_name)
+                            alias_qual = modAliasSymbol(alias_mod) + "."
+                            alias_checked = true
+                    if alias_checked
+                        genTypeAliasCheckCall(alias_qual, alias_lookup_name, n.name, alias_value_args)
 
-    # Emits the constraint-check block for a type alias local variable.
-    # value_args: the literal args from TypeRef.alias_applied (empty for non-parametric aliases).
-    def genTypeAliasConstraint(alias_decl: DeclTypeAlias, alias_name: str, var_name: str, value_args: List(Expr))
-        if alias_decl.constraint == nil
-            return
-        var ig = indented()
-        # Seed str_params so `value.len` emits `.len` not `.items.len`
-        # when the alias base is str (isKnownListField fires on "value").
-        var base_t = typeFromRef(alias_decl.base)
-        if base_t is Type_.string_
-            ig.str_params.add("value")
-        if ig.infer_ctx != nil
-            ig.infer_ctx!.bind("value", base_t)
+    # The constraint check after `var x: Alias = ...`: a call of the alias's own check
+    # function (genTypeAliasCheckFn), with the alias's arguments (`Bounded(0, 9)`).
+    def genTypeAliasCheckCall(qual: str, alias_name: str, var_name: str, value_args: List(Expr))
         writeIndent()
-        w.emit("{\n")
-        # Emit const bindings for value params (e.g. `const lo: i64 = 0;`)
-        var pi = 0
-        while pi < alias_decl.params.len and pi < value_args.len
-            ig.writeIndent()
-            var p = alias_decl.params.at(pi)
-            w.emit("const " + p.name + ": ")
-            if p.type_ != nil
-                ig.genType(p.type_!)
-            else
-                w.emit("i64")
-            w.emit(" = ")
-            ig.genExpr(value_args.at(pi))
-            w.emit(";\n")
-            pi += 1
-        ig.writeIndent()
-        var zvn: str = binderName(var_name)
-        w.emit("const value = " + zvn + ";\n")
-        ig.writeIndent()
-        w.emit("if (!(")
-        ig.genExpr(alias_decl.constraint!)
+        w.emit("if (!" + qual + aliasCheckSymbol(alias_name) + "(" + binderName(var_name))
+        for va in value_args
+            w.emit(", ")
+            genExpr(va)
         w.emit(")) std.debug.panic(\"type constraint '" + alias_name + "' failed\\n\", .{});\n")
-        writeIndent()
-        w.emit("}\n")
 
     # Returns true if `name` is a top-level `def` in the current module.
     # Used to detect bare function-name expressions (fn_ref) in local var inits

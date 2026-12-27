@@ -1,0 +1,10 @@
+# GH-182: `b` breaks the constraint of an alias imported from gh182_alias_lib, and must stop
+# the program as it does when the alias is declared in this file.
+use gh182_alias_lib exposing Bounded
+
+def main()
+    var n = sys.args().count()
+    print("before")
+    var b: Bounded(0, 9) = n + 40
+    print("not reached")
+    print(b)

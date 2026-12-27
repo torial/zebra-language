@@ -6195,17 +6195,22 @@ The constraint expression has access to all the methods and operators of the bas
 
 ### Runtime check
 
-After each `var x: AliasType = expr` declaration, the compiler emits:
+After each `var x: AliasType = expr` declaration, the compiler emits a call of the alias's
+check function, which the alias's own module defines once:
 
 ```zig
-{ const value = x; if (!(constraint)) std.debug.panic("type constraint 'AliasType' failed\n", .{}); }
+pub fn _zbr_achk_AliasType(value: Base) bool { return constraint; }
+...
+if (!_zbr_achk_AliasType(x)) std.debug.panic("type constraint 'AliasType' failed\n", .{});
 ```
 
 The check fires at runtime when the variable is initialized, not when the alias is declared.
 
-On the V route (`--target v`) the same test is one function per alias, called after the
-declaration with the local and the alias's parameters (`zr_alias_check_<name>(x, ...)`); it
-stops the program with the same message.
+Both routes write the test as one function per alias, called after the declaration with the
+local and the alias's parameters (`_zbr_achk_<Name>(x, ...)` on the Zig route,
+`zr_alias_check_<name>(x, ...)` on V), so a local named `value` or like a parameter is fine,
+and an alias imported from another module is checked by that module's function. A value of
+an alias is its base type everywhere else: `b + 1` on `b: Age` is integer addition.
 
 ### --turbo strips checks
 

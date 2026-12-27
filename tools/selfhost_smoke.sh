@@ -1355,6 +1355,12 @@ smoke_run_fail test/v_alias_plain_trap_test.zbr "type constraint 'PositiveInt' f
 smoke_run_fail test/v_alias_param_trap_test.zbr "type constraint 'Bounded' failed"
 smoke_run_fail test/v_alias_str_trap_test.zbr "type constraint 'NonEmptyStr' failed"
 smoke_run_fail test/v_alias_struct_trap_test.zbr "type constraint 'ValidRange' failed"
+# GH-181: the check is a function of its own, so a local or parameter named `value` or like an alias
+# parameter compiles. GH-182: an IMPORTED constrained alias is checked. #89: an alias of int is an int.
+smoke_run test/gh181_alias_check_shadow_test.zbr "gh181: OK"
+smoke_run test/gh182_imported_alias_test.zbr "gh182: OK"
+smoke_run_fail test/gh182_imported_alias_trap_test.zbr "type constraint 'Bounded' failed"
+smoke_run test/gh89_alias_operand_add_test.zbr "gh89: OK"
 
 # BUG: for-loop iterator variable collision — two loops with the same var name in the same scope.
 smoke_run test/iter_collision_test.zbr "abc xyz 2 1"

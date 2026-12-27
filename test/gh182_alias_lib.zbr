@@ -1,0 +1,8 @@
+# GH-182: a module whose constrained aliases another module imports.
+type Pos = int where value > 0
+type Bounded(lo: int, hi: int) = int where value >= lo and value <= hi
+type Name = str where value.len > 0
+
+def twice(m: Pos): int
+    var inner: Pos = m
+    return inner * 2
