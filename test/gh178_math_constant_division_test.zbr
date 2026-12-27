@@ -1,0 +1,25 @@
+# GH-178: the Math constants are f64, so dividing one by an integer is float
+# division. `Math.PI / 2` emitted @divTrunc and printed 1; `Math.sin(Math.PI / 2)`
+# printed sin(1) on 0.9.1 and was a zig error after GH-135.
+
+def check(label: str, got: float, want: float)
+    if Math.abs(got - want) > 0.000000001
+        print("FAIL ${label}: ${got} want ${want}")
+        sys.exit(1)
+
+def main()
+    var h = Math.PI / 2
+    check("PI / 2", h, 1.5707963267948966)
+    check("sin(PI / 2)", Math.sin(Math.PI / 2), 1.0)
+    check("E / 2", Math.E / 2, 1.3591409142295225)
+    check("TAU / 4", Math.TAU / 4, 1.5707963267948966)
+    check("PHI / 1", Math.PHI / 1, 1.618033988749895)
+    check("SQRT2 / 2", Math.SQRT2 / 2, 0.7071067811865476)
+    check("LN2 / 1", Math.LN2 / 1, 0.6931471805599453)
+    check("LN10 / 10", Math.LN10 / 10, 0.23025850929940458)
+    var n = 2
+    check("PI / n", Math.PI / n, 1.5707963267948966)
+    print(Math.PI / 2)
+    # control: an integer division stays integer division
+    print(7 / 2)
+    print("gh178: OK")

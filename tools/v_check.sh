@@ -5497,6 +5497,11 @@ echo "── a child's exit status is read whole on Windows (GH-94; 2026-12-26) 
 # The Zig route kept the status's low byte (0xC0000005 read as 5), the V route read it signed
 # (-1073741819); both read 3221225477 now, through exitCode(), sys.run and sys.exec_inherit.
 compare gh94_exit_code_whole_status_test "$WT" test/gh94_exit_code_whole_status_test.zbr "$OUT/control_gh94_exit_code_whole_status_test.txt" "$WT/test/gh94_exit_code_whole_status_test_prog.v"
+echo "── a Math constant divided by an integer is float division (GH-178; 2026-12-26) ──"
+# The checker gave Math.PI and its siblings no type, so the Zig route lowered `Math.PI / 2`
+# to @divTrunc (1). CodeGenV types every Math member f64 and always divided as floats; the
+# row holds the two routes to one answer.
+compare gh178_math_constant_division_test "$WT" test/gh178_math_constant_division_test.zbr "$OUT/control_gh178_math_constant_division_test.txt" "$WT/test/gh178_math_constant_division_test_prog.v"
 echo "── Compress.gzip / gunzip on the V route: V's own gzip; what comes back, what is refused, another encoder's stream ──"
 # `Compress.gzip(text)` and `Compress.gunzip(bytes)` were refused on the V route. They are
 # the runtime's zcompress_gzip / zcompress_gunzip over V's compress.gzip (RFC 1952, written in

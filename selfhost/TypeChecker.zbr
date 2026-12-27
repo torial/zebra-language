@@ -4770,6 +4770,13 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                 return mvt_v
             return Type_.unresolved
         on Expr.member as m
+            # GH-178: Math's constants are f64 (CodeGen emits std.math.pi etc. for exactly
+            # these names). They had no type, so `Math.PI / 2` took the integer division
+            # and printed 1. Not when a local or a user class is named Math.
+            if m.object is Expr.ident as mc_id
+                if mc_id.name == "Math" and not ctx.hasLocal("Math") and not ctx.hasClassAny("Math")
+                    if isMathConstant(m.member)
+                        return Type_.float_
             # BUG-652: `mod.Class` -- the qualified spelling of the same thing.
             if m.object is Expr.ident as qmod
                 if ctx.isUsedModule(qmod.name) and not ctx.hasLocal(qmod.name) and ctx.dep_types.hasClass(m.member)
@@ -6795,6 +6802,10 @@ def bindDestructNames(sds: StmtDestruct, ctx: InferCtx)
             if ft as ft2
                 ftype = ft2
         ctx.bind(nm_s, ftype)
+
+# GH-178: the Math constants CodeGen lowers to a std.math f64 (its Math-constants arm).
+def isMathConstant(name: str): bool
+    return name == "PI" or name == "E" or name == "TAU" or name == "PHI" or name == "INF" or name == "NAN" or name == "SQRT2" or name == "LN2" or name == "LN10"
 
 # GH-135: an integer of any width or sign, which the Math float functions convert to f64.
 def isMathIntArg(t: Type_): bool
