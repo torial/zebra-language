@@ -21,6 +21,8 @@ confirmed via `tools/bootstrap_check.sh`.
 
 ---
 
+## Unreleased
+
 ## Release 0.9.2 — 2026-12-27 (everything since 0.9.1)
 
 ### Read first: what a 0.9.1 program may see change
