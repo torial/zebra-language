@@ -4776,6 +4776,49 @@ pub fn zcrypto_equal(zr_a string, zr_b string) bool {
 }
 // == crypto end ==
 
+// == cipher begin ==
+// Crypto.encrypt / decrypt / deriveKey, as the Zig preamble has them: AES-256-GCM under the
+// SHA-256 of the password, written as the hex of nonce (12 bytes) | tag (16) | ciphertext,
+// and HKDF-SHA256 (info "zebra", 32 bytes) as hex. Inlined, with `import crypto.aes` and
+// `import crypto.hkdf`, only when a program names one. The format is the Zig route's, so
+// each route opens what the other sealed (test/v_cipher_test.zbr opens OpenSSL's).
+pub fn zcrypto_encrypt(zr_pw string, zr_plain string) string {
+	zr_nonce := crand.bytes(12) or { zbr_panic('Crypto.encrypt: entropy unavailable') }
+	zr_g := aes.new_aes_gcm(sha256.sum(zr_pw.bytes())) or { return '' }
+	// V's AEAD answers ciphertext | tag; the wire has the tag first
+	zr_sealed := zr_g.encrypt(zr_plain.bytes(), zr_nonce, []u8{}) or { return '' }
+	zr_n := zr_sealed.len - 16
+	mut zr_raw := []u8{cap: 28 + zr_n}
+	zr_raw << zr_nonce
+	zr_raw << zr_sealed[zr_n..]
+	zr_raw << zr_sealed[..zr_n]
+	return zr_raw.hex()
+}
+
+// nil for anything that is not a sealed text under this password: too short, an odd
+// length, not hex, a wrong password, one changed bit. Never a panic.
+pub fn zcrypto_decrypt(zr_pw string, zr_hex string) ?string {
+	if zr_hex.len < 56 || zr_hex.len % 2 != 0 {
+		return none
+	}
+	zr_txt := zstr_from_hex(zr_hex) or { return none }
+	zr_raw := zr_txt.bytes()
+	mut zr_sealed := []u8{cap: zr_raw.len - 12}
+	zr_sealed << zr_raw[28..]
+	zr_sealed << zr_raw[12..28]
+	zr_g := aes.new_aes_gcm(sha256.sum(zr_pw.bytes())) or { return none }
+	zr_plain := zr_g.decrypt(zr_sealed, zr_raw[..12], []u8{}) or { return none }
+	return zr_plain.bytestr()
+}
+
+pub fn zcrypto_derive_key(zr_pw string, zr_salt string) string {
+	zr_k := hkdf.key(sha256.new, zr_pw.bytes(), zr_salt.bytes(), 'zebra', 32) or {
+		zbr_panic('Crypto.deriveKey: ${err}')
+	}
+	return zr_k.hex()
+}
+// == cipher end ==
+
 // == compress begin ==
 // ── Compress ────────────────────────────────────────────
 // Compress.gzip(text): the text as one gzip member ('' if the encoder fails, as on the Zig

@@ -5412,7 +5412,7 @@ both routes.
 
 | Call                                      | Returns | Notes                             |
 |-------------------------------------------|---------|-----------------------------------|
-| `Crypto.encrypt(key, plaintext)`          | str     | AES-256-GCM; hex-encoded nonce+tag+ciphertext (key FIRST — test/crypto_test.zbr) |
+| `Crypto.encrypt(key, plaintext)`          | str     | AES-256-GCM; hex-encoded nonce+tag+ciphertext (key FIRST — test/crypto_test.zbr). One format on both routes: `--target v` opens what the Zig route sealed and the reverse (test/v_cipher_test.zbr opens OpenSSL's) |
 | `Crypto.decrypt(key, ciphertext)`         | `str?`  | Returns nil on auth failure        |
 | `Crypto.deriveKey(password, salt)`        | str     | HKDF-SHA256; 32-byte key as 64 hex chars (implemented 2026-09-10, BUG-398) |
 | `Crypto.randomToken(n)`                   | str     | n bytes from the OS's secure random source, as 2n hex chars. For session tokens and CSRF tokens; `Random.bytes` is NOT (a seeded program repeats it). n < 1 panics |

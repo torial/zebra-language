@@ -1,0 +1,80 @@
+# Crypto.encrypt / decrypt / deriveKey on BOTH routes (tools/v_check.sh runs this through
+# the Zig backend and through --target v and diffs the output). A sealed text carries a
+# fresh nonce, so what is printed of one is its length and verdicts, never its bytes.
+#
+# What makes it a test of agreement and not of two implementations each agreeing with
+# itself: the two sealed texts opened below were made by a third implementation (OpenSSL,
+# through Python's cryptography 41.0.7: AES-256-GCM, the key the SHA-256 of the password,
+# nonce 00..0b, no associated data, written nonce | tag | ciphertext as hex), and the two
+# derived keys are RFC 5869 worked by hand with Python's hmac (HKDF-SHA256, info "zebra",
+# 32 bytes). Each route must open the third party's texts and answer its keys.
+#
+# The verdicts are also ASSERTED, so agreement between the routes cannot be two routes
+# wrong alike; the last line is what tools/selfhost_smoke.sh looks for on the Zig route.
+
+def isHex(s: str): bool
+    for c in s.chars()
+        if not ("0123456789abcdef".contains(c.toString()))
+            return false
+    return true
+
+def opened(key: str, sealed: str): str
+    var r = Crypto.decrypt(key, sealed)
+    if r as text
+        return "opened [" + text + "]"
+    return "refused"
+
+def main()
+    var s1 = Crypto.encrypt("secret-key", "Hello, Zebra!")
+    var s2 = Crypto.encrypt("secret-key", "Hello, Zebra!")
+    var hex = isHex(s1)
+    var differ = s1 != s2
+    print("sealed length ${s1.len}, hex ${hex}, two differ ${differ}")
+    assert s1.len == 82, "12 nonce + 16 tag + 13 text bytes, as hex"
+    assert hex and differ, "a sealed text is lower-case hex and no two are alike"
+
+    var own = opened("secret-key", s1)
+    print("own ${own}")
+    assert own == "opened [Hello, Zebra!]", "a route opens what it sealed"
+    var wrong = opened("secret-kez", s1)
+    print("wrong password ${wrong}")
+    assert wrong == "refused", "another password opens nothing"
+
+    var third = "000102030405060708090a0b9c6d1be0c55571f5cb3934a2b7159ece7fdae6fa8483b52cd7b189e307"
+    var t1 = opened("secret-key", third)
+    print("third party ${t1}")
+    assert t1 == "opened [Hello, Zebra!]", "OpenSSL's sealed text opens"
+    var t2 = opened("secret-key", "000102030405060708090a0b701d1a38b22b6555536c66ef5384aedd")
+    print("third party, empty text ${t2}")
+    assert t2 == "opened []", "a sealed empty text is 28 bytes and opens to nothing"
+    var t3 = opened("secret-key", third.upper())
+    print("upper-case hex ${t3}")
+    assert t3 == "opened [Hello, Zebra!]", "hex is read in either case"
+
+    # one bit of the tag, one bit of the text, one bit of the nonce: each is refused
+    var tag_bit = opened("secret-key", "000102030405060708090a0b9d6d1be0c55571f5cb3934a2b7159ece7fdae6fa8483b52cd7b189e307")
+    var text_bit = opened("secret-key", "000102030405060708090a0b9c6d1be0c55571f5cb3934a2b7159ece7fdae6fa8483b52cd7b189e306")
+    var nonce_bit = opened("secret-key", "010102030405060708090a0b9c6d1be0c55571f5cb3934a2b7159ece7fdae6fa8483b52cd7b189e307")
+    print("a changed tag ${tag_bit}, text ${text_bit}, nonce ${nonce_bit}")
+    assert tag_bit == "refused" and text_bit == "refused" and nonce_bit == "refused", "a changed sealed text opens nothing"
+
+    var short = opened("secret-key", "000102030405060708090a0b701d1a38b22b6555536c66ef5384ae")
+    var odd = opened("secret-key", third + "0")
+    var not_hex = opened("secret-key", "zz0102030405060708090a0b9c6d1be0c55571f5cb3934a2b7159ece7fdae6fa8483b52cd7b189e307")
+    var nothing = opened("secret-key", "")
+    print("too short ${short}, odd length ${odd}, not hex ${not_hex}, empty ${nothing}")
+    assert short == "refused" and odd == "refused" and not_hex == "refused" and nothing == "refused", "what is no sealed text is refused, never a panic"
+
+    var k1 = Crypto.deriveKey("hunter2", "salt")
+    var k2 = Crypto.deriveKey("hunter2", "")
+    print("derived ${k1}")
+    print("derived, no salt ${k2}")
+    assert k1 == "8a18eec133a190e8c3c702281098c7754dd59ffdd7c9d58691c20a665858ce4c", "RFC 5869 by hand"
+    assert k2 == "f034faebac73fe065276912334ade7cc2cf53b0de322f402e53d0285ce324ada", "an empty salt is 32 zero bytes"
+
+    # locals named after the two modules this program makes the emitted file import
+    var aes = 3
+    var hkdf = 4
+    print("locals named aes and hkdf ${aes + hkdf}")
+
+    print("v_cipher_test: done")

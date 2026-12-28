@@ -64,6 +64,7 @@
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
+# pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
 # pins: on the V route a seeded static Random stream is the Zig route's draw for draw: randInt, randFloat, randBool, bytes, choice, shuffle and weighted print the same after Random.seed(n) (the seeded random row: test/v_random_seeded_test.zbr)
 # pins: on the V route a branch arm with a guard and one with a struct pattern choose the arm the Zig route chooses, a failed guard passing the value to the next arm (the branch guard row: test/v_branch_guard_test.zbr)
@@ -296,8 +297,9 @@ echo "── ThreadPool: a fixed set of workers and a queue (2026-12-28) ──"
 for t in v_thread_pool_test thread_pool_test thread_alloc_stress_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
-# The third, threadpool_nocapture_test, prints from its four workers at once, and a print is
-# not one write on the Zig route: the whole gate of 2026-12-28, on a loaded host, read
+# The third, threadpool_nocapture_test, prints from its four workers at once, and nothing
+# serializes a print across threads on the Zig route (torial/zebra-language#187; read there as
+# a short write, not two writes): the whole gate of 2026-12-28, on a loaded host, read
 # "worker done acc=149997worker done acc=149997" and an empty line where the V route had two
 # lines. The routes' bytes cannot be compared, so it is held on the V route alone by what
 # the workers' order cannot move: it builds, exits 0, four workers answer and the last line
@@ -316,6 +318,15 @@ else
     echo "threadpool_nocapture_test: V WRONG (exit $nc_rc, $nc_workers workers of 4)"; head -3 "$OUT/threadpool_nocapture_v_err.txt" | cut -c1-160; fail=1
   fi
 fi
+echo "── Crypto.encrypt / decrypt / deriveKey: one format on both routes (2026-12-28) ──"
+# v_cipher: the V route refused the three. The fixture prints lengths and verdicts (a sealed
+# text carries a fresh nonce), opens two texts OpenSSL sealed and answers two HKDF keys worked
+# by hand, all asserted, so the two routes cannot be wrong alike. Beside it the census program.
+for t in v_cipher_test crypto_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+# the third party's text opened on BOTH routes, or the compare above agreed about a refusal
+if [ "$(grep -c "^third party opened \[Hello, Zebra!\]$" "$OUT/v_cipher_test_v_out.txt" 2>/dev/null)" != 1 ]; then echo "v_cipher_test: the V route did not open the text OpenSSL sealed"; fail=1; fi
 echo "── an except expression has its base's type (2026-12-28) ──"
 # except_reassign: `var m = p except x = 1` then `m = m except y = 2` was refused on the V
 # route (the first left m untyped). The census program, compared as it stands.
