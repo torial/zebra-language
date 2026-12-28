@@ -1,0 +1,71 @@
+# sys.spawn on both routes: a child nobody talks to. Its stdin and stdout are the null
+# device, its stderr is the parent's, and the handle answers isRunning / kill / exitCode.
+# Until 2026-12-28 the V route refused sys.spawn: V's os.Process starts a child on the
+# parent's three streams or on three pipes, and this is neither (zsys_spawn in zebra_rt.v).
+#
+# The child is this program itself, run again with a word, so what a child does with its
+# streams is the test's own on every OS:
+#   child-says    prints a line on stdout and exits 7    (the line must not reach ours)
+#   child-reads   reads a line from stdin; exits 11 when there was none, 12 when there was
+#   child-sleeps  sleeps a minute                        (it is there to be killed)
+# The pid is not printed: the Zig route cannot tell it on Windows (-1) and the V route can.
+
+def waitGone(p: SysProcess): int
+    var ticks: int = 0
+    while p.isRunning() and ticks < 200
+        sys.sleep(50)
+        ticks = ticks + 1
+    return ticks
+
+def child(word: str)
+    if word == "child-says"
+        print("the child's stdout: this line must not be seen")
+        sys.exit(7)
+    if word == "child-reads"
+        var line = sys.readLine()
+        if line == nil
+            sys.exit(11)
+        sys.exit(12)
+    if word == "child-sleeps"
+        sys.sleep(60000)
+        sys.exit(13)
+
+def spawnSelf(word: str): SysProcess
+    var argv: List(str) = List()
+    argv.add(sys.selfExe())
+    argv.add(word)
+    return sys.spawn(argv)
+
+def main()
+    for a in sys.args()
+        if a.startsWith("child-")
+            child(a)
+            return
+
+    var says = spawnSelf("child-says")
+    assert says.pid != 0, "a started child has a pid, or -1 where the route cannot tell"
+    var t1 = waitGone(says)
+    print("a child that prints: gone within the wait ${t1 < 200}, running ${says.isRunning()}, exit code ${says.exitCode()}")
+
+    var reads = spawnSelf("child-reads")
+    var t2 = waitGone(reads)
+    print("a child that reads stdin: gone within the wait ${t2 < 200}, exit code ${reads.exitCode()} (11 = nothing to read)")
+
+    var sleeper = spawnSelf("child-sleeps")
+    sys.sleep(300)
+    print("a child that sleeps: running ${sleeper.isRunning()}, exit code so far ${sleeper.exitCode()}")
+    print("no pipes: a write answers ${sleeper.write("x\n")}, a read \"${sleeper.readAvailable()}\", an error read \"${sleeper.readErrAvailable()}\"")
+    # kill ends the child and waits for it: a kill that only forgot the child would wait
+    # out its minute here (the V runtime) or leave it running
+    var tk = Timer.start()
+    sleeper.kill()
+    print("after kill: running ${sleeper.isRunning()}, exit code ${sleeper.exitCode()}, back within five seconds ${tk.elapsed() < 5000.0}")
+    sleeper.kill()
+    print("a second kill is nothing: running ${sleeper.isRunning()}")
+
+    var argv: List(str) = List()
+    argv.add("zebra_no_such_program_for_spawn")
+    var none = sys.spawn(argv)
+    print("a program that is not there: running ${none.isRunning()}, exit code ${none.exitCode()}, pid ${none.pid}")
+    none.kill()
+    print("v_sys_spawn_test: done")

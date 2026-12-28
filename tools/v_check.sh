@@ -62,6 +62,7 @@
 # pins: GH-138 on the V route a static main in a namespace of the root file is the entry (the namespace main row: test/v_namespace_main_test.zbr)
 # pins: GH-142 on the V route a tuple and a union print as the Zig route writes them and xs.reverse() is in place (the tuple / union text row: test/v_show_tuple_union_test.zbr)
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
+# pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
 # pins: on the V route a seeded static Random stream is the Zig route's draw for draw: randInt, randFloat, randBool, bytes, choice, shuffle and weighted print the same after Random.seed(n) (the seeded random row: test/v_random_seeded_test.zbr)
 # pins: on the V route a branch arm with a guard and one with a struct pattern choose the arm the Zig route chooses, a failed guard passing the value to the next arm (the branch guard row: test/v_branch_guard_test.zbr)
@@ -278,6 +279,14 @@ echo "── closeStdin ends a child that waits for EOF (2026-12-22) ──"
 # v_close_stdin: `p.closeStdin()` closes the child's stdin for real (the V runtime accepted
 # it and did nothing: a child waiting for EOF never ended). The child is `sort`.
 compare v_close_stdin_test "$WT" test/v_close_stdin_test.zbr "$OUT/control_v_close_stdin_test.txt" "$WT/test/v_close_stdin_test_prog.v"
+echo "── sys.spawn: a child nobody talks to (2026-12-28) ──"
+# v_sys_spawn: the V route refused sys.spawn (the piped two were mapped). The child is the
+# program itself run again with a word: one prints on stdout and exits 7 (the line must not
+# be among ours), one reads stdin and exits 11 when there was nothing (the null device), one
+# sleeps and is killed. The pid is not printed: the Zig route reads -1 on Windows.
+compare v_sys_spawn_test "$WT" test/v_sys_spawn_test.zbr "$OUT/control_v_sys_spawn_test.txt" "$WT/test/v_sys_spawn_test_prog.v"
+if grep -q "must not be seen" "$OUT/v_sys_spawn_test_v_out.txt" "$OUT/control_v_sys_spawn_test.txt" 2>/dev/null; then echo "v_sys_spawn_test: THE CHILD'S STDOUT REACHED OURS"; fail=1; fi
+if ! grep -q "exit code 11 " "$OUT/v_sys_spawn_test_v_out.txt" 2>/dev/null; then echo "v_sys_spawn_test: the child's stdin was not the null device on the V route (no exit code 11)"; fail=1; fi
 echo "── Json.parse(T, src) and Json.parseStrict (2026-12-22) ──"
 # v_json_strict: Json.parse(T, src) / Json.parseStrict(T, src) build a @reflectable class
 # from JSON text or answer nil, by the Zig route's rules (the two-argument parse did not

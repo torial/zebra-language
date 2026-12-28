@@ -4639,7 +4639,7 @@ Zig 0.17.
 | `sys.run(argv)`     | `SysRunResult`    | Spawn subprocess; `{stdout, stderr, exit_code}` (`exit_code` is read as `exitCode()` below: the whole status on Windows). `argv` is a `List(str)`, one element per argument -- `sys.run(["git", "status"])`; no shell splits a string (the same for every `argv` below) |
 | `sys.sleep(ms)`     | void              | Sleep for `ms` milliseconds                  |
 | `sys.readLine()`    | `str?`            | Read one line from stdin (strips `\n`); nil on EOF |
-| `sys.spawn(argv)`   | `SysProcess`      | Start a child (stdin/stdout ignored); `.isRunning()`, `.kill()`, `.pid` |
+| `sys.spawn(argv)`   | `SysProcess`      | Start a child (stdin/stdout ignored: the null device; stderr is the parent's); `.isRunning()`, `.kill()` (ends the child and waits for it), `.pid` (the process id; `-1` for a child that never started, and on the Zig route on Windows, which cannot tell it yet: the V route can) |
 | `sys.spawnPiped(argv)` | `SysProcess`   | Start a child with **pipes** on stdin/stdout/stderr, for stdio protocols (an LSP or DAP server, a REPL). `.write(s): bool`, `.readAvailable(): str` and `.readErrAvailable(): str` return what the OS already holds **without blocking** ("" if nothing), `.closeStdin()` sends EOF; plus `.isRunning()` / `.kill()`. Poll from a loop or a GUI tick; see `test/sys_spawn_piped_test.zbr`, which talks to `zebra lsp` |
 | `sys.readStdinAvailable()` | `str` | What stdin already holds, without blocking (`""` if nothing). Bypasses the line reader — do not mix with `sys.readLine` in one program |
 | `sys.stdinClosed()` | `bool`   | True once stdin's writer has hung up and nothing is left to read (relays pass EOF on) |

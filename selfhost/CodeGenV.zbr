@@ -7204,7 +7204,7 @@ class VGen
                         if jowner == "sys"
                             if cm.member == "run"
                                 return "ZRunResult"
-                            if cm.member == "spawnPiped" or cm.member == "spawnPipedIn"
+                            if cm.member == "spawn" or cm.member == "spawnPiped" or cm.member == "spawnPipedIn"
                                 return "&ZSysProcess"
                             if cm.member == "args"
                                 return "&ZList[string]"
@@ -12666,6 +12666,7 @@ class VGen
             if name == "go": return "spawn " + a + "()"   # a goroutine: V's spawn of the closure
             if name == "exec_inherit": return "zsys_exec_inherit(" + a + ")"
             if name == "writeStdout": return "print(" + a + ")"
+            if name == "spawn": return "zsys_spawn(" + a + ")"   # stdin and stdout the null device, the parent's stderr
             if name == "spawnPiped": return "zsys_spawn_piped(" + a + ")"
             if name == "spawnPipedIn": return "zsys_spawn_piped_in(" + a + ")"
             # the target the program was built for, in the Zig route's words (zebra_rt.v

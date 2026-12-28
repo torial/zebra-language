@@ -2485,8 +2485,195 @@ pub struct ZSysProcess {
 pub mut:
 	p         &os.Process = unsafe { nil }
 	alive     bool
+	pid       i64 = -1 // the child's process id; -1 when it never started
 	exit_code i64 = -1 // -1 until the child has been seen to exit
 	stdin_closed bool // closeStdin was called: the write end is closed and a write answers false
+	quiet     bool    // started by sys.spawn: no pipes and no os.Process (see zsys_spawn)
+	quiet_h   voidptr // Windows: a quiet child's process handle, nil once it is closed
+}
+
+// CreateProcessW's two records, as far as zsys_spawn fills and reads them (windows.h
+// has the rest, and a field not named here is zero)
+@[typedef]
+struct C.STARTUPINFOW {
+mut:
+	cb         u32
+	dwFlags    u32
+	hStdInput  voidptr
+	hStdOutput voidptr
+	hStdError  voidptr
+}
+
+@[typedef]
+struct C.PROCESS_INFORMATION {
+mut:
+	hProcess    voidptr
+	hThread     voidptr
+	dwProcessId u32
+	dwThreadId  u32
+}
+
+// ── sys.spawn: a child nobody talks to ─────────────────────────────────────
+// The Zig preamble's _sys_spawn: the child's stdin and stdout are the null device and
+// its stderr is the parent's. V's os.Process starts a child on the parent's three
+// streams or on three pipes and has no third way (set_stdin_path names a file for
+// stdin and leaves stdout the parent's), so this child is started here: CreateProcessW
+// with the three handles named on Windows, fork and exec elsewhere. It is no
+// os.Process: the handle keeps the process handle (Windows) or the pid, and
+// is_running / kill ask the OS (quiet_running, kill below).
+pub fn zsys_spawn(zr_argv &ZList[string]) &ZSysProcess {
+	mut zr_r := &ZSysProcess{}
+	if zr_argv.count() == 0 {
+		return zr_r
+	}
+	// resolved first, as the piped spawn does: a program that is not there is a
+	// process that is not running
+	zr_prog := zsys_resolve_program(zr_argv.items[0])
+	if zr_prog == '' {
+		return zr_r
+	}
+	zr_r.quiet = true
+	$if windows {
+		mut zr_cmd := zr_win_quote_arg(zr_argv.items[0])
+		for zr_i := 1; zr_i < zr_argv.items.len; zr_i++ {
+			zr_cmd += ' ' + zr_win_quote_arg(zr_argv.items[zr_i])
+		}
+		// GENERIC_READ | GENERIC_WRITE, FILE_SHARE_READ | FILE_SHARE_WRITE, OPEN_EXISTING
+		zr_nul := C.CreateFileW('NUL'.to_wide(), u32(0xC0000000), u32(3), unsafe { nil },
+			u32(3), u32(0), unsafe { nil })
+		if zr_nul == voidptr(-1) { // INVALID_HANDLE_VALUE
+			return zr_r
+		}
+		C.SetHandleInformation(zr_nul, u32(1), u32(1)) // HANDLE_FLAG_INHERIT
+		mut zr_si := C.STARTUPINFOW{}
+		zr_si.cb = u32(sizeof(C.STARTUPINFOW))
+		zr_si.dwFlags = u32(0x100) // STARTF_USESTDHANDLES
+		zr_si.hStdInput = zr_nul
+		zr_si.hStdOutput = zr_nul
+		zr_si.hStdError = C.GetStdHandle(u32(0xfffffff4)) // STD_ERROR_HANDLE
+		mut zr_pi := C.PROCESS_INFORMATION{}
+		// a batch file is run by the command line alone (CreateProcessW starts the
+		// command interpreter for it); anything else is named as the file to run
+		zr_low := zr_prog.to_lower()
+		mut zr_app := &u16(unsafe { nil })
+		if !zr_low.ends_with('.bat') && !zr_low.ends_with('.cmd') {
+			zr_app = zr_prog.to_wide()
+		}
+		zr_ok := C.CreateProcessW(zr_app, zr_cmd.to_wide(), unsafe { nil }, unsafe { nil },
+			true, u32(0), unsafe { nil }, unsafe { nil }, voidptr(&zr_si), voidptr(&zr_pi))
+		C.CloseHandle(zr_nul)
+		if !zr_ok {
+			return zr_r
+		}
+		C.CloseHandle(zr_pi.hThread)
+		zr_r.quiet_h = zr_pi.hProcess
+		zr_r.pid = i64(zr_pi.dwProcessId)
+		zr_r.alive = true
+	} $else {
+		// everything the child needs is made before the fork: between fork and exec
+		// the child may not allocate (another thread's lock on the allocator was
+		// copied locked and nobody is there to release it: vlang/v#28509)
+		mut zr_cargv := []&char{cap: zr_argv.items.len + 1}
+		for zr_i := 0; zr_i < zr_argv.items.len; zr_i++ {
+			zr_cargv << &char(zr_argv.items[zr_i].str)
+		}
+		zr_cargv << &char(unsafe { nil })
+		zr_null := C.open(c'/dev/null', C.O_RDWR)
+		zr_pid := C.fork()
+		if zr_pid == 0 {
+			if zr_null >= 0 {
+				C.dup2(zr_null, 0)
+				C.dup2(zr_null, 1)
+				if zr_null > 2 {
+					C.close(zr_null)
+				}
+			}
+			// the resolved path has a slash in it, so execvp searches nothing
+			C.execvp(&char(zr_prog.str), &&char(zr_cargv.data))
+			C._exit(127)
+		}
+		if zr_null >= 0 {
+			C.close(zr_null)
+		}
+		if zr_pid < 0 {
+			return zr_r
+		}
+		zr_r.pid = i64(zr_pid)
+		zr_r.alive = true
+	}
+	return zr_r
+}
+
+// one argument as CreateProcessW's command line carries it, by the rule the C runtime
+// reads it back with: bare when it has no space, tab or quote; else between quotes,
+// with a quote written as backslash quote and the backslashes that stand before a
+// quote (or before the closing one) doubled. 34 is the quote, 92 the backslash.
+fn zr_win_quote_arg(zr_a string) string {
+	if zr_a.len == 0 {
+		return '""'
+	}
+	if !zr_a.contains_any(' \t"') {
+		return zr_a
+	}
+	mut zr_b := []u8{cap: zr_a.len + 8}
+	zr_b << u8(34)
+	mut zr_bs := 0
+	for zr_ch in zr_a.bytes() {
+		if zr_ch == 92 {
+			zr_bs++
+			continue
+		}
+		if zr_ch == 34 {
+			for _ in 0 .. zr_bs * 2 + 1 {
+				zr_b << u8(92)
+			}
+			zr_b << u8(34)
+			zr_bs = 0
+			continue
+		}
+		for _ in 0 .. zr_bs {
+			zr_b << u8(92)
+		}
+		zr_bs = 0
+		zr_b << zr_ch
+	}
+	for _ in 0 .. zr_bs * 2 {
+		zr_b << u8(92)
+	}
+	zr_b << u8(34)
+	return zr_b.bytestr()
+}
+
+// a quiet child, asked of the OS: still there, or gone with its status kept. The
+// status is the Zig route's: the whole 32 bits on Windows (GH-94), elsewhere the exit
+// code, or 128 + the signal for a child a signal ended.
+fn (mut zr_r ZSysProcess) quiet_running() bool {
+	$if windows {
+		if C.WaitForSingleObject(zr_r.quiet_h, 0) == 258 { // WAIT_TIMEOUT
+			return true
+		}
+		mut zr_code := u32(0)
+		if C.GetExitCodeProcess(zr_r.quiet_h, unsafe { &C.DWORD(&zr_code) }) {
+			zr_r.exit_code = i64(zr_code)
+		}
+		C.CloseHandle(zr_r.quiet_h)
+		zr_r.quiet_h = unsafe { nil }
+	} $else {
+		mut zr_st := i32(0)
+		zr_rc := C.waitpid(i32(zr_r.pid), &zr_st, C.WNOHANG)
+		if zr_rc == 0 {
+			return true
+		}
+		if zr_rc > 0 {
+			if zr_st & 0x7f == 0 {
+				zr_r.exit_code = i64((zr_st >> 8) & 0xff)
+			} else {
+				zr_r.exit_code = 128 + i64(zr_st & 0x7f)
+			}
+		}
+	}
+	zr_r.alive = false
+	return false
 }
 
 pub fn zsys_spawn_piped(zr_argv &ZList[string]) &ZSysProcess {
@@ -2515,6 +2702,9 @@ pub fn zsys_spawn_piped_in(zr_argv &ZList[string], zr_cwd string) &ZSysProcess {
 	zr_p.run()
 	zr_r.p = zr_p
 	zr_r.alive = zr_p.err == '' && zr_p.status == .running
+	if zr_r.alive {
+		zr_r.pid = i64(zr_p.pid)
+	}
 	return zr_r
 }
 
@@ -2548,6 +2738,9 @@ pub fn (mut zr_r ZSysProcess) is_running() bool {
 	if !zr_r.alive {
 		return false
 	}
+	if zr_r.quiet {
+		return zr_r.quiet_running()
+	}
 	if zr_r.p.is_alive() {
 		return true
 	}
@@ -2567,12 +2760,28 @@ pub fn (mut zr_r ZSysProcess) kill() {
 	if !zr_r.alive {
 		return
 	}
+	if zr_r.quiet {
+		// ended and waited for, as the Zig route's kill does; the exit code stays -1
+		$if windows {
+			C.TerminateProcess(zr_r.quiet_h, u32(1))
+			C.WaitForSingleObject(zr_r.quiet_h, -1) // INFINITE
+			C.CloseHandle(zr_r.quiet_h)
+			zr_r.quiet_h = unsafe { nil }
+		} $else {
+			C.kill(i32(zr_r.pid), C.SIGKILL)
+			mut zr_st := i32(0)
+			C.waitpid(i32(zr_r.pid), &zr_st, 0)
+		}
+		zr_r.alive = false
+		return
+	}
 	zr_r.p.signal_kill()
 	zr_r.alive = false
 }
 
 pub fn (mut zr_r ZSysProcess) write(zr_data string) bool {
-	if !zr_r.alive || zr_r.stdin_closed {
+	// a child without pipes (sys.spawn) has no stdin to write to
+	if !zr_r.alive || zr_r.stdin_closed || zr_r.p == nil {
 		return false
 	}
 	zr_r.p.stdin_write(zr_data)
