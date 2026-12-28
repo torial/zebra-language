@@ -1,0 +1,77 @@
+# The channel arrow on BOTH routes (tools/v_check.sh runs this through the Zig backend and
+# through --target v and diffs the output): `ch <- v` sends and `x <- ch` receives, as
+# ch.send(v) and x = ch.recv() do. The V route refused every `<-`.
+#
+# What is printed is what was received, in order, so an arrow that sent nothing, sent
+# twice, or received from the wrong end reads as a different line. The verdicts are also
+# asserted; the last line is what tools/selfhost_smoke.sh looks for on the Zig route.
+
+def show(x: int?): str
+    if x as v
+        return v.toString()
+    return "nil"
+
+def showStr(x: str?): str
+    if x as v
+        return "[" + v + "]"
+    return "nil"
+
+def main()
+    var ch: Chan(int) = Chan(int)(4)
+    ch <- 1
+    ch <- 2
+    var i = 3
+    while i <= 4
+        ch <- i * 10
+        i = i + 1
+
+    var a: int? = nil
+    a <- ch
+    var b: int? = nil
+    b <- ch
+    print("the first two, in order: ${show(a)} ${show(b)}")
+    assert a == 1 and b == 2, "a channel hands over what was sent first, first"
+
+    # closed: what is queued is still received, then nil
+    ch.close()
+    var c: int? = nil
+    c <- ch
+    var d: int? = nil
+    d <- ch
+    var e: int? = nil
+    e <- ch
+    print("after close: ${show(c)} ${show(d)} ${show(e)}")
+    assert c == 30 and d == 40 and e == nil, "a closed channel drains and then answers nil"
+
+    # the arrow and the methods are one thing: sent by one, received by the other
+    var mixed: Chan(int) = Chan(int)(2)
+    mixed.send(7)
+    mixed <- 8
+    var m1: int? = nil
+    m1 <- mixed
+    var m2: int? = mixed.recv()
+    print("a method's send by the arrow, the arrow's by a method: ${show(m1)} ${show(m2)}")
+    assert m1 == 7 and m2 == 8, "send and <- are the same send"
+
+    # a channel of strings, its type read off the constructor
+    var names = Chan(str)(2)
+    names <- "ada"
+    names <- "grace"
+    var n1: str? = nil
+    n1 <- names
+    var n2: str? = nil
+    n2 <- names
+    print("strings: ${showStr(n1)} ${showStr(n2)}")
+    assert showStr(n1) == "[ada]" and showStr(n2) == "[grace]", "a channel of strings"
+
+    # one target received into again: the second receive replaces the first
+    var again: Chan(int) = Chan(int)(2)
+    again <- 100
+    again <- 200
+    var slot: int? = nil
+    slot <- again
+    slot <- again
+    print("received into twice: ${show(slot)}")
+    assert slot == 200, "the second receive replaces the first"
+
+    print("v_chan_arrow_test: done")

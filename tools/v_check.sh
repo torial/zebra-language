@@ -64,6 +64,7 @@
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
+# pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
 # pins: on the V route Json.parse(T, src) / Json.parseStrict build a @reflectable class or answer nil by the Zig route rules (the strict JSON row: test/v_json_strict_test.zbr)
 # pins: on the V route a seeded static Random stream is the Zig route's draw for draw: randInt, randFloat, randBool, bytes, choice, shuffle and weighted print the same after Random.seed(n) (the seeded random row: test/v_random_seeded_test.zbr)
@@ -327,6 +328,13 @@ for t in v_cipher_test crypto_test; do
 done
 # the third party's text opened on BOTH routes, or the compare above agreed about a refusal
 if [ "$(grep -c "^third party opened \[Hello, Zebra!\]$" "$OUT/v_cipher_test_v_out.txt" 2>/dev/null)" != 1 ]; then echo "v_cipher_test: the V route did not open the text OpenSSL sealed"; fail=1; fi
+echo "── the channel arrow: ch <- v and x <- ch (2026-12-28) ──"
+# v_chan_arrow: the V route refused every `<-`. The fixture prints what was received, in
+# order (a send dropped reads `1 30`, a receive dropped `1 nil`: both seen by hand-made
+# mutants of the emitted file), and asserts it. Beside it the census program.
+for t in v_chan_arrow_test chan_smoke_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── an except expression has its base's type (2026-12-28) ──"
 # except_reassign: `var m = p except x = 1` then `m = m except y = 2` was refused on the V
 # route (the first left m untyped). The census program, compared as it stands.

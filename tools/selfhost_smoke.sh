@@ -2666,6 +2666,12 @@ smoke_run test/v_branch_guard_test.zbr "plain unset"
 smoke_run test/v_bitcount_test.zbr "v_bitcount_test: OK"
 smoke_run test/v_c_dep_test.zbr "malloc and free from the C library, which the C source calls too"
 smoke_run test/v_close_stdin_test.zbr "a second close is nothing: exit code 0"
+# 2026-12-28: four fixtures of the V route's refused-programs work, each compared on both
+# routes by tools/v_check.sh; here the Zig route runs each and its last line is looked for.
+smoke_run test/v_sys_spawn_test.zbr "v_sys_spawn_test: done"
+smoke_run test/v_thread_pool_test.zbr "v_thread_pool_test: done"
+smoke_run test/v_cipher_test.zbr "v_cipher_test: done"
+smoke_run test/v_chan_arrow_test.zbr "v_chan_arrow_test: done"
 smoke_run test/v_datetime_core_test.zbr "local: true true true"
 smoke_run test/v_destructure_test.zbr "one of two read: 8"
 smoke_run test/v_dict_literal_test.zbr "4"

@@ -8788,6 +8788,17 @@ class VGen
     # string the block made keeps a freed string (the Zig arena's hazard too).
     def genCopyOut(co: StmtCopyOut)
         if not co.deep
+            # `ch <- v` sends and `x <- ch` receives, written as ch.send(v) and x = ch.recv()
+            # are (the Zig route decides the same way: which side is the channel). With no
+            # channel on either side it is the old spelling of a copy-out, refused by name.
+            var arrow_t: str = .vTypeOf(co.target)
+            if arrow_t.startsWith("chan ")
+                .line(.exprStr(co.target) + " <- " + .exprStr(co.value))
+                return
+            var arrow_v: str = .vTypeOf(co.value)
+            if arrow_v.startsWith("chan ")
+                .line(.exprStr(co.target) + " = zchan_recv[" + arrow_v.substring(5, arrow_v.len) + "](" + .exprStr(co.value) + ")")
+                return
             .refuse("'<-' is channel send/receive only; arena copy-out uses '<<-' (target <<- value)", co.span)
             return
         var val: str = .exprStr(co.value)
