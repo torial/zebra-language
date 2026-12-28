@@ -1,0 +1,18 @@
+# redcheck: passes-on-base its smoke registration is the plain run, which ignores claims on the base too; the checks are tools/cli_check.sh legs with --claims
+# Output claims under `zebra --claims` (docs/design/claims_and_contract_coverage.md, round 2).
+# tools/cli_check.sh runs it with --claims and compares stderr line for line; the V route's
+# half diffs against the same lines. A plain run ignores every claim (smoke_run).
+def test_side()
+    print(1)                   # => 99
+
+def main()
+    var text = "Hello"
+    print(text.len())          # => 5
+    print(text[0])             # => H
+    for i in [1, 2]
+        print(i)               # => 1
+    print("{\"a\\b\"} é")      # => {"a\b"} é
+    print("  padded  ")        # => padded
+    if text.len() > 100
+        print(0)               # => 0
+    print("claims run: done")

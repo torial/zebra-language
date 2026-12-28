@@ -42,7 +42,7 @@ use Parser exposing PNode, PUse, PModule, PClass, cueSourceName, fileExistsExact
 use Resolver
 use AstBuilder exposing ASTBuilder
 use Ast exposing Module, Decl, DeclMethod, DeclClass, DeclStruct, DeclVar, Stmt, Param, ParamMode, TypeRef, Span, DeclInterface, DeclEnum, DeclUnion, DeclSig, DeclNamespace, DeclInit, TypeParam
-use CodeGen exposing noteDepCodegenFacts, generateModule, generateFull, generateFullWith, generateFullWithDeps, generateFullWithDepsTest, generateEntryPoint, generateTestEntryPoint, generateDep, generateDepWith, generateNodeAddon, generateNodeDts, implicitTrySites, cannotFailSites, optChainThrowLines, threadSpawnSites, inferenceGuessSites, inferenceGuessMessages, setSingleFile, singleFile, generateSingleFileCombined, generateSingleFileDepStruct, setBuildMode, setListTargetsMode, setGuiBackend, setGuiSection, setRuntimeModule, runtimeModule, rtRuntimeText, rtPublicNames, addNativeCUse, addNativeLibUse, addNativeZigUse, cHeaderZigFile, emittedExtern, emittedNeedsLibc, rtReservedNames, setTestOnly, listTestEntries, setCoverage, setCensus, setCensusHost, censusOn, setSourceRoot
+use CodeGen exposing setClaims, claimSiteCount, claimsEntrySeen, noteDepCodegenFacts, generateModule, generateFull, generateFullWith, generateFullWithDeps, generateFullWithDepsTest, generateEntryPoint, generateTestEntryPoint, generateDep, generateDepWith, generateNodeAddon, generateNodeDts, implicitTrySites, cannotFailSites, optChainThrowLines, threadSpawnSites, inferenceGuessSites, inferenceGuessMessages, setSingleFile, singleFile, generateSingleFileCombined, generateSingleFileDepStruct, setBuildMode, setListTargetsMode, setGuiBackend, setGuiSection, setRuntimeModule, runtimeModule, rtRuntimeText, rtPublicNames, addNativeCUse, addNativeLibUse, addNativeZigUse, cHeaderZigFile, emittedExtern, emittedNeedsLibc, rtReservedNames, setTestOnly, listTestEntries, setCoverage, setCensus, setCensusHost, censusOn, setSourceRoot
 use CodeGenV exposing generateV, VResult
 use CgHelpers exposing typeRefStr
 use TypeChecker exposing lowerCues, containerCopySites, ModuleTypes, populateModuleTypes, buildModuleTypes, InferCtx, Diagnostic, checkModule, TcResult, walkStmts, inferExpr, typeTag, typeFromRef, semverOrder
@@ -1388,6 +1388,7 @@ def emitUsage(to_stdout: bool)
     usageLine("  zebra --target v --no-gc <source.zbr>    ... and say the run line with V's collector OFF (the collector is the default since 2026-11-09; an allocate block frees its own record either way)", to_stdout)
     usageLine("  zebra --target v --gc <source.zbr>       ... accepted and unneeded: V's collector is the default (kept so a 0.9 command line still runs)", to_stdout)
     usageLine("  zebra --coverage <source.zbr>            line coverage -> zebra-coverage.json on exit (also: zebra test --coverage)", to_stdout)
+    usageLine("  zebra --claims <source.zbr>              run main and check each `# =>` output claim (zebra test always checks them)", to_stdout)
     usageLine("  zebra --census <source.zbr>              allocation census: who allocates, where, how much -> stderr + zebra-census.json on exit", to_stdout)
     usageLine("  zebra --census=host <source.zbr>         the census compiled in, installed by the host: _zbr_cens_install() opens the window", to_stdout)
     usageLine("  zebra --warn-non-exhaustive <source.zbr> warn branch...else that silently catches union variants", to_stdout)
@@ -5372,7 +5373,7 @@ def main()
     if args.contains("--allow-implicit-try")
         sys.errln("zebra: --allow-implicit-try was removed (0.9.0-rc5): a throws call must be marked with `?`. Compile without the flag and every unmarked call is named with its line.")
         sys.exit(2)
-    var known_flags: str = "--also --gc --no-gc --build-file --census --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --partial --print --print-signatures --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
+    var known_flags: str = "--also --gc --no-gc --build-file --census --claims --check --check-full --coverage --cpu --emit-zig --gui-backend --help --keep-temp --dump-map --dump-transform --emit-exe --from-lldb --library-mode --list --list-targets --module-path --no-runtime-module --only --out --output-dir --partial --print --print-signatures --release --scaffold-only --selfhost-compile --shared --single-file --single-threaded --source-root --strict --tag --target --to --turbo --version --allow-inference-guess --warn-container-copy --warn-inference-guess --warn-non-exhaustive --warnings-as-errors -c -h"
     var bad_flag: str = args.unknownFlag(known_flags)
     if bad_flag != ""
         sys.errln("zebra: unrecognized flag: " + bad_flag)
@@ -5385,7 +5386,7 @@ def main()
     # by name instead. Flags that only shape the check (--strict, --module-path, ...) stay.
     if args.contains("--print-signatures")
         var ps_bad: str = ""
-        for ps_flag in ["--target", "--emit-zig", "--emit-exe", "--shared", "--gui-backend", "--check-full", "--output-dir", "--scaffold-only", "--coverage", "--census", "--single-file", "--library-mode"]
+        for ps_flag in ["--target", "--emit-zig", "--emit-exe", "--shared", "--gui-backend", "--check-full", "--output-dir", "--scaffold-only", "--coverage", "--census", "--claims", "--single-file", "--library-mode"]
             # both spellings: `--target v` and `--target=v`
             if ps_bad == "" and (args.contains(ps_flag) or args.option(ps_flag, "") != "")
                 ps_bad = ps_flag
@@ -5883,6 +5884,31 @@ def main()
             sys.exit(2)
         setCensus(true)
         setCensusHost(census_host)
+    # Output claims (docs/design/claims_and_contract_coverage.md, round 2): `zebra test`
+    # always checks the root's `# =>` claims; `--claims F` runs main and checks them. A plain
+    # run ignores them. `--claims` is refused by name where it cannot report one table.
+    var claims_flag: bool = args.contains("--claims")
+    if claims_flag and not run_test_mode
+        var cl_bad: str = ""
+        if mode_c
+            cl_bad = "-c / --check-full (a check runs nothing, so no claim is checked)"
+        else if mode_shared
+            cl_bad = "--shared (a library has no main to run)"
+        else if lib_mode
+            cl_bad = "--library-mode (a host runs the code, not main)"
+        else if mode_v
+            cl_bad = "--target v (the V route does not check claims yet)"
+        else if mode_node
+            cl_bad = "--target node-addon (an addon has no main to run)"
+        else if has_gui
+            cl_bad = "--gui-backend (a GUI program's prints are not checked)"
+        else if args.contains("--single-file") or not runtime_module
+            cl_bad = "--single-file / --no-runtime-module (the claims table needs the one shared runtime)"
+        if cl_bad != ""
+            sys.errln("zebra: --claims cannot be combined with " + cl_bad)
+            sys.exit(2)
+    if (claims_flag or run_test_mode) and not mode_v
+        setClaims(true, path)
     # Preamble resolution (BUG: cwd-dependent File.read).  Prefer the repo-relative
     # path so every gate (all run from the repo root) is byte-identical; fall back to
     # a copy installed alongside the exe so `zebra.exe` works when invoked from any
@@ -6039,6 +6065,14 @@ def main()
     mc.keep_temp = keep_temp
     mc.scratch_stem = Path.stem(path)
     mc.compileRoot(path)
+    # Output claims, round 2 (F): refused before zig sees the program.
+    if claims_flag and not run_test_mode
+        if not claimsEntrySeen()
+            sys.errln("zebra: --claims runs the program's main, and " + path + " has none; run `zebra test " + path + "`, which checks claims")
+            sys.exit(2)
+        if claimSiteCount() == 0
+            sys.errln("zebra: --claims: " + path + " has no claim to check (no `# =>` comment after a one-argument print outside its test functions)")
+            sys.exit(2)
     # BUG-295 (b): after the whole graph is known, name the shared STATEFUL modules.
     mc.reportSharedStatefulModules()
     mc.reportModulePathDeps()

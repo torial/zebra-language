@@ -2,7 +2,7 @@
 # Output claims and contract coverage
 
 **Status:** DECIDED, 2026-12-27. Sean agreed to both proposals and answered both questions
-(below); nothing is built yet. Sean asked whether Zebra could be made "bouncier", meaning
+(below). Built: the front end (cb355ae) and claims checking on the Zig route (QUICKSTART §24a); the V route's half is Fable's and follows. Contract coverage (Proposal 2) is not started. Sean asked whether Zebra could be made "bouncier", meaning
 more bugs bounce off a program before they reach anyone. Two ideas came out of that
 conversation, and this note covers both.
 
@@ -64,8 +64,10 @@ because of that ambiguity, and its first version misread the chapter-6 case. An 
 marker leaves nothing to guess. The book's checker already strips a leading `=>`, so the
 book can move to the marker chapter by chapter without breaking its own gate.
 
-**What is compared.** The printed text, exactly as `print` would write it, against the
-claim's text after it is trimmed. Comparing text rather than values keeps it to one rule.
+**What is compared.** The printed text, exactly as `print` would write it but without its
+newline, against the claim's text. Both are trimmed of spaces and tabs at the ends, so
+`print("  5")   # => 5` holds; leading and trailing blanks cannot be claimed either way
+(settled 2026-12-27, round 2, item E). Comparing text rather than values keeps it to one rule.
 It also means `# => 6.0` checks that a whole float prints as `6.0`, which is a real
 property and was a real bug (2026-09-27).
 
@@ -194,8 +196,7 @@ book's `# ==` as the control).
    - For a print statement that spans lines, the claim sits on its last line.
    - An empty claim (`# =>` and nothing after it) is refused, naming the reason. Claiming
      an empty line is not supported in v1.
-   - The claim is trimmed, so leading and trailing blanks in the output cannot be claimed.
-     That is a stated limit, not a bug.
+   - The claim is trimmed, and so is the printed text it is compared with (round 2, E).
 4. **"Seen false" needs a run that survives the refusal.** A failed contract ends the
    process on both routes (on V through `zbr_panic`), and there is no in-process
    expect-a-refusal form. The dynamic half therefore works the smoke_run_fail way:
@@ -221,6 +222,54 @@ book's `# ==` as the control).
 
 I land the AST field and the parser first, as a commit that emits nothing new. Both
 emitters then read it.
+
+## Settled with Fable, round 2 (2026-12-27)
+
+Written before either route's checking half, so both are built to one text. These refine
+point 1 and 2 above where they differ.
+
+- **(A) Whose claims.** Only the root file's. A claim in a `use`d module is parsed (and
+  refused if misplaced) but not checked in that run; it is checked when that file is the
+  root.
+- **(B) The site table.** Keyed by `claim_line`, one site per line.
+  - Under `--claims F`: the root's claims, minus those inside what the test runner runs —
+    a top-level parameterless `def test_*`, and a parameterless `static def test_*` in a
+    root class or struct. A `test_` def with parameters, or a non-static method named
+    `test_x`, is an ordinary function and its claims are sites.
+  - Under `zebra test F`: the root's claims, minus those inside the program's entry — the
+    top-level parameterless `main`, and a parameterless `static def main` in a root class.
+- **(C) A failure never traps or returns an error.** The runtime prints the failure line
+  when it happens and counts it. Under `zebra test` the harness reads the count before and
+  after each test, and a test whose count grew fails. Its reason is the first claim failure
+  line inside it, unless the test also returned an error, in which case that error is the
+  reason. A test runs on after a failed claim (unlike `assert`). One mechanism serves both
+  modes, and a claim in a helper or lambda behaves like one in the test body.
+- **(D) Counting.** N is the number of checks performed (a claim in a loop counts each
+  time), H + F = N, and U is the number of sites never hit.
+- **(E) Output, all on stderr.** One line per failing check, when it happens:
+  ``claim failed at f.zbr:3: expected `H`, got `72` `` (`got` is the trimmed printed text).
+  At the end, after everything the program printed: `claim never reached at f.zbr:L` for
+  each unhit site in ascending line order, then
+  `claims: N checked, H held, F failed, U never reached`. Under `zebra test` these come
+  after the `\nN passed, M failed` line. Nothing at all is printed when the site table is
+  empty, so a test run with no claims is unchanged.
+- **(F) Exit codes.**
+  - `--claims F` on a root with no sites after (B): refused before building, exit 2.
+  - `--claims F` on a root with no entry `main`: refused by name, exit 2 ("run `zebra test
+    F`, which checks claims"). A flag never changes the mode. A `main` that takes
+    parameters (V only) is refused too.
+  - Otherwise, a program that exits 0 with F or U non-zero exits 1; a program that exits
+    non-zero keeps its code. The summary prints on a normal return and through `sys.exit`
+    (Zig: in `_zbr_exit`, because a defer cannot change `main`'s status), and after an
+    uncaught error's message.
+  - A panic prints no summary; the failure lines already printed are the record.
+  - Under `zebra test` claims are always checked (`--claims` is accepted and redundant).
+    U does not change the exit, since an `--only` run leaves most sites unhit; F fails its
+    tests, which fails the run.
+- **CLI.** `--claims` is refused by name with `--library-mode`, `--shared`, `-c`,
+  `--single-file` and `--no-runtime-module` (one runtime is needed for one table), and with
+  `--target v` until the V half lands. On the driver, one `check_claims` bool reaches both
+  emitters (`generateV`'s trailing default parameter).
 
 ## Order, if agreed
 

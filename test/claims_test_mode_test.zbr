@@ -1,0 +1,21 @@
+# redcheck: passes-on-base its smoke registration is the plain run of main; the zebra test checks are tools/cli_check.sh legs
+# Output claims under `zebra test` (round 2, C): a failed claim fails the test it ran in,
+# from a helper too, and the test runs on; a returned error is the reason when there is one.
+# Claims in `main` are not sites under test. tools/cli_check.sh compares stderr line for line.
+def helper(n: int)
+    print(n)    # => 1
+
+def test_ok()
+    helper(1)
+
+def test_bad_claim()
+    helper(2)
+    print("ran on after the failed claim")
+
+def test_assert_and_claim()
+    helper(2)
+    assert 1 == 2
+
+def main()
+    print(7)    # => 8
+    print("claims test mode: plain main")

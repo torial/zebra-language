@@ -159,8 +159,9 @@ zebra hello.zbr World
 # line comment — extends to end of line
 
 print(xs.len())   # => 3        output claim: `# =>` after a one-argument print states the
-                                # line it prints; checked only under `zebra test` / `--claims`
-                                # (being built). A `# =>` on any other line is refused at -c.
+                                # line it prints; checked only under `zebra test` and
+                                # `zebra --claims f.zbr` (§24a). A `# =>` on any other line is
+                                # refused at -c.
 
 /# block comment — may span multiple lines #/
 
@@ -3338,6 +3339,45 @@ during normal development without `--turbo` so contracts catch bugs early.
 f.zbr:12: in 'clamp'`), and `--turbo` strips them there too. A clause in a place the route
 writes no check for (an interface's method, a def without a body) is refused by name and
 nothing is written; a clause is never dropped silently.
+
+---
+
+## 24a. Output claims (`# =>`)
+
+A comment starting `# =>` on the line where a one-argument `print(...)` ends states the
+line that print writes. A plain run ignores it. `zebra test f.zbr` and `zebra --claims f.zbr`
+check it.
+
+```zebra
+def main()
+    var text = "Hello"
+    print(text.len())   # => 5
+    print(text[0])      # => 72
+```
+
+- **What is compared:** the printed text without its newline, and the claim. Both are
+  trimmed of spaces and tabs at the ends. The check runs every time the print runs, so a
+  claim inside a loop is checked on each pass.
+- **A failure never stops the program.** It prints, on stderr, when it happens:
+  ``claim failed at f.zbr:4: expected `H`, got `72` `` (had line 4 claimed `H`). At the end come
+  `claim never reached at f.zbr:L` for each claim the run did not reach, then
+  `claims: N checked, H held, F failed, U never reached`. Nothing is printed for a file
+  with no claims.
+- **`zebra --claims f.zbr`** runs `main`. If a claim failed or was never reached and the
+  program would exit 0, the exit is 1; a program that exits with another code keeps it.
+  This holds through `sys.exit` too. A file with no `main`, or with no claim to check, is
+  refused (exit 2). Claims inside the `test_*` functions the test runner runs are not
+  checked here.
+- **`zebra test f.zbr`** checks claims in every test, including in helpers a test calls. A
+  failed claim fails its test, which runs on to its end; the claim's line is the reason,
+  unless the test also failed an `assert` or raised. Claims in `main` are not checked
+  under test, and a claim no test reached is listed but does not fail the run.
+- **Only the file you run is checked.** Claims in a `use`d module count when that module
+  is the file run.
+- **Refused at `-c`:** a `# =>` where no print ends (on a print that spans lines, the claim
+  goes on its last line), one on a print with more than one argument, and an empty one.
+- **Not supported:** `--claims` with `-c`, `--shared`, `--library-mode`, a GUI backend,
+  `--single-file` or `--no-runtime-module`, and (for now) `--target v`.
 
 ---
 

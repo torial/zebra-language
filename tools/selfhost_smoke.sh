@@ -1374,6 +1374,8 @@ smoke_run_fail test/v_alias_chain_param_trap_test.zbr "type constraint 'Bounded'
 # `# =>` comment after a one-argument print is kept and a plain run ignores it (a wrong
 # claim included); a claim anywhere else is refused at -c with its line and column.
 smoke_run test/claims_plain_run_test.zbr "claims plain run: OK"
+smoke_run test/claims_run_test.zbr "claims run: done"
+smoke_run test/claims_test_mode_test.zbr "claims test mode: plain main"
 smoke_tc_fail test/fail_fixtures/claims_stray_test.zbr 'claims_stray_test.zbr:3:16: error: `# =>` marks an output claim, and no print(...) ends on this line'
 smoke_tc_fail test/fail_fixtures/claims_own_line_test.zbr 'claims_own_line_test.zbr:4:5: error: `# =>` marks an output claim'
 smoke_tc_fail test/fail_fixtures/claims_two_args_test.zbr 'claims_two_args_test.zbr:3:18: error: a `# =>` claim needs a print with one argument; this print has 2'

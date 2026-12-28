@@ -1231,6 +1231,65 @@ run --print-signatures sgbad.zbr
 chk "...a file that does not check prints its diagnostics and NO JSON, exit 1" \
     "$([ "$RC" = 1 ] && [ "$OUT_N" = 0 ] && case "$ERR" in *'sgbad.zbr:2:'*'error:'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stdout=$OUT_N bytes stderr=[${ERR:0:200}]"
 
+# ---- output claims (docs/design/claims_and_contract_coverage.md, round 2, 2026-12-27) ----
+# `# =>` after a one-argument print claims the line it prints. `zebra test` always checks the
+# root's claims, `--claims F` runs main and checks them, a plain run ignores them. Each
+# expected block below was written from the note's rules BEFORE the first run; the V route
+# diffs against the same lines. claimlines keeps only the lines the rules govern (the
+# compiler's own progress lines stay out).
+claimlines() { grep -E '^(claim |claims:|RUN:|PASS:|FAIL:|[0-9]+ passed)' <<<"$ERR"; }
+cp "$REPO/test/claims_run_test.zbr" "$REPO/test/claims_test_mode_test.zbr" "$W/"
+run --claims claims_run_test.zbr
+want=$'claim failed at claims_run_test.zbr:11: expected `H`, got `72`\nclaim failed at claims_run_test.zbr:13: expected `1`, got `2`\nclaim never reached at claims_run_test.zbr:17\nclaims: 6 checked, 4 held, 2 failed, 1 never reached'
+got="$(claimlines)"
+chk "--claims: a wrong claim (\`H\` on a byte index), a loop claim failing on one turn, a claim never reached: each named, then the summary, exit 1" \
+    "$([ "$RC" = 1 ] && [ "$got" = "$want" ] && echo 0 || echo 1)" "exit=$RC claim lines=[$got]"
+chk "...and the program's own output is all there (the run is not stopped by a failed claim; escapes and trimming hold)" \
+    "$(case "$OUT" in *'{"a\b"} é'*'padded'*'claims run: done'*) echo 0;; *) echo 1;; esac)" "stdout=[${OUT:0:200}]"
+run claims_run_test.zbr
+chk "...a plain run of the same file ignores its claims: exit 0, no claim line" \
+    "$([ "$RC" = 0 ] && [ -z "$(claimlines)" ] && echo 0 || echo 1)" "exit=$RC claim lines=[$(claimlines)]"
+run test claims_test_mode_test.zbr
+want=$'RUN: test_ok\nPASS: test_ok\nRUN: test_bad_claim\nclaim failed at claims_test_mode_test.zbr:6: expected `1`, got `2`\nFAIL: test_bad_claim: claim failed at claims_test_mode_test.zbr:6: expected `1`, got `2`\nRUN: test_assert_and_claim\nclaim failed at claims_test_mode_test.zbr:6: expected `1`, got `2`\nFAIL: test_assert_and_claim: assert failed at claims_test_mode_test.zbr:17: left == right -- left: 1, right: 2\n1 passed, 2 failed\nclaims: 3 checked, 1 held, 2 failed, 0 never reached'
+got="$(claimlines)"
+chk "zebra test: a claim failing in a helper fails the test it ran in (reason: the claim; with a returned assert error, the error); main's claim is not a site" \
+    "$([ "$RC" = 1 ] && [ "$got" = "$want" ] && echo 0 || echo 1)" "exit=$RC lines=[$got]"
+chk "...and the test ran on after its failed claim" \
+    "$(case "$OUT" in *'ran on after the failed claim'*) echo 0;; *) echo 1;; esac)" "stdout=[${OUT:0:200}]"
+printf 'def test_a()\n    assert true\n' > "$W/clnone.zbr"
+run test clnone.zbr
+chk "...a test file with no claims prints no claims line (its stderr is unchanged)" \
+    "$([ "$RC" = 0 ] && ! grep -q 'claims:' <<<"$ERR" && echo 0 || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
+printf 'def main()\n    print(2)  # => 1\n    sys.exit(0)\n' > "$W/clexit0.zbr"
+run --claims clexit0.zbr
+chk "--claims through sys.exit(0) with a failed claim: the summary prints and the exit is 1" \
+    "$([ "$RC" = 1 ] && grep -qx 'claims: 1 checked, 0 held, 1 failed, 0 never reached' <<<"$ERR" && echo 0 || echo 1)" "exit=$RC stderr=[${ERR:0:300}]"
+printf 'def main()\n    print(1)  # => 1\n    sys.exit(3)\n' > "$W/clexit3.zbr"
+run --claims clexit3.zbr
+chk "...a program that exits 3 keeps its code, summary printed" \
+    "$([ "$RC" = 3 ] && grep -qx 'claims: 1 checked, 1 held, 0 failed, 0 never reached' <<<"$ERR" && echo 0 || echo 1)" "exit=$RC stderr=[${ERR:0:300}]"
+printf 'class App\n    static def main()\n        print(1)  # => 1\n' > "$W/clclass.zbr"
+run --claims clclass.zbr
+chk "...a class main whose claims all hold: exit 0, summary printed" \
+    "$([ "$RC" = 0 ] && grep -qx 'claims: 1 checked, 1 held, 0 failed, 0 never reached' <<<"$ERR" && echo 0 || echo 1)" "exit=$RC stderr=[${ERR:0:300}]"
+printf 'def main()\n    print(2)  # => 1\n    raise "boom"\n' > "$W/clraise.zbr"
+run --claims clraise.zbr
+clr="$(grep -E 'boom|^claims:' <<<"$ERR" | tr '\n' ' ')"
+chk "...an uncaught error after a failed claim: its message first, then the summary, exit 1" \
+    "$([ "$RC" = 1 ] && case "$clr" in *boom*'claims: 1 checked, 0 held, 1 failed'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:300}]"
+printf 'def test_a()\n    print(1)  # => 1\n' > "$W/clnomain.zbr"
+run --claims clnomain.zbr
+chk "--claims on a file with no main is refused by name, pointing at zebra test (exit 2)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *'--claims runs the program'*'run '?'zebra test'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
+run --claims hello.zbr
+chk "--claims on a file with no claim is refused, not reported clean (exit 2)" \
+    "$([ "$RC" = 2 ] && case "$ERR" in *'has no claim to check'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
+for clb in "-c:-c / --check-full" "--target=v:--target v" "--single-file:--single-file"; do
+    run "${clb%%:*}" --claims claims_run_test.zbr
+    chk "--claims with ${clb%%:*} is refused by name (exit 2)" \
+        "$([ "$RC" = 2 ] && case "$ERR" in *"--claims cannot be combined with ${clb#*:}"*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
+done
+
 echo
 printf '  %s passed, %s pinned (known-broken), %s FAILED\n' "$pass" "$xfail" "$fail"
 if [ "$fail" -eq 0 ]; then

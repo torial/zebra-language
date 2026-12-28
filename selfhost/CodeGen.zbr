@@ -1930,6 +1930,9 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
                     _lazy_sfs = _lazy_sfs + lzo_name + "." + lzf.name + " "
     _cov_lines_s = ""
     _cov_max = 0
+    _claims_here = _claims and file == _claims_root
+    if _claims_here
+        _claim_lines_s = ""
     var cn = StrSet()
     # Pre-populate class_names, union_names, enum_names for forward references.
     for decl in m.decls
@@ -2348,6 +2351,17 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
         w.emit("pub var _zbr_covf: _ZbrCovFile = .{ .path = \"")
         w.emit(emitLoc(file))
         w.emit("\", .lines = &_zbr_cov_lines, .counts = &_zbr_cov_counts };\n")
+    # Output claims: the root's site table. Always under `--claims` (the driver refuses a
+    # root with none before zig sees it); under `zebra test` only when there is a site.
+    if _claims_here and (not _test_generating or _claim_lines_s != "")
+        w.emit("var _zbr_claim_tbl = [_]_ZbrClaimSite{")
+        var cfirst: bool = true
+        for cl in claimLinesSorted()
+            if not cfirst
+                w.emit(",")
+            w.emit(" .{ .line = " + cl.toString() + " }")
+            cfirst = false
+        w.emit(" };\n")
     if _census
         # One address per module: the census keys a site by this pointer and line.
         w.emit("const _zbr_cens_path: []const u8 = \"")
@@ -2429,6 +2443,7 @@ def generateEntryPoint(m: Module, library_mode: bool): str
     if not library_mode
         sb.append("    defer _arena.deinit();\n")
     sb.append(covPrologue("    "))    # after the arena defer: the flush allocates (see the test main)
+    sb.append(claimsPrologue("    "))
     sb.append(censFlush("    ", library_mode))
     if main_throws
         sb.append("    ")
@@ -2816,6 +2831,13 @@ def listTestEntries(m: Module, file_stem: str, tag_filter: str?): List(str)
                         out.add("${entry}\t${mth.span.line}")
     return out
 
+# A test that returned normally: PASS, unless a claim failed inside it (round 2, C).
+def testPassArm(label: str, tclaims: bool): str
+    var pass_lines: str = "            _test_pass += 1;\n            std.debug.print(\"PASS: " + label + "\\n\", .{});\n"
+    if not tclaims
+        return pass_lines
+    return "            if (_zbr_claim_test_failed()) {\n                _test_fail += 1;\n                std.debug.print(\"FAIL: " + label + ": {s}\\n\", .{_zbr_claim_test_reason()});\n            } else {\n    " + pass_lines.replace("\n            ", "\n                ") + "            }\n"
+
 def generateTestEntryPoint(m: Module, file_stem: str, tag_filter: str?): str
     # Collect test entries: (call expression, display label).
     # Auto-tags: file_stem (all tests) + class name (class-contained static tests).
@@ -2875,6 +2897,12 @@ def generateTestEntryPoint(m: Module, file_stem: str, tag_filter: str?): str
     # exit that the first IDE witness found; the probe's free main had the other order).
     sb.append(covPrologue("    "))
     sb.append(censFlush("    ", false))
+    # Output claims (round 2, C): the harness compares the claim failure count around
+    # each test. Only when the root has a claim site, so a test run without claims is
+    # unchanged.
+    var tclaims: bool = _claims_here and _claim_lines_s != ""
+    if tclaims
+        sb.append("    _zbr_claims_install(\"" + emitLoc(_claims_root) + "\", &_zbr_claim_tbl, false);\n")
     sb.append("    var _test_pass: usize = 0;\n")
     sb.append("    var _test_fail: usize = 0;\n")
     var ti: int = 0
@@ -2893,19 +2921,15 @@ def generateTestEntryPoint(m: Module, file_stem: str, tag_filter: str?): str
         # of plain-assert tests could not be run by `zebra test` at all. Branch on the
         # return type at comptime; the untaken arm is never analysed.
         sb.append("    {\n")
+        if tclaims
+            sb.append("        _zbr_claim_test_begin();\n")
         sb.append("        const _tr = ")
         sb.append(call)
         sb.append("();\n")
         sb.append("        if (@typeInfo(@TypeOf(_tr)) != .error_union) {\n")
-        sb.append("            _test_pass += 1;\n")
-        sb.append("            std.debug.print(\"PASS: ")
-        sb.append(label)
-        sb.append("\\n\", .{});\n")
+        sb.append(testPassArm(label, tclaims))
         sb.append("        } else if (_tr) |_| {\n")
-        sb.append("            _test_pass += 1;\n")
-        sb.append("            std.debug.print(\"PASS: ")
-        sb.append(label)
-        sb.append("\\n\", .{});\n")
+        sb.append(testPassArm(label, tclaims))
         sb.append("        } else |_terr| {\n")
         sb.append("            _test_fail += 1;\n")
         sb.append("            if (_terr == error.ZebraError) {\n")
@@ -2921,6 +2945,8 @@ def generateTestEntryPoint(m: Module, file_stem: str, tag_filter: str?): str
         sb.append("    }\n")
         ti = ti + 1
     sb.append("    std.debug.print(\"\\n{d} passed, {d} failed\\n\", .{_test_pass, _test_fail});\n")
+    if tclaims
+        sb.append("    _ = _zbr_claims_finish();\n")
     sb.append("    if (_test_fail > 0) _zbr_exit(1);\n")
     sb.append("}\n")
     return sb.build()
@@ -3141,6 +3167,68 @@ var _cov_max: int = 0
 
 def setCoverage(v: bool)
     _coverage = v
+
+# Output claims (docs/design/claims_and_contract_coverage.md, round 2). On under `zebra
+# test` and `--claims`; only the ROOT module's claims are checked (`_claims_root` is its
+# path, compared with generateModuleWith's `file`). genPrint registers each claimed line
+# in `_claim_lines_s` (space-fenced) and the module ends with `_zbr_claim_tbl`, sorted by
+# line. Off, or a module with no claims under `zebra test`: nothing is emitted, so the
+# default emit is byte-identical.
+var _claims: bool = false
+var _claims_root: str = ""
+var _claims_here: bool = false
+var _claim_lines_s: str = ""
+var _claims_entry: bool = false   # the root's entry prologue installed the table
+
+def setClaims(v: bool, root: str)
+    _claims = v
+    _claims_root = root
+
+def claimsEntrySeen(): bool
+    return _claims_entry
+
+# The number of claim sites the root module registered (the driver refuses `--claims` on 0).
+def claimSiteCount(): int
+    var n = 0
+    for ls in _claim_lines_s.split(" ")
+        if ls != ""
+            n = n + 1
+    return n
+
+# The root module's claim sites in ascending line order.
+def claimLinesSorted(): List(int)
+    var out = List(int)()
+    for ls in _claim_lines_s.split(" ")
+        if ls != ""
+            out.add(ls.tryInt() orelse 0)
+    out.sort()
+    return out
+
+# A claim's text as a Zig string literal's contents.
+def claimZigText(s: str): str
+    var sb = StringBuilder()
+    var i = 0
+    while i < s.len
+        var c = s[i]
+        if c == c'\\'
+            sb.append("\\\\")
+        else if c == c'"'
+            sb.append("\\\"")
+        else if c == c'\t'
+            sb.append("\\t")
+        else
+            sb.append(s[i..i + 1])
+        i = i + 1
+    return sb.build()
+
+# The entry prologue's claims lines under `--claims` (not `zebra test`, whose harness
+# installs its own): install the table, and report on a normal return of main. After the
+# arena defer, like coverage: defers run in reverse, so this runs while the arena lives.
+def claimsPrologue(indent: str): str
+    if not _claims or _test_generating
+        return ""
+    _claims_entry = true
+    return indent + "_zbr_claims_install(\"" + emitLoc(_claims_root) + "\", &_zbr_claim_tbl, true);\n" + indent + "defer _zbr_claims_end();\n"
 
 def coverageOn(): bool
     return _coverage
@@ -4624,6 +4712,7 @@ struct Generator
     var is_generic           : bool     # true inside a generic class body
     var current_method_throws: bool     # true when current method is `throws`
     var in_test_fn           : bool     # BUG-386: inside a `test_*` fn -- `assert` fails the test, not the process
+    var claims_off           : bool     # output claims: inside an entry the run does not reach (round 2, B)
     var generic_type_params  : str      # BUG-418: `|K|V|` inside a generic class body, "" elsewhere
     var try_block_label      : str?     # non-nil inside a `try` block
     var catch_var            : str      # catch clause binding name ("" if none)
@@ -4798,6 +4887,7 @@ struct Generator
         .is_generic            = is_generic
         .current_method_throws = current_method_throws
         .in_test_fn            = false
+        .claims_off            = false
         .generic_type_params   = ""
         .try_block_label       = try_block_label
         .catch_var             = catch_var
@@ -4978,6 +5068,11 @@ struct Generator
     def withTestFn(): Generator
         var g = this except
             in_test_fn = true
+        return g
+
+    def withClaimsOff(): Generator
+        var g = this except
+            claims_off = true
         return g
 
     def withTryLabel(label: str, err_var: str): Generator
@@ -8493,6 +8588,10 @@ struct Generator
                         if cov_line != ""
                             ei.writeIndent()
                             ei.w.emit(cov_line + "\n")
+                for cl_line in claimsPrologue("").split("\n")
+                    if cl_line != ""
+                        ei.writeIndent()
+                        ei.w.emit(cl_line + "\n")
                 var cens_flush_line: str = censFlush("", .library_mode)
                 if cens_flush_line != ""
                     ei.writeIndent()
@@ -8545,6 +8644,22 @@ struct Generator
             var bg = withMethodCtx(nil, rs, auto_throws, owner_members, ps, sp, "self")
             if is_test_fn
                 bg = bg.withTestFn()
+            # Output claims, round 2 (B): under `--claims` the test runner's entries are not
+            # run, and under `zebra test` the program's `main` is not, so their claims are
+            # not sites. Top level (owner "") or a static method of a class or struct.
+            if _claims_here and m.params.len == 0 and (owner == "" or m.mods.is_static)
+                var ent: str = "main"
+                if not _test_generating
+                    ent = "test_"
+                var excl: bool = false
+                if ent == "main"
+                    excl = m.name == "main"
+                else
+                    excl = m.name.startsWith("test_")
+                if excl and owner != "" and not .class_names.contains_(owner) and not .struct_names.contains_(owner)
+                    excl = false
+                if excl
+                    bg = bg.withClaimsOff()
             # Phase 17c — seed a per-method InferCtx and pre-walk statements so
             # expression-level type inference has a populated scope map. Used
             # during emit (e.g., at ctor-arg boxing) to replace name-pattern
@@ -14912,7 +15027,17 @@ struct Generator
                 line("// print (no args)")
             return
         writeIndent()
-        w.emit("_zbr_print(\"")
+        # Output claims: a claimed print in the root, in a function the run reaches,
+        # formats once, prints, and checks the claim (`_zbr_print_claim`, the preamble).
+        if _claims_here and p.claim != nil and p.args.len == 1 and p.newline and not .claims_off
+            var ckey: str = " " + p.claim_line.toString() + " "
+            if _claim_lines_s == ""
+                _claim_lines_s = ckey
+            else if not _claim_lines_s.contains(ckey)
+                _claim_lines_s = _claim_lines_s + p.claim_line.toString() + " "
+            w.emit("_zbr_print_claim(" + p.claim_line.toString() + ", \"" + claimZigText(p.claim!) + "\", \"")
+        else
+            w.emit("_zbr_print(\"")
         var ai = 0
         while ai < p.args.len
             if ai > 0

@@ -8722,9 +8722,89 @@ pub fn _zbr_assert_msg_at(loc: []const u8, msg: []const u8) []const u8 {
     return std.fmt.allocPrint(_allocator, "assert failed at {s}: {s}", .{ loc, msg }) catch msg;
 }
 pub fn _zbr_exit(code: i64) noreturn {
+    // Output claims: the summary prints on the sys.exit path too, and a program that
+    // would exit 0 with a failed or (under --claims) never-reached claim exits 1.
+    var c = code;
+    if (_zbr_claims_finish() and c == 0) c = 1;
     _zbr_cov_flush();
     _zbr_cens_flush();
-    std.process.exit(@truncate(@as(u64, @bitCast(code))));
+    std.process.exit(@truncate(@as(u64, @bitCast(c))));
+}
+// Output claims (docs/design/claims_and_contract_coverage.md, settled with the V route
+// in its "round 2"): a `# =>` comment after a print states the line it prints. Under
+// `zebra test` and `--claims`, codegen emits each claimed print in the ROOT module as
+// `_zbr_print_claim(line, expected, fmt, args)` and the root carries a table of its claim
+// sites, sorted by line. A failure is printed when it happens and counted; nothing traps.
+// The test harness compares the count before and after each test. At the end (normal
+// return, sys.exit, an uncaught error) the never-reached sites and one summary line go to
+// stderr. Not thread-safe: the counters are plain globals, so claims in code run on
+// several threads at once may miscount.
+pub const _ZbrClaimSite = struct { line: u32, hit: bool = false };
+var _zbr_claim_loc: []const u8 = "";
+var _zbr_claim_sites: ?[]_ZbrClaimSite = null;
+var _zbr_claim_strict: bool = false; // --claims: a never-reached site fails the run
+var _zbr_claim_n: u64 = 0;
+var _zbr_claim_fail: u64 = 0;
+var _zbr_claim_unhit: u64 = 0;
+var _zbr_claim_mark: u64 = 0;
+var _zbr_claim_reason: []const u8 = "";
+var _zbr_claim_done: bool = false;
+pub fn _zbr_claims_install(loc: []const u8, sites: []_ZbrClaimSite, strict: bool) void {
+    _zbr_claim_loc = loc;
+    _zbr_claim_sites = sites;
+    _zbr_claim_strict = strict;
+}
+pub fn _zbr_print_claim(line: u32, expected: []const u8, comptime fmt: []const u8, args: anytype) void {
+    const full = std.fmt.allocPrint(_allocator, fmt, args) catch @panic("OOM");
+    defer _allocator.free(full);
+    _zbr_stdout().writeStreamingAll(_io, full) catch {};
+    const sites = _zbr_claim_sites orelse return;
+    var got: []const u8 = full;
+    if (got.len > 0 and got[got.len - 1] == '\n') got = got[0 .. got.len - 1];
+    got = std.mem.trim(u8, got, " \t");
+    for (sites) |*st| {
+        if (st.line == line) {
+            st.hit = true;
+            break;
+        }
+    }
+    _zbr_claim_n += 1;
+    if (std.mem.eql(u8, got, expected)) return;
+    _zbr_claim_fail += 1;
+    const msg = std.fmt.allocPrint(_allocator, "claim failed at {s}:{d}: expected `{s}`, got `{s}`", .{ _zbr_claim_loc, line, expected, got }) catch "claim failed";
+    std.debug.print("{s}\n", .{msg});
+    if (_zbr_claim_fail == _zbr_claim_mark + 1) _zbr_claim_reason = msg;
+}
+/// Prints the never-reached sites and the summary once; true when the claims fail the run.
+pub fn _zbr_claims_finish() bool {
+    const sites = _zbr_claim_sites orelse return false;
+    if (sites.len == 0) return false;
+    if (!_zbr_claim_done) {
+        _zbr_claim_done = true;
+        for (sites) |st| {
+            if (!st.hit) {
+                _zbr_claim_unhit += 1;
+                std.debug.print("claim never reached at {s}:{d}\n", .{ _zbr_claim_loc, st.line });
+            }
+        }
+        std.debug.print("claims: {d} checked, {d} held, {d} failed, {d} never reached\n", .{ _zbr_claim_n, _zbr_claim_n - _zbr_claim_fail, _zbr_claim_fail, _zbr_claim_unhit });
+    }
+    return _zbr_claim_fail > 0 or (_zbr_claim_strict and _zbr_claim_unhit > 0);
+}
+/// `--claims`: a defer in the entry, so a normal return of `main` reports and fails.
+pub fn _zbr_claims_end() void {
+    if (_zbr_claims_finish()) _zbr_exit(1);
+}
+/// `zebra test`: around each test.
+pub fn _zbr_claim_test_begin() void {
+    _zbr_claim_mark = _zbr_claim_fail;
+    _zbr_claim_reason = "";
+}
+pub fn _zbr_claim_test_failed() bool {
+    return _zbr_claim_fail > _zbr_claim_mark;
+}
+pub fn _zbr_claim_test_reason() []const u8 {
+    return _zbr_claim_reason;
 }
 /// BUG-295: a computed module var in an import cycle is initialised on FIRST USE, by
 /// `_zbr_mvref_<name>()` in its defining module. Each initialiser in progress is one
