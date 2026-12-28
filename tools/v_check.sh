@@ -1195,6 +1195,104 @@ if [ -z "$tr_bad" ]; then
 else
   echo "test runner: FAILED --$tr_bad"; fail=1
 fi
+echo "── output claims on the V route (# =>; docs/design/claims_and_contract_coverage.md; 2026-12-27) ──"
+# `print(x)  # => text` claims the line a one-argument print writes. Checked under `zebra
+# test` and under `--claims`, never in a plain run. Both routes must say the same claim
+# lines in the same order with the same exit code, over the fixtures the Zig half's
+# cli_check legs use. Its own controls: the run fixture must FAIL with the count it states
+# (a checker that holds everything is not this), a plain emission must carry no check at
+# all, and the program's own output must be the same with and without the checks.
+rows=$((rows + 1))
+cl_lines() { grep -E '^(claim |claims:|RUN:|PASS:|FAIL:|[0-9]+ passed)' "$1"; }
+# the calls an emission makes to the checker (the runtime's own `fn zr_claim(` is in every program)
+cl_calls() { grep -v 'fn zr_claim(' "$1" | grep -c 'zr_claim('; }
+cl_bad=""
+rm -rf "$OUT/cl"; mkdir -p "$OUT/cl/src"
+cp "$WT/test/claims_run_test.zbr" "$WT/test/claims_test_mode_test.zbr" "$OUT/cl/src/"
+printf 'def main()\n    print(2)  # => 1\n    sys.exit(0)\n' > "$OUT/cl/src/clexit0.zbr"
+printf 'def main()\n    print(1)  # => 1\n    sys.exit(3)\n' > "$OUT/cl/src/clexit3.zbr"
+printf 'class App\n    static def main()\n        print(1)  # => 1\n' > "$OUT/cl/src/clclass.zbr"
+printf 'def main()\n    print(2)  # => 1\n    raise "boom"\n' > "$OUT/cl/src/clraise.zbr"
+printf 'def test_a()\n    print(1)  # => 1\n' > "$OUT/cl/src/clnomain.zbr"
+printf 'def main()\n    print(1)\n' > "$OUT/cl/src/clnone.zbr"
+
+# cl_go <name> <file> [zebra args...]: the file on both routes. Leaves
+# $OUT/cl/<name>_{zig,v}_{out,err}.txt, cl_zrc, cl_vrc, cl_v (the emitted program); returns 1
+# (with the reason added to cl_bad) when the V side could not be built.
+cl_go() {
+  cl_n=$1; cl_f=$2; shift 2
+  (cd "$OUT/cl/src" && "$ZEBRA" "$@" "$cl_f" > "$OUT/cl/${cl_n}_zig_out.txt" 2> "$OUT/cl/${cl_n}_zig_err.txt" < /dev/null); cl_zrc=$?
+  rm -rf "$OUT/cl/$cl_n"; mkdir -p "$OUT/cl/$cl_n"
+  (cd "$OUT/cl/src" && "$ZEBRA" "$@" --target v --output-dir "$OUT/cl/$cl_n" "$cl_f" > "$OUT/cl/${cl_n}_emit.txt" 2>&1); cl_erc=$?
+  cl_v=$(ls "$OUT/cl/$cl_n"/*.v 2>/dev/null | grep -v zebra_rt | head -1)
+  if [ "$cl_erc" != 0 ] || [ -z "$cl_v" ]; then cl_bad="$cl_bad [$cl_n: not emitted (exit $cl_erc): $(grep -m1 -E 'zebra|error' "$OUT/cl/${cl_n}_emit.txt" | cut -c1-140)]"; return 1; fi
+  if [ "$(refusal_lines "$OUT/cl/${cl_n}_emit.txt" | wc -l)" != 0 ]; then cl_bad="$cl_bad [$cl_n: refused: $(refusal_lines "$OUT/cl/${cl_n}_emit.txt" | head -1 | cut -c1-120)]"; return 1; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -o "$OUT/cl/$cl_n/prog.exe" "$cl_v" > "$OUT/cl/${cl_n}_v_build.txt" 2>&1)
+  if [ ! -x "$OUT/cl/$cl_n/prog.exe" ]; then cl_bad="$cl_bad [$cl_n: V did not build it: $(grep -m1 'error' "$OUT/cl/${cl_n}_v_build.txt" | cut -c1-140)]"; return 1; fi
+  "$OUT/cl/$cl_n/prog.exe" > "$OUT/cl/${cl_n}_v_out.txt" 2> "$OUT/cl/${cl_n}_v_err.txt" < /dev/null; cl_vrc=$?
+  cl_lines "$OUT/cl/${cl_n}_zig_err.txt" > "$OUT/cl/${cl_n}_zig_lines.txt"
+  cl_lines "$OUT/cl/${cl_n}_v_err.txt" > "$OUT/cl/${cl_n}_v_lines.txt"
+  return 0
+}
+# cl_same <name>: the two routes' claim lines and exit codes are the same, and the Zig side said something.
+cl_same() {
+  [ -s "$OUT/cl/${1}_zig_lines.txt" ] || { cl_bad="$cl_bad [$1: NO CONTROL, the Zig route printed no claim line (exit $cl_zrc)]"; return; }
+  diff -q "$OUT/cl/${1}_zig_lines.txt" "$OUT/cl/${1}_v_lines.txt" > /dev/null || cl_bad="$cl_bad [$1: the lines differ: $(diff "$OUT/cl/${1}_zig_lines.txt" "$OUT/cl/${1}_v_lines.txt" | grep -m2 '^[<>]' | tr '\n' ' ' | cut -c1-220)]"
+  [ "$cl_zrc" = "$cl_vrc" ] || cl_bad="$cl_bad [$1: exit $cl_vrc on V, $cl_zrc on Zig]"
+}
+
+# 1. --claims over the run fixture: a wrong claim, a loop claim failing on one turn, a claim never reached.
+if cl_go run claims_run_test.zbr --claims; then
+  cl_same run
+  [ "$cl_vrc" = 1 ] || cl_bad="$cl_bad [run: exit $cl_vrc on V with claims failed (1 is the rule)]"
+  [ "$(tail -1 "$OUT/cl/run_v_lines.txt")" = "claims: 6 checked, 4 held, 2 failed, 1 never reached" ] || cl_bad="$cl_bad [run: the summary is not the fixture's: $(tail -1 "$OUT/cl/run_v_lines.txt")]"
+  diff -q "$OUT/cl/run_zig_out.txt" "$OUT/cl/run_v_out.txt" > /dev/null || cl_bad="$cl_bad [run: the program's own output differs between the routes]"
+  grep -q 'claims run: done' "$OUT/cl/run_v_out.txt" || cl_bad="$cl_bad [run: a failed claim stopped the program]"
+  "$V" -gc boehm -enable-globals -prod -check "$cl_v" > "$OUT/cl/run_prod.txt" 2>&1 || cl_bad="$cl_bad [run: v -prod -check refuses it: $(grep -m1 'error' "$OUT/cl/run_prod.txt" | cut -c1-140)]"
+  [ "$(cl_calls "$cl_v")" = 6 ] || cl_bad="$cl_bad [run: NO CONTROL, the --claims emission shows $(cl_calls "$cl_v") claim checks (the fixture has six sites): the plain leg's count of none would mean nothing]"
+  cp "$OUT/cl/run_v_out.txt" "$OUT/cl/run_claims_stdout.txt"
+fi
+# 2. a plain run of the same file: no check emitted, no claim line, exit 0, the same output.
+if cl_go plain claims_run_test.zbr; then
+  [ "$cl_vrc" = 0 ] && [ "$cl_zrc" = 0 ] || cl_bad="$cl_bad [plain: exit $cl_vrc on V, $cl_zrc on Zig (0 is a plain run's)]"
+  [ -s "$OUT/cl/plain_v_lines.txt" ] && cl_bad="$cl_bad [plain: a plain run said a claim line: $(head -1 "$OUT/cl/plain_v_lines.txt")]"
+  [ "$(cl_calls "$cl_v")" = 0 ] || cl_bad="$cl_bad [plain: the plain emission carries $(cl_calls "$cl_v") claim check(s)]"
+  [ -f "$OUT/cl/run_claims_stdout.txt" ] && { diff -q "$OUT/cl/run_claims_stdout.txt" "$OUT/cl/plain_v_out.txt" > /dev/null || cl_bad="$cl_bad [plain: the output differs from the --claims run's (a check changed what the program prints)]"; }
+fi
+# 3. zebra test: a claim failing fails the test it ran in; main's claim is no site.
+if cl_go tmode claims_test_mode_test.zbr test; then
+  cl_same tmode
+  [ "$cl_vrc" = 1 ] || cl_bad="$cl_bad [test: exit $cl_vrc on V with tests failing]"
+  grep -qx '1 passed, 2 failed' "$OUT/cl/tmode_v_lines.txt" || cl_bad="$cl_bad [test: the count is not the fixture's 1 passed, 2 failed]"
+  [ "$(tail -1 "$OUT/cl/tmode_v_lines.txt")" = "claims: 3 checked, 1 held, 2 failed, 0 never reached" ] || cl_bad="$cl_bad [test: the summary is not the fixture's (or not last): $(tail -1 "$OUT/cl/tmode_v_lines.txt")]"
+  grep -q 'FAIL: test_assert_and_claim: assert failed' "$OUT/cl/tmode_v_lines.txt" || cl_bad="$cl_bad [test: a test that failed its claim AND returned an error does not give the error as its reason]"
+  grep -q 'ran on after the failed claim' "$OUT/cl/tmode_v_out.txt" || cl_bad="$cl_bad [test: a failed claim stopped the test]"
+  "$V" -gc boehm -enable-globals -prod -check "$cl_v" > "$OUT/cl/tmode_prod.txt" 2>&1 || cl_bad="$cl_bad [test: v -prod -check refuses the runner: $(grep -m1 'error' "$OUT/cl/tmode_prod.txt" | cut -c1-140)]"
+fi
+# 4. the exits: sys.exit(0) with a failed claim is 1; a program's own 3 is kept; a class main; an uncaught raise.
+if cl_go exit0 clexit0.zbr --claims; then cl_same exit0; [ "$cl_vrc" = 1 ] || cl_bad="$cl_bad [sys.exit(0) with a failed claim exits $cl_vrc on V (1)]"; fi
+if cl_go exit3 clexit3.zbr --claims; then cl_same exit3; [ "$cl_vrc" = 3 ] || cl_bad="$cl_bad [sys.exit(3) exits $cl_vrc on V under --claims (3 is kept)]"; fi
+if cl_go class clclass.zbr --claims; then cl_same class; [ "$cl_vrc" = 0 ] || cl_bad="$cl_bad [a class main whose claims hold exits $cl_vrc on V]"; fi
+if cl_go raise clraise.zbr --claims; then
+  cl_same raise
+  [ "$cl_vrc" = 1 ] || cl_bad="$cl_bad [an uncaught raise under --claims exits $cl_vrc on V (1)]"
+  # the raise's own message differs by route (`Error: boom` / `V panic: boom`): the ORDER is the rule.
+  cl_ord=$(grep -n -E '^claim failed|boom|^claims:' "$OUT/cl/raise_v_err.txt" | sed -E 's/^[0-9]+:(claim failed|claims:).*/\1/; s/^[0-9]+:.*boom.*/boom/' | tr '\n' ' ')
+  [ "$cl_ord" = "claim failed boom claims: " ] || cl_bad="$cl_bad [raise: the order on V is [$cl_ord], not the failure, the message, the summary]"
+fi
+# 5. the refusals, by name, before anything is built.
+for cl_r in "clnomain.zbr:--claims runs the program" "clnone.zbr:has no claim to check"; do
+  (cd "$OUT/cl/src" && "$ZEBRA" --claims --target v --output-dir "$OUT/cl/refused" "${cl_r%%:*}" > "$OUT/cl/refused.txt" 2>&1); cl_rrc=$?
+  [ "$cl_rrc" = 2 ] && grep -q -- "${cl_r#*:}" "$OUT/cl/refused.txt" || cl_bad="$cl_bad [${cl_r%%:*}: not refused by name with exit 2 on V (exit $cl_rrc: $(head -1 "$OUT/cl/refused.txt" | cut -c1-120))]"
+done
+# this row's logs sit in their own folder, which the fallback row at the end does not read
+cl_fb=$(grep -l 'retrying with' "$OUT"/cl/*_v_build.txt "$OUT"/cl/*_prod.txt 2>/dev/null | head -3 | xargs -r -n1 basename | tr '\n' ' ')
+[ -n "$cl_fb" ] && cl_bad="$cl_bad [V retried with its fallback compiler in: $cl_fb]"
+if [ -z "$cl_bad" ]; then
+  echo "output claims: ok -- $(wc -l < "$OUT/cl/run_v_lines.txt") claim lines under --claims (6 checked, 4 held, 2 failed, 1 never reached, exit 1) and $(wc -l < "$OUT/cl/tmode_v_lines.txt") under zebra test (1 passed, 2 failed), each the Zig route's with its exit; a plain emission carries no check and prints the same; sys.exit, a class main and an uncaught raise keep the rules; two refusals by name"
+else
+  echo "output claims: FAILED --$cl_bad"; fail=1
+fi
 echo "── a sig-typed field has a value on the V route (GH-113; 2026-12-19) ──"
 # v_fn_field: a sig-typed field without an initializer was a bare `fn` struct field. V notes
 # it, later V warns, -prod refuses (the engine's optimised host, for one field). The second

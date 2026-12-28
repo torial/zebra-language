@@ -3377,7 +3377,12 @@ def main()
 - **Refused at `-c`:** a `# =>` where no print ends (on a print that spans lines, the claim
   goes on its last line), one on a print with more than one argument, and an empty one.
 - **Not supported:** `--claims` with `-c`, `--shared`, `--library-mode`, a GUI backend,
-  `--single-file` or `--no-runtime-module`, and (for now) `--target v`.
+  `--single-file` or `--no-runtime-module`.
+- **On `--target v`** the checks, the lines and the exit codes are the same. `zebra --claims
+  --target v f.zbr` writes the program that checks its claims when it runs, and `zebra test
+  --target v f.zbr` the test runner that does; a plain `--target v` writes neither. There a
+  `main` that takes parameters is refused under `--claims`. An uncaught error's own message
+  is the route's (`V panic: ...`); the summary still follows it.
 
 ---
 

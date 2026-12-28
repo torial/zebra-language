@@ -2138,7 +2138,7 @@ def vCheckModules(modules: List(Module), module_path: str, strict_check: bool, w
         sys.errln("error: " + warned.toString() + " warning(s) with --warnings-as-errors: nothing written")
         sys.exit(1)
 
-def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false, strip_contracts: bool = false, test_mode: bool = false, tag_filter: str? = nil)
+def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", also: str = "", strict_check: bool = false, warn_ne: bool = false, werror: bool = false, output_dir: str = "", partial: bool = false, shared: bool = false, strip_contracts: bool = false, test_mode: bool = false, tag_filter: str? = nil, check_claims: bool = false)
     var modules = List(Module)()
     var c_deps = List(str)()   # the C sources and prebuilt libraries the program's `use` lines found (vCollect)
     var visited = List(str)()
@@ -2186,7 +2186,16 @@ def vTarget(path: str, gc_on: bool, module_path: str, gui_backend: str = "", als
         else if gui_backend == "tui"
             sys.errln("zebra --target v: --gui-backend=tui has no V-target section yet (libui_ng has)")
             sys.exit(1)
-        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts, test_mode, tag_filter, c_deps, vCDefined(modules, c_deps))
+        var res: VResult = generateV(modules, File.read(rt_path), gui_section, strip_contracts, test_mode, tag_filter, c_deps, vCDefined(modules, c_deps), check_claims)
+        # Output claims, round 2 (F), on the V route: the two refusals the Zig route makes after
+        # compileRoot, in its words, before anything is written.
+        if check_claims and not test_mode
+            if not res.claims_entry
+                sys.errln("zebra: --claims runs the program's main, and " + path + " has none; run `zebra test " + path + "`, which checks claims")
+                sys.exit(2)
+            if res.claims_sites == 0
+                sys.errln("zebra: --claims: " + path + " has no claim to check (no `# =>` comment after a one-argument print outside its test functions)")
+                sys.exit(2)
         if res.plugins.count() > 0 and not gc_on
             # each entry point registers the host's thread with this library's collector
             # (zp_enter in CodeGenV's genPluginTables); under -gc none there is no collector
@@ -5896,8 +5905,6 @@ def main()
             cl_bad = "--shared (a library has no main to run)"
         else if lib_mode
             cl_bad = "--library-mode (a host runs the code, not main)"
-        else if mode_v
-            cl_bad = "--target v (the V route does not check claims yet)"
         else if mode_node
             cl_bad = "--target node-addon (an addon has no main to run)"
         else if has_gui
@@ -6048,7 +6055,7 @@ def main()
     # emitter, the .v written beside the source; what the subset refused is
     # printed by name and line. No Zig, no runtime module, no build.
     if mode_v
-        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo, run_test_mode, run_tag_filter)
+        vTarget(path, not args.contains("--no-gc"), module_path, gui_backend, args.option("--also", ""), strict_ck, warn_ne, werror, output_dir, args.contains("--partial"), mode_shared, turbo, run_test_mode, run_tag_filter, run_test_mode or claims_flag)
         sys.exit(0)
     var mc = MultiCompiler(preamble_path, output_dir)
     mc.strip_contracts = turbo

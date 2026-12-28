@@ -74,8 +74,12 @@ class VResult
     var unchecked_arith: int # integer arithmetic the emitter could not route through a checked helper (BUG-667): V wraps there
     var plugins: List(str)   # `sym (IFace)` for each @export class: the plugin tables a `v -shared` build exports
     var hosts: List(str)     # the interfaces a DynLib.lookup names: the program loads plugins (the driver says how to build it)
+    var claims_entry: bool   # under --claims: the root has an entry main (the driver refuses a root without one)
+    var claims_sites: int    # under --claims / zebra test: the root's claim sites (the driver refuses --claims on 0)
 
-    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0, plugins: List(str) = List(str)(), hosts: List(str) = List(str)())
+    cue init(source: str, refused: List(str), needs_math: bool, has_globals: bool = false, uses_gui: bool = false, unverified: int = 0, unchecked_arith: int = 0, plugins: List(str) = List(str)(), hosts: List(str) = List(str)(), claims_entry: bool = false, claims_sites: int = 0)
+        .claims_entry = claims_entry
+        .claims_sites = claims_sites
         .plugins = plugins
         .hosts = hosts
         .source = source
@@ -1217,7 +1221,10 @@ class GxLower
             on Stmt.copy_out as co
                 return Stmt.copy_out(StmtCopyOut(co.span, .expr(co.target), .expr(co.value), co.deep))
             on Stmt.print_ as p
-                return Stmt.print_(StmtPrint(p.span, .exprs(p.args), p.newline))
+                var np = StmtPrint(p.span, .exprs(p.args), p.newline)
+                np.claim = p.claim   # (the cue init takes neither: a rebuilt print lost its claim)
+                np.claim_line = p.claim_line
+                return Stmt.print_(np)
             on Stmt.contract as ct
                 return Stmt.contract(StmtContract(ct.span, ct.kind, .exprs(ct.exprs)))
             on Stmt.yield_ as y
@@ -1353,6 +1360,24 @@ class GxLower
                     out.add(Decl.type_alias_(DeclTypeAlias(ta.span, ta.name, .params(ta.params), .type_(ta.base), .expr(tac))))
                 else
                     out.add(Decl.type_alias_(DeclTypeAlias(ta.span, ta.name, .params(ta.params), .type_(ta.base), nil)))
+
+# a claim's text (a comment's bytes) as a V string literal: a backslash, a quote and a
+# dollar are themselves, never an escape or a hole (vStringLit reads Zebra's escapes)
+def claimLit(text: str): str
+    var out: str = "'"
+    var i: int = 0
+    while i < text.len
+        var ch = text[i]
+        if ch == c'\\'
+            out = out + "\\\\"
+        else if ch == c'\''
+            out = out + "\\'"
+        else if ch == c'$'
+            out = out + "\\$"
+        else
+            out = out + text.substring(i, i + 1)
+        i = i + 1
+    return out + "'"
 
 def snakeCase(name: str): str
     if isAllCaps(name)
@@ -1611,6 +1636,13 @@ class VGen
     var test_tag: str?                # #119: --tag X, the Zig runner's filter (CodeGen.testIncluded)
     var test_active: bool             # #119: this emit runs tests (test_mode, or a root with tests and no main)
     var in_test_fn: bool              # #119: inside a test_ def -- a failed assert fails the test, not the process
+    # output claims (`print(x)   # => text`): checked under `zebra test` and `--claims` only
+    var check_claims: bool            # the driver's word: this emit checks the root's claims
+    var claims_entry: bool            # the root has an entry main (a top-level one or a class's): VResult carries it to the driver
+    var claims_file: str              # the root's file: only its claims are sites (a used module's are checked when it is the root)
+    var claims_skip: bool             # inside a def this run never calls (a test entry under --claims, the entry main under test)
+    var claim_lines: List(int)        # the sites, in the order met: zr_claim's index
+    var claim_index: HashMap(int, int)   # a site's index by its line (one site a line: a generic class is emitted per instance)
     var ctr_require: List(Expr)       # the next body's require clauses
     var ctr_ensure: List(Expr)        # the next body's ensure clauses
     var ctr_context: str              # the name a failure says (`in 'clamp'`, `in 'init'`)
@@ -1792,6 +1824,12 @@ class VGen
         .test_tag = nil
         .test_active = false
         .in_test_fn = false
+        .check_claims = false
+        .claims_entry = false
+        .claims_file = ""
+        .claims_skip = false
+        .claim_lines = List(int)()
+        .claim_index = HashMap(int, int)()
         .ctr_require = List(Expr)()
         .ctr_ensure = List(Expr)()
         .ctr_context = ""
@@ -3826,6 +3864,7 @@ class VGen
             if sh.type_ as sht
                 .global_types.set(.globalName(sh.name), .vType(sht))
         var last: int = ms.count() - 1
+        .claims_file = ms.at(last).file
         # the root's entry, decided before any def is written (#119: a test_ def's signature
         # and its asserts depend on whether this emit runs tests)
         var root_main: bool = false
@@ -3910,6 +3949,23 @@ class VGen
                 .line("\t" + gi)
             .line("}")
             .line("")
+        if .check_claims
+            # no entry main under --claims, or no site at all: the DRIVER refuses (exit 2, the
+            # Zig route's words), from what VResult says
+            .claims_entry = root_main or class_main != ""
+            var cl_all: str = ""
+            for cl in .claim_lines
+                if cl_all != ""
+                    cl_all = cl_all + ", "
+                cl_all = cl_all + cl.toString()
+            .line("// the output claims this run checks: the root's, by line, in the order met (zr_claim's index)")
+            .line("fn zr_claims_init() {")
+            if cl_all == ""
+                .line("\tzr_claims_sites(" + claimLit(.claims_file) + ", []int{})")
+            else
+                .line("\tzr_claims_sites(" + claimLit(.claims_file) + ", [" + cl_all + "])")
+            .line("}")
+            .line("")
         # a root whose entry is a class `static def main` (the Zig backend's
         # BUG-539 entry): V's own main calls it. Without this V built an exe that
         # ran nothing and exited 0 -- 13 corpus programs printed nothing under
@@ -3921,10 +3977,16 @@ class VGen
             .line("fn main() {")
             if .has_globals
                 .line("\tzglobals_init()")
-            if class_main_throws
+            if .check_claims
+                .line("\tzr_claims_init()")
+            if class_main_throws and .check_claims
+                .line("\t" + class_main + "() or { zr_claims_raised(err.msg()) }")
+            else if class_main_throws
                 .line("\t" + class_main + "() or { zbr_panic(err.msg()) }")
             else
                 .line("\t" + class_main + "()")
+            if .check_claims
+                .line("\tzr_claims_done()")
             .line("}")
             .line("")
         .genPluginTables()
@@ -5973,6 +6035,12 @@ class VGen
             .line("zglobals_init()")
         if m.name == "main"
             .line("zr_stats_hook()")   # -d zbr_region_stats: the collector and the blocks reported at exit; nothing otherwise
+        if m.name == "main" and .check_claims and not .test_active
+            if m.params.count() > 0
+                .refuse("`--claims` on a program whose main takes parameters (a host calls it: there is no run of its own to check)", m.span)
+            else if not main_fails
+                .line("zr_claims_init()")
+                .line("defer { zr_claims_done() }")   # a return from main too; a panic runs no defer (no summary: the failures were printed as they happened)
         .current_params = m.params
         .current_ret = ret
         .region_depth = 0
@@ -5983,15 +6051,23 @@ class VGen
         if not wrapped
             .setContracts(m.require_, m.ensure_, m.name, false, false)
         .in_test_fn = .testAutoThrows(m)
+        .claims_skip = .claimsNeverRun(m, false)
         if m.stmts as body
             .genBody(body, vSafe(m.name))
+        .claims_skip = false
         .in_test_fn = false
         .depth = .depth - 1
         .line("}")
         .line("")
         if main_fails
             .line("fn main() {")
-            .line("\tzr_user_main() or { zbr_panic(err.msg()) }")
+            if .check_claims and not .test_active
+                # an error nothing caught: its message, then the summary (the Zig route's order)
+                .line("\tzr_claims_init()")
+                .line("\tzr_user_main() or { zr_claims_raised(err.msg()) }")
+                .line("\tzr_claims_done()")
+            else
+                .line("\tzr_user_main() or { zbr_panic(err.msg()) }")
             .line("}")
             .line("")
 
@@ -6484,8 +6560,10 @@ class VGen
         if not wrapped
             .setContracts(m.require_, m.ensure_, m.name, false, false)
         .in_test_fn = .testAutoThrows(m)
+        .claims_skip = .claimsNeverRun(m, true)
         if m.stmts as body
             .genBody(body, snakeCase(owner) + "_" + vSafe(m.name))
+        .claims_skip = false
         .in_test_fn = false
         .current_fields = saved
         .depth = .depth - 1
@@ -7754,6 +7832,19 @@ class VGen
             return bodyHasAssert(body)
         return false
 
+    # rule (B) of the claims: a def this run never calls has no sites. Under `--claims`
+    # that is what the test runner would run (a parameterless top-level `def test_*`, a
+    # parameterless `static def test_*` of a class or struct); under `zebra test` it is
+    # the entry main (the top-level one is not emitted at all; a class's static one is).
+    def claimsNeverRun(m: DeclMethod, in_class: bool): bool
+        if not .check_claims or m.params.count() != 0
+            return false
+        if in_class and not m.mods.is_static
+            return false
+        if .test_active
+            return m.name == "main"
+        return m.name.startsWith("test_")
+
     # the root's file stem, the Zig runner's auto tag: "path/to/foo_test.zbr" -> "foo_test"
     def testStem(root: Module): str
         var stem: str = root.file
@@ -7832,9 +7923,13 @@ class VGen
         if .has_globals
             .line("\tzglobals_init()")
         .line("\tzr_stats_hook()")
+        if .check_claims
+            .line("\tzr_claims_init()")
         if entries.count() == 0
             .line("\teprintln('')")
             .line("\teprintln('0 passed, 0 failed')")
+            if .check_claims
+                .line("\tzr_claims_end()")
             .line("}")
             .line("")
             return
@@ -7850,15 +7945,24 @@ class VGen
             if shape.startsWith("v")
                 call = "_ := " + call
             .line("\teprintln('RUN: ' + " + label + ")")
+            if .check_claims
+                .line("\tzr_claims_mark()")
             .line("\tif zt_m := zt_run(fn () ! { " + call + " }) {")
             .line("\t\tzt_fail++")
             .line("\t\teprintln('FAIL: ' + " + label + " + ': ' + zt_m)")
+            if .check_claims
+                # a test that returned normally with a claim failed: the first failure line is its reason
+                .line("\t} else if zt_c := zr_claims_since() {")
+                .line("\t\tzt_fail++")
+                .line("\t\teprintln('FAIL: ' + " + label + " + ': ' + zt_c)")
             .line("\t} else {")
             .line("\t\tzt_pass++")
             .line("\t\teprintln('PASS: ' + " + label + ")")
             .line("\t}")
         .line("\teprintln('')")
         .line("\teprintln('\${zt_pass} passed, \${zt_fail} failed')")
+        if .check_claims
+            .line("\tzr_claims_end()")   # the never-reached lines and the summary, last; they do not change a test run's exit
         .line("\tif zt_fail > 0 {")
         .line("\t\texit(1)")
         .line("\t}")
@@ -9666,7 +9770,18 @@ class VGen
         if not p.newline
             fnname = "print"
         if p.args.count() == 1
-            .line(fnname + "(" + .charText(p.args.at(0), .exprStr(p.args.at(0))) + ")")
+            var one: str = .charText(p.args.at(0), .exprStr(p.args.at(0)))
+            if p.claim as want
+                if .claimChecked(p)
+                    # the text is made once: what is printed is what is compared (V's println
+                    # of a value is the println of its str())
+                    .tmpN = .tmpN + 1
+                    var cn: str = "zcl" + .tmpN.toString()
+                    .line(cn + " := (" + one + ").str()")
+                    .line("println(" + cn + ")")
+                    .line("zr_claim(" + .claimSite(p.claim_line).toString() + ", " + claimLit(want) + ", " + cn + ")")
+                    return
+            .line(fnname + "(" + one + ")")
             return
         var parts: str = ""
         var first: bool = true
@@ -9678,6 +9793,19 @@ class VGen
             parts = parts + "\${" + .opStr(.charText(a, .exprStr(a)), a) + "}"
         var pr_all: str = .opsDone(fnname + "('" + parts + "')", pr_m)
         .line(pr_all)
+
+    # whether this print's claim is a site of this run: the mode is on, the print is in
+    # the root's file, and it is not inside a def the run never calls (rule (B))
+    def claimChecked(p: StmtPrint): bool
+        return .check_claims and p.newline and not .claims_skip and .current_file == .claims_file
+
+    def claimSite(line: int): int
+        if .claim_index.get(line) as ix
+            return ix
+        var n: int = .claim_lines.count()
+        .claim_lines.add(line)
+        .claim_index.set(line, n)
+        return n
 
     # A char where text is written (print, an interpolation hole): its text through the
     # runtime, never V's own rune.str() -- that would write an escape char as three bytes.
@@ -12517,7 +12645,10 @@ class VGen
             .refuse("Path." + name, span)
             return "zpath_" + snakeCase(name) + "(" + a + ")"
         if ns == "sys"
-            if name == "exit": return "exit(int(" + a + "))"
+            if name == "exit"
+                if .check_claims and not .test_active
+                    return "zr_claims_exit(int(" + a + "))"   # the summary first; a zero exit becomes 1 when a claim failed or was never reached
+                return "exit(int(" + a + "))"
             if name == "errln": return "eprintln(" + a + ")"
             if name == "err": return "eprint(" + a + ")"
             if name == "cwd": return "os.getwd()"
@@ -14631,7 +14762,7 @@ def aliasBaseArgs(t: TypeRef): List(Expr)
         else
             return List(Expr)()
 
-def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?, c_deps: List(str) = List(str)(), c_defined: List(str) = List(str)()): VResult
+def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: bool, test_mode: bool, tag_filter: str?, c_deps: List(str) = List(str)(), c_defined: List(str) = List(str)(), check_claims: bool = false): VResult
     var g = VGen()
     for cdn in c_defined
         g.c_defined.set(cdn, true)
@@ -14639,6 +14770,7 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
     g.noteSection(section)
     g.strip_contracts = strip_contracts
     g.test_mode = test_mode   # #119: `zebra test --target v`
+    g.check_claims = check_claims   # `zebra test` and `--claims`: the root's `# =>` claims are checked
     g.test_tag = tag_filter
     var lowered = g.lowerStatics(g.lowerGenerics(g.lowerNamespaces(ms)))
     for lm in lowered
@@ -14794,4 +14926,4 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
         eq_tail = eq_tail + "\n" + eh
     if eq_tail != ""
         show_tail = show_tail + "\n// -- Zebra's `==` for the classes, structs and containers this program compares (BUG-786) --" + eq_tail
-    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked, plugins: g.plugin_syms, hosts: g.plugin_hosts)
+    return VResult(source: head + body + show_tail, refused: g.refused, needs_math: g.needs_math, has_globals: g.has_globals, uses_gui: g.uses_gui, unverified: g.rt_unverified, unchecked_arith: g.arith_unchecked, plugins: g.plugin_syms, hosts: g.plugin_hosts, claims_entry: g.claims_entry, claims_sites: g.claim_lines.count())

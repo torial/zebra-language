@@ -8192,3 +8192,106 @@ fn zshow_fdigits(zf_s string) string {
 	}
 	return zf_out
 }
+
+// -- output claims (docs/design/claims_and_contract_coverage.md, 2026-12-27) --
+// `print(x)   # => text` in the root file, under `zebra test` and `--claims` only: the
+// emitter makes the printed text once, prints it and hands it here with the site's index.
+// A failure is printed where it happens and counted; nothing traps and nothing is raised.
+// The Zig route's `_zbr_print_claim` and its summary are the reference, line for line.
+__global (
+	zr_claim_file   string
+	zr_claim_lines  []int
+	zr_claim_hits   []int
+	zr_claims_n     int
+	zr_claims_bad   int
+	zr_claims_first string // the first failure line since zr_claims_mark (a test's reason)
+	zr_claims_mu    sync.Mutex
+)
+
+pub fn zr_claims_sites(zr_file string, zr_lines []int) {
+	zr_claim_file = zr_file
+	zr_claim_lines = zr_lines.clone()
+	zr_claim_hits = []int{len: zr_lines.len}
+}
+
+// both sides without the spaces and tabs at their ends (the claim came trimmed)
+pub fn zr_claim(zr_site int, zr_want string, zr_text string) {
+	zr_got := zr_text.trim(' \t')
+	zr_claims_mu.lock()
+	zr_claim_hits[zr_site]++
+	zr_claims_n++
+	if zr_got == zr_want {
+		zr_claims_mu.unlock()
+		return
+	}
+	zr_claims_bad++
+	zr_said := 'claim failed at ${zr_claim_file}:${zr_claim_lines[zr_site]}: expected `${zr_want}`, got `${zr_got}`'
+	if zr_claims_first == '' {
+		zr_claims_first = zr_said
+	}
+	zr_claims_mu.unlock()
+	eprintln(zr_said)
+}
+
+pub fn zr_claims_mark() {
+	zr_claims_mu.lock()
+	zr_claims_first = ''
+	zr_claims_mu.unlock()
+}
+
+pub fn zr_claims_since() ?string {
+	if zr_claims_first == '' {
+		return none
+	}
+	return zr_claims_first
+}
+
+// the sites never reached, by line, then the summary; nothing for a run with no site.
+// What the run owes its exit code: 1 when a claim failed or was never reached.
+pub fn zr_claims_end() int {
+	if zr_claim_lines.len == 0 {
+		return 0
+	}
+	mut zr_un := []int{}
+	for zr_i, zr_h in zr_claim_hits {
+		if zr_h == 0 {
+			zr_un << zr_claim_lines[zr_i]
+		}
+	}
+	zr_un.sort()
+	for zr_l in zr_un {
+		eprintln('claim never reached at ${zr_claim_file}:${zr_l}')
+	}
+	eprintln('claims: ${zr_claims_n} checked, ${zr_claims_n - zr_claims_bad} held, ${zr_claims_bad} failed, ${zr_un.len} never reached')
+	if zr_claims_bad > 0 || zr_un.len > 0 {
+		return 1
+	}
+	return 0
+}
+
+// main's way out under --claims (a defer: a return from main too)
+pub fn zr_claims_done() {
+	zr_owed := zr_claims_end()
+	if zr_owed != 0 {
+		exit(zr_owed)
+	}
+}
+
+// an error that left main under --claims: its message as the panic would word it, then the
+// summary; the run failed either way
+@[noreturn]
+pub fn zr_claims_raised(zr_msg string) {
+	eprintln('V panic: ' + zr_msg)
+	zr_claims_end()
+	exit(1)
+}
+
+// sys.exit under --claims: the summary first; a code the program chose is kept
+@[noreturn]
+pub fn zr_claims_exit(zr_code int) {
+	zr_owed := zr_claims_end()
+	if zr_code != 0 {
+		exit(zr_code)
+	}
+	exit(zr_owed)
+}

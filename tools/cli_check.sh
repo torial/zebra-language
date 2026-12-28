@@ -1284,11 +1284,28 @@ chk "--claims on a file with no main is refused by name, pointing at zebra test 
 run --claims hello.zbr
 chk "--claims on a file with no claim is refused, not reported clean (exit 2)" \
     "$([ "$RC" = 2 ] && case "$ERR" in *'has no claim to check'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
-for clb in "-c:-c / --check-full" "--target=v:--target v" "--single-file:--single-file"; do
+for clb in "-c:-c / --check-full" "--single-file:--single-file"; do
     run "${clb%%:*}" --claims claims_run_test.zbr
     chk "--claims with ${clb%%:*} is refused by name (exit 2)" \
         "$([ "$RC" = 2 ] && case "$ERR" in *"--claims cannot be combined with ${clb#*:}"*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
 done
+# The V route (this harness builds no V: what the emitted program SAYS is tools/v_check.sh's
+# "output claims" row, judged against the Zig route's lines over the same two fixtures). Here:
+# the CLI's part. `--claims --target v` writes a program that carries the checks, a plain
+# `--target v` writes one that carries none, and the two refusals are the Zig route's words.
+clcalls() { cat "$W/$1"/*.v 2>/dev/null | grep -v 'fn zr_claim(' | grep -c 'zr_claim('; }
+run --claims --target v --output-dir cl_v_on claims_run_test.zbr
+chk "--claims --target v writes the program with a check at each of the root's six claim sites (exit 0)" \
+    "$([ "$RC" = 0 ] && [ "$(clcalls cl_v_on)" = 6 ] && echo 0 || echo 1)" "exit=$RC checks=$(clcalls cl_v_on) stderr=[${ERR:0:200}]"
+run --target v --output-dir cl_v_off claims_run_test.zbr
+chk "...and a plain --target v of the same file writes none (a plain run ignores claims on this route too)" \
+    "$([ "$RC" = 0 ] && [ -n "$(ls "$W/cl_v_off"/*.v 2>/dev/null)" ] && [ "$(clcalls cl_v_off)" = 0 ] && echo 0 || echo 1)" "exit=$RC checks=$(clcalls cl_v_off)"
+run --claims --target v --output-dir cl_v_nomain clnomain.zbr
+chk "--claims --target v on a file with no main: the same refusal, exit 2, no .v written" \
+    "$([ "$RC" = 2 ] && [ -z "$(ls "$W/cl_v_nomain"/*.v 2>/dev/null)" ] && case "$ERR" in *'--claims runs the program'*'run '?'zebra test'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
+run --claims --target v --output-dir cl_v_none hello.zbr
+chk "--claims --target v on a file with no claim: the same refusal, exit 2, no .v written" \
+    "$([ "$RC" = 2 ] && [ -z "$(ls "$W/cl_v_none"/*.v 2>/dev/null)" ] && case "$ERR" in *'has no claim to check'*) echo 0;; *) echo 1;; esac || echo 1)" "exit=$RC stderr=[${ERR:0:200}]"
 
 echo
 printf '  %s passed, %s pinned (known-broken), %s FAILED\n' "$pass" "$xfail" "$fail"

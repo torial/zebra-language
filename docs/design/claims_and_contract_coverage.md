@@ -267,8 +267,9 @@ point 1 and 2 above where they differ.
     U does not change the exit, since an `--only` run leaves most sites unhit; F fails its
     tests, which fails the run.
 - **CLI.** `--claims` is refused by name with `--library-mode`, `--shared`, `-c`,
-  `--single-file` and `--no-runtime-module` (one runtime is needed for one table), and with
-  `--target v` until the V half lands. On the driver, one `check_claims` bool reaches both
+  `--single-file` and `--no-runtime-module` (one runtime is needed for one table). `--target
+  v` checks claims since the V half landed (2026-12-27): the same two refusals in the same
+  words from `vTarget`, read off `VResult`. On the driver, one `check_claims` bool reaches both
   emitters (`generateV`'s trailing default parameter).
 
 ## Order, if agreed
