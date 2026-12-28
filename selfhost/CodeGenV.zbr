@@ -2612,6 +2612,7 @@ class VGen
         if name == "Gui" or name == "CodeEditor"
             .uses_gui = true
         if name == "SysProcess": return "&ZSysProcess"
+        if name == "ThreadPool": return "&ZThreadPool"
         if name == "Timer": return "ZTimer"
         if name == "SqliteRow": return "&ZSqliteRow"
         if name == "Random": return "&ZRandom"
@@ -5125,6 +5126,8 @@ class VGen
                     # V's own str() of the struct: 32 bytes of dump where the Zig route has ""
                     # (bug531's fixture, which Regex's refusal kept off this route until 2026-12-25)
                     return "&ZStringBuilder"
+                if id.name == "ThreadPool" and c.args.count() == 1
+                    return "&ZThreadPool"
                 # a bare call to a method of the enclosing type, a static of it,
                 # or a free function
                 if .current_class != "" and .isMethodName(id.name)
@@ -7360,6 +7363,11 @@ class VGen
                         return .retOf(c)
                     else
                         return .retOf(c)
+            on Expr.except_ as xc
+                # `base except f = v`: a copy of the base with fields replaced, so the base's
+                # type (`var m = p except x = 1` left m untyped, and the next `m except ...`
+                # was refused for it: except_reassign_test)
+                return .vTypeOf(xc.base)
             on Expr.try_ as t
                 var tt: str = .vTypeOf(t.expr)   # `f()?`: the result's type, the `!` gone
                 if tt.startsWith("!")
@@ -7598,6 +7606,8 @@ class VGen
                             return id.name
                         if id.name == "StringBuilder"
                             return "&ZStringBuilder"
+                        if id.name == "ThreadPool" and c.args.count() == 1
+                            return "&ZThreadPool"
                         if id.name == "CsvWriter" and c.args.count() == 0
                             return "&ZCsvWriter"
                         if id.name == "HttpResponse" and c.args.count() <= 2
@@ -11829,6 +11839,8 @@ class VGen
             return ctorName(name) + "(" + .argsStr(args, ctorName(name)) + ")"
         if name == "StringBuilder"
             return "new_zstring_builder()"
+        if name == "ThreadPool" and args.count() == 1
+            return "zthread_pool_new(i64(" + .exprStr(args.at(0).value) + "))"
         if name == "CsvWriter" and args.count() == 0
             return "new_zcsv_writer()"
         if name == "HttpResponse" and args.count() <= 2
@@ -14063,6 +14075,7 @@ def runtimeOpaqueName(vt: str): str
     if vt == "&ZSqliteRow": return "SqliteRow"
     if vt == "&ZDynLib": return "DynLib"
     if vt == "&ZSysProcess": return "SysProcess"
+    if vt == "&ZThreadPool": return "ThreadPool"
     if vt == "ZHttpResponse": return "HttpResponse"
     return ""
 

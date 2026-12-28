@@ -2944,6 +2944,78 @@ fn zr_list_names(zr_call string, zr_path string) []string {
 	}
 }
 
+// ── ThreadPool(n): a fixed set of workers and a queue without a bound ──────
+// The Zig preamble's _ThreadPool: n workers (one at least) started with the pool and
+// never ended, submit queues a task and returns at once, wait returns when nothing is
+// queued or running, and the pool takes more work after a wait. A task is a V closure.
+// in_flight counts the tasks queued or running under mu; the semaphore carries one
+// post a queued task, so a worker that wakes always finds one.
+@[heap]
+pub struct ZThreadPool {
+mut:
+	mu        &sync.Mutex     = sync.new_mutex()
+	work      &sync.Semaphore = sync.new_semaphore()
+	all_done  &sync.Cond      = unsafe { nil }
+	queue     []fn ()
+	head      int
+	in_flight int
+}
+
+pub fn zthread_pool_new(zr_n i64) &ZThreadPool {
+	mut zr_p := &ZThreadPool{}
+	zr_p.all_done = sync.new_cond(zr_p.mu)
+	zr_k := if zr_n < 1 { 1 } else { int(zr_n) }
+	for _ in 0 .. zr_k {
+		spawn zr_pool_worker(mut zr_p)
+	}
+	return zr_p
+}
+
+fn zr_pool_idle() {
+}
+
+fn zr_pool_worker(mut zr_p ZThreadPool) {
+	for {
+		zr_p.work.wait()
+		zr_p.mu.lock()
+		zr_f := zr_p.queue[zr_p.head]
+		zr_p.queue[zr_p.head] = zr_pool_idle // the queue lets go of the closure
+		zr_p.head++
+		if zr_p.head == zr_p.queue.len {
+			zr_p.queue.clear()
+			zr_p.head = 0
+		}
+		zr_p.mu.unlock()
+		zr_f()
+		zr_p.mu.lock()
+		zr_p.in_flight--
+		zr_last := zr_p.in_flight == 0
+		zr_p.mu.unlock()
+		if zr_last {
+			zr_p.all_done.broadcast()
+		}
+	}
+}
+
+pub fn (mut zr_p ZThreadPool) submit(zr_f fn ()) {
+	zr_p.mu.lock()
+	zr_p.queue << zr_f
+	zr_p.in_flight++
+	zr_p.mu.unlock()
+	zr_p.work.post()
+}
+
+// a waiter is on the condition's list before it lets go of mu (sync.Cond.wait), and a
+// worker counts down under mu, so the last task's broadcast cannot fall between the
+// test and the wait
+pub fn (mut zr_p ZThreadPool) wait() {
+	zr_p.mu.lock()
+	for zr_p.in_flight > 0 {
+		zr_p.all_done.wait()
+	}
+	zr_p.mu.unlock()
+}
+
 // ── Timer: the Zig preamble's TimerHandle (Timer.start(), elapsed ms as f64,
 // elapsedMicros, reset) ──────────────────────────────────────────────────────
 // The MONOTONIC clock, in nanoseconds, as the Zig preamble's is. It was time.now(),

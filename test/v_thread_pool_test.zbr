@@ -1,0 +1,98 @@
+# ThreadPool on both routes. Until 2026-12-28 the V route refused the type (three census
+# programs); zebra_rt.v's ZThreadPool is a queue under a mutex, a semaphore that carries one
+# post a queued task and a condition that wait sleeps on.
+#
+# What a pool promises (QUICKSTART, "ThreadPool"), each line a count that the order the
+# workers run in cannot move:
+#   every submitted task runs once            (a hundred tasks, a sum)
+#   at most n tasks run at once               (two workers, six tasks that sleep)
+#   wait returns when nothing is queued or running, and the pool takes more work after it
+#   a task may submit a task, and the wait that follows covers it
+#   ThreadPool(0) has one worker              (the Zig route's @max(n, 1))
+
+def main()
+    # every task once: 1 + 2 + ... + 100
+    var pool: ThreadPool = ThreadPool(4)
+    var sum: Atomic(int) = Atomic(int)(0)
+    var i: int = 1
+    while i <= 100
+        pool.submit(def()
+            capture
+                var sum: Atomic(int) = sum
+                var i: int = i
+            sum.add(i)
+        )
+        i = i + 1
+    pool.wait()
+    print("a hundred tasks on four workers: sum ${sum.load()}")
+
+    # at most two at once: a task counts itself in, sleeps, counts itself out
+    var two: ThreadPool = ThreadPool(2)
+    var running: Atomic(int) = Atomic(int)(0)
+    var over: Atomic(int) = Atomic(int)(0)
+    var both: Atomic(int) = Atomic(int)(0)
+    var ran: Atomic(int) = Atomic(int)(0)
+    var k: int = 0
+    while k < 6
+        two.submit(def()
+            capture
+                var running: Atomic(int) = running
+                var over: Atomic(int) = over
+                var both: Atomic(int) = both
+                var ran: Atomic(int) = ran
+            var before: int = running.add(1)
+            if before >= 2
+                over.add(1)
+            if before == 1
+                both.add(1)
+            sys.sleep(60)
+            running.sub(1)
+            ran.add(1)
+        )
+        k = k + 1
+    two.wait()
+    print("six sleeping tasks on two workers: ran ${ran.load()}, more than two at once ${over.load() > 0}, two at once ${both.load() > 0}, still running after wait ${running.load()}")
+
+    # the pool again after a wait
+    two.submit(def()
+        capture
+            var ran: Atomic(int) = ran
+        ran.add(10)
+    )
+    two.wait()
+    print("a task after a wait: ran ${ran.load()}")
+
+    # a task that submits a task: the wait covers both
+    var nested: Atomic(int) = Atomic(int)(0)
+    pool.submit(def()
+        capture
+            var pool: ThreadPool = pool
+            var nested: Atomic(int) = nested
+        nested.add(1)
+        pool.submit(def()
+            capture
+                var nested: Atomic(int) = nested
+            sys.sleep(40)
+            nested.add(10)
+        )
+    )
+    pool.wait()
+    print("a task that submits a task: ${nested.load()}")
+
+    # no workers asked for: one all the same
+    var none: ThreadPool = ThreadPool(0)
+    var lone: Atomic(int) = Atomic(int)(0)
+    var j: int = 0
+    while j < 5
+        none.submit(def()
+            capture
+                var lone: Atomic(int) = lone
+            lone.add(1)
+        )
+        j = j + 1
+    none.wait()
+    print("ThreadPool(0): ${lone.load()} tasks ran")
+
+    # a wait with nothing submitted returns
+    none.wait()
+    print("v_thread_pool_test: done")

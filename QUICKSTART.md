@@ -6169,6 +6169,9 @@ print(counter.load())     # 8
 - Workers are spawned at construction and run until the program exits; there is no
   shutdown or join (Zebra has no garbage collector).
 - `ThreadPool` uses `page_allocator`; do not use inside short-lived `allocate` blocks.
+- **On `--target v`** the pool keeps the same promises (a fixed set of workers, a queue without a bound, `wait` and then more
+  work, a task that submits a task): its workers are V threads and a task is a V closure. `ThreadPool(0)` has one worker on
+  both routes.
 - **A panic in a task ends the whole program**, exactly as a panic anywhere does -- `wait()`
   never returns. (Corrected 2026-10-06: this note said only the worker thread terminated;
   a task indexing past the end of a list was run and the process exited with the panic.)
