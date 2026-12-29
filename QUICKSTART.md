@@ -6881,10 +6881,15 @@ print(s.wordCount())   # → 2
   ```
 - Extensions are scoped to the file where they appear.  They are not exported across
   module boundaries.
-- On `--target v` an extension of `str`, `int`, `float` or `bool` is written (as a free
-  function the call sites are rewritten to, as above). An `extend` of `char`, of a class,
-  a struct or a container is refused there by name for now: a free function taking the
-  value does the same work on both routes.
+- On `--target v` an extension of `str`, `int`, `float`, `bool` or `char`, of a class (an
+  instance of a generic one too), of a struct or of a `List` is written (as a free
+  function the call sites are rewritten to, as above). An `extend` of an interface is
+  refused there by name: a free function taking the value does the same work on both
+  routes.
+- A lambda inside an extension method may read its own parameters and locals only. One
+  that reads `this`, or a local or a parameter of the method, compiles on neither route
+  today (issue #195, open); `--target v` refuses it by name. Make it a method of the
+  type, or a free function taking the value.
 - An extension method takes named and default arguments as any def does:
   `s.wrap(right: ">", left: "<")` places each by its name, and an omitted argument
   takes its default (GH-189).

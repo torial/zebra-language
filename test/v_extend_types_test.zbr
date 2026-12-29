@@ -1,0 +1,293 @@
+# `extend` of char, a class, a struct and a container, on both routes.
+# What each line pins:
+#   - char: a call on a local, on a literal, on a loop's element
+#   - a class: the receiver is the instance itself (a change through `this` is seen by the
+#     caller, in a def that was handed the instance and in a loop over a list of them), an
+#     extension calls the class's own method and another extension, a default and a named argument
+#   - a struct: the receiver is a value read through `this`; an extension gives a new struct back
+#   - List(str) and List(int) each with extensions of their own, one changing the list
+#     through `this`; a call on a list literal
+#   - a class receiver is the instance, not a copy taken before the arguments: in
+#     b.plus(b.bump()) the body reads the bumped n (2 + 2); a receiver that is a call's result,
+#     the same instance as receiver and argument, and an operand to the left of an extension
+#     call on the instance it changed
+#   - an `extend` written above the class it extends
+#   - a lambda in an extension method that reads only its own parameter (one that reads
+#     `this` or a local of the method is refused by name on --target v: issue #195, open)
+#   - classMore: a class's own method calls an extension of the class (`this.note`, `.withdraw`),
+#     a receiver that is a field, a list element, an `if ... as` binding, another extension's
+#     result; a require and an ensure with `old` on a class extension that hold; `this` handed on
+#   - structMore: a struct receiver that is an rvalue, a parameter, a field, a loop's element; an
+#     extension calls the struct's own method; a struct with a list field changed through `this`
+#   - an instance of a generic class (`extend Cell(int)`), and a struct reached through `^`
+#     (`if this.next as n` / `n.sumAll()`: the extension declared for the struct itself)
+
+extend Box
+    def plus(k: int): int
+        return this.n + k
+
+    def take(other: Box): int
+        other.n = other.n + 100
+        return this.n + other.n
+
+extend char
+    def isVowel(): bool
+        return this == 'a' or this == 'e' or this == 'i' or this == 'o' or this == 'u'
+
+    def twice(): str
+        return this.toString() + this.toString()
+
+class Box
+    var n: int
+    cue init(n: int)
+        .n = n
+    def bump(): int
+        .n = .n + 1
+        return .n
+
+class Counter
+    var n: int
+    cue init(n: int)
+        .n = n
+    def get(): int
+        return .n
+
+extend Counter
+    def doubled(): int
+        return this.n * 2
+
+    def add(by: int = 1)
+        this.n = this.n + by
+
+    def addedTwice(): int
+        this.add()
+        this.add(by: 2)
+        return this.get()
+
+struct Q
+    var a: int
+    var b: int
+
+extend Q
+    def sum(): int
+        return this.a + this.b
+
+    def scaled(k: int): Q
+        return Q(this.a * k, this.b * k)
+
+extend List(str)
+    def joinWith(sep: str): str
+        return this.join(sep)
+
+    def addTwice(s: str)
+        this.add(s)
+        this.add(s)
+
+extend List(int)
+    def total(): int
+        var t = 0
+        for x in this
+            t = t + x
+        return t
+
+    def doubledAll(): List(int)
+        return this.map(def(x: int): int = x * 2)
+
+def touch(c: Counter): int
+    c.add(10)
+    return c.doubled()
+
+def fresh(n: int): Box
+    return Box(n)
+
+class Acct
+    var bal: int
+    var log: List(str)
+    cue init(bal: int)
+        .bal = bal
+        .log = List(str)()
+    def pay(n: int): int
+        this.note("pay ${n}")
+        return .withdraw(n)
+    def same(): Acct
+        return this
+
+extend Acct
+    def note(s: str)
+        this.log.add(s)
+
+    def withdraw(n: int): int
+        require
+            n > 0
+        ensure
+            this.bal == old this.bal - n
+            result >= 0
+        this.bal = this.bal - n
+        return this.bal
+
+    def me(): Acct
+        return this
+
+    def audit(): str
+        return describe(this)
+
+def describe(a: Acct): str
+    return "bal ${a.bal}, ${a.log.count()} notes"
+
+class Bank
+    var main: Acct
+    var all: List(Acct)
+    cue init()
+        .main = Acct(100)
+        .all = [Acct(1), Acct(2)]
+    def run(): int
+        .main.note("from bank")
+        return .main.withdraw(30) + .all.at(1).withdraw(1)
+
+def opt(a: Acct?): int
+    if a as x
+        return x.withdraw(5)
+    return -1
+
+struct P
+    var x: int
+    var y: int
+    def norm1(): int
+        return .x + .y
+
+struct Bag
+    var items: List(int)
+    var tag: str
+
+extend P
+    def swapped(): P
+        return P(this.y, this.x)
+    def far(lim: int = 10): bool
+        return this.norm1() > lim
+    def plusP(o: P): P
+        return P(this.x + o.x, this.y + o.y)
+
+extend Bag
+    def push(n: int): int
+        this.items.add(n)
+        return this.items.count()
+    def label(): str
+        return "${this.tag}:${this.items.count()}"
+
+class Holder
+    var p: P
+    cue init()
+        .p = P(3, 4)
+    def go(): int
+        return .p.swapped().x + .p.plusP(.p).y
+
+def viaParam(p: P): bool
+    return p.far(lim: 5)
+
+class Cell(T)
+    var v: T
+    cue init(v: T)
+        .v = v
+
+extend Cell(int)
+    def twice(): int
+        return this.v * 2
+
+struct Node
+    var v: int
+    var next: ^Node?
+
+extend Node
+    def sumAll(): int
+        var t = this.v
+        if this.next as n
+            t = t + n.sumAll()
+        return t
+
+def classMore()
+    var a = Acct(50)
+    print(a.pay(20))
+    print(a.audit())
+    print(a.me().withdraw(10))
+    print(a.same().me().audit())
+    var b = Bank()
+    print(b.run())
+    print(b.main.audit())
+    print(opt(a))
+    print(opt(nil))
+    var f = def(x: Acct) = x.withdraw(1)
+    print(f(a))
+
+def structMore()
+    print(P(1, 2).swapped().x)
+    var p = P(5, 9)
+    print(p.far())
+    print(viaParam(p))
+    print(p.plusP(p.swapped()).norm1())
+    print(Holder().go())
+    var ps = [P(1, 1), P(20, 20)]
+    for q in ps
+        print(q.far())
+    print(ps.at(1).swapped().y)
+    var bg = Bag([1], "t")
+    print(bg.push(2))
+    print(bg.push(3))
+    print(bg.label())
+
+def main()
+    var c: char = 'e'
+    print(c.isVowel())
+    print('z'.isVowel())
+    print(c.twice())
+    var vowels = 0
+    for ch in "education".chars()
+        if ch.isVowel()
+            vowels = vowels + 1
+    print(vowels)
+
+    var k = Counter(4)
+    print(k.doubled())
+    k.add()
+    print(k.n)
+    print(k.addedTwice())
+    print(touch(k))
+    print(k.n)
+    var ks = [Counter(1), Counter(2)]
+    for x in ks
+        x.add(5)
+    print("${ks.at(0).doubled()} ${ks.at(1).doubled()}")
+
+    var q = Q(6, 7)
+    print(q.sum())
+    print(q.scaled(2).sum())
+    var qs = [Q(1, 2), Q(3, 4)]
+    var t = 0
+    for x in qs
+        t = t + x.sum()
+    print(t)
+
+    var xs = ["a", "b"]
+    xs.addTwice("c")
+    print(xs.joinWith("-"))
+    print(xs.count())
+    var ns = [1, 2, 3]
+    print(ns.total() + [10, 20].total())
+    print(["x", "y"].joinWith("+"))
+    var ds: List(int) = ns.doubledAll()
+    print(ds)
+
+    var b = Box(1)
+    print(b.plus(b.bump()))
+    print(fresh(5).plus(1))
+    var other = Box(2)
+    print(b.take(other))
+    print(other.n)
+    print(b.take(b))
+    print(b.bump() + b.plus(0))
+    classMore()
+    structMore()
+    print(Cell(int)(4).twice())
+    var tail = Node(1, nil)
+    var head = Node(2, tail)
+    print(head.sumAll())
+    print("v_extend_types_test: done")

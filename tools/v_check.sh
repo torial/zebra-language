@@ -64,7 +64,7 @@
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
-# pins: on the V route an `extend` of str, int, float or bool is a free function and `x.name(...)` a call of it, the receiver first; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it; an extension method takes named and default arguments and holds its require and ensure as any def does, a breached clause stopping both routes in the same words (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr, test/gh189_extend_named_args_test.zbr, test/gh190_extend_contracts_ok_test.zbr, and test/gh190_extend_require_fail_test.zbr and test/gh190_extend_ensure_fail_test.zbr as traps)
+# pins: on the V route an `extend` of str, int, float, bool or char, of a class (an instance of a generic one too), of a struct or of a List is a free function whose first parameter is the receiver and `x.name(...)` a call of it (a class or a List is the instance itself, a struct a value); an extension of an interface, and a lambda in an extension method that reads the receiver, a local or a parameter of the method (issue #195, open), are refused by name with nothing written; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it; an extension method takes named and default arguments and holds its require and ensure as any def does, a breached clause stopping both routes in the same words (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr, test/v_extend_types_test.zbr, test/bug573_extend_every_target_test.zbr, test/gh191_extend_unused_self_test.zbr, test/gh189_extend_named_args_test.zbr, test/gh190_extend_contracts_ok_test.zbr, and test/gh190_extend_require_fail_test.zbr and test/gh190_extend_ensure_fail_test.zbr as traps)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -330,7 +330,7 @@ for t in v_cipher_test crypto_test; do
 done
 # the third party's text opened on BOTH routes, or the compare above agreed about a refusal
 if [ "$(grep -c "^third party opened \[Hello, Zebra!\]$" "$OUT/v_cipher_test_v_out.txt" 2>/dev/null)" != 1 ]; then echo "v_cipher_test: the V route did not open the text OpenSSL sealed"; fail=1; fi
-echo "── extend: methods added to str, int, float and bool (2026-12-29) ──"
+echo "── extend: methods added to str, int, float, bool and char, a class, a struct and a List (2026-12-29) ──"
 # v_extend: an `extend` declaration was refused. Watched red against these fixtures: the
 # call no longer marked as the program's own code (`hits + n.toCounted()` printed 9 for 8);
 # the key without its module (the library's calls took the program's `shout`: B!, CC!, D!!);
@@ -341,7 +341,18 @@ echo "── extend: methods added to str, int, float and bool (2026-12-29) ─�
 # now (the body follows as zr_b_<name>, the receiver handed on first). Watched red: the
 # wrapper not written -- the route's older guard refuses the def ("an ensure clause on a def
 # the V route does not wrap"), nothing written, so no ensure can go unchecked in silence.
-for t in v_extend_test v_extend_mod_test extend_test gh189_extend_named_args_test gh190_extend_contracts_ok_test; do
+# 2026-12-29, the targets: char, a class (an instance of a generic one too), a struct and a
+# List were refused by name. The receiver is the function's first PARAMETER now (`self`, of
+# the target's type), so the def and the call go through what every def and call go through:
+# a class or a List is passed `mut` (the instance itself: a change through `this` is the
+# caller's), a struct by value, the receiver read before the arguments, named and default
+# arguments placed by the signature. A struct reached through `^` finds the extension
+# declared for the struct (its V type there is `&Name`: `n.sumAll()` was written as a method
+# call V refused, under "nothing refused"). Watched red by four emitter mutants: the `^`
+# lookup taken out (v_extend_types_test: V FAILED), char no longer a target (EMIT FAILED),
+# and a lambda's read of a local or a parameter, and of `this`, no longer seen (the refusal
+# rows below: "emitted, exit 0" for lam_local and lam_param, and for lam_this).
+for t in v_extend_test v_extend_mod_test v_extend_types_test bug573_extend_every_target_test extend_test gh189_extend_named_args_test gh190_extend_contracts_ok_test gh191_extend_unused_self_test; do
   compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
 done
 # a clause that fails: both routes stop with the same words, and --turbo runs both to the end
@@ -372,6 +383,38 @@ for t in require ensure; do
 done
 if [ -n "$xt_bad" ]; then echo "extend contracts: FAILED -- a clause on an extension method is not held alike on both routes:$xt_bad"; fail=1
 else echo "extend contracts: ok -- a breached require and a breached ensure on an extension method stop both routes with the same words, and each program runs to its end under --turbo on both with no check in the emitted V"; fi
+# What stays refused, by name and with nothing written: an interface as the target, and a
+# lambda in an extension method that reads the receiver, a local or a parameter of the
+# method (issue #195, open: the front end hands such a lambda no capture; zig refuses the
+# program on the Zig route too, and until 2026-12-29 this route wrote a closure V refused,
+# under "nothing refused"). The control is in the compare row above: the lambda of
+# doubledAll, which reads only its own parameter, is written and runs. (A field of `this`
+# assigned in an extension of a struct is refused here by name as well, with no row: the
+# front end is to refuse it at -c, and this route's refusal goes then.)
+xr_src() {
+  case $1 in
+    iface)     printf 'interface Named\n    def name(): str\n\nextend Named\n    def loud(): str\n        return this.name() + "!"\n\ndef main()\n    print("x")\n' ;;
+    lam_this)  printf 'extend str\n    def tagAll(xs: List(str)): List(str)\n        return xs.map(def(x: str): str = this.upper() + x)\n\ndef main()\n    print("k".tagAll(["a"]).count())\n' ;;
+    lam_local) printf 'extend str\n    def tagAll(xs: List(str)): List(str)\n        var up = this.upper()\n        return xs.map(def(x: str): str = up + x)\n\ndef main()\n    print("k".tagAll(["a"]).count())\n' ;;
+    lam_param) printf 'extend str\n    def tagAll(xs: List(str), sep: str): List(str)\n        return xs.map(def(x: str): str = sep + x)\n\ndef main()\n    print("k".tagAll(["a"], "-").count())\n' ;;
+  esac
+}
+xr_bad=""
+for t in iface lam_this lam_local lam_param; do
+  rows=$((rows + 1))
+  case $t in
+    iface) xr_want='^    extend Named (this route writes an extension of str, int, float, bool, char, a class, a struct, a List, a HashMap or a Set' ;;
+    *)     xr_want='^    a lambda in an extension method that reads `this`, or a local or a parameter of the method (issue #195' ;;
+  esac
+  xr_src $t > "$OUT/xr_$t.zbr"; rm -f "$OUT/xr_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v xr_$t.zbr > "$OUT/xr_${t}_emit.txt" 2>&1); xr_rc=$?
+  xr_named=$(refusal_lines "$OUT/xr_${t}_emit.txt" | grep -c "$xr_want")
+  xr_all=$(refusal_lines "$OUT/xr_${t}_emit.txt" | wc -l)
+  if [ "$xr_rc" = 0 ] || [ -f "$OUT/xr_$t.v" ]; then xr_bad="$xr_bad $t(emitted, exit $xr_rc: V would refuse the file)"
+  elif [ "$xr_named" != 1 ] || [ "$xr_all" != 1 ]; then xr_bad="$xr_bad $t($xr_named of $xr_all refusal line(s) name it: $(refusal_lines "$OUT/xr_${t}_emit.txt" | head -1 | cut -c1-100))"; fi
+done
+if [ -n "$xr_bad" ]; then echo "extend refused: FAILED --$xr_bad"; fail=1
+else echo "extend refused: ok -- an extension of an interface, and a lambda in an extension method that reads the receiver, a local or a parameter of the method, are each refused once by name with nothing written"; fi
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out

@@ -1748,6 +1748,10 @@ class VGen
     var ext_fns: HashMap(str, str)             # `extend T`: "<module stem>|<T's V type>.<method>" (extKey) -> the free function it is written as
     var ext_names: List(str)                   #   every extension method's name (a call of one on a receiver of unknown type is refused)
     var ext_this: str                          #   emitting an extension method: the V type `this` has there, "" elsewhere
+    var ext_lam: int                           #   lambdas being written inside an extension method (they are handed no capture: issue #195)
+    var ext_lam_saw: bool                      #   ... and one of them read `this`, or a local or a parameter of the method
+    var ext_lam_outer: List(str)               #   ... the method's params and locals where the outermost of them is written
+    var ext_lam_own: List(str)                 #   ... and those lambdas' own parameters and declared captures (they shadow the method's)
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
     var iface_generic_impl: HashMap(str, bool) # BUG-810: an interface a class WITH TYPE PARAMETERS implements (its `==` is refused by name)
     var cue_equals: HashMap(str, bool)         # BUG-786: the classes and structs that declare `cue equals`: `==` on them is that
@@ -1935,6 +1939,10 @@ class VGen
         .ext_fns = HashMap(str, str)()
         .ext_names = List(str)()
         .ext_this = ""
+        .ext_lam = 0
+        .ext_lam_saw = false
+        .ext_lam_outer = List(str)()
+        .ext_lam_own = List(str)()
         .iface_impls = HashMap(str, List(str))()
         .iface_generic_impl = HashMap(str, bool)()
         .cue_equals = HashMap(str, bool)()
@@ -5123,12 +5131,23 @@ class VGen
     # so an extension method is a free function `zext_<T>_<name>(self, ...)` and a call
     # `x.name(...)` on a receiver of T's type is written as a call of it, as the Zig route
     # writes `_ext_T_name(x, ...)`. This pass names them before any call is written.
-    # What is taken: str, int, float and bool. An extension of char, of a class, a struct
-    # or a container is refused where it is declared (genExtend), by name.
+    # What is taken: str, int, float, bool and char, a class (an instance of a generic one
+    # too: `extend Cell(int)`), a struct, and a List, a HashMap or a Set. Any other target
+    # (an interface) is refused where it is declared (genExtend), by name.
     # `x.name(...)` where an `extend` of x's type declares name: the program's own code, whatever
     # it is called (a built-in's `to...`, `is...` and the like are plain reads; an extension's are not)
     def isExtCall(vt: str, name: str): bool
-        return .ext_names.count() > 0 and strIn(.ext_names, name) and .ext_fns.get(.extKey(vt, name)) != nil
+        return .ext_names.count() > 0 and strIn(.ext_names, name) and .extFnFor(vt, name) != nil
+
+    # The extension function for a receiver of V type vt, or nil. A struct read through `^`
+    # is `&Name` where the extension was declared for `Name`: the same extension (V takes the
+    # pointer where the function's parameter is the value, as it does for any def).
+    def extFnFor(vt: str, name: str): str?
+        if .ext_fns.get(.extKey(vt, name)) as f
+            return f
+        if vt.startsWith("&") and .isStructName(vt.substring(1, vt.len))
+            return .ext_fns.get(.extKey(vt.substring(1, vt.len), name))
+        return nil
 
     # An extension belongs to the module that declares it (the Zig route: a call from another
     # file does not see it), so the key and the function's name carry the stem of the module
@@ -5137,13 +5156,42 @@ class VGen
         return .current_stem + "|" + vt + "." + name
 
     def extTakes(vt: str): bool
-        return vt == "string" or vt == "i64" or vt == "f64" or vt == "bool"
+        if vt == "string" or vt == "i64" or vt == "f64" or vt == "bool" or vt == "rune"
+            return true
+        if vt.startsWith("&ZList[") or vt.startsWith("&ZMap[") or vt.startsWith("&ZSet[")
+            return true
+        var own: str = vt
+        if own.startsWith("&")
+            own = own.substring(1, own.len)
+        return .isClassName(own) or .isStructName(own)
+
+    # the target as a piece of a V function name: `str`, `counter`, `z_list_string` (a V
+    # function name has no capital and the type's own punctuation is no part of a name)
+    def extTag(target: TypeRef): str
+        var raw: str = .vType(target)
+        if target is TypeRef.named as xn
+            raw = xn.name
+        var out: str = ""
+        for ch in snakeCase(raw).chars()
+            if gxIdentChar(ch) and ch != '_'
+                out = out + ch.toString()
+            else if out != "" and not out.endsWith("_")
+                out = out + "_"
+        if out.endsWith("_")
+            out = out.substring(0, out.len - 1)
+        return out
 
     def extFnName(ex: DeclExtend, name: str): str
-        var tn: str = ""
-        if ex.target is TypeRef.named as xn
-            tn = xn.name
-        return "zext_" + .stemPrefix(.current_stem) + "_" + tn + "_" + vSafe(name)
+        return "zext_" + .stemPrefix(.current_stem) + "_" + .extTag(ex.target) + "_" + vSafe(name)
+
+    # an extension method's parameters as the emitted function has them: the receiver
+    # first, named `self` (what `this` is written as everywhere), typed as the target
+    def extParams(target: TypeRef, m: DeclMethod): List(Param)
+        var all = List(Param)()
+        all.add(Param(m.span, ParamMode.normal, "self", target, nil))
+        for p in m.params
+            all.add(p)
+        return all
 
     def noteExtend(ex: DeclExtend)
         var vt: str = .vType(ex.target)
@@ -5168,7 +5216,7 @@ class VGen
                 on Decl.method as mth
                     .sig_line = mth.span.line
                     .sig_shown = mth.name
-                    .noteSig(.extFnName(ex, mth.name), mth.params)
+                    .noteSig(.extFnName(ex, mth.name), .extParams(ex.target, mth))
                 else
                     pass
 
@@ -5217,7 +5265,7 @@ class VGen
                     if .rets.get(.freeFnNameIn(rstem, m.member)) as mr2
                         return mr2   # `Mod.name(...)`: the module's own, by its emitted name
                 if .ext_names.count() > 0
-                    if .ext_fns.get(.extKey(.vTypeOf(m.object), m.member)) as ext_f
+                    if .extFnFor(.vTypeOf(m.object), m.member) as ext_f
                         if .rets.get(ext_f) as ext_r
                             return ext_r   # an extension method: its own declared type
                 if .rets.get(m.member) as r
@@ -7090,7 +7138,7 @@ class VGen
                         # an extension method of the receiver's type: its declared type, before
                         # the built-in names (a chain `s.shout().isLong()` reads it as its receiver)
                         if .ext_names.count() > 0 and strIn(.ext_names, cm.member)
-                            if .ext_fns.get(.extKey(ot, cm.member)) as xfn
+                            if .extFnFor(ot, cm.member) as xfn
                                 if .rets.get(xfn) as xret
                                     return xret
                                 return ""
@@ -7851,26 +7899,25 @@ class VGen
     def genExtend(ex: DeclExtend)
         var vt: str = .vType(ex.target)
         if not .extTakes(vt)
-            .refuse("extend " + reflectTypeStr(ex.target) + " (this route writes an extension of str, int, float or bool: one of char, a class, a struct or a container is not written yet; a free function taking the value does the same work)", ex.span)
+            .refuse("extend " + reflectTypeStr(ex.target) + " (this route writes an extension of str, int, float, bool, char, a class, a struct, a List, a HashMap or a Set: an extension of any other type is not written; a free function taking the value does the same work)", ex.span)
             return
         for mem in ex.members
             branch mem
                 on Decl.method as m
-                    .genExtMethod(m, vt, .extFnName(ex, m.name))
+                    .genExtMethod(m, ex.target, vt, .extFnName(ex, m.name))
                 else
                     .refuse("a member of an extend block that is no def", ex.span)
 
     # one extension method: a free function whose first parameter is the receiver. `this`
     # is written `self` everywhere (exprStr), so the parameter is named that; its type is
-    # ext_this while the body is written. The receiver is a value: a string or a number
-    # has nothing a method could change in place.
-    def genExtMethod(m: DeclMethod, vt: str, fname: str)
+    # ext_this while the body is written. The receiver is a parameter like any other
+    # (extParams): a string, a number or a struct comes by value, a class instance or a
+    # container as the reference it is (`mut self T`), so a change made through `this`
+    # is seen by the caller, as on the Zig route.
+    def genExtMethod(m: DeclMethod, target: TypeRef, vt: str, fname: str)
+        var all: List(Param) = .extParams(target, m)
         var ret = .retType(m)
-        var ps: str = .genParams(m.params)
-        var tail: str = "(self " + vt
-        if ps != ""
-            tail = tail + ", " + ps
-        tail = tail + ")"
+        var tail: str = "(" + .genParams(all) + ")"
         if ret != ""
             tail = tail + " " + .retSpelling(ret)
         var head = "fn " + fname + tail
@@ -7882,20 +7929,16 @@ class VGen
             # only as a prefix (`self.`), not as an argument
             .line(head + " {")
             .depth = .depth + 1
-            .current_params = m.params
+            .current_params = all
             .current_ret = ret
             .region_depth = 0
             .fn_region_base = 0
             .loop_region_base = 0
             .in_method = false
             .ext_this = vt
-            .resetLocals(m.params)
+            .resetLocals(all)
             .setContracts(m.require_, m.ensure_, m.name, false, false)
-            var fw: str = .fwdArgs(m.params)
-            if fw == ""
-                .ctr_wrap_call = "zr_b_" + fname + "(self)"
-            else
-                .ctr_wrap_call = "zr_b_" + fname + "(self, " + fw + ")"
+            .ctr_wrap_call = "zr_b_" + fname + "(" + .fwdArgs(all) + ")"
             .genBody(List(Stmt)(), vSafe(m.name))
             .ext_this = ""
             .depth = .depth - 1
@@ -7904,14 +7947,14 @@ class VGen
             head = "fn zr_b_" + fname + tail
         .line(head + " {")
         .depth = .depth + 1
-        .current_params = m.params
+        .current_params = all
         .current_ret = ret
         .region_depth = 0
         .fn_region_base = 0
         .loop_region_base = 0
         .in_method = false
         .ext_this = vt
-        .resetLocals(m.params)
+        .resetLocals(all)
         if not wrapped
             .setContracts(m.require_, m.ensure_, m.name, false, false)
         if m.stmts as body
@@ -8406,6 +8449,10 @@ class VGen
                         branch am.object
                             on Expr.this_
                                 .unnarrow("self." + vSafe(am.member))
+                                if .ext_this != "" and .isStructName(.ext_this) and not .isHeapName(.ext_this)
+                                    # an extension takes its struct by value, as a parameter: V holds
+                                    # it immutable, and the Zig route stops in zig's words
+                                    .refuse("a field of `this` assigned in an extension of the struct " + .ext_this + " (`this." + am.member + "`): an extension takes its struct by value, so the change would be lost. Return the changed struct, or make it a method of the struct", a.span)
                             on Expr.ident as apid
                                 # BUG-840: a field of a struct PARAMETER assigned. V holds the
                                 # parameter immutable and said so itself ("`p` is immutable")
@@ -10444,10 +10491,14 @@ class VGen
                 return .vInterp(si)
             on Expr.this_
                 .saw_receiver = true
+                if .ext_lam > 0
+                    .ext_lam_saw = true
                 return "self"
             on Expr.ident as id
                 if .in_default and not .isLocalName(id.name) and strIn(.default_params, id.name)
                     .saw_param = id.name   # (defaultStr refuses it by name)
+                if .ext_lam > 0 and strIn(.ext_lam_outer, id.name) and not strIn(.ext_lam_own, id.name)
+                    .ext_lam_saw = true   # (extLambdaStr refuses the lambda by name)
                 if .isNarrowed(id.name)
                     if .local_types.get(id.name) as nlt
                         return .narrowedRead(.cellName(id.name), id.name, nlt, .current_file + ":" + id.span.line.toString())   # Zebra reads it narrowed; V never narrows here
@@ -10621,6 +10672,8 @@ class VGen
             on Expr.chained_cmp as cc
                 return .chainedCmpStr(cc)
             on Expr.lambda as lam
+                if .ext_this != ""
+                    return .extLambdaStr(lam)
                 return .lambdaStr(lam)
             on Expr.tuple_lit as tl
                 if tl.elems.count() < 2 or tl.elems.count() > 5
@@ -10891,6 +10944,40 @@ class VGen
     # as calls, which V keeps, and `^` as V's own operator: under a plain `[mut tog]` the
     # fixture's `tog = tog ^ 1` reads 1 1 1 (measured; every other line of it came out
     # right). A cell is written through a field, which none of that touches.
+    # A lambda inside an extension method. The front end hands it no implicit capture: not
+    # of the receiver, not of a local or a parameter of the method (issue #195, open: on the
+    # Zig route zig says "'self' not accessible from inner function", "'n' not accessible
+    # ..."), and V wants every captured variable listed: it was written as a closure V
+    # refuses, under "nothing refused". Refused by name when it reads any of them, until the
+    # captures exist. (Then: a class receiver is captured `mut self` as in a method; a value
+    # receiver -- str, int, a struct -- wants a plain `self`.) A lambda that reads only its
+    # own parameters and locals is written as anywhere.
+    def extLambdaStr(lam: ExprLambda): str
+        for cv in lam.captures
+            if cv.mods.is_implicit_capture
+                return .lambdaStr(lam)   # the front end hands captures over: nothing to refuse
+        var outermost: bool = .ext_lam == 0
+        var outer_saw: bool = .ext_lam_saw
+        var own_n: int = .ext_lam_own.count()
+        .ext_lam = .ext_lam + 1
+        if outermost
+            .ext_lam_saw = false
+            .ext_lam_outer = .local_names.copy()
+        for p in lam.params
+            .ext_lam_own.add(p.name)
+        for cv in lam.captures
+            .ext_lam_own.add(cv.name)
+        var out: str = .lambdaStr(lam)
+        .ext_lam = .ext_lam - 1
+        while .ext_lam_own.count() > own_n
+            .ext_lam_own.remove(.ext_lam_own.count() - 1)
+        if outermost and .ext_lam_saw
+            .refuse("a lambda in an extension method that reads `this`, or a local or a parameter of the method (issue #195: the lambda is handed no capture of them, and zig refuses it on the Zig route too). Make it a method of the type, or a free function taking the value", lam.span)
+        if outermost
+            .ext_lam_saw = outer_saw
+            .ext_lam_outer = List(str)()
+        return out
+
     def lambdaStr(lam: ExprLambda): str
         var caps: str = ""
         var lam_caps = StrSet()
@@ -12223,6 +12310,22 @@ class VGen
         var statics: str = .staticCall(m, args, span)
         if statics != ""
             return .rtFree(statics, span)
+        if .ext_names.count() > 0 and strIn(.ext_names, name)
+            if .extFnFor(.vTypeOf(m.object), name) as ext_f
+                # `x.name(args)` where `extend T` declares name and x is a T: a call of the free
+                # function with x as its first argument. argsStr does for the receiver what it
+                # does for any argument: read before the ones after it, passed `mut` when it is
+                # a reference (bound first when it is no lvalue), and the rest placed by the
+                # signature (named, defaulted). Nothing of the receiver is rendered before
+                # this. (A method the target already has, redeclared by an extension: to be
+                # refused at -c, agreed 2026-12-29; until then the extension is the one
+                # called, as on the Zig route.)
+                .seqCall()   # the program's own code, whatever it is named
+                var ext_args = List(Arg)()
+                ext_args.add(Arg(span, nil, m.object))
+                for xa in args
+                    ext_args.add(xa)
+                return ext_f + "(" + .argsStr(ext_args, ext_f) + ")"
         # BUG-890: a method on a struct VALUE that is a list's element. Through its place
         # helper when the method could change the element (the struct's methods are `mut
         # self`: V wants an lvalue for every one of them, and a copy would take the change
@@ -12272,7 +12375,7 @@ class VGen
         var ext_key: str = ""   # extKey(receiver's V type, name) when some extension has this name, else "" (no key built per call)
         if .ext_names.count() > 0 and strIn(.ext_names, name)
             ext_key = .extKey(rtype, name)
-        if .isClassName(own0) or .isStructName(own0) or .isIfaceName(own0) or anyLambdaArg(args) or (ext_key != "" and .ext_fns.get(ext_key) != nil)
+        if .isClassName(own0) or .isStructName(own0) or .isIfaceName(own0) or anyLambdaArg(args)
             .seqCall()   # the program's own method, or a builtin that runs a lambda of the program's
         var recv_bound: bool = false
         if args.count() > 0 and not isPlainPlace(m.object) and not isLiteralExpr(m.object)
@@ -12297,14 +12400,6 @@ class VGen
                 recv_bound = true
                 .local_types.set(obj, rtype)
             .seqCut(recv_m)
-        if ext_key != ""
-            if .ext_fns.get(ext_key) as ext_f
-                # `x.name(args)` where `extend T` declares name and x is a T: the free function,
-                # the receiver first (bound above when an argument could change what it reads)
-                var ext_a: str = .argsStr(args, ext_f)
-                if ext_a == ""
-                    return ext_f + "(" + obj + ")"
-                return ext_f + "(" + obj + ", " + ext_a + ")"
         if rtype == "" and owner == "" and ext_key != ""
             .refuse("a call of the extension method " + name + " on a receiver whose type the emitter does not know", span)
         if .isIfaceName(rtype) and (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not (name == "toString" and args.count() == 0)
