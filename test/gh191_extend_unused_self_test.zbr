@@ -1,0 +1,15 @@
+# GH-191: an extension method whose body never reads `this` compiles. Its `self` was
+# neither used nor discarded, so zig refused the program ("unused function parameter").
+# A contract that reads `this` keeps `self` used; under --turbo it is discarded again.
+extend int
+    def span2(lo: int, hi: int): str
+        return "lo=${lo} hi=${hi}"
+
+    def tagged(): str
+        require
+            this >= 0
+        return "tagged"
+
+def main()
+    var k: int = 4
+    print("gh191: ${k.span2(1, 2)} ${k.tagged()}")

@@ -642,6 +642,9 @@ open(path: "data.txt", mode: "w")       # all named
   `open("data.txt", mode: "w")` is fine; `open(mode: "w", "data.txt")` is a parse error.
 - Named args after the last positional may appear in **any order**:
   `open("f.txt", buffered: false, mode: "w")` is the same as `open("f.txt", mode: "w", buffered: false)`.
+- Arguments are **evaluated in the parameters' order**, not the order they are written:
+  with `def span(lo: int, hi: int)`, `span(hi: tick(), lo: tick())` gives `lo` the first
+  `tick()`. The same holds for a method, an extension method and on `--target v`.
 - A default is evaluated **each time a call leaves the argument out** (not once at definition
   time), so runtime values work as defaults:
   ```zebra

@@ -1763,6 +1763,9 @@ smoke_run_flag test/gh190_extend_contracts_ok_test.zbr --turbo "gh190-ok: 10 20 
 smoke_turbo test/gh190_extend_require_fail_test.zbr
 # GH-189: an extension method's arguments are placed by name and filled by default.
 smoke_run test/gh189_extend_named_args_test.zbr "gh189: <x> [x] <b>x</b> <i>x"
+# GH-191: an extension method that never reads `this` compiles; a contract reading it keeps self.
+smoke_run test/gh191_extend_unused_self_test.zbr "gh191: lo=1 hi=2 tagged"
+smoke_run_flag test/gh191_extend_unused_self_test.zbr --turbo "gh191: lo=1 hi=2 tagged"
 smoke_run_fail test/gh110_invariant_trap_test.zbr "invariant failed at test/gh110_invariant_trap_test.zbr:5: in 'Account'"
 smoke_run_fail test/gh110_ensure_void_trap_test.zbr "ensure failed at test/gh110_ensure_void_trap_test.zbr:5: in 'bump'"
 smoke_run_fail test/gh110_init_trap_test.zbr "invariant failed at test/gh110_init_trap_test.zbr:6: in 'Span2'"

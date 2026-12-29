@@ -9455,6 +9455,19 @@ struct Generator
             # passed -c and never emitted, so a false clause ran on with exit 0. A
             # parameter read only by a contract is discarded when the contract is not
             # emitted, the BUG-296 rule genMethod follows.
+            # GH-191: `self` is discarded the same way when neither the body nor an
+            # emitted contract reads `this` -- a body that never did failed in zig with
+            # "unused function parameter".
+            var ext_contract_this: bool = false
+            if not strip_contracts
+                for rq_t in mth.require_
+                    if exprMentionsThis(rq_t)
+                        ext_contract_this = true
+                for en_t in mth.ensure_
+                    if exprMentionsThis(en_t)
+                        ext_contract_this = true
+            if not bodyMentionsThis(mstmts) and not ext_contract_this
+                ig.line("_ = self;")
             for p in mth.params
                 var p_in_contract: bool = false
                 if not strip_contracts
