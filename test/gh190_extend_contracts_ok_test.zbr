@@ -1,0 +1,26 @@
+# GH-190 control: true clauses on extension methods pass, `result` and `old`-free
+# ensures read the return value, and a parameter read only by a require is
+# discarded when --turbo strips the contract (the BUG-296 rule).
+extend int
+    def clampTo(lo: int, hi: int): int
+        require
+            lo <= hi
+        ensure
+            result >= lo
+            result <= hi
+        if this < lo
+            return lo
+        if this > hi
+            return hi
+        return this
+
+extend str
+    def padTo(width: int): str
+        require
+            width >= 0
+        return this.concat("*")
+
+def main()
+    var n: int = 15
+    var s: str = "ab"
+    print("gh190-ok: ${n.clampTo(0, 10)} ${n.clampTo(20, 30)} ${s.padTo(3)}")

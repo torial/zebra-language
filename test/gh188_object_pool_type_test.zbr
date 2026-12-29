@@ -1,0 +1,33 @@
+# GH-188: ObjectPool(T) is taken as a declared type wherever Chan(T) is -- a field, a
+# parameter, a return type, a declared local, a List element. Each was refused with
+# "unknown type 'ObjectPool'"; only an inferred local compiled.
+
+class Bolt
+    var x: int
+    cue init()
+        this.x = 0
+
+class Armory
+    var pool: ObjectPool(Bolt)
+    cue init(n: int)
+        this.pool = ObjectPool(Bolt)(n)
+
+def makePool(n: int): ObjectPool(Bolt)
+    return ObjectPool(Bolt)(n)
+
+def fire(p: ObjectPool(Bolt), x: int): int
+    if p.take() as b
+        b.x = x
+        return b.x
+    return -1
+
+def main()
+    var local: ObjectPool(Bolt) = makePool(2)
+    var a = Armory(1)
+    var pools: List(ObjectPool(Bolt)) = List(ObjectPool(Bolt))()
+    pools.add(local)
+    pools.add(a.pool)
+    var r1 = fire(local, 5)
+    var r2 = fire(a.pool, 7)
+    var r3 = fire(a.pool, 9)
+    print("gh188: ${r1} ${r2} ${r3} ${local.inUse()} ${a.pool.inUse()} ${pools.len}")

@@ -3753,9 +3753,10 @@ on `take`. Pooling only makes sense for class objects.
 On `--target v` the pool is the same in everything a program may rely on: the same
 three calls, the same two panics in the same words. A FRESH instance differs: it is
 zeroed memory there and unset memory on the Zig route, and the pool runs no `cue init`
-on either, so set a field before reading it. A pool is an inferred local for now
-(`var pool = ObjectPool(Bullet)(n)`): written as a type, in a field or a parameter,
-`ObjectPool(Bullet)` is refused by the type checker on both routes (issue #188, open).
+on either, so set a field before reading it. `ObjectPool(Bullet)` may be written as
+a type -- a field, a parameter, a return type, a typed local, a `List` element (GH-188).
+On `--target v` the first four print what the Zig route prints; a `List(ObjectPool(T))`
+is refused there by name ("a type argument the subset does not spell").
 
 ### When you need bounded-scope memory: `allocate`
 
@@ -6882,12 +6883,12 @@ print(s.wordCount())   # → 2
   function the call sites are rewritten to, as above). An `extend` of `char`, of a class,
   a struct or a container is refused there by name for now: a free function taking the
   value does the same work on both routes.
-- Pass an extension method's arguments by position, all of them. On the Zig route a call
-  of an extension method places named arguments by position without saying so and does
-  not fill a default (issue #189, open).
-- A `require` or an `ensure` on an extension method is not checked on the Zig route
-  (issue #190, open). On `--target v` a `require` there is checked and an `ensure` is
-  refused by name. Until that is settled, put a contract on a free function.
+- An extension method takes named and default arguments as any def does:
+  `s.wrap(right: ">", left: "<")` places each by its name, and an omitted argument
+  takes its default (GH-189).
+- A `require` or an `ensure` on an extension method is checked as on a free function,
+  and `--turbo` strips both (GH-190). On `--target v` a `require` there is checked and an
+  `ensure` is still refused by name.
 
 **Common use cases:**
 

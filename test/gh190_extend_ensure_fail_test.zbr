@@ -1,0 +1,12 @@
+# GH-190: an ensure on an extension method is checked, as on a free function.
+extend str
+    def shorter(): str
+        ensure
+            result.len < this.len
+        return this.concat("!")
+
+def main()
+    var s: str = "abc"
+    print("before")
+    print(s.shorter())
+    print("not reached")

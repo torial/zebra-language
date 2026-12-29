@@ -1754,6 +1754,15 @@ smoke_golden test/v_fn_field_test.zbr
 smoke_golden test/v_contracts_test.zbr
 smoke_run_fail test/gh110_require_trap_test.zbr "require failed at test/gh110_require_trap_test.zbr:3: in 'clamp'"
 smoke_run_fail test/gh110_ensure_trap_test.zbr "ensure failed at test/gh110_ensure_trap_test.zbr:6: in 'deposit'"
+# GH-190: require / ensure on an extension method are checked (they were never emitted),
+# stripped by --turbo, and a parameter read only by a contract survives the strip.
+smoke_run_fail test/gh190_extend_require_fail_test.zbr "require failed at test/gh190_extend_require_fail_test.zbr:6: in 'halve'"
+smoke_run_fail test/gh190_extend_ensure_fail_test.zbr "ensure failed at test/gh190_extend_ensure_fail_test.zbr:5: in 'shorter'"
+smoke_run test/gh190_extend_contracts_ok_test.zbr "gh190-ok: 10 20 ab*"
+smoke_run_flag test/gh190_extend_contracts_ok_test.zbr --turbo "gh190-ok: 10 20 ab*"
+smoke_turbo test/gh190_extend_require_fail_test.zbr
+# GH-189: an extension method's arguments are placed by name and filled by default.
+smoke_run test/gh189_extend_named_args_test.zbr "gh189: <x> [x] <b>x</b> <i>x"
 smoke_run_fail test/gh110_invariant_trap_test.zbr "invariant failed at test/gh110_invariant_trap_test.zbr:5: in 'Account'"
 smoke_run_fail test/gh110_ensure_void_trap_test.zbr "ensure failed at test/gh110_ensure_void_trap_test.zbr:5: in 'bump'"
 smoke_run_fail test/gh110_init_trap_test.zbr "invariant failed at test/gh110_init_trap_test.zbr:6: in 'Span2'"
@@ -2675,6 +2684,8 @@ smoke_run test/v_chan_arrow_test.zbr "v_chan_arrow_test: done"
 smoke_run test/v_object_pool_test.zbr "v_object_pool_test: done"
 smoke_run test/v_extend_test.zbr "v_extend_test: done"
 smoke_run test/v_extend_mod_test.zbr "v_extend_mod_test: done"
+# GH-188: ObjectPool(T) written as a type -- field, parameter, return, local, List element.
+smoke_run test/gh188_object_pool_type_test.zbr "gh188: 5 7 -1 1 1 2"
 smoke_run test/v_datetime_core_test.zbr "local: true true true"
 smoke_run test/v_destructure_test.zbr "one of two read: 8"
 smoke_run test/v_dict_literal_test.zbr "4"

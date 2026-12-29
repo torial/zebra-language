@@ -1,0 +1,20 @@
+# GH-189: a call of an extension method places its arguments by the method's
+# own parameters -- named by name, the rest in order, an omitted one by its
+# default -- as for any def. The named call printed ">x<" (placed by position),
+# and the default call did not compile ("expected 3 argument(s), found 2").
+extend str
+    def wrap(left: str, right: str): str
+        return left.concat(this).concat(right)
+
+    def tag(name: str, close: bool = true): str
+        if close
+            return "<" + name + ">" + this + "</" + name + ">"
+        return "<" + name + ">" + this
+
+def main()
+    var s: str = "x"
+    var a: str = s.wrap(right: ">", left: "<")
+    var b: str = s.wrap("[", "]")
+    var c: str = s.tag("b")
+    var d: str = s.tag("i", close: false)
+    print("gh189: ${a} ${b} ${c} ${d}")

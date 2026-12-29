@@ -13572,8 +13572,10 @@ def isZigPrimTypeName(n: str): bool
 def isBuiltinObjectTypeName(n: str): bool
     return n == "CodeEditor" or n == "StringBuilder" or n == "CsvWriter" or n == "CsvTable" or n == "SysProcess" or n == "Timer" or n == "Random" or n == "DynLib" or n == "ThreadPool" or n == "WsConn" or n == "Build" or n == "BuildTarget" or n == "Allocator" or n == "Regex" or n == "StrSet" or n == "TcpConn" or n == "UdpSocket" or n == "SqliteDb" or n == "SqliteRow" or n == "HttpRequest" or n == "Gui" or n == "JsonValue" or n == "DateTime" or n == "byte" or n == "usize" or n == "int128" or n == "uint128"
 
+# GH-188: `ObjectPool` joined 2026-12-29 -- typed by typeFromRef and spelled by genType
+# all along, refused here, so a pool could only be an inferred local.
 def knownGenericName(n: str): bool
-    return n == "List" or n == "HashMap" or n == "Set" or n == "Chan" or n == "Iter" or n == "Atomic"
+    return n == "List" or n == "HashMap" or n == "Set" or n == "Chan" or n == "Iter" or n == "Atomic" or n == "ObjectPool"
 
 def typeNameKnown(n: str, scope: List(str), declared: List(str), ctx: InferCtx): bool
     if scope.contains(n) or declared.contains(n)

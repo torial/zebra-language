@@ -1,0 +1,13 @@
+# GH-190: a require on an extension method is checked, as on a free function.
+# It passed -c and was never emitted, so this printed "not reached" and exited 0.
+extend int
+    def halve(): int
+        require
+            this % 2 == 0
+        return this / 2
+
+def main()
+    var n: int = 7
+    print("before")
+    print(n.halve())
+    print("not reached")

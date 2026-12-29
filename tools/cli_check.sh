@@ -263,10 +263,12 @@ chk "\`--partial\` without \`--target v\` is refused by name, nothing compiled" 
 # 2026-12-06 (Fable's finding): a mixin and an extend declaration carried Span(0,0,0,0), so the
 # V route's refusal named `file.zbr:0` -- a coordinate that reads as an answer and points
 # nowhere. Both must name the line they are declared on, and no refusal line may say `:0)`.
-printf '# vspan\n\nmixin Tagged\n    def tag(): str\n        return "t"\n\nclass Box adds Tagged\n    var n: int\n\nextend int\n    def twice(): int\n        return this * 2\n\ndef main()\n    print(Box().tag())\n' > "$W/zz_vspan.zbr"
+# 2026-12-29: the extend is of `char` -- the V route writes `extend int` since aa335c9, so the
+# leg's first probe stopped being refused; `char` is one it still refuses, by the type's name.
+printf '# vspan\n\nmixin Tagged\n    def tag(): str\n        return "t"\n\nclass Box adds Tagged\n    var n: int\n\nextend char\n    def twice(): int\n        return 2\n\ndef main()\n    print(Box().tag())\n' > "$W/zz_vspan.zbr"
 run --target v --output-dir vspan_out zz_vspan.zbr
 chk "\`--target v\` names the line of a refused mixin and extend declaration, never line 0" \
-    "$([ "$RC" != 0 ] && case "$ERR" in *"mixin Tagged (zz_vspan.zbr:3)"*) case "$ERR" in *"an extend declaration (zz_vspan.zbr:10)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
+    "$([ "$RC" != 0 ] && case "$ERR" in *"mixin Tagged (zz_vspan.zbr:3)"*) case "$ERR" in *"extend char ("*"(zz_vspan.zbr:10)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | grep -E 'mixin|extend' | head -2 | tr '\n' ' ')]"
 # GH-67: an `--also` entry Windows cannot spell -- the one Git Bash makes of `sub/c.zbr,C:/w/b.zbr`
 # (MSYS reads the value as a path LIST and rewrites it) -- PANICKED the compiler ("programmer

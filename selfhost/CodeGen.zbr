@@ -9450,7 +9450,31 @@ struct Generator
             # bare `self` reference dispatches str methods.
             if isString(ext_self_t)
                 ig.str_params.add("self")
-            ig.genStmts(mstmts)
+            # GH-190: an extension method's require / ensure are checked as a free
+            # function's are (stripped by --turbo like every contract). They were parsed,
+            # passed -c and never emitted, so a false clause ran on with exit 0. A
+            # parameter read only by a contract is discarded when the contract is not
+            # emitted, the BUG-296 rule genMethod follows.
+            for p in mth.params
+                var p_in_contract: bool = false
+                if not strip_contracts
+                    for rq_p in mth.require_
+                        if mightUseNameInExpr(p.name, rq_p)
+                            p_in_contract = true
+                    for en_p in mth.ensure_
+                        if mightUseNameInExpr(p.name, en_p)
+                            p_in_contract = true
+                if not nameUsedInStmts(p.name, mstmts) and not p_in_contract
+                    ig.writeIndent()
+                    ig.w.emit("_ = ")
+                    ig.w.emit(binderName(p.name))
+                    ig.w.emit(";\n")
+            ig.genRequireChecks(mth.require_, mth.name)
+            var ext_ec = ig.genEnsureBlock(mth.ensure_, mth.name, mth.return_type)
+            ig.withEnsureCtx(ext_ec.armed, ext_ec.uses_result).genStmts(mstmts)
+            if ext_ec.armed and not endsInReturn(mstmts)
+                ig.writeIndent()
+                ig.w.emit("_ensure_armed = true;\n")
             writeIndent()
             w.emit("}\n")
         else
@@ -11308,6 +11332,16 @@ struct Generator
                                     else
                                         genTypeFromExpr(ta.value)
                                     cai += 1
+                            w.emit(")")
+                            return
+                        if id.name == "ObjectPool"
+                            # GH-188: `List(ObjectPool(T))()` -- spelled as genType spells
+                            # a written ObjectPool(T), a pointer to the runtime pool.
+                            w.emit("*_ObjectPool(")
+                            if c.args.len > 0
+                                genTypeFromExpr(c.args.at(0).value)
+                            else
+                                w.emit("anytype")
                             w.emit(")")
                             return
                         if id.name == "Set"
@@ -19455,9 +19489,18 @@ struct Generator
                     if ext_method_keys.contains_(makeDottedKey(ext_tn, extm.member))
                         w.emit("_ext_" + ext_tn + "_" + extm.member + "(")
                         genExpr(extm.object)
-                        for ea in c.args
-                            w.emit(", ")
-                            genExpr(ea.value)
+                        # GH-189: arguments are placed by the method's own parameters --
+                        # named by name, the rest in order, an omitted one by its default --
+                        # as for any def. They were emitted in source order, so a named
+                        # call silently swapped them and a default was never filled.
+                        if lookupExtParams(ext_tn, extm.member) as ext_ps
+                            if ext_ps.len > 0
+                                w.emit(", ")
+                                genArgListNamed(c.args, ext_ps, "", "")
+                        else
+                            for ea in c.args
+                                w.emit(", ")
+                                genExpr(ea.value)
                         w.emit(")")
                         return
         # Member call dispatch
@@ -23892,6 +23935,26 @@ struct Generator
                 genSigValue(a.value)
             else
                 genExpr(a.value)
+
+    # GH-189: the parameters of `extend <tname>`'s method `mname` in this module -- the
+    # table ext_method_keys is built from (extension methods are module-local).
+    def lookupExtParams(tname: str, mname: str): List(Param)?
+        for decl in module_decls
+            if decl is Decl.extend_ as ext
+                var etn: str = ""
+                branch ext.target
+                    on TypeRef.named as etn_n
+                        etn = etn_n.name
+                    on TypeRef.generic as etn_g
+                        etn = etn_g.name
+                    else
+                        pass
+                if etn == tname
+                    for emem in ext.members
+                        if emem is Decl.method as emth
+                            if emth.name == mname
+                                return emth.params
+        return nil
 
     def lookupFnParams(key: str): List(Param)?
         # BUG-798/799: an INTERFACE method's params, so a call through an interface
