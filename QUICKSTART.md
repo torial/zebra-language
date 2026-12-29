@@ -3750,6 +3750,13 @@ var live = pool.inUse()                 # how many are currently checked out
 pool, panics. Taken objects keep their previous field values, so re-initialize
 on `take`. Pooling only makes sense for class objects.
 
+On `--target v` the pool is the same in everything a program may rely on: the same
+three calls, the same two panics in the same words. A FRESH instance differs: it is
+zeroed memory there and unset memory on the Zig route, and the pool runs no `cue init`
+on either, so set a field before reading it. A pool is an inferred local for now
+(`var pool = ObjectPool(Bullet)(n)`): written as a type, in a field or a parameter,
+`ObjectPool(Bullet)` is refused by the type checker on both routes (issue #188, open).
+
 ### When you need bounded-scope memory: `allocate`
 
 The `allocate <expr>` block redirects `_allocator` to any `AllocatorSource`-

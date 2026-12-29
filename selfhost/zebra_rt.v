@@ -3016,6 +3016,62 @@ pub fn (mut zr_p ZThreadPool) wait() {
 	zr_p.mu.unlock()
 }
 
+// ── ObjectPool(T)(n): a fixed set of instances, handed out and taken back ─────
+// The Zig preamble's _ObjectPool: n instances made with the pool (none for a negative
+// n), take gives a free one or nil when all are out, give takes one back and panics
+// on an instance that is not out or not this pool's, inUse counts those out. An
+// instance is RECYCLED: it keeps the fields it was given back with, and no `cue init`
+// is run by the pool on either route. Here a fresh instance is zeroed memory, where
+// the Zig route's is unset: a program reads a field only after it has set it.
+@[heap]
+pub struct ZObjectPool[T] {
+mut:
+	zr_slots []&T
+	zr_out   []bool
+}
+
+pub fn zobjpool_new[T](zr_cap i64) &ZObjectPool[T] {
+	mut zr_p := &ZObjectPool[T]{}
+	for _ in 0 .. zr_cap {
+		zr_p.zr_slots << unsafe { &T(vcalloc(sizeof(T))) }
+		zr_p.zr_out << false
+	}
+	return zr_p
+}
+
+pub fn (mut zr_p ZObjectPool[T]) take() ?&T {
+	for zr_i, zr_o in zr_p.zr_out {
+		if !zr_o {
+			zr_p.zr_out[zr_i] = true
+			return zr_p.zr_slots[zr_i]
+		}
+	}
+	return none
+}
+
+pub fn (mut zr_p ZObjectPool[T]) give(zr_x &T) {
+	for zr_i, zr_s in zr_p.zr_slots {
+		if voidptr(zr_s) == voidptr(zr_x) {
+			if !zr_p.zr_out[zr_i] {
+				zbr_panic('ObjectPool.give: double release (object was not taken)')
+			}
+			zr_p.zr_out[zr_i] = false
+			return
+		}
+	}
+	zbr_panic('ObjectPool.give: object not owned by this pool')
+}
+
+pub fn (zr_p &ZObjectPool[T]) in_use() i64 {
+	mut zr_n := i64(0)
+	for zr_o in zr_p.zr_out {
+		if zr_o {
+			zr_n++
+		}
+	}
+	return zr_n
+}
+
 // ── Timer: the Zig preamble's TimerHandle (Timer.start(), elapsed ms as f64,
 // elapsedMicros, reset) ──────────────────────────────────────────────────────
 // The MONOTONIC clock, in nanoseconds, as the Zig preamble's is. It was time.now(),

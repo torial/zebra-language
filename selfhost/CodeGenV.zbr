@@ -2510,6 +2510,8 @@ class VGen
                     return "&ZSet[" + set_et + "]"
                 if g.name == "Chan" and g.args.count() == 1
                     return "chan " + .vType(g.args.at(0))   # V's own channel
+                if g.name == "ObjectPool" and g.args.count() == 1
+                    return "&ZObjectPool[" + .poolElem(.vType(g.args.at(0))) + "]"   # the runtime's fixed set of instances
                 if g.name == "Atomic" and g.args.count() == 1
                     return "&ZAtomic[" + .vType(g.args.at(0)) + "]"   # the runtime's value under a mutex
                 if (g.name == "int" or g.name == "uint") and g.args.count() == 1
@@ -7312,6 +7314,12 @@ class VGen
                             return "&ZList[rune]"
                         if ot.startsWith("chan ") and (cm.member == "recv" or cm.member == "tryRecv" or cm.member == "recvTimeout")
                             return "?" + ot.substring(5, ot.len)
+                        if ot.startsWith("&ZObjectPool[") and c.args.count() == 0
+                            # take: an instance or nil (the pool is exhausted); inUse: how many are out
+                            if cm.member == "take"
+                                return "?&" + ot.substring(13, ot.len - 1)
+                            if cm.member == "inUse"
+                                return "i64"
                         if ot.startsWith("&ZAtomic[")
                             if cm.member == "cas"
                                 return "bool"
@@ -7631,6 +7639,8 @@ class VGen
                                 # (`ch.recv_timeout`) and V refused the file.
                                 if cid.name == "Chan" and inner.args.count() == 1 and c.args.count() == 1
                                     return "chan " + .typeArgStr(inner.args.at(0).value)
+                                if cid.name == "ObjectPool" and inner.args.count() == 1 and c.args.count() == 1
+                                    return "&ZObjectPool[" + .poolElem(.typeArgStr(inner.args.at(0).value)) + "]"
                                 return ""
                             else
                                 return ""
@@ -11787,6 +11797,8 @@ class VGen
                             return "chan " + .typeArgStr(inner.args.at(0).value) + "{cap: int(" + .exprStr(c.args.at(0).value) + ")}"
                         if cid.name == "Atomic" and inner.args.count() == 1 and c.args.count() == 1
                             return "zatomic_new[" + .typeArgStr(inner.args.at(0).value) + "](" + .exprStr(c.args.at(0).value) + ")"
+                        if cid.name == "ObjectPool" and inner.args.count() == 1 and c.args.count() == 1
+                            return "zobjpool_new[" + .poolElem(.typeArgStr(inner.args.at(0).value)) + "](i64(" + .exprStr(c.args.at(0).value) + "))"
                     else
                         pass
                 var cot: str = .vTypeOf(c.callee)
@@ -11896,6 +11908,15 @@ class VGen
         return fname + "(" + .argsStr(args, fname) + ")"
 
     # a type named as a constructor's argument (`List(int)`, `HashMap(str, Box)`)
+    # ObjectPool(T): the runtime's pool is generic over the instance's struct, so T's V
+    # type `&Name` is taken without its `&`. A pool of anything that is no class instance
+    # is refused by name (the Zig route does not compile one: its pool allocates T's pointee).
+    def poolElem(et: str): str
+        if et.startsWith("&") and not et.contains("[")
+            return et.substring(1, et.len)
+        .refused.add("ObjectPool(" + et + ") (a pool holds class instances: " + et + " is not one)")
+        return "voidptr"
+
     def typeArgStr(e: Expr): str
         branch e
             on Expr.ident as id
