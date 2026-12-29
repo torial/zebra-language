@@ -8,8 +8,9 @@
 #   - a pool of none gives nil at once
 # No line reads a field of a fresh instance before setting it: the pool runs no init,
 # and what a fresh instance holds differs between the routes. A pool is always an
-# inferred local here: the type checker takes `ObjectPool(T)` as no declared type yet
-# (a field, a parameter, a typed local), on either route.
+# inferred local here; a pool written as a type (a field, a parameter, a return, a typed
+# local, a List's element: GH-188) is test/gh188_object_pool_type_test.zbr, compared on
+# both routes in the same row of tools/v_check.sh.
 
 class Bullet
     var x: int

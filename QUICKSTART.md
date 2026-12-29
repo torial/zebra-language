@@ -3755,8 +3755,7 @@ three calls, the same two panics in the same words. A FRESH instance differs: it
 zeroed memory there and unset memory on the Zig route, and the pool runs no `cue init`
 on either, so set a field before reading it. `ObjectPool(Bullet)` may be written as
 a type -- a field, a parameter, a return type, a typed local, a `List` element (GH-188).
-On `--target v` the first four print what the Zig route prints; a `List(ObjectPool(T))`
-is refused there by name ("a type argument the subset does not spell").
+On `--target v` all five print what the Zig route prints.
 
 ### When you need bounded-scope memory: `allocate`
 
@@ -6887,8 +6886,8 @@ print(s.wordCount())   # → 2
   `s.wrap(right: ">", left: "<")` places each by its name, and an omitted argument
   takes its default (GH-189).
 - A `require` or an `ensure` on an extension method is checked as on a free function,
-  and `--turbo` strips both (GH-190). On `--target v` a `require` there is checked and an
-  `ensure` is still refused by name.
+  and `--turbo` strips both (GH-190), on both routes: a breached clause stops the program
+  with the same words under `--target v`.
 
 **Common use cases:**
 

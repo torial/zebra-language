@@ -2,8 +2,10 @@
 # What each line pins:
 #   - a call on a local, on a literal, on another call's result, on an expression
 #   - an extension method that calls a built-in of its receiver, and another extension
-#   - arguments by position (named arguments and a default on an extension method are left out:
-#     the Zig route places the first by position and does not fill the second, issue #189, open)
+#   - arguments by position, by name and by default, as for any def (GH-189); named arguments are
+#     read in the PARAMETERS' order, not the order written (n.span(hi: tk.next(), lo: tk.next()): 4..5)
+#   - a require and an ensure on an extension method that hold, with `result`, `this` and `old`
+#     (GH-190; a clause that fails stops both routes in the same words: tools/v_check.sh's extend rows)
 #   - the receiver is read before the arguments (the three ticks), and an operand to the left of an
 #     extension call is read before the call runs (tk.n + n.toBumped(tk): 3 + 11, not 4 + 11),
 #     whatever the method is called (a built-in's `to...` and `is...` methods are plain reads)
@@ -14,6 +16,8 @@ var hits: int = 0
 
 extend str
     def shout(): str
+        ensure
+            result.len == this.len + 1
         return this.upper().concat("!")
 
     def isLong(): bool
@@ -28,7 +32,7 @@ extend str
             out = out + this
         return out
 
-    def wrap(left: str, right: str): str
+    def wrap(left: str, right: str = "|"): str
         return left + this + right
 
     def shoutTwice(): str
@@ -39,6 +43,11 @@ extend int
         return this % 2 == 0
 
     def clampTo(lo: int, hi: int): int
+        require
+            lo <= hi
+        ensure
+            result >= lo
+            result <= hi
         if this < lo
             return lo
         if this > hi
@@ -52,8 +61,14 @@ extend int
         return this + t.next()
 
     def toCounted(): int
+        ensure
+            hits == old hits + 1
+            result == this + hits
         hits = hits + 1
         return this + hits
+
+    def span(lo: int, hi: int): str
+        return "${this}: ${lo}..${hi}"
 
 extend float
     def doubled(): float
@@ -95,6 +110,8 @@ def main()
     print(s.times(3))
     print(s.wrap("[", "]"))
     print(s.wrap("<", ">"))
+    print(s.wrap("|"))
+    print(s.wrap(right: "}", left: "{"))
     print(s.shoutTwice())
     print(describe(t))
 
@@ -103,6 +120,8 @@ def main()
     print(n.clampTo(0, 5))
     var tk = Ticker()
     print(tk.next().clampTo(tk.next(), tk.next()))
+    print(n.span(hi: tk.next(), lo: tk.next()))
+    print(n.span(lo: tk.next(), hi: tk.next()))
     print(tk.n + n.toBumped(tk))
     print(hits + n.toCounted())
     print(n.toCounted() + hits)
