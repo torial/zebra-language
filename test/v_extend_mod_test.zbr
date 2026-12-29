@@ -1,0 +1,15 @@
+# An extension belongs to the file that declares it (QUICKSTART 42), on both routes: this
+# file and the library it uses each extend str with a `shout` of their own, and a call takes
+# the one of the file it is written in.
+use v_extend_mod_lib
+
+extend str
+    def shout(): str
+        return this.upper() + "!"
+
+def main()
+    print("a".shout())                            # this file's
+    print(v_extend_mod_lib.loud("b"))             # the library's, called in the library
+    print(v_extend_mod_lib.doubled("c"))          # an extension only the library has
+    print(v_extend_mod_lib.loud("d").shout())     # the library's result, then this file's
+    print("v_extend_mod_test: done")

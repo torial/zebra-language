@@ -1,0 +1,14 @@
+# The library half of v_extend_mod_test: its own `shout` on str (another body than the
+# program's), an extension only this file has, and defs that call them.
+extend str
+    def shout(): str
+        return this.upper() + "?"
+
+    def twice(): str
+        return this + this
+
+def loud(s: str): str
+    return s.shout()
+
+def doubled(s: str): str
+    return s.twice().shout()

@@ -6878,6 +6878,16 @@ print(s.wordCount())   # → 2
   ```
 - Extensions are scoped to the file where they appear.  They are not exported across
   module boundaries.
+- On `--target v` an extension of `str`, `int`, `float` or `bool` is written (as a free
+  function the call sites are rewritten to, as above). An `extend` of `char`, of a class,
+  a struct or a container is refused there by name for now: a free function taking the
+  value does the same work on both routes.
+- Pass an extension method's arguments by position, all of them. On the Zig route a call
+  of an extension method places named arguments by position without saying so and does
+  not fill a default (issue #189, open).
+- A `require` or an `ensure` on an extension method is not checked on the Zig route
+  (issue #190, open). On `--target v` a `require` there is checked and an `ensure` is
+  refused by name. Until that is settled, put a contract on a free function.
 
 **Common use cases:**
 

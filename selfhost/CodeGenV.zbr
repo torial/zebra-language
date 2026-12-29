@@ -1745,6 +1745,9 @@ class VGen
     var plugin_hosts: List(str)                # the interfaces a DynLib.lookup names, in first-use order: each gets a host wrapper (genPluginHosts)
     var body_refusal: str                      # refused in every body emitted while set (a struct implementing an interface: its methods)
     var derived_hash: HashMap(str, bool)       # BUG-782a: the structs whose hash() only @derive(Hash) writes (none is written here)
+    var ext_fns: HashMap(str, str)             # `extend T`: "<module stem>|<T's V type>.<method>" (extKey) -> the free function it is written as
+    var ext_names: List(str)                   #   every extension method's name (a call of one on a receiver of unknown type is refused)
+    var ext_this: str                          #   emitting an extension method: the V type `this` has there, "" elsewhere
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
     var iface_generic_impl: HashMap(str, bool) # BUG-810: an interface a class WITH TYPE PARAMETERS implements (its `==` is refused by name)
     var cue_equals: HashMap(str, bool)         # BUG-786: the classes and structs that declare `cue equals`: `==` on them is that
@@ -1929,6 +1932,9 @@ class VGen
         .plugin_hosts = List(str)()
         .body_refusal = ""
         .derived_hash = HashMap(str, bool)()
+        .ext_fns = HashMap(str, str)()
+        .ext_names = List(str)()
+        .ext_this = ""
         .iface_impls = HashMap(str, List(str))()
         .iface_generic_impl = HashMap(str, bool)()
         .cue_equals = HashMap(str, bool)()
@@ -2232,7 +2238,7 @@ class VGen
                             pure = false
                         else
                             var rt: str = .vTypeOf(cm.object)
-                            if rt != "" and not .userTypeV(rt) and not anyLambdaArg(c.args) and isReadMethod(cm.member)
+                            if rt != "" and not .userTypeV(rt) and not anyLambdaArg(c.args) and isReadMethod(cm.member) and not .isExtCall(rt, cm.member)
                                 pure = true
                                 if isValueV(rt)
                                     k = .opHow(cm.object)   # of a string or a number: the value alone decides it
@@ -5037,6 +5043,8 @@ class VGen
         g.show_fields = .show_fields
         g.own_tostring = .own_tostring
         g.derived_hash = .derived_hash
+        g.ext_fns = .ext_fns
+        g.ext_names = .ext_names
         g.iface_impls = .iface_impls
         g.iface_generic_impl = .iface_generic_impl
         g.cue_equals = .cue_equals
@@ -5092,6 +5100,8 @@ class VGen
                     .noteRetsOf(c.name, c.members)
                 on Decl.interface_ as di
                     .noteRetsOf(di.name, di.members)
+                on Decl.extend_ as ex
+                    .noteExtend(ex)
                 on Decl.struct_ as st
                     .noteRetsOf(st.name, st.members)
                     if st.mods.is_derive_hash and not vHasCue(st.members, "hash")
@@ -5106,6 +5116,59 @@ class VGen
                     .noteRet(owner + "." + mth.name, mth)   # by owner always: read when the receiver's type is known
                     if not mth.mods.is_static
                         .noteRet(mth.name, mth)
+                else
+                    pass
+
+    # `extend T`: V takes no new method on a type of another module (a string, a number),
+    # so an extension method is a free function `zext_<T>_<name>(self, ...)` and a call
+    # `x.name(...)` on a receiver of T's type is written as a call of it, as the Zig route
+    # writes `_ext_T_name(x, ...)`. This pass names them before any call is written.
+    # What is taken: str, int, float and bool. An extension of char, of a class, a struct
+    # or a container is refused where it is declared (genExtend), by name.
+    # `x.name(...)` where an `extend` of x's type declares name: the program's own code, whatever
+    # it is called (a built-in's `to...`, `is...` and the like are plain reads; an extension's are not)
+    def isExtCall(vt: str, name: str): bool
+        return .ext_names.count() > 0 and strIn(.ext_names, name) and .ext_fns.get(.extKey(vt, name)) != nil
+
+    # An extension belongs to the module that declares it (the Zig route: a call from another
+    # file does not see it), so the key and the function's name carry the stem of the module
+    # being walked or emitted: two modules may each extend str with a `shout` of their own.
+    def extKey(vt: str, name: str): str
+        return .current_stem + "|" + vt + "." + name
+
+    def extTakes(vt: str): bool
+        return vt == "string" or vt == "i64" or vt == "f64" or vt == "bool"
+
+    def extFnName(ex: DeclExtend, name: str): str
+        var tn: str = ""
+        if ex.target is TypeRef.named as xn
+            tn = xn.name
+        return "zext_" + .stemPrefix(.current_stem) + "_" + tn + "_" + vSafe(name)
+
+    def noteExtend(ex: DeclExtend)
+        var vt: str = .vType(ex.target)
+        if not .extTakes(vt)
+            return
+        for mem in ex.members
+            branch mem
+                on Decl.method as mth
+                    var fn_: str = .extFnName(ex, mth.name)
+                    .ext_fns.set(.extKey(vt, mth.name), fn_)
+                    if not strIn(.ext_names, mth.name)
+                        .ext_names.add(mth.name)
+                    .noteRet(fn_, mth)
+                else
+                    pass
+
+    def noteExtendSigs(ex: DeclExtend)
+        if not .extTakes(.vType(ex.target))
+            return
+        for mem in ex.members
+            branch mem
+                on Decl.method as mth
+                    .sig_line = mth.span.line
+                    .sig_shown = mth.name
+                    .noteSig(.extFnName(ex, mth.name), mth.params)
                 else
                     pass
 
@@ -5153,6 +5216,10 @@ class VGen
                 if rstem != ""
                     if .rets.get(.freeFnNameIn(rstem, m.member)) as mr2
                         return mr2   # `Mod.name(...)`: the module's own, by its emitted name
+                if .ext_names.count() > 0
+                    if .ext_fns.get(.extKey(.vTypeOf(m.object), m.member)) as ext_f
+                        if .rets.get(ext_f) as ext_r
+                            return ext_r   # an extension method: its own declared type
                 if .rets.get(m.member) as r
                     return r
                 return .fnRetType(.vTypeOf(c.callee))   # `.op(n)`: a field of a function type, called
@@ -5293,6 +5360,8 @@ class VGen
                     .noteMembers("", di.members, di.name)
                     .sig_class = ""
                     .sig_methods = List(str)()
+                on Decl.extend_ as ex
+                    .noteExtendSigs(ex)
                 on Decl.sig_ as sg
                     .sig_line = sg.span.line
                     .sig_shown = sg.name
@@ -5384,7 +5453,7 @@ class VGen
             on Decl.mixin_ as mx
                 .refuse("mixin " + mx.name, mx.span)
             on Decl.extend_ as ex
-                .refuse("an extend declaration", ex.span)
+                .genExtend(ex)
             else
                 .refused.add("a declaration kind the subset does not spell")
 
@@ -7018,6 +7087,13 @@ class VGen
                         if .isClassName(own0) or .isStructName(own0)
                             if .rets.get(own0 + "." + cm.member) as own_ret
                                 return own_ret
+                        # an extension method of the receiver's type: its declared type, before
+                        # the built-in names (a chain `s.shout().isLong()` reads it as its receiver)
+                        if .ext_names.count() > 0 and strIn(.ext_names, cm.member)
+                            if .ext_fns.get(.extKey(ot, cm.member)) as xfn
+                                if .rets.get(xfn) as xret
+                                    return xret
+                                return ""
                         if cm.member == "at" and c.args.count() == 1
                             return .elemOf(ot)
                         if cm.member == "last" and c.args.count() == 0
@@ -7431,6 +7507,8 @@ class VGen
                     return it.substring(1, it.len)
                 return it
             on Expr.this_
+                if .ext_this != ""
+                    return .ext_this
                 if .current_class == ""
                     return ""
                 if .isClassName(.current_class)
@@ -7769,6 +7847,52 @@ class VGen
             if f == name
                 return true
         return false
+
+    def genExtend(ex: DeclExtend)
+        var vt: str = .vType(ex.target)
+        if not .extTakes(vt)
+            .refuse("extend " + reflectTypeStr(ex.target) + " (this route writes an extension of str, int, float or bool: one of char, a class, a struct or a container is not written yet; a free function taking the value does the same work)", ex.span)
+            return
+        for mem in ex.members
+            branch mem
+                on Decl.method as m
+                    .genExtMethod(m, vt, .extFnName(ex, m.name))
+                else
+                    .refuse("a member of an extend block that is no def", ex.span)
+
+    # one extension method: a free function whose first parameter is the receiver. `this`
+    # is written `self` everywhere (exprStr), so the parameter is named that; its type is
+    # ext_this while the body is written. The receiver is a value: a string or a number
+    # has nothing a method could change in place.
+    def genExtMethod(m: DeclMethod, vt: str, fname: str)
+        if .wrapsEnsure(m)
+            .refuse("an ensure clause on an extension method (" + m.name + ")", m.span)
+            return
+        var ret = .retType(m)
+        var ps: str = .genParams(m.params)
+        var head = "fn " + fname + "(self " + vt
+        if ps != ""
+            head = head + ", " + ps
+        head = head + ")"
+        if ret != ""
+            head = head + " " + .retSpelling(ret)
+        .line(head + " {")
+        .depth = .depth + 1
+        .current_params = m.params
+        .current_ret = ret
+        .region_depth = 0
+        .fn_region_base = 0
+        .loop_region_base = 0
+        .in_method = false
+        .ext_this = vt
+        .resetLocals(m.params)
+        .setContracts(m.require_, m.ensure_, m.name, false, false)
+        if m.stmts as body
+            .genBody(body, vSafe(m.name))
+        .ext_this = ""
+        .depth = .depth - 1
+        .line("}")
+        .line("")
 
     def genMethod(m: DeclMethod, owner: str)
         var ret = .retType(m)
@@ -12116,7 +12240,10 @@ class VGen
         var own0: str = rtype
         if own0.startsWith("&")
             own0 = own0.substring(1, own0.len)
-        if .isClassName(own0) or .isStructName(own0) or .isIfaceName(own0) or anyLambdaArg(args)
+        var ext_key: str = ""   # extKey(receiver's V type, name) when some extension has this name, else "" (no key built per call)
+        if .ext_names.count() > 0 and strIn(.ext_names, name)
+            ext_key = .extKey(rtype, name)
+        if .isClassName(own0) or .isStructName(own0) or .isIfaceName(own0) or anyLambdaArg(args) or (ext_key != "" and .ext_fns.get(ext_key) != nil)
             .seqCall()   # the program's own method, or a builtin that runs a lambda of the program's
         var recv_bound: bool = false
         if args.count() > 0 and not isPlainPlace(m.object) and not isLiteralExpr(m.object)
@@ -12141,6 +12268,16 @@ class VGen
                 recv_bound = true
                 .local_types.set(obj, rtype)
             .seqCut(recv_m)
+        if ext_key != ""
+            if .ext_fns.get(ext_key) as ext_f
+                # `x.name(args)` where `extend T` declares name and x is a T: the free function,
+                # the receiver first (bound above when an argument could change what it reads)
+                var ext_a: str = .argsStr(args, ext_f)
+                if ext_a == ""
+                    return ext_f + "(" + obj + ")"
+                return ext_f + "(" + obj + ", " + ext_a + ")"
+        if rtype == "" and owner == "" and ext_key != ""
+            .refuse("a call of the extension method " + name + " on a receiver whose type the emitter does not know", span)
         if .isIfaceName(rtype) and (not isNameExpr(m.object) or .isNarrowedIdent(m.object)) and not (name == "toString" and args.count() == 0)
             # BUG-796: an interface value that is no lvalue -- through its by-value helper
             # (a flow-narrowed optional local is one: its read is an unwrap expression)

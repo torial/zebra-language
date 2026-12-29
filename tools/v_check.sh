@@ -64,6 +64,7 @@
 # pins: on the V route closeStdin closes the piped child stdin: a child waiting for EOF ends (the close stdin row: test/v_close_stdin_test.zbr)
 # pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
+# pins: on the V route an `extend` of str, int, float or bool is a free function and `x.name(...)` a call of it, the receiver first; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out (the object pool row: test/v_object_pool_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -329,6 +330,15 @@ for t in v_cipher_test crypto_test; do
 done
 # the third party's text opened on BOTH routes, or the compare above agreed about a refusal
 if [ "$(grep -c "^third party opened \[Hello, Zebra!\]$" "$OUT/v_cipher_test_v_out.txt" 2>/dev/null)" != 1 ]; then echo "v_cipher_test: the V route did not open the text OpenSSL sealed"; fail=1; fi
+echo "── extend: methods added to str, int, float and bool (2026-12-29) ──"
+# v_extend: an `extend` declaration was refused. Watched red against these fixtures: the
+# call no longer marked as the program's own code (`hits + n.toCounted()` printed 9 for 8);
+# the key without its module (the library's calls took the program's `shout`: B!, CC!, D!!);
+# and, under gcc in WSL only, an extension call judged a plain read by its `to...` name
+# (`n.toCounted() + hits` printed 10 for 11: this row's compiler orders the two as written).
+for t in v_extend_test v_extend_mod_test extend_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out

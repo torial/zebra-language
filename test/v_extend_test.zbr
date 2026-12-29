@@ -1,0 +1,117 @@
+# `extend` on both routes: methods added to str, int, float and bool.
+# What each line pins:
+#   - a call on a local, on a literal, on another call's result, on an expression
+#   - an extension method that calls a built-in of its receiver, and another extension
+#   - arguments by position (named arguments and a default on an extension method are left out:
+#     the Zig route places the first by position and does not fill the second, issue #189, open)
+#   - the receiver is read before the arguments (the three ticks), and an operand to the left of an
+#     extension call is read before the call runs (tk.n + n.toBumped(tk): 3 + 11, not 4 + 11),
+#     whatever the method is called (a built-in's `to...` and `is...` methods are plain reads)
+#   - a class's own method of an extension's name is still the class's
+#   - what a call gives is its declared type (a bool printed as a bool, a chain)
+
+var hits: int = 0
+
+extend str
+    def shout(): str
+        return this.upper().concat("!")
+
+    def isLong(): bool
+        return this.len > 5
+
+    def greet(): str
+        return "Hello, ".concat(this).concat("!")
+
+    def times(n: int): str
+        var out = ""
+        for i in 0..n
+            out = out + this
+        return out
+
+    def wrap(left: str, right: str): str
+        return left + this + right
+
+    def shoutTwice(): str
+        return this.shout() + this.shout()
+
+extend int
+    def isEven(): bool
+        return this % 2 == 0
+
+    def clampTo(lo: int, hi: int): int
+        if this < lo
+            return lo
+        if this > hi
+            return hi
+        return this
+
+    def squared(): int
+        return this * this
+
+    def toBumped(t: Ticker): int
+        return this + t.next()
+
+    def toCounted(): int
+        hits = hits + 1
+        return this + hits
+
+extend float
+    def doubled(): float
+        return this * 2.0
+
+extend bool
+    def word(): str
+        if this
+            return "yes"
+        return "no"
+
+class Ticker
+    var n: int
+    cue init()
+        this.n = 0
+    def next(): int
+        this.n = this.n + 1
+        return this.n
+
+class Dog
+    var name: str
+    cue init(name: str)
+        this.name = name
+    def shout(): str
+        return this.name + " barks"
+
+def describe(s: str): str
+    return s.shout() + " is long: " + s.isLong().word()
+
+def main()
+    var s: str = "hello"
+    var t: str = "wonderful"
+    print(s.shout())
+    print(s.isLong())
+    print(t.isLong())
+    print(t.greet())
+    print("abc".shout())
+    print(s.shout().isLong())
+    print(s.times(3))
+    print(s.wrap("[", "]"))
+    print(s.wrap("<", ">"))
+    print(s.shoutTwice())
+    print(describe(t))
+
+    var n: int = 7
+    print("${n.isEven()} ${(n + 1).isEven()} ${n.squared()} ${n.squared().isEven()}")
+    print(n.clampTo(0, 5))
+    var tk = Ticker()
+    print(tk.next().clampTo(tk.next(), tk.next()))
+    print(tk.n + n.toBumped(tk))
+    print(hits + n.toCounted())
+    print(n.toCounted() + hits)
+    print(hits)
+
+    var f: float = 1.25
+    print(f.doubled())
+    print(n.isEven().word())
+
+    var d = Dog("Rex")
+    print(d.shout())
+    print("v_extend_test: done")
