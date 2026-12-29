@@ -337,7 +337,8 @@ ee6d62a), then 964 s as the tier's first run, at 21. WHY IT EXISTS: it sat in no
 9bc1796 until the corpus census happened to build it -- `v_check` would have said so on any
 run. CANNOT SEE: the corpus (the census in `docs/design/v_backend_poc.md` is not a gate),
 any `-prod` build, and every OS but Windows. Run it after a `CodeGenV.zbr` or
-`zebra_rt.v` edit.
+`zebra_rt.v` edit. Its ceiling is 14400 s, not the ladder's 5400 (2026-12-28: v-check took 7234 s alone);
+an explicit `GATE_TIMEOUT` still wins.
 It also cannot see an evaluation ORDER that leans on the C compiler: its rows build with
 tcc, which runs a call's arguments left to right, and gcc runs them right to left (BUG-881).
 `bash tools/v_order_witness.sh` runs the operand-order fixtures under gcc and clang in WSL
@@ -4135,7 +4136,7 @@ the table below stands unchanged.
 
 **What a fully green board here does NOT mean.** `full_sweep` passes against a baseline of
 **485** <!-- doc-gen: 485 = wc -l < tools/full_sweep_baseline.txt | tr -d ' ' -->
-while the tracked corpus is **1339** <!-- doc-gen: 1339 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
+while the tracked corpus is **1340** <!-- doc-gen: 1340 = bash tools/corpus_ls.sh test | wc -l | tr -d ' ' -->.
 A baseline defines the pass set, so files outside it cannot make the gate red no matter how
 broken they are. BUG-241 and BUG-242 were both found sitting in exactly that gap. Green
 and unexamined are not in tension; see `docs/archive/INSTRUMENT_PASS_PLAN.md` §2.

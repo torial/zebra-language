@@ -417,7 +417,11 @@ run_fast()   { _PIN_TICKET=""; _run fast   "$@"; }
 run_quick()  { _PIN_TICKET=""; _run quick  "$@"; }
 run_full()   { _PIN_TICKET=""; _run full   "$@"; }
 run_daily()  { _PIN_TICKET=""; _run daily  "$@"; }
-run_v()      { _PIN_TICKET=""; _run v      "$@"; }
+# THE --v FOCUS SET HAS ITS OWN CEILING, 14400 s (2026-12-28), from measurement: v-check ran
+# 7234 s ALONE (335 rows, VJOBS=2, host at 161% of nominal at the start) and was killed at
+# 5400 s earlier the same day with load beside it. 14400 is ~2x the slowest observed run, the
+# ratio the 5400 default was set by. An explicit GATE_TIMEOUT still wins.
+run_v()      { _PIN_TICKET=""; local GATE_TIMEOUT="${GATE_TIMEOUT:-14400}"; _run v      "$@"; }
 # pin_<tier> <label> <ticket> <expect> <cmd...> -- a gate KNOWN to be red, with a ticket.
 pin_daily()  { local l="$1" t="$2"; shift 2; _PIN_TICKET="$t"; _run daily "$l" "$@"; _PIN_TICKET=""; }
 
