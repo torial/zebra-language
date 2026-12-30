@@ -1748,10 +1748,6 @@ class VGen
     var ext_fns: HashMap(str, str)             # `extend T`: "<module stem>|<T's V type>.<method>" (extKey) -> the free function it is written as
     var ext_names: List(str)                   #   every extension method's name (a call of one on a receiver of unknown type is refused)
     var ext_this: str                          #   emitting an extension method: the V type `this` has there, "" elsewhere
-    var ext_lam: int                           #   lambdas being written inside an extension method (they are handed no capture: issue #195)
-    var ext_lam_saw: bool                      #   ... and one of them read `this`, or a local or a parameter of the method
-    var ext_lam_outer: List(str)               #   ... the method's params and locals where the outermost of them is written
-    var ext_lam_own: List(str)                 #   ... and those lambdas' own parameters and declared captures (they shadow the method's)
     var iface_impls: HashMap(str, List(str))   # BUG-810: an interface -> the classes and structs that implement it, in declaration order
     var iface_generic_impl: HashMap(str, bool) # BUG-810: an interface a class WITH TYPE PARAMETERS implements (its `==` is refused by name)
     var cue_equals: HashMap(str, bool)         # BUG-786: the classes and structs that declare `cue equals`: `==` on them is that
@@ -1939,10 +1935,6 @@ class VGen
         .ext_fns = HashMap(str, str)()
         .ext_names = List(str)()
         .ext_this = ""
-        .ext_lam = 0
-        .ext_lam_saw = false
-        .ext_lam_outer = List(str)()
-        .ext_lam_own = List(str)()
         .iface_impls = HashMap(str, List(str))()
         .iface_generic_impl = HashMap(str, bool)()
         .cue_equals = HashMap(str, bool)()
@@ -8449,10 +8441,6 @@ class VGen
                         branch am.object
                             on Expr.this_
                                 .unnarrow("self." + vSafe(am.member))
-                                if .ext_this != "" and .isStructName(.ext_this) and not .isHeapName(.ext_this)
-                                    # an extension takes its struct by value, as a parameter: V holds
-                                    # it immutable, and the Zig route stops in zig's words
-                                    .refuse("a field of `this` assigned in an extension of the struct " + .ext_this + " (`this." + am.member + "`): an extension takes its struct by value, so the change would be lost. Return the changed struct, or make it a method of the struct", a.span)
                             on Expr.ident as apid
                                 # BUG-840: a field of a struct PARAMETER assigned. V holds the
                                 # parameter immutable and said so itself ("`p` is immutable")
@@ -10491,14 +10479,10 @@ class VGen
                 return .vInterp(si)
             on Expr.this_
                 .saw_receiver = true
-                if .ext_lam > 0
-                    .ext_lam_saw = true
                 return "self"
             on Expr.ident as id
                 if .in_default and not .isLocalName(id.name) and strIn(.default_params, id.name)
                     .saw_param = id.name   # (defaultStr refuses it by name)
-                if .ext_lam > 0 and strIn(.ext_lam_outer, id.name) and not strIn(.ext_lam_own, id.name)
-                    .ext_lam_saw = true   # (extLambdaStr refuses the lambda by name)
                 if .isNarrowed(id.name)
                     if .local_types.get(id.name) as nlt
                         return .narrowedRead(.cellName(id.name), id.name, nlt, .current_file + ":" + id.span.line.toString())   # Zebra reads it narrowed; V never narrows here
@@ -10672,8 +10656,6 @@ class VGen
             on Expr.chained_cmp as cc
                 return .chainedCmpStr(cc)
             on Expr.lambda as lam
-                if .ext_this != ""
-                    return .extLambdaStr(lam)
                 return .lambdaStr(lam)
             on Expr.tuple_lit as tl
                 if tl.elems.count() < 2 or tl.elems.count() > 5
@@ -10944,40 +10926,6 @@ class VGen
     # as calls, which V keeps, and `^` as V's own operator: under a plain `[mut tog]` the
     # fixture's `tog = tog ^ 1` reads 1 1 1 (measured; every other line of it came out
     # right). A cell is written through a field, which none of that touches.
-    # A lambda inside an extension method. The front end hands it no implicit capture: not
-    # of the receiver, not of a local or a parameter of the method (issue #195, open: on the
-    # Zig route zig says "'self' not accessible from inner function", "'n' not accessible
-    # ..."), and V wants every captured variable listed: it was written as a closure V
-    # refuses, under "nothing refused". Refused by name when it reads any of them, until the
-    # captures exist. (Then: a class receiver is captured `mut self` as in a method; a value
-    # receiver -- str, int, a struct -- wants a plain `self`.) A lambda that reads only its
-    # own parameters and locals is written as anywhere.
-    def extLambdaStr(lam: ExprLambda): str
-        for cv in lam.captures
-            if cv.mods.is_implicit_capture
-                return .lambdaStr(lam)   # the front end hands captures over: nothing to refuse
-        var outermost: bool = .ext_lam == 0
-        var outer_saw: bool = .ext_lam_saw
-        var own_n: int = .ext_lam_own.count()
-        .ext_lam = .ext_lam + 1
-        if outermost
-            .ext_lam_saw = false
-            .ext_lam_outer = .local_names.copy()
-        for p in lam.params
-            .ext_lam_own.add(p.name)
-        for cv in lam.captures
-            .ext_lam_own.add(cv.name)
-        var out: str = .lambdaStr(lam)
-        .ext_lam = .ext_lam - 1
-        while .ext_lam_own.count() > own_n
-            .ext_lam_own.remove(.ext_lam_own.count() - 1)
-        if outermost and .ext_lam_saw
-            .refuse("a lambda in an extension method that reads `this`, or a local or a parameter of the method (issue #195: the lambda is handed no capture of them, and zig refuses it on the Zig route too). Make it a method of the type, or a free function taking the value", lam.span)
-        if outermost
-            .ext_lam_saw = outer_saw
-            .ext_lam_outer = List(str)()
-        return out
-
     def lambdaStr(lam: ExprLambda): str
         var caps: str = ""
         var lam_caps = StrSet()
@@ -11005,9 +10953,14 @@ class VGen
                 # local the body never named: V's "`self` must be explicitly listed as
                 # inherited variable" under "nothing refused". (A STRUCT's `this` is a value;
                 # a lambda that reads it is refused before either route is reached.)
+                # In an extension of a value (str, int, float, bool, char) the receiver is a
+                # parameter V holds immutable: captured plain, a copy, which is what a value is.
                 if caps != ""
                     caps = caps + ", "
-                caps = caps + "mut self"
+                if .ext_this != "" and not .ext_this.startsWith("&")
+                    caps = caps + "self"
+                else
+                    caps = caps + "mut self"
                 continue
             if lam_rebound.contains_(cv.name) and not lam_decls.contains_(cv.name) and not cv.mods.is_implicit_capture and not .isCell(cv.name) and not .isRefType(cv.type_)
                 if cv.init_expr as oie

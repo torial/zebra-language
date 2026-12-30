@@ -6892,15 +6892,14 @@ print(s.wordCount())   # → 2
 - Extensions are scoped to the file where they appear.  They are not exported across
   module boundaries.
 - On `--target v` an extension of `str`, `int`, `float`, `bool` or `char`, of a class (an
-  instance of a generic one too), of a struct or of a `List` is written (as a free
-  function the call sites are rewritten to, as above). An `extend` of an interface is
-  refused there by name: a free function taking the value does the same work on both
-  routes.
+  instance of a generic one too), of a struct, or of a `List`, a `Set` or a `HashMap` is
+  written (as a free function the call sites are rewritten to, as above). An `extend` of
+  an interface is refused there by name: a free function taking the value does the same
+  work on both routes.
 - A lambda inside an extension method captures what it reads -- `this`, a local, a
-  parameter of the method -- as one in a method does (GH-195; `--target v` refuses it by
-  name until its emitter writes the capture). In an extension of a struct
-  a closure reading `this` is refused, as in a struct's own method (bind what it needs to a
-  local first).
+  parameter of the method -- as one in a method does (GH-195), on both routes. In an
+  extension of a struct a closure reading `this` is refused, as in a struct's own method
+  (bind what it needs to a local first).
 - `self` is the receiver's name in the generated code: a parameter or a local named `self`
   in a method or an extension is refused at `-c` (GH-194), as a method of that name is.
 - An extension method takes named and default arguments as any def does:
