@@ -66,6 +66,7 @@
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
 # pins: on the V route an `extend` of str, int, float, bool or char, of a class (an instance of a generic one too), of a struct, of a List, of a Set or of a HashMap is a free function whose first parameter is the receiver and `x.name(...)` a call of it (a class or a container is the instance itself, a struct a value), found on a char method's result and on a struct read through `^` too; a lambda in an extension method captures the receiver, a local or a parameter of the method as one in a method does (GH-195); an extension of an interface is refused by name with nothing written; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it; an extension method takes named and default arguments and holds its require and ensure as any def does, a breached clause stopping both routes in the same words (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr, test/v_extend_types_test.zbr, test/bug573_extend_every_target_test.zbr, test/gh191_extend_unused_self_test.zbr, test/gh189_extend_named_args_test.zbr, test/gh190_extend_contracts_ok_test.zbr, test/gh192_extend_char_chain_test.zbr, test/gh193_extend_set_map_test.zbr, test/gh195_extend_lambda_capture_test.zbr, test/gh196_extend_print_list_test.zbr, and test/gh190_extend_require_fail_test.zbr and test/gh190_extend_ensure_fail_test.zbr as traps)
 # pins: on the V route a class that `adds` a mixin of its own file is that class with the mixin's fields and methods among its members: the mixin's fields are its own (not in the class's printed text, not in Reflect's lists, no key of Json.parseStrict), its methods satisfy an interface and hold their require and ensure, a generic class gets a copy per instance; a class that adds another file's mixin is refused by name with nothing written (the mixin rows: test/v_mixin_test.zbr, test/bug089_mixin_method_test.zbr, test/bug595_mixin_fields_test.zbr, test/bug598_generic_mixin_test.zbr, test/bug679_mixin_cue_init_test.zbr, test/bug921_mixin_bare_call_test.zbr)
+# pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -484,6 +485,41 @@ elif [ "$mr_rc" = 0 ] || [ -f "$OUT/mr_root.v" ]; then mr_bad=" emitted, exit $m
 elif [ "$mr_named" != 1 ] || [ "$mr_all" != 1 ]; then mr_bad=" $mr_named of $mr_all refusal line(s) name it: $(refusal_lines "$OUT/mr_emit.txt" | head -1 | cut -c1-100)"; fi
 if [ -n "$mr_bad" ]; then echo "mixin refused: FAILED --$mr_bad"; fail=1
 else echo "mixin refused: ok -- a class that adds another file's mixin is refused once by name with nothing written"; fi
+echo "── a constructor called through its module's name (GH-207, 2026-12-30) ──"
+# `var p = lib.Parcel("q")` left p with no type on this route: print(p), "${p}" and
+# p.toString() were V's own text for the struct (`&Parcel{` over three lines), a class with
+# `cue toString` printed with V's `&` before its text, and `[p, p]` was refused for having no
+# element type -- found while probing mixins, where a library's class printed its mixin's
+# field that way. The fixture is every shape the Zig route builds; the list literal is a row
+# of this route alone, the Zig route failing it inside zig (issue #185, open: its control
+# below must still fail there, or the row says the fixture can take the literal in).
+# Watched red by three emitter mutants, each against this section: the call typed nowhere,
+# and a class taken for nothing (the fixture DIFFERS from its first line, and the literal
+# row says "nothing emitted ... a list literal without an element type"); a struct taken
+# for nothing (the fixture DIFFERS at `Pt{`). A fourth edit, the same question put to the
+# declaration's own typing as well, changed no row and no probe and was taken out.
+for t in gh207_qualified_ctor_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+rows=$((rows + 1))
+ql_bad=""
+printf 'class Parcel\n    var dest: str = "p"\n    var n: int = 1\n\n    cue init(dest: str)\n        .dest = dest\n' > "$OUT/ql_lib.zbr"
+printf 'use ql_lib\n\ndef main()\n    var p = ql_lib.Parcel("q")\n    var xs = [p, ql_lib.Parcel("r")]\n    print(xs)\n    print(xs.count())\n' > "$OUT/ql_root.zbr"
+rm -f "$OUT/ql_root.v"
+(cd "$OUT" && "$ZEBRA" ql_root.zbr > "$OUT/ql_zig_out.txt" 2> "$OUT/ql_zig_err.txt"); ql_zrc=$?
+(cd "$OUT" && "$ZEBRA" --target v ql_root.zbr > "$OUT/ql_emit.txt" 2>&1); ql_rc=$?
+if [ ! -f "$OUT/ql_root.v" ]; then ql_bad=" nothing emitted (exit $ql_rc): $(refusal_lines "$OUT/ql_emit.txt" | head -1 | cut -c1-100)"
+else
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/ql_root.v" > "$OUT/ql_v_out.txt" 2> "$OUT/ql_v_err.txt"); ql_vrc=$?
+  ql_got=$(tr -d '\r' < "$OUT/ql_v_out.txt" | tr '\n' '|')
+  if [ "$ql_vrc" != 0 ] || [ "$ql_got" != '[Parcel{dest: "q", n: 1}, Parcel{dest: "r", n: 1}]|2|' ]; then ql_bad=" v exit $ql_vrc printed '$(echo "$ql_got" | cut -c1-120)'"
+  elif [ "$ql_zrc" = 0 ]; then
+    if [ "$(tr -d '\r' < "$OUT/ql_zig_out.txt" | tr '\n' '|')" = "$ql_got" ]; then ql_bad=" the Zig route builds the literal now and agrees: move it into test/gh207_qualified_ctor_test.zbr and drop this row"
+    else ql_bad=" the Zig route builds the literal now and DIFFERS: '$(tr -d '\r' < "$OUT/ql_zig_out.txt" | tr '\n' '|' | cut -c1-120)'"; fi
+  fi
+fi
+if [ -n "$ql_bad" ]; then echo "qualified list literal: FAILED --$ql_bad"; fail=1
+else echo "qualified list literal: ok -- a list literal of values made by mod.Name(...) is written with its element type and prints the two parcels (the Zig route does not build it: issue 185)"; fi
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out

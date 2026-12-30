@@ -1,0 +1,41 @@
+# The library of gh207_qualified_ctor_test: a class with a constructor, one without, a
+# struct with equality, a class with `cue toString`, an enum, and three functions that
+# return the class, a list of it and an optional of it.
+class Parcel
+    var dest: str = "p"
+    var n: int = 1
+
+    cue init(dest: str)
+        .dest = dest
+
+    def place(): str
+        return .dest
+
+class Plain
+    var a: int = 3
+
+@derive(Eq)
+struct Pt
+    var x: int
+    var y: int
+
+class Named
+    var nm: str = "n"
+
+    cue toString(): str
+        return "<" + .nm + ">"
+
+enum Tone
+    low
+    high
+
+def make(d: str): Parcel
+    return Parcel(d)
+
+def makeAll(): List(Parcel)
+    return [Parcel("a"), Parcel("b")]
+
+def maybe(ok: bool): Parcel?
+    if ok
+        return Parcel("m")
+    return nil

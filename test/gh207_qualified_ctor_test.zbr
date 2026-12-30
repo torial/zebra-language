@@ -1,0 +1,62 @@
+# GH-207 (V route): `mod.Name(...)`, a constructor called through its module's name, had no
+# type on the V route. A local initialised so was printed as V prints a struct (`&Parcel{`
+# over three lines; a class with `cue toString` with V's `&` before its text), in
+# interpolation and through toString() too, and a list literal of such values was refused
+# for having no element type. Every line below is the Zig route's.
+# Not here, because the Zig route does not build them (issue #185, open): a List or a
+# HashMap constructed with the other module's CLASS as its element (`List(lib.Parcel)()`),
+# and a list literal of such values.
+use gh207_qualified_ctor_lib
+
+class Holder
+    var inner: gh207_qualified_ctor_lib.Parcel
+    var pts: List(gh207_qualified_ctor_lib.Pt)
+
+    cue init()
+        .inner = gh207_qualified_ctor_lib.Parcel("h")
+        .pts = List(gh207_qualified_ctor_lib.Pt)()
+        .pts.add(gh207_qualified_ctor_lib.Pt(1, 2))
+
+def show(x: gh207_qualified_ctor_lib.Parcel): str
+    return "${x}"
+
+def main()
+    # a local with no type written
+    var p = gh207_qualified_ctor_lib.Parcel("q")
+    print(p)
+    print("interp ${p}")
+    print(p.toString())
+    print(p.place())
+    # the call itself where a value is wanted
+    print(gh207_qualified_ctor_lib.Parcel("d"))
+    print(show(gh207_qualified_ctor_lib.Parcel("z")))
+    print("${gh207_qualified_ctor_lib.Pt(1, 2)}")
+    # a class with no constructor, a struct, a class with its own text
+    var pl = gh207_qualified_ctor_lib.Plain()
+    print(pl)
+    print("${pl}")
+    var pt = gh207_qualified_ctor_lib.Pt(3, 4)
+    print(pt)
+    print("${pt}")
+    var nm = gh207_qualified_ctor_lib.Named()
+    print(nm)
+    print("${nm}")
+    # controls: typed, returned, a field, an enum (each right before the fix)
+    var t: gh207_qualified_ctor_lib.Parcel = gh207_qualified_ctor_lib.Parcel("t")
+    print(t)
+    print(gh207_qualified_ctor_lib.make("f"))
+    var all = gh207_qualified_ctor_lib.makeAll()
+    print(all)
+    print(all[0])
+    print(gh207_qualified_ctor_lib.maybe(true))
+    print(gh207_qualified_ctor_lib.maybe(false))
+    var h = Holder()
+    print(h)
+    print(h.inner)
+    print(h.pts)
+    var tone = gh207_qualified_ctor_lib.Tone.high
+    print(tone)
+    # identity and equality
+    print("same ${p == p} ${p == t}")
+    print("eq ${pt == gh207_qualified_ctor_lib.Pt(3, 4)} ${pt == gh207_qualified_ctor_lib.Pt(3, 5)} ${h.pts.contains(gh207_qualified_ctor_lib.Pt(1, 2))}")
+    print("gh207_qualified_ctor_test: done")

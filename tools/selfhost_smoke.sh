@@ -2695,6 +2695,7 @@ smoke_run test/v_extend_test.zbr "v_extend_test: done"
 smoke_run test/v_extend_mod_test.zbr "v_extend_mod_test: done"
 smoke_run test/v_extend_types_test.zbr "v_extend_types_test: done"
 smoke_run test/v_mixin_test.zbr "v_mixin_test: done"
+smoke_run test/gh207_qualified_ctor_test.zbr "gh207_qualified_ctor_test: done"
 # GH-188: ObjectPool(T) written as a type -- field, parameter, return, local, List element.
 smoke_run test/gh188_object_pool_type_test.zbr "gh188: 5 7 -1 1 1 2"
 smoke_run test/v_datetime_core_test.zbr "local: true true true"

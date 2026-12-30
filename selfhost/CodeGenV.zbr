@@ -7195,6 +7195,9 @@ class VGen
                 # `xs.at(i)`: the list's element type; else the callee's return type
                 branch c.callee
                     on Expr.member as cm
+                        var qct: str = .qualCtorType(cm)
+                        if qct != ""
+                            return qct   # `mod.Name(...)`: the class or struct it constructs (GH-207)
                         var ot: str = .vTypeOf(cm.object)
                         # BUG-832: a class's or a struct's OWN method comes before the list's
                         # names. `g.at(0)` on a class with `def at(i: int): Row` was typed as a
@@ -7804,6 +7807,24 @@ class VGen
 
     def isContainerType(vt: str): bool
         return vt.startsWith("&ZList[") or vt.startsWith("&ZMap[") or vt.startsWith("&ZSet[") or vt.startsWith("&ZOptList[")
+
+    # `mod.Name(...)`: the constructor of a class or a struct of a used module, called through
+    # the module's name (GH-207). The one V file has the type under its bare name (vNamed), so
+    # the value is `&Name` / `Name` as `Name(...)` makes it in the module itself. Untyped, a
+    # local initialised so had no type: print wrote V's own text for the struct (`&Parcel{`
+    # over three lines, where the Zig route prints `Parcel{dest: "q", n: 1}`), a class with
+    # `cue toString` printed with V's `&` before it, and a list literal of such values was
+    # refused for having no element type. "" when the member is no such constructor.
+    # Asked by vTypeOf alone: a declaration that finds no constructor type asks vTypeOf next
+    # (watched 2026-12-30: the same question put in ctorTypeOf changed no row and no probe).
+    def qualCtorType(m: ExprMember): str
+        if not .isModuleIdent(m.object)
+            return ""
+        if .isClassName(m.member)
+            return "&" + m.member
+        if .isStructName(m.member)
+            return m.member
+        return ""
 
     # the V type a constructor call makes, "" when it is not one
     def ctorTypeOf(e: Expr): str
