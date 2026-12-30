@@ -1,0 +1,8 @@
+# GH-197: an extension of another module's type, written by its qualified name, passed
+# -c and the emitted function's name carried the dot.
+extend m_lib.Meter
+    def twice(): int
+        return 2
+
+def main()
+    print(1)

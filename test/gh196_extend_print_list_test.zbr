@@ -1,0 +1,8 @@
+# GH-196: `print` of an extension call returning a List printed the runtime struct
+# (`.{ .items = ... }`): only a call written directly as print's argument was wrong.
+extend str
+    def lst(): List(int)
+        return [7, 8]
+
+def main()
+    print("k".lst())

@@ -1,0 +1,11 @@
+# GH-194: a parameter named `self` in a method is the receiver's name in the generated
+# code on both routes; it passed -c and failed in the back end.
+class Kay
+    var n: int
+    cue init(n: int)
+        .n = n
+    def add(self: int): int
+        return .n + self
+
+def main()
+    print(Kay(1).add(2))

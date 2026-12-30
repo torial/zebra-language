@@ -1,0 +1,8 @@
+# GH-194: a local named `self` in an extension method shadows the generated receiver.
+extend str
+    def loc(): int
+        var self = 5
+        return this.len() + self
+
+def main()
+    print("ab".loc())

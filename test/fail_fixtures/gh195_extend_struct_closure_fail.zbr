@@ -1,0 +1,11 @@
+# GH-195: a closure in an extension of a struct that reads `this` would get a copy, as in
+# a struct's own method -- refused with the same words.
+struct P
+    var x: int
+
+extend P
+    def addEach(xs: List(int)): List(int)
+        return xs.map(def(v: int): int = v + this.x)
+
+def main()
+    print(P(1).addEach([1]))

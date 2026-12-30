@@ -1,0 +1,14 @@
+# GH-198: an extension with the name of a method its class has replaced it silently.
+class Q
+    var n: int
+    cue init(n: int)
+        .n = n
+    def f(): int
+        return .n
+
+extend Q
+    def f(): int
+        return 99
+
+def main()
+    print(Q(1).f())

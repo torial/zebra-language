@@ -4790,6 +4790,7 @@ struct Generator
     var for_index_ctr        : str      # BUG-621: the Zig counter it reads
     var self_name            : str      # "self" for methods, "_self" for init
     var capture_self         : str      # BUG-487: a capture closure's receiver ("self" at top level)
+    var ext_self_zt          : str      # GH-195: inside an extension method, its `self`'s Zig type ("" elsewhere)
     var in_lambda_body       : bool     # BUG-494: a `return` here is the lambda's, not an init's
     var emitted_uses         : StrSet   # BUG-498: modules whose import binding is already emitted
     var dep_only_classes     : StrSet   # BUG-489: dep classes named like a stdlib type, NOT visible bare here
@@ -4950,6 +4951,7 @@ struct Generator
         .for_index_ctr         = ""
         .self_name             = "self"
         .capture_self          = "self"
+        .ext_self_zt           = ""
         .in_lambda_body        = false
         .emitted_uses          = StrSet()
         .dep_only_classes      = StrSet()
@@ -5314,6 +5316,11 @@ struct Generator
     def withCaptureSelf(name: str): Generator
         var g = this except
             capture_self = name
+        return g
+
+    def withExtSelf(zt: str): Generator
+        var g = this except
+            ext_self_zt = zt
         return g
 
     def withFnBoxed(fb: StrSet): Generator
@@ -9446,6 +9453,10 @@ struct Generator
                     ext_ctx.bind(pp.name, Type_.unknown_)
             walkStmts(mstmts, ext_ctx)
             ig = ig.withInferCtx(ext_ctx)
+            # GH-195: a lambda in this body that reads `this` holds `self` in a field of
+            # this type, and its own receiver must not be named `self` (zig refuses a
+            # parameter that shadows the function's).
+            ig = ig.withExtSelf(genFieldZigType(ext_self_t))
             # `self` is emitted for a str target as `[]const u8` → seed str_params so a
             # bare `self` reference dispatches str methods.
             if isString(ext_self_t)
@@ -9923,7 +9934,7 @@ struct Generator
                         # BUG-647: the same ALLOW rule the var-init and assignment hoists use
                         # (BUG-531), not a deny-list of containers: `sbs.at(0).append("x")` on
                         # a StringBuilder was hoisted and emitted a raw `.append("x")`.
-                        if chainRecvNeedsHoist(mem.object)
+                        if chainRecvNeedsHoist(mem.object) and not isExtCallOn(mem.object, mem.member)
                             hoisted = hoistCallOnTemp(mem.object, mem.member, ec.args)
                 if not hoisted
                     writeIndent()
@@ -10149,7 +10160,7 @@ struct Generator
                 # string chain directly.  Materialization (BUG-079) is only needed for
                 # STRUCT temporaries needing a stable address; string slices pass by
                 # value.  Fixes chained `s.concat(a).concat(b)` (BUG-185).
-                if chainRecvNeedsHoist(chain.recv)
+                if chainRecvNeedsHoist(chain.recv) and not isExtCallOn(chain.recv, chain.method)
                     mc_recv = hoistCallChain(chain.recv)
                     mc_field = chain.method
                     if .infer_ctx != nil
@@ -10995,6 +11006,16 @@ struct Generator
     # denying runtime types one bug at a time: a new runtime variant defaults to dispatch.
     # Unknown receivers keep the old behaviour (hoist). The return path's rule is the
     # narrower `Type_.named` only, unchanged.
+    # GH-195: `Tally().addAll(xs)` where addAll is an extension method. The hoist emits
+    # the terminal call raw (`_mc_N.addAll(..)`), which bypasses genCall's rewrite to
+    # `_ext_Tally_addAll(..)`; the extension takes its receiver as an argument, so the
+    # temporary needs no stable address.
+    def isExtCallOn(recv: Expr, member: str): bool
+        if .infer_ctx == nil
+            return false
+        var etn: str = extTypeName(inferExpr(recv, .infer_ctx!))
+        return etn.len > 0 and ext_method_keys.contains_(makeDottedKey(etn, member))
+
     def chainRecvNeedsHoist(recv: Expr): bool
         if isStringExpr(recv) or isDateTimeExpr(recv) or isValueTypeExpr(recv)
             return false
@@ -11505,7 +11526,7 @@ struct Generator
                         return
         if a.op == AssignOp.assign
             var ch = tryChain(a.value)
-            if ch != nil and chainRecvNeedsHoist((ch!).recv)
+            if ch != nil and chainRecvNeedsHoist((ch!).recv) and not isExtCallOn((ch!).recv, (ch!).method)
                 var chain = ch!
                 var mc_recv = hoistCallChain(chain.recv)
                 writeIndent()
@@ -15289,6 +15310,12 @@ struct Generator
                 return "StringBuilder"
             on Type_.list_
                 return "List"                               # BUG-573: `extend List(T)`
+            on Type_.set_
+                return "Set"                                # GH-193: `extend Set(T)`
+            on Type_.hashmap_
+                return "HashMap"                            # GH-193: `extend HashMap(K, V)`
+            on Type_.ref_to as rt_inner
+                return extTypeName(rt_inner)                # GH-192: a struct read through `^`
             on Type_.named as nm
                 return nm
             else
@@ -15335,7 +15362,7 @@ struct Generator
                 on Type_.float_n as _
                     return "{show}"
                 else
-                    return "{any}"
+                    return "{show}"             # GH-196: `{any}` printed a List's runtime struct
         if .infer_ctx != nil
             var t: Type_ = inferExpr(e, .infer_ctx!)
             # An optional prints through _zbr_show: the value, or `nil`. (Until
@@ -19497,11 +19524,21 @@ struct Generator
         # on a []const u8 / primitive). Divergence audit: extend_test.
         if c.callee is Expr.member as extm
             if .infer_ctx != nil
-                var ext_tn: str = extTypeName(inferExpr(extm.object, .infer_ctx!))
+                var ext_rt0: Type_ = inferExpr(extm.object, .infer_ctx!)
+                var ext_tn: str = extTypeName(ext_rt0)
                 if ext_tn.len > 0
                     if ext_method_keys.contains_(makeDottedKey(ext_tn, extm.member))
                         w.emit("_ext_" + ext_tn + "_" + extm.member + "(")
+                        # GH-192: a struct reached through a `^` field may be a pointer here
+                        # (on `self` it is; on a local the field read already dereferences),
+                        # and the extension takes the value -- `_zbr_val` passes either. A
+                        # class is a pointer both ways.
+                        var ext_val: bool = ext_rt0 is Type_.ref_to and not class_names.contains_(ext_tn)
+                        if ext_val
+                            w.emit("_zbr_val(")
                         genExpr(extm.object)
+                        if ext_val
+                            w.emit(")")
                         # GH-189: arguments are placed by the method's own parameters --
                         # named by name, the rest in order, an omitted one by its default --
                         # as for any def. They were emitted in source order, so a named
@@ -24277,7 +24314,7 @@ struct Generator
         if cv.name == "_zbr_this"
             if class_names.contains_(owner)
                 return "*" + typeZigName(owner)
-            return ""
+            return ext_self_zt                                # GH-195: "" outside an extension
         var ct: Type_ = Type_.unknown_
         if .infer_ctx as cic
             ct = inferExpr(Expr.ident(ExprIdent(cv.span, cv.name)), cic)
@@ -24378,7 +24415,7 @@ struct Generator
             # has a `self`, and Zig refuses a parameter that shadows it -- so the receiver
             # gets a unique name there. A top-level closure keeps `self` (no emit churn).
             var cself: str = "self"
-            if in_method
+            if in_method or ext_self_zt != ""                 # GH-195: an extension's `self`
                 cself = "_zbr_cself" + w.nextUid().toString()
             w.emit(" pub fn call(")   # Zig 0.17: @hasDecl sees only pub decls, even in the same file
             var first = true

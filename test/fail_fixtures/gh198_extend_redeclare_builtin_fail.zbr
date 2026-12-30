@@ -1,0 +1,7 @@
+# GH-198: an extension of a built-in with the name of one of its methods replaced it.
+extend str
+    def upper(): str
+        return "mine"
+
+def main()
+    print("ab".upper())

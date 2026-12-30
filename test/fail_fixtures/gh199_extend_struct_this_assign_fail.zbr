@@ -1,0 +1,13 @@
+# GH-199: an extension receives a struct as a value; assigning a field of `this` passed
+# -c and failed in zig ("cannot assign to constant").
+struct Q
+    var a: int
+
+extend Q
+    def grow()
+        this.a = this.a + 1
+
+def main()
+    var q = Q(1)
+    q.grow()
+    print(q.a)

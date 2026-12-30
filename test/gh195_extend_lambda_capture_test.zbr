@@ -1,0 +1,26 @@
+# GH-195: a lambda inside an extension method that reads `this`, a local or a parameter
+# of the method passed -c and compiled on neither route: the front end never walked an
+# extension method's body, so the lambda arrived with no captures.
+class Tally
+    var n: int
+    cue init()
+        .n = 4
+    def plus(x: int): int
+        return .n + x
+
+extend Tally
+    def addAll(xs: List(int)): List(int)
+        return xs.map(def(x: int): int = this.plus(x))
+
+extend str
+    def tagAll(xs: List(str)): List(str)
+        return xs.map(def(x: str): str = this.upper() + x)
+    def withPre(pre: str, xs: List(str)): List(str)
+        var sep = "-"
+        return xs.map(def(x: str): str = pre + sep + x + this)
+
+def main()
+    var t: List(str) = "k".tagAll(["a", "b"])
+    var n: List(int) = Tally().addAll([10, 20])
+    var w: List(str) = "z".withPre("p", ["a"])
+    print("gh195: ${t.join(",")} ${n.at(0)} ${n.at(1)} ${w.at(0)}")

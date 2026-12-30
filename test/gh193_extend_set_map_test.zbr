@@ -1,0 +1,21 @@
+# GH-193: `extend Set(T)` and `extend HashMap(K, V)` were accepted where declared, and
+# no call to one resolved ("'Set' has no method ..."). A List always worked.
+extend Set(str)
+    def addBoth(a: str, b: str): int
+        this.add(a)
+        this.add(b)
+        return this.count()
+
+extend HashMap(str, int)
+    def countKey(k: str): int
+        var n = (this.get(k) orelse 0) + 1
+        this.set(k, n)
+        return n
+
+def main()
+    var st = Set(str)()
+    var s1: int = st.addBoth("p", "q")
+    var m = HashMap(str, int)()
+    var m1: int = m.countKey("x")
+    var m2: int = m.countKey("x")
+    print("gh193: ${s1} ${st.count()} ${m1} ${m2} ${m.count()}")

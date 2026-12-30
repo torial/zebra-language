@@ -2579,6 +2579,29 @@ def hashmapMethodKnown(name: str): bool
 def setMethodKnown(name: str): bool
     return name == "add" or name == "remove" or name == "contains" or name == "count" or name == "len" or name == "items" or name == "clear" or name == "toString" or name == "copy"
 
+# GH-198: the methods a built-in `extend` target already has, which an extension may not
+# reuse. "" for a user type (its own table answers) or a target with no such set.
+def builtinMethodKnown(target: str, name: str): bool
+    if target == "str"
+        return strMethodKnown(name)
+    if target == "List"
+        return listMethodKnown(name)
+    if target == "HashMap"
+        return hashmapMethodKnown(name)
+    if target == "Set"
+        return setMethodKnown(name)
+    if target == "int" or target == "uint"
+        if name == "toFloat" or name == "toFloat32" or name == "toString" or name == "toByte" or name == "to" or name == "hash"
+            return true
+        return not (intConvTarget(name) is Type_.unresolved)
+    if target == "float"
+        return name == "toInt" or name == "toFloat32" or name == "toString" or name == "hash"
+    if target == "bool"
+        return name == "hash"
+    if target == "char"
+        return name == "escapedByte" or name == "toString" or name == "hash" or name == "toUpper" or name == "toLower" or name == "isAlpha" or name == "isDigit" or name == "isWhitespace" or name == "isUpper" or name == "isLower" or name == "toInt"
+    return false
+
 def jsonMethodKnown(name: str): bool
     return name == "has" or name == "get" or name == "tryStr" or name == "tryInt" or name == "tryFloat" or name == "tryBool" or name == "tryObj" or name == "tryList" or name == "keys" or name == "isNull" or name == "isObject" or name == "isArray" or name == "stringify" or name == "toString" or name == "put" or name == "putInt" or name == "putFloat" or name == "putBool" or name == "append" or name == "appendInt" or name == "appendFloat" or name == "appendBool"
 
@@ -5491,6 +5514,18 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                 return Type_.string_
                             if mem.member == "hash"
                                 return Type_.int_   # BUG-773
+                            # GH-192: the char methods codegen dispatches (GH-148's helpers)
+                            # were untyped, so a call on their result -- an extension's or a
+                            # built-in's, `c.toUpper().code()` -- was not rewritten and zig
+                            # refused it; an extension's own result likewise.
+                            if mem.member == "toUpper" or mem.member == "toLower"
+                                return Type_.char_
+                            if mem.member == "isAlpha" or mem.member == "isDigit" or mem.member == "isWhitespace" or mem.member == "isUpper" or mem.member == "isLower"
+                                return Type_.bool_
+                            if mem.member == "toInt"
+                                return Type_.int_
+                            if ctx.methodReturnAny("$extend:char", mem.member) as cext_ret
+                                return cext_ret
                         on Type_.bool_
                             if mem.member == "hash"
                                 return Type_.int_   # BUG-773
@@ -6057,6 +6092,8 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                 ent_elems.add(hmt.key_t)
                                 ent_elems.add(hmt.val_t)
                                 return Type_.list_(Type_.tuple_(TupleType_(ent_elems)))
+                            if ctx.methodReturnAny("$extend:HashMap", hmname) as hext_ret   # GH-193
+                                return hext_ret
                             if not hashmapMethodKnown(hmname)
                                 ctx.addErr(ctx.file, mem.span.line, mem.span.col,
                                            "'HashMap' has no method '" + hmname + "' (set/get/fetch/contains/remove/keys/values/entries/count/copy/clear)")
@@ -6076,6 +6113,8 @@ def inferExpr(e: Expr, ctx: InferCtx): Type_
                                 return Type_.int_
                             if setmname == "add" or setmname == "remove" or setmname == "clear"
                                 return Type_.void_
+                            if ctx.methodReturnAny("$extend:Set", setmname) as sext_ret   # GH-193
+                                return sext_ret
                             if not setMethodKnown(setmname)
                                 ctx.addErr(ctx.file, mem.span.line, mem.span.col,
                                            "'Set' has no method '" + setmname + "' (add/remove/contains/count/items/clear)")
@@ -10842,20 +10881,32 @@ def constStructRoot(e: Expr, ctx: InferCtx): str
             return ""
         on Expr.member as cmm
             return constStructRoot(cmm.object, ctx)
+        on Expr.this_ as _
+            # GH-199: an extension of a struct receives it as a value (a struct's own
+            # method takes `*self` when it changes it; an extension cannot).
+            if ctx.self_type_override != nil
+                return "this"
+            return ""
         else
             return ""
 
 def constStructWhat(name: str, ctx: InferCtx): str
+    if name == "this" and ctx.self_type_override != nil
+        return "`this` in an extension"
     if ctx.isParamHere(name)
         return "the parameter `" + name + "`"
     return "the loop variable `" + name + "`"
 
 def constStructWhy(name: str, ctx: InferCtx): str
+    if name == "this" and ctx.self_type_override != nil
+        return "an extension receives a struct as a value, so a change could not reach the caller"
     if ctx.isParamHere(name)
         return "a struct parameter is a constant"
     return "a `for ... in` variable is a constant (a copy of the element)"
 
 def constStructFix(name: str, ctx: InferCtx): str
+    if name == "this" and ctx.self_type_override != nil
+        return "Return a changed copy instead (`return this except a = ...`), or make the method the struct's own"
     if ctx.isParamHere(name)
         return "Copy the parameter to a local first: `var " + name + "2 = " + name + "`"
     return "Copy it to a local first (`var " + name + "2 = " + name + "`), or change the list with `.set(i, ...)`"
@@ -10866,6 +10917,8 @@ def constStructPath(e: Expr): str
         return constStructPath(cpm.object) + "." + cpm.member
     if e is Expr.ident as cpi
         return cpi.name
+    if e is Expr.this_
+        return "this"                                   # GH-199
     return "..."
 
 # `p.w = v` (or through a struct-valued field, `p.pos.x = v`) on a constant struct.
@@ -12198,6 +12251,10 @@ def checkStmt1(s: Stmt, stmts: List(Stmt), file: str, ctx: InferCtx)
                 # BUG-778 step 4: every error the declaration and its initializer produce,
                 # reported here or dropped by the quiet inference below (guess_poisoned).
                 var em0: int = ctx.errorMark()
+                # GH-194: a local named `self` in a method or an extension shadows the
+                # generated receiver on both routes (zig: "shadows function parameter").
+                if dv.name == "self" and (ctx.current_class != "" or ctx.self_type_override != nil)
+                    ctx.addErr(file, dv.span.line, dv.span.col, "a local cannot be named 'self' -- it is the receiver's name in the generated code; rename it (e.g. `me`)")
                 checkVarDecl(dv, file, ctx)
                 # Check arg counts + arg types over the whole init expression
                 # (checkCallsInExpr reaches nested calls; audit #3).
@@ -12925,6 +12982,15 @@ def checkDecl(decl: Decl, file: str, ctx: InferCtx, tc_result: TcResult)
                         pt = typeFromRef(p.type_!)
                     if ctx.isReservedRuntimeName(p.name)
                         ctx.addErr(file, p.span.line, p.span.col, "'" + p.name + "' is reserved by the Zebra runtime (a zebra_rt.zig global); rename it")
+                    # GH-194: the BUG-497 rule for a parameter -- a method's receiver is
+                    # `self` in the generated code on both routes.
+                    if p.name == "self" and (ctx.current_class != "" or ctx.self_type_override != nil)
+                        var sp_line: int = p.span.line
+                        var sp_col: int = p.span.col
+                        if sp_line == 0                              # a parameter carries no span: the def's
+                            sp_line = dm.span.line
+                            sp_col = dm.span.col
+                        ctx.addErr(file, sp_line, sp_col, "a parameter cannot be named 'self' -- it is the receiver's name in the generated code; rename it (e.g. `me`)")
                     ctx.bind(p.name, pt)
                     pnames = pnames + p.name + " "
                 ctx.setParamsHere(pnames)
@@ -12983,6 +13049,25 @@ def checkDecl(decl: Decl, file: str, ctx: InferCtx, tc_result: TcResult)
             var dex_saved_cls: str = ctx.current_class
             var dex_saved_self: Type_? = ctx.self_type_override
             var dex_name: str = extendTargetName(dex.target)
+            # GH-197: a target written with a module's name (`extend m_lib.Meter`) passed
+            # -c and the emitted function's name carried the dot. An extension belongs to
+            # its module's own types and the built-ins.
+            if dex_name.contains(".")
+                ctx.addErr(file, dex.span.line, dex.span.col, "`extend " + dex_name + "`: an extension's target is a type of this module or a built-in, and '" + dex_name + "' belongs to another module -- write a function that takes one (`def f(x: " + dex_name + ")`)")
+                return
+            # GH-198 (Opus and Fable, 2026-12-29): an extension ADDS methods. One with the
+            # name of a method its target already has replaced it silently -- every call
+            # reached the extension. The cost, stated in QUICKSTART §42: a built-in method
+            # added in a later release makes an extension of that name an error; the fix
+            # is one rename.
+            for dex_rm in dex.members
+                if dex_rm is Decl.method as dex_rmm
+                    var dex_has: bool = builtinMethodKnown(dex_name, dex_rmm.name)
+                    if ctx.module_types.classOf(dex_name) as dex_rct
+                        if dex_rct.method_returns.contains(dex_rmm.name)
+                            dex_has = true
+                    if dex_has
+                        ctx.addErr(file, dex_rmm.span.line, dex_rmm.span.col, "`" + dex_rmm.name + "` is already a method of '" + dex_name + "' -- an extension adds methods and cannot replace one; give this one another name")
             ctx.withSelfType(typeFromRef(dex.target))
             if ctx.module_types.classOf(dex_name) != nil
                 ctx.current_class = dex_name

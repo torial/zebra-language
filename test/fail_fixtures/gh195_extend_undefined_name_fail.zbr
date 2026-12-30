@@ -1,0 +1,8 @@
+# GH-195: an extension method's body was never resolved, so an undefined name in one
+# passed -c and reached the back end.
+extend str
+    def shout(): str
+        return this.upper() + nosuchName
+
+def main()
+    print("a".shout())

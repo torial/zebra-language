@@ -109,6 +109,8 @@ class Resolver
     # instance (a reference -- a closure copies the pointer and shares the object), 2 a
     # struct value (a copy would silently diverge, so a closure reading it is refused).
     var this_kind: int
+    # GH-195: the module's struct names, so an `extend` of one walks with this_kind 2.
+    var struct_names: HashMap(str, int)
     # BUG-615: where each member of the class being walked, and each top-level name of the
     # module, was first declared -- Zig has no overloading, so a second declaration of one
     # name is a "duplicate struct member" inside zig. 0 = declared without a position.
@@ -152,6 +154,7 @@ class Resolver
         .next_lambda_thread = false
         .last_lambda_captures = 0
         .this_kind = 0
+        .struct_names = HashMap()
         .member_lines = HashMap()
         .top_lines = HashMap()
         .dflt_later = HashMap()
@@ -284,6 +287,7 @@ class Resolver
             on PNode.struct_ as s
                 .declareTop("type", s.name, s.line, s.col)
                 .module_scope.put(s.name, 0)
+                .struct_names.put(s.name, 1)
                 .symbol_count = .symbol_count + 1
             on PNode.union_decl as u
                 .declareTop("type", u.name, u.line, u.col)
@@ -365,6 +369,29 @@ class Resolver
                     .resolveExpr(mve)?
             on PNode.namespace_decl as ns
                 .enterNamespace(ns)?
+            on PNode.extend_ as ex
+                # GH-195: an extension method's body was never walked here, so a lambda in
+                # one got no implicit captures (BUG-569) and compiled on neither route, and
+                # an undefined name in one reached the back end. `this` is the target: a
+                # struct is a value (this_kind 2, a closure reading it is refused as in a
+                # struct's own method); a class, and a built-in that cannot be changed
+                # through `this`, are copied as they are (1). No member names are in scope
+                # bare: the body reaches the target's members through `this` / `.name`.
+                var ex_base: str = ex.target_name
+                var ex_paren: int = ex_base.indexOf("(")
+                if ex_paren >= 0
+                    ex_base = ex_base.substring(0, ex_paren)
+                .this_kind = 1
+                if .struct_names.contains(ex_base)
+                    .this_kind = 2
+                .class_scope = HashMap()
+                .member_lines = HashMap()
+                for exm in ex.members
+                    if exm is PNode.method_ as exmm
+                        .enterMethod(exmm.params, exmm.stmts)?
+                .this_kind = 0
+                .class_scope = HashMap()
+                .method_scope = HashMap()
             else
                 pass
 

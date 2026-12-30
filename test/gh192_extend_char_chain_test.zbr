@@ -1,0 +1,36 @@
+# GH-192: an extension call on a receiver whose type the call site had to work out --
+# a char-returning method's result, an untyped local from one, a struct read through a
+# `^` field -- was not rewritten to the extension's function, and zig refused it.
+extend char
+    def up(): char
+        return this.toUpper()
+    def code(): int
+        return this.toInt()
+
+struct Leaf
+    var v: int
+
+struct Pair
+    var a: ^Leaf
+    var b: ^Leaf
+
+extend Leaf
+    def dbl(): int
+        return this.v * 2
+
+extend Pair
+    def both(): int
+        return this.a.dbl() + this.b.dbl()
+
+def main()
+    var c = 'q'
+    var a1: int = c.toUpper().code()
+    var a2: int = c.up().code()
+    var u = c.up()
+    var a3: int = u.code()
+    var a4: bool = c.toUpper().isUpper()
+    var l = Leaf(3)
+    var p = Pair(l, Leaf(4))
+    var b1: int = p.both()
+    var b2: int = p.a.dbl()
+    print("gh192: ${a1} ${a2} ${a3} ${a4} ${b1} ${b2}")

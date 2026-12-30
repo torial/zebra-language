@@ -6860,8 +6860,18 @@ print(s.wordCount())   # → 2
 ```
 
 - `this` inside an `extend` body refers to the receiver value.
-- The extended type can be a built-in (`str`, `int`, `float`, `bool`, `char`) or a
-  user-defined `class` or `struct`.
+- The extended type can be a built-in (`str`, `int`, `float`, `bool`, `char`, `List(T)`,
+  `Set(T)`, `HashMap(K, V)`) or a user-defined `class` or `struct` of the same module.
+  Another module's type (`extend m_lib.Meter`) is refused at `-c` (GH-197): write a function
+  that takes one.
+- An extension **adds** methods; it cannot replace one. A method with the name of one its
+  target already has (the class's or struct's own, or a built-in's: `extend str` /
+  `def upper()`) is refused at `-c`, naming both (GH-198). The cost: a later release that
+  gives a built-in type a new method makes an extension of that name an error, loudly, and
+  the fix is one rename.
+- An extension of a struct receives it as a value: assigning a field of `this` is refused
+  at `-c` (GH-199). Return a changed copy (`return this except a = this.a + 1`), or make
+  the method the struct's own.
 - Extension methods are resolved at compile time — the compiler emits a standalone
   function `_ext_TypeName_methodName(self, ...)` and rewrites call sites.
 - `extend` adds methods only: it takes no `implements` or `adds` clause, and `-c` refuses
@@ -6886,10 +6896,13 @@ print(s.wordCount())   # → 2
   function the call sites are rewritten to, as above). An `extend` of an interface is
   refused there by name: a free function taking the value does the same work on both
   routes.
-- A lambda inside an extension method may read its own parameters and locals only. One
-  that reads `this`, or a local or a parameter of the method, compiles on neither route
-  today (issue #195, open); `--target v` refuses it by name. Make it a method of the
-  type, or a free function taking the value.
+- A lambda inside an extension method captures what it reads -- `this`, a local, a
+  parameter of the method -- as one in a method does (GH-195; `--target v` refuses it by
+  name until its emitter writes the capture). In an extension of a struct
+  a closure reading `this` is refused, as in a struct's own method (bind what it needs to a
+  local first).
+- `self` is the receiver's name in the generated code: a parameter or a local named `self`
+  in a method or an extension is refused at `-c` (GH-194), as a method of that name is.
 - An extension method takes named and default arguments as any def does:
   `s.wrap(right: ">", left: "<")` places each by its name, and an omitted argument
   takes its default (GH-189).

@@ -1766,6 +1766,12 @@ smoke_run test/gh189_extend_named_args_test.zbr "gh189: <x> [x] <b>x</b> <i>x"
 # GH-191: an extension method that never reads `this` compiles; a contract reading it keeps self.
 smoke_run test/gh191_extend_unused_self_test.zbr "gh191: lo=1 hi=2 tagged"
 smoke_run_flag test/gh191_extend_unused_self_test.zbr --turbo "gh191: lo=1 hi=2 tagged"
+# GH-192..GH-196: what an extension call is given and gives -- a char method's result,
+# a struct through `^`, a Set / HashMap target, a lambda's captures, print of a List result.
+smoke_run test/gh192_extend_char_chain_test.zbr "gh192: 81 81 81 true 14 6"
+smoke_run test/gh193_extend_set_map_test.zbr "gh193: 2 2 1 2 1"
+smoke_run test/gh195_extend_lambda_capture_test.zbr "gh195: Ka,Kb 14 24 p-az"
+smoke_run test/gh196_extend_print_list_test.zbr "[7, 8]"
 smoke_run_fail test/gh110_invariant_trap_test.zbr "invariant failed at test/gh110_invariant_trap_test.zbr:5: in 'Account'"
 smoke_run_fail test/gh110_ensure_void_trap_test.zbr "ensure failed at test/gh110_ensure_void_trap_test.zbr:5: in 'bump'"
 smoke_run_fail test/gh110_init_trap_test.zbr "invariant failed at test/gh110_init_trap_test.zbr:6: in 'Span2'"
@@ -3925,6 +3931,15 @@ smoke_tc_fail test/fail_fixtures/gh163_reflect_int_fail.zbr "gh163_reflect_int_f
 smoke_tc_fail test/fail_fixtures/gh163_reflect_struct_fail.zbr "gh163_reflect_struct_fail.zbr:7:30: error: Reflect.fieldNames needs an object of a class, and this value is \`S\`, a struct"
 smoke_tc_fail test/fail_fixtures/gh163_reflect_optional_fail.zbr "gh163_reflect_optional_fail.zbr:9:29: error: Reflect.className needs an object of a class, and this value is \`Plain?\`, an optional -- unwrap it first"
 smoke_tc_fail test/fail_fixtures/gh163_reflect_list_fail.zbr "gh163_reflect_list_fail.zbr:4:30: error: Reflect.fieldTypes needs an object of a class, and this value is \`List(int)\`"
+# GH-194, GH-195, GH-197..GH-199: what an extension (and a method) may not do, refused at -c.
+smoke_tc_fail test/fail_fixtures/gh194_self_param_fail.zbr "gh194_self_param_fail.zbr:7:8: error: a parameter cannot be named 'self' -- it is the receiver's name in the generated code; rename it (e.g. \`me\`)"
+smoke_tc_fail test/fail_fixtures/gh194_self_local_fail.zbr "gh194_self_local_fail.zbr:4:9: error: a local cannot be named 'self' -- it is the receiver's name in the generated code; rename it (e.g. \`me\`)"
+smoke_tc_fail test/fail_fixtures/gh197_extend_qualified_fail.zbr "gh197_extend_qualified_fail.zbr:3:7: error: \`extend m_lib.Meter\`: an extension's target is a type of this module or a built-in, and 'm_lib.Meter' belongs to another module -- write a function that takes one (\`def f(x: m_lib.Meter)\`)"
+smoke_tc_fail test/fail_fixtures/gh198_extend_redeclare_class_fail.zbr "gh198_extend_redeclare_class_fail.zbr:10:8: error: \`f\` is already a method of 'Q' -- an extension adds methods and cannot replace one; give this one another name"
+smoke_tc_fail test/fail_fixtures/gh198_extend_redeclare_builtin_fail.zbr "gh198_extend_redeclare_builtin_fail.zbr:3:8: error: \`upper\` is already a method of 'str' -- an extension adds methods and cannot replace one; give this one another name"
+smoke_tc_fail test/fail_fixtures/gh199_extend_struct_this_assign_fail.zbr "gh199_extend_struct_this_assign_fail.zbr:8:9: error: a field of \`this\` in an extension assigned (\`this.a\`): an extension receives a struct as a value, so a change could not reach the caller. Return a changed copy instead (\`return this except a = ...\`), or make the method the struct's own"
+smoke_tc_fail test/fail_fixtures/gh195_extend_undefined_name_fail.zbr "gh195_extend_undefined_name_fail.zbr:5:31: error: undefined name: 'nosuchName'"
+smoke_tc_fail test/fail_fixtures/gh195_extend_struct_closure_fail.zbr "gh195_extend_struct_closure_fail.zbr:8:46: error: a closure in a struct method cannot read \`this\` -- a struct is a value, and the closure would get a copy; bind what it needs to a local first (\`var n = .n\`)"
 echo ""
 if [[ $FAIL -eq 0 ]]; then
     echo "selfhost smoke: $PASS/$((PASS + FAIL)) passed (infra-retries=$( [ -f "$ZBR_RUN_RETRY_FILE" ] && wc -l < "$ZBR_RUN_RETRY_FILE" | tr -d ' ' || echo 0))"
