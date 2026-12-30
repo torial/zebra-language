@@ -1737,6 +1737,7 @@ class VGen
     var throw_owned: bool                # BUG-842: the expression about to be rendered is a throwing call its site opens itself
     var cells: List(str)                 # BUG-841: the locals in scope that live in a cell (`&ZCell[T]`, read and written as `x.v`)
     var show_fields: HashMap(str, List(str))   # BUG-746: a class's / struct's fields in declared order, for its printed text
+    var mixin_fields: List(str)                # the fields lowerMixins copied into classes (AstBuilder.mixinFieldName): a mixin's own, in no printed text and no Reflect list
     var own_tostring: HashMap(str, bool)       # the classes and structs that declare `cue toString()`
     var refused_once: HashMap(str, bool)       # a refusal said once however often its cause is met (a type is spelled many times)
     var plugin_classes: List(DeclClass)        # @export("sym") classes: each gets a plugin table (genPluginTables)
@@ -1924,6 +1925,7 @@ class VGen
         .cells = List(str)()
         .throw_owned = false
         .show_fields = HashMap(str, List(str))()
+        .mixin_fields = List(str)()
         .own_tostring = HashMap(str, bool)()
         .refused_once = HashMap(str, bool)()
         .plugin_classes = List(DeclClass)()
@@ -3807,6 +3809,83 @@ class VGen
                     w.decl(d)
         return gxResolve(w, tparams, taken)
 
+    # A class that `adds` a mixin of its own module is that class with the mixin's fields and
+    # methods among its members, as the Zig route emits it (CodeGen.genClass): the fields
+    # after the class's own (the AstBuilder already stores each under mixinFieldName, private
+    # to the mixin, and the mixin's methods name it so), the methods after the class's own; a
+    # mixin's `cue init` is not copied (a mixin has no constructor). It runs before
+    # lowerGenerics so that pass meets whole classes; each instance of a generic class has
+    # its copy either way (watched 2026-12-30: with the two passes swapped every mixin row
+    # stayed identical, an instance keeping its `adds` list). The names copied are kept
+    # (mixin_fields): a mixin's field is the mixin's own, so it is in no printed text, no
+    # Reflect list and no key of Json.parseStrict, as on the Zig route. A mixin the class's
+    # module does not declare (another module's) is left on the class, which genClass
+    # refuses by name.
+    def lowerMixins(ms: List(Module)): List(Module)
+        var any: bool = false
+        for m0 in ms
+            for d0 in m0.decls
+                branch d0
+                    on Decl.mixin_
+                        any = true
+                    else
+                        pass
+        if not any
+            return ms
+        var out = List(Module)()
+        for m in ms
+            var decls = List(Decl)()
+            for d in m.decls
+                branch d
+                    on Decl.mixin_
+                        pass   # its members live in the classes that add it
+                    on Decl.class_ as c
+                        decls.add(.mixedIn(c, m.decls))
+                    else
+                        decls.add(d)
+            out.add(Module(m.file, decls))
+        return out
+
+    def mixedIn(c: DeclClass, module_decls: List(Decl)): Decl
+        if c.mixins.count() == 0
+            return Decl.class_(c)
+        var fields = List(Decl)()
+        var methods = List(Decl)()
+        var left = List(TypeRef)()
+        for mr in c.mixins
+            var found: bool = false
+            branch mr
+                on TypeRef.named as nr
+                    for md in module_decls
+                        branch md
+                            on Decl.mixin_ as mx
+                                if mx.name == nr.name
+                                    found = true
+                                    for mm in mx.members
+                                        branch mm
+                                            on Decl.var_ as mxv
+                                                fields.add(mm)
+                                                if not strIn(.mixin_fields, mxv.name)
+                                                    .mixin_fields.add(mxv.name)
+                                            on Decl.method
+                                                methods.add(mm)
+                                            else
+                                                pass
+                            else
+                                pass
+                else
+                    pass
+            if not found
+                left.add(mr)
+        var members = List(Decl)()
+        for own in c.members
+            members.add(own)
+        for f in fields
+            members.add(f)
+        for mt in methods
+            members.add(mt)
+        return Decl.class_(DeclClass(c.span, c.mods, c.name, c.type_params, c.ifaces, left, members, c.invariants, c.export_sym))
+
     # The generic classes and interfaces, each as one plain declaration per instance the
     # program names (GxLower): run before the statics are hoisted, so each instance has
     # its own (`Stack(int).made` and `Stack(str).made` are two variables, as on the Zig
@@ -5041,6 +5120,7 @@ class VGen
         g.gx_said = .gx_said
         g.strict_made = .strict_made
         g.show_fields = .show_fields
+        g.mixin_fields = .mixin_fields
         g.own_tostring = .own_tostring
         g.derived_hash = .derived_hash
         g.ext_fns = .ext_fns
@@ -5491,7 +5571,7 @@ class VGen
                 if .aliasChecked(ta.name, 0)
                     .genAliasCheck(ta)
             on Decl.mixin_ as mx
-                .refuse("mixin " + mx.name, mx.span)
+                .refuse("mixin " + mx.name + " (it reached the emitter uncopied: lowerMixins missed it)", mx.span)
             on Decl.extend_ as ex
                 .genExtend(ex)
             else
@@ -5617,7 +5697,8 @@ class VGen
         for mem in members
             branch mem
                 on Decl.var_ as fv
-                    shown.add(fv.name)   # in declared order: what the type's printed text lists (BUG-746)
+                    if not strIn(.mixin_fields, fv.name)   # a mixin's field is the mixin's own: not in the class's text, as on the Zig route
+                        shown.add(fv.name)   # in declared order: what the type's printed text lists (BUG-746)
                 on Decl.init as ini
                     .sig_line = ini.span.line
                     if .sig_line == 0
@@ -6207,7 +6288,7 @@ class VGen
             .refuse("class " + c.name + " with type parameters" + .gx.said(c.name), c.span)
             .gxSayOnce()
         if c.mixins.count() > 0
-            .refuse("class " + c.name + " mixes in (mixins are outside the subset)", c.span)
+            .refuse("class " + c.name + " adds a mixin its own file does not declare (this route copies a mixin's fields and methods into the classes of the mixin's file; another module's mixin is not copied)", c.span)
         # (implements: nothing to emit -- V's interfaces are structural)
         .line("@[heap]")   # a class is a reference: allocated, and storable in a field (V's escape rule)
         .line("struct " + c.name + " {")
@@ -6334,8 +6415,8 @@ class VGen
                 for mem in cd.members
                     branch mem
                         on Decl.var_ as f
-                            if f.mods.is_static or f.type_ == nil
-                                continue
+                            if f.mods.is_static or f.type_ == nil or strIn(.mixin_fields, f.name)
+                                continue   # (a mixin's field is no key: it keeps its default, as on the Zig route)
                             var ft: str = .vType(f.type_)
                             var kind: str = ""
                             if ft == "i64": kind = "int"
@@ -12768,7 +12849,7 @@ class VGen
         for fd in cd.members
             branch fd
                 on Decl.var_ as fld
-                    if not fld.mods.is_static
+                    if not fld.mods.is_static and not strIn(.mixin_fields, fld.name)
                         var one: str = fld.name
                         if name == "fieldTypes"
                             one = "unknown"
@@ -15040,7 +15121,7 @@ def generateV(ms: List(Module), runtime: str, section: str, strip_contracts: boo
     g.test_mode = test_mode   # #119: `zebra test --target v`
     g.check_claims = check_claims   # `zebra test` and `--claims`: the root's `# =>` claims are checked
     g.test_tag = tag_filter
-    var lowered = g.lowerStatics(g.lowerGenerics(g.lowerNamespaces(ms)))
+    var lowered = g.lowerStatics(g.lowerGenerics(g.lowerMixins(g.lowerNamespaces(ms))))
     for lm in lowered
         g.ctr_declared = g.ctr_declared + contractClauses(lm.decls)
     var body = g.genModules(lowered)

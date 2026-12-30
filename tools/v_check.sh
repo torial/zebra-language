@@ -65,6 +65,7 @@
 # pins: on the V route sys.spawn starts a child on the null device for stdin and stdout: its output is not ours, its read ends at once, kill ends it (the spawn row: test/v_sys_spawn_test.zbr)
 # pins: on the V route a ThreadPool runs every task once, at most n at once, takes work after a wait and from a task (the thread pool row: test/v_thread_pool_test.zbr)
 # pins: on the V route an `extend` of str, int, float, bool or char, of a class (an instance of a generic one too), of a struct, of a List, of a Set or of a HashMap is a free function whose first parameter is the receiver and `x.name(...)` a call of it (a class or a container is the instance itself, a struct a value), found on a char method's result and on a struct read through `^` too; a lambda in an extension method captures the receiver, a local or a parameter of the method as one in a method does (GH-195); an extension of an interface is refused by name with nothing written; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it; an extension method takes named and default arguments and holds its require and ensure as any def does, a breached clause stopping both routes in the same words (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr, test/v_extend_types_test.zbr, test/bug573_extend_every_target_test.zbr, test/gh191_extend_unused_self_test.zbr, test/gh189_extend_named_args_test.zbr, test/gh190_extend_contracts_ok_test.zbr, test/gh192_extend_char_chain_test.zbr, test/gh193_extend_set_map_test.zbr, test/gh195_extend_lambda_capture_test.zbr, test/gh196_extend_print_list_test.zbr, and test/gh190_extend_require_fail_test.zbr and test/gh190_extend_ensure_fail_test.zbr as traps)
+# pins: on the V route a class that `adds` a mixin of its own file is that class with the mixin's fields and methods among its members: the mixin's fields are its own (not in the class's printed text, not in Reflect's lists, no key of Json.parseStrict), its methods satisfy an interface and hold their require and ensure, a generic class gets a copy per instance; a class that adds another file's mixin is refused by name with nothing written (the mixin rows: test/v_mixin_test.zbr, test/bug089_mixin_method_test.zbr, test/bug595_mixin_fields_test.zbr, test/bug598_generic_mixin_test.zbr, test/bug679_mixin_cue_init_test.zbr, test/bug921_mixin_bare_call_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -419,6 +420,70 @@ for t in iface; do
 done
 if [ -n "$xr_bad" ]; then echo "extend refused: FAILED --$xr_bad"; fail=1
 else echo "extend refused: ok -- an extension of an interface is refused once by name with nothing written"; fi
+echo "── mixins: a class that adds a mixin of its own file (2026-12-30) ──"
+# Until 2026-12-30 a mixin, and every class that adds one, was refused by name ("mixins are
+# outside the subset"). The emitter now copies a mixin's fields and methods into each class
+# of the mixin's file that adds it, before the generic classes are instanced (lowerMixins),
+# as the Zig route emits it; a mixin's `cue init` is not copied. What the first runs showed
+# and the fixture holds: a copied field is the mixin's own -- it appeared in the class's
+# printed text and in Reflect.fieldNames (three names where the Zig route prints one), and
+# Json.parseStrict took it for a key the text must carry (nil where the Zig route parses).
+# Watched red by six emitter mutants, each against this section: a mixin's field in the
+# printed text, in Reflect's lists, and a key of parseStrict (v_mixin_test: DIFFERS, three
+# times, at the lines that hold each); a mixin's methods not copied, and its fields not
+# copied (v_mixin_test and the bug089 / bug595 / bug598 / bug921 rows: V FAILED); the
+# refusal of another file's mixin taken out ("mixin refused: FAILED -- emitted, exit 0").
+# A seventh, the mixins copied AFTER the generic classes are instanced, stayed green: the
+# order of the two passes is not what gives an instance its copy.
+# Not in the fixture, because the Zig route does not run them (issues #203, #204, #205,
+# open): a lambda in a mixin's method that reads the receiver, a parameter or a local; a
+# default or a named argument to a mixin's method (#204: the Zig route places named ones
+# by position); a mixin in a namespace.
+for t in v_mixin_test bug089_mixin_method_test bug595_mixin_fields_test bug598_generic_mixin_test bug679_mixin_cue_init_test bug921_mixin_bare_call_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+# a clause on a mixin's method that fails: both routes stop with the same words
+mt_src() {
+  case $1 in
+    require) printf 'mixin Bounded\n    var at: int = 0\n\n    def step(by: int): int\n        require\n            by > 0\n        .at += by\n        return .at\n\nclass Dial adds Bounded\n    var name: str = "d"\n\ndef main()\n    var d = Dial()\n    print("before")\n    print(d.step(0))\n    print("not reached")\n' ;;
+    ensure)  printf 'mixin Bounded\n    var at: int = 0\n\n    def step(by: int): int\n        ensure\n            result <= 3\n        .at += by\n        return .at\n\nclass Dial adds Bounded\n    var name: str = "d"\n\ndef main()\n    var d = Dial()\n    print("before")\n    print(d.step(5))\n    print("not reached")\n' ;;
+  esac
+}
+mt_bad=""
+for t in require ensure; do
+  rows=$((rows + 1))
+  mt_want="$t failed at mt_$t.zbr:6: in 'step'"
+  mt_src $t > "$OUT/mt_$t.zbr"
+  (cd "$OUT" && "$ZEBRA" mt_$t.zbr > "$OUT/mt_${t}_zig_out.txt" 2> "$OUT/mt_${t}_zig_err.txt"); mt_zrc=$?
+  rm -f "$OUT/mt_$t.v"
+  (cd "$OUT" && "$ZEBRA" --target v mt_$t.zbr > "$OUT/mt_${t}_emit.txt" 2>&1)
+  if [ ! -f "$OUT/mt_$t.v" ]; then mt_bad="$mt_bad $t(nothing emitted: $(refusal_lines "$OUT/mt_${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/mt_$t.v" > "$OUT/mt_${t}_v_out.txt" 2> "$OUT/mt_${t}_v_err.txt"); mt_vrc=$?
+  mt_zmsg=$(grep -o 'panic: .*' "$OUT/mt_${t}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+  mt_vmsg=$(grep -o 'V panic: .*' "$OUT/mt_${t}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+  if [ "$mt_zrc" = 0 ] || [ "$mt_zmsg" != "$mt_want" ] || grep -q 'not reached' "$OUT/mt_${t}_zig_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/mt_${t}_zig_out.txt"); then mt_bad="$mt_bad $t(NO CONTROL: zig exit $mt_zrc said '$mt_zmsg')"
+  elif [ "$mt_vrc" = 0 ] || grep -q 'not reached' "$OUT/mt_${t}_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/mt_${t}_v_out.txt") || [ "$mt_vmsg" != "$mt_zmsg" ]; then mt_bad="$mt_bad $t(v exit $mt_vrc said '$mt_vmsg', zig said '$mt_zmsg')"; fi
+done
+if [ -n "$mt_bad" ]; then echo "mixin contracts: FAILED -- a clause on a mixin's method is not held alike on both routes:$mt_bad"; fail=1
+else echo "mixin contracts: ok -- a breached require and a breached ensure on a mixin's method stop both routes with the same words"; fi
+# What is refused, by name and with nothing written: a class that adds a mixin its own file
+# does not declare (one exposed from another module). The Zig route compiles the class
+# without the mixin's members (the control below: it runs and prints the class's own field;
+# a call of the mixin's method is refused at -c), which this route does not imitate.
+rows=$((rows + 1))
+mr_bad=""
+printf 'mixin Stamped\n    var stamp: int = 7\n\n    def stamped(): int\n        return .stamp\n' > "$OUT/mr_lib.zbr"
+printf 'use mr_lib exposing Stamped\n\nclass Letter adds Stamped\n    var dest: str = "x"\n\ndef main()\n    var l = Letter()\n    print(l.dest)\n' > "$OUT/mr_root.zbr"
+rm -f "$OUT/mr_root.v"
+(cd "$OUT" && "$ZEBRA" mr_root.zbr > "$OUT/mr_zig_out.txt" 2> "$OUT/mr_zig_err.txt"); mr_zrc=$?
+(cd "$OUT" && "$ZEBRA" --target v mr_root.zbr > "$OUT/mr_emit.txt" 2>&1); mr_rc=$?
+mr_named=$(refusal_lines "$OUT/mr_emit.txt" | grep -c '^    class Letter adds a mixin its own file does not declare (')
+mr_all=$(refusal_lines "$OUT/mr_emit.txt" | wc -l)
+if [ "$mr_zrc" != 0 ] || ! grep -qx 'x' <(tr -d '\r' < "$OUT/mr_zig_out.txt"); then mr_bad=" NO CONTROL(the Zig route does not run it: exit $mr_zrc)"
+elif [ "$mr_rc" = 0 ] || [ -f "$OUT/mr_root.v" ]; then mr_bad=" emitted, exit $mr_rc"
+elif [ "$mr_named" != 1 ] || [ "$mr_all" != 1 ]; then mr_bad=" $mr_named of $mr_all refusal line(s) name it: $(refusal_lines "$OUT/mr_emit.txt" | head -1 | cut -c1-100)"; fi
+if [ -n "$mr_bad" ]; then echo "mixin refused: FAILED --$mr_bad"; fail=1
+else echo "mixin refused: ok -- a class that adds another file's mixin is refused once by name with nothing written"; fi
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out
@@ -5488,11 +5553,12 @@ echo "── a refused emit is exit 1, no file, the refusals LAST; --partial kee
 # built into V's error about code this route had refused by name. Judged here as a hurried
 # reader judges: the exit code, whether the file is there, and the LAST THREE LINES -- a grep
 # of the whole output found the refusal before the fix too. bad.zbr is two things the route
-# refuses by design (a mixin; Math.sqrt of a float32, BUG-768) in a program the Zig route runs.
+# refuses by design (an extension of an interface -- a mixin until 2026-12-30, when this route
+# began to write one; Math.sqrt of a float32, BUG-768) in a program the Zig route runs.
 rows=$((rows + 1))
 RF="$OUT/refused_emit"; rm -rf "$RF"; mkdir -p "$RF/o1"
 printf 'def main()\n    print("ok program")\n' > "$RF/good.zbr"
-printf 'mixin Loud\n    def shout(): str\n        return "hey"\n\ndef main()\n    var f: float32 = 2.0\n    var g = Math.sqrt(f)\n    print("bad program ${g > 1.0}")\n' > "$RF/bad.zbr"
+printf 'interface Named\n    def name(): str\n\nextend Named\n    def loud(): str\n        return this.name() + "!"\n\ndef main()\n    var f: float32 = 2.0\n    var g = Math.sqrt(f)\n    print("bad program ${g > 1.0}")\n' > "$RF/bad.zbr"
 rf_bad=""
 (cd "$RF" && "$ZEBRA" bad.zbr > bad_zig.txt 2> bad_zig_err.txt)
 grep -qxF 'bad program true' "$RF/bad_zig.txt" || rf_bad="$rf_bad NO-CONTROL(the-Zig-route-does-not-run-bad.zbr)"
@@ -5502,7 +5568,7 @@ grep -qxF 'bad program true' "$RF/bad_zig.txt" || rf_bad="$rf_bad NO-CONTROL(the
 [ "$brc" = 1 ] || rf_bad="$rf_bad refused-emit-exit-$brc(want-1)"
 [ ! -f "$RF/bad.v" ] || rf_bad="$rf_bad refused-emit-left-bad.v"
 tail -3 "$RF/bad_emit.txt" > "$RF/bad_tail3.txt"
-tail -1 "$RF/bad_emit.txt" | grep -qF 'refused (2 construct(s), listed above; the first: mixin Loud' || rf_bad="$rf_bad last-line-is-not-the-verdict"
+tail -1 "$RF/bad_emit.txt" | grep -qF 'refused (2 construct(s), listed above; the first: extend Named' || rf_bad="$rf_bad last-line-is-not-the-verdict"
 tail -1 "$RF/bad_emit.txt" | grep -qF 'nothing written' || rf_bad="$rf_bad last-line-does-not-say-nothing-written"
 grep -qF '    Math.sqrt on a float32 argument' "$RF/bad_tail3.txt" || rf_bad="$rf_bad the-second-refusal-is-not-in-the-last-three-lines"
 grep -q 'run it' "$RF/bad_emit.txt" && rf_bad="$rf_bad a-refused-emit-says-run-it"

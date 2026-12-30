@@ -1,0 +1,205 @@
+# The V route writes a class that `adds` a mixin of its own file as that class with the
+# mixin's fields and methods among its members (2026-12-30; until then every mixin and every
+# class adding one was refused by name). What this fixture holds, each line the same on both
+# routes:
+#   - a mixin's methods satisfy an interface the class implements, and reach a caller
+#     through the interface;
+#   - a mixin's fields are the mixin's own: not in the class's printed text, not in
+#     Reflect.fieldNames / fieldTypes, no key of Json.parseStrict (they keep their defaults);
+#   - a mixin's toString is the class's printed text;
+#   - two mixins on one class each keep a field of the same name, a method of one calls a
+#     method of its own bare and through `this`, and the class calls both bare;
+#   - optional, List and HashMap fields of a mixin are per instance;
+#   - a class with a `cue init` (default and named arguments) and a mixin; identity `==`;
+#   - a generic class gets a copy per instance;
+#   - a true require and ensure on a mixin's method pass.
+# Not here, because the Zig route does not run them (issues #203, #204, #205, open): a
+# lambda in a mixin's method that reads the receiver, a parameter or a local; a default or a
+# named argument to a mixin's method; a mixin inside a namespace.
+interface Named
+    def name(): str
+    def rename(n: str)
+
+mixin HasName
+    var nm: str = "anon"
+
+    def name(): str
+        return .nm
+
+    def rename(n: str)
+        .nm = n
+
+class Dog implements Named adds HasName
+    var legs: int = 4
+
+class Cat implements Named adds HasName
+    var lives: int = 9
+
+def nameOf(n: Named): str
+    return n.name()
+
+mixin Shown
+    var tag: str = "t"
+
+    def toString(): str
+        return "<" + .tag + ">"
+
+class Card adds Shown
+    var n: int = 2
+
+mixin Loud
+    var times: int = 0
+
+    def shout(s: str): str
+        .times += 1
+        return s.upper() + "!" + .times.toString()
+
+    def twice(s: str): str
+        shout(s)
+        return this.shout(s)
+
+mixin Quiet
+    var times: int = 10
+
+    def hush(s: str): str
+        .times += 1
+        return s.lower() + "." + .times.toString()
+
+class Voice adds Loud, Quiet
+    var who: str
+
+    cue init(who: str)
+        .who = who
+
+    def both(): str
+        return .who + " " + shout("a") + " " + hush("B") + " " + twice("c")
+
+class Echo(T) adds Loud
+    var last: T
+
+    cue init(v: T)
+        .last = v
+
+class Node
+    var v: int
+
+    cue init(v: int)
+        .v = v
+
+mixin Linked
+    var nxt: Node? = nil
+    var seen: List(Node)
+    var names: HashMap(str, int)
+
+    def link(n: Node)
+        .nxt = n
+        .seen.add(n)
+        .names.set("n" + n.v.toString(), n.v)
+
+    def after(): int
+        if .nxt as n
+            return n.v
+        return -1
+
+    def seenCount(): int
+        return .seen.count()
+
+    def named(k: str): int
+        return .names.get(k) orelse 0
+
+class Chain adds Linked
+    var id: int = 1
+
+mixin Tagged
+    var label: str = "none"
+    var hits: int = 0
+
+    def hit(): int
+        .hits += 1
+        return .hits
+
+    def step(by: int): int
+        require
+            by > 0
+        ensure
+            result >= by
+        .hits += by
+        return .hits
+
+class P adds Tagged
+    var a: int
+    var b: int
+
+    cue init(a: int, b: int = 9)
+        .a = a
+        .b = b
+
+@reflectable
+class Item adds Tagged
+    var name: str = "i"
+    var qty: int = 1
+
+def main()
+    # an interface through a mixin's methods
+    var d = Dog()
+    var c = Cat()
+    d.rename("rex")
+    var all = List(Named)()
+    all.add(d)
+    all.add(c)
+    for a in all
+        print("iface " + nameOf(a))
+    var n: Named = c
+    n.rename("tom")
+    print("iface ${c.name()} ${d is Dog} ${Reflect.className(d)} ${d} ${d == d}")
+    # the mixin's fields are its own
+    for f in Reflect.fieldNames(d)
+        print("field " + f)
+    for t in Reflect.fieldTypes(d)
+        print("type " + t)
+    # a mixin's toString
+    var card = Card()
+    print(card)
+    print("card ${card} ${card.toString()}")
+    print([card, card])
+    # two mixins, a field of the same name in each
+    var v = Voice("v")
+    print(v.both())
+    print(v.both())
+    print(v.shout("x") + " " + v.hush("Y"))
+    # a generic class: a copy per instance
+    var e = Echo(int)(4)
+    var s = Echo(str)("s")
+    print(e.shout("e") + " " + s.shout("f") + " " + s.shout("g") + " ${e.last} ${s.last}")
+    # optional and container fields, per instance
+    var ch = Chain()
+    var other = Chain()
+    print(ch.after())
+    ch.link(Node(5))
+    ch.link(Node(6))
+    print("chain ${ch.after()} ${other.after()} ${ch.seenCount()} ${other.seenCount()} ${ch.named("n5")} ${other.named("n5")}")
+    # a constructor with a default and with names; what prints; identity
+    var p = P(1, 2)
+    var q = P(b: 5, a: 4)
+    var r = P(7)
+    p.hit()
+    print("ctor ${p.hit()} ${q.hit()} ${p.a} ${p.b} ${q.a} ${q.b} ${r.a} ${r.b}")
+    print(p)
+    print([p, q])
+    var m = HashMap(str, P)()
+    m.set("k", r)
+    print(m)
+    var o: P? = nil
+    print(o)
+    o = q
+    print(o)
+    print("same ${p == q} ${p == p} ${[p, q].contains(q)}")
+    # clauses that hold
+    print("step ${p.step(3)} ${p.step(1)}")
+    # strict JSON: the mixin's field is no key and keeps its default
+    var it = Json.parseStrict(Item, "{\"name\": \"b\", \"qty\": 4}") orelse Item()
+    print("json ${it.name} ${it.qty} ${it.hit()}")
+    print(it)
+    var none = Json.parseStrict(Item, "{\"name\": \"b\", \"qty\": 4, \"label\": \"x\"}")
+    print(none)
+    print("v_mixin_test: done")

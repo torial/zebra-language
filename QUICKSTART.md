@@ -2402,6 +2402,10 @@ if obj is Printable
   ```
   A mixin's methods are checked once on their own and once as each class that adds them, so
   a method of the host they call resolves, and another mixin's private field does not.
+- On `--target v` a class that `adds` a mixin of its own file is written (the mixin's fields
+  and methods become members of the class, as above; a mixin's field is in no printed text,
+  no `Reflect` list and no key of `Json.parseStrict`, as on the Zig route). A class that adds
+  a mixin exposed from another module is refused there by name.
 - `is Iface` checks interface conformance.  For a statically-typed value this is
   resolved at compile time (interfaces are structurally verified at `implements`):
   an interface-typed value satisfies its own interface, and a concrete class
