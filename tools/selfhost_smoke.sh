@@ -3561,6 +3561,7 @@ smoke_run test/gh96_allocate_param_test.zbr "gh96: 42 7 24 9 15"
 # lookup for a missing key probed most of the table. The fixture counts tombstones, and checks
 # that removing inside the loop that walks the map still visits every entry once.
 smoke_run test/gh97_map_tombstones_test.zbr "gh97: OK 10000"
+smoke_run test/map_grow_cap_test.zbr "map_grow_cap: OK 512 32768 512"
 # GH-98: a single-threaded build that links libc backs scoped arenas with malloc, not the page
 # allocator (bug696_scoped_backing_test covers the build without libc).
 smoke_run_flag test/gh98_scoped_backing_libc_test.zbr --single-threaded "gh98: OK c"

@@ -1458,9 +1458,21 @@ pub fn _ZbrScratch(comptime T: type) type {
 // the map grows. A map whose size stays about constant -- a cache evicting one key per key it
 // adds -- never grows, so tombstones replace its empty slots and a lookup for a missing key
 // probes most of the table (an LRU benchmark timed out at 1,000 entries). Every Zebra map
-// remove goes through `_zbr_map_remove`, which rebuilds the table in place (`rehash`, no
-// allocation) once per (capacity - count) / 4 removes from that map: O(1) amortised, and at
-// least three quarters of the non-entry slots stay empty between rebuilds. A map is a bare
+// remove goes through `_zbr_map_remove`, which rebuilds the table (in place with `rehash`, or
+// by growing it -- below) once per (capacity - count) / 4 removes from that map: O(1) amortised, and at
+// least three quarters of the non-entry slots stay empty between rebuilds.
+//
+// A rebuild of a CROWDED table GROWS it instead (2026-12-30), while the grown table is at most
+// `_zbr_map_grow_cap` bytes. A missing-key lookup probes until it finds an empty slot, so a
+// table more than a quarter full spends most of a lookup walking entries: rebuilding a
+// 100-entry LRU map in its 128-slot table every 16 removes kept it 78% full, and 90% of that
+// benchmark's lookups are misses. Growing until count <= capacity / 4 took it from 108 ms to
+// 41 ms (1,000 entries: 385 to 231 ms). Zig's own LRU program is fast for the same reason --
+// at its 100% max load std.HashMap keeps growing, to 16,384 slots for 100 entries. The cap
+// keeps big maps where they were: a 1M-entry constant-size map peaked at 140 MB against 72 MB
+// for 15% speed, so past the cap a rebuild stays in place. A small map can therefore hold up
+// to ~4x its entries in slots, plus the outgrown tables its allocator keeps (an arena frees
+// nothing); only maps that remove are affected. A failed allocation rebuilds in place. A map is a bare
 // `*std.HashMap` with no room for a counter, so the count lives in a 256-slot table indexed by
 // a hash of the map's address. Two maps that share a slot share a count; the cost is a
 // rebuild schedule off by the other map's removes, never a wrong answer. (A single process-wide
@@ -1481,6 +1493,14 @@ pub fn _zbr_map_iter_begin() void {
 pub fn _zbr_map_iter_end() void {
     _ = _zbr_map_iters.fetchSub(1, .monotonic);
 }
+pub const _zbr_map_grow_cap: usize = 1 << 20;
+fn _zbr_map_slot_bytes(comptime P: type) usize {
+    const M = switch (@typeInfo(P)) {
+        .pointer => |pi| pi.child,
+        else => P,
+    };
+    return 1 + @sizeOf(M.KV);
+}
 pub fn _zbr_map_remove(m: anytype, key: anytype) bool {
     const removed = m.remove(key);
     if (removed and _zbr_map_iters.load(.monotonic) == 0) {
@@ -1490,7 +1510,13 @@ pub fn _zbr_map_remove(m: anytype, key: anytype) bool {
         const slot = &_zbr_map_removes[@as(u8, @truncate(((a >> 4) *% 0x9E3779B97F4A7C15) >> 56))];
         if (slot.fetchAdd(1, .monotonic) + 1 >= every) {
             slot.store(0, .monotonic);
-            m.rehash();
+            if (m.count() * 4 > m.capacity() and
+                m.capacity() * 2 * _zbr_map_slot_bytes(@TypeOf(m)) <= _zbr_map_grow_cap)
+            {
+                // Asking for room for `capacity` entries always grows: count + available is at
+                // most the max load (under capacity), and growing rebuilds into the new table.
+                m.ensureTotalCapacity(@intCast(m.capacity())) catch m.rehash();
+            } else m.rehash();
         }
     }
     return removed;

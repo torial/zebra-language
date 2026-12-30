@@ -25,9 +25,11 @@ def main()
     var t = tombstones(m)
     var cap2: int = zig"@as(i64, m.capacity())"
     assert m.count() == size, "count stays ${size} (${m.count()})"
-    assert cap2 == cap, "the table did not grow (${cap} -> ${cap2})"
+    # A crowded table small enough grows at a rebuild until it is at most a quarter full
+    # (test/map_grow_cap_test.zbr); a 1,000-entry one stops at 4,096 slots.
+    assert cap2 >= cap and cap2 <= 4096, "the table grew only until a quarter full (${cap} -> ${cap2})"
     # Between rebuilds at most (capacity - count) / 4 removes accumulate.
-    assert t * 4 <= cap - size + 64, "tombstones stay bounded: ${t} of ${cap - size} free slots"
+    assert t * 4 <= cap2 - size + 64, "tombstones stay bounded: ${t} of ${cap2 - size} free slots"
     var all = true
     for i in 200000 : 200000 + size
         if not m.contains(i)

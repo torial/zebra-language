@@ -1,0 +1,57 @@
+# A map that keeps removing one key and adding another is rebuilt every so often (GH-97).
+# Rebuilt in place, a 100-entry map stayed in its 128-slot table, 78% full, and a lookup for
+# a missing key walked most of it: Zebra's LRU benchmark ran 5x behind Zig's. A rebuild of a
+# crowded table now GROWS it, until count <= capacity / 4, while the grown table stays under
+# 1 MiB (`_zbr_map_grow_cap`); a bigger map keeps rebuilding in place, as before.
+#
+# Timing is not a witness on a shared host, so this reads the table's capacity and tombstones
+# through zig"..." -- the same instrument test/gh97_map_tombstones_test.zbr uses.
+
+def capOf(m: HashMap(int, int)): int
+    return zig"@as(i64, @intCast(m.capacity()))"
+
+def tombstones(m: HashMap(int, int)): int
+    return zig"(blk: { var t: i64 = 0; const md = m.unmanaged.metadata orelse break :blk t; var i: usize = 0; while (i < m.capacity()) : (i += 1) { if (md[i].isTombstone()) t += 1; } break :blk t; })"
+
+def churn(size: int, steps: int): HashMap(int, int)
+    var m = HashMap(int, int)()
+    for i in 0 : size
+        m.set(i, i)
+    for i in 0 : steps
+        m.remove(i)
+        m.set(i + size, i)
+    return m
+
+def main()
+    # A small cache: grows until at most a quarter full.
+    var small = churn(100, 20000)
+    var c = capOf(small)
+    assert small.count() == 100, "count stays 100 (${small.count()})"
+    assert c >= 400, "a crowded small table grew: capacity ${c} for 100 entries"
+    assert c <= 1024, "and stopped growing: capacity ${c}"
+    assert tombstones(small) * 4 <= c - 100 + 64, "tombstones stay bounded (${tombstones(small)} of ${c})"
+    var all = true
+    for i in 20000 : 20100
+        if not small.contains(i)
+            all = false
+    assert all, "every live key is found after growing"
+
+    # A map past the cap: its table is never grown by removes (32768 slots of 17 bytes,
+    # doubled, is over 1 MiB), so it rebuilds in place as before.
+    var big = churn(20000, 60000)
+    var bc = capOf(big)
+    assert bc == 32768, "a big table keeps its size: capacity ${bc}"
+    assert tombstones(big) * 4 <= bc - 20000 + 64, "and its tombstones stay bounded (${tombstones(big)})"
+
+    # String keys go through std.StringHashMap: the same rule, a different slot size.
+    var s = HashMap(str, int)()
+    for i in 0 : 100
+        s.set("k${i}", i)
+    for i in 0 : 20000
+        s.remove("k${i}")
+        s.set("k${i + 100}", i)
+    var sc: int = zig"@as(i64, @intCast(s.capacity()))"
+    assert s.count() == 100, "str map count stays 100"
+    assert sc >= 400, "a crowded str-keyed table grew too: capacity ${sc}"
+    assert (s.get("k20050") orelse -1) == 19950, "and finds its keys"
+    print("map_grow_cap: OK ${c} ${bc} ${sc}")
