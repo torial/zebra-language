@@ -266,10 +266,15 @@ chk "\`--partial\` without \`--target v\` is refused by name, nothing compiled" 
 # 2026-12-29: the extend is of `byte` -- the V route writes `extend int` since aa335c9 and
 # `extend char` since c42b815, so each probe in turn stopped being refused; `byte` is one it
 # still refuses, by the type's name (its refusal lists the types it does write).
-printf '# vspan\n\nmixin Tagged\n    def tag(): str\n        return "t"\n\nclass Box adds Tagged\n    var n: int\n\nextend byte\n    def twice(): int\n        return 2\n\ndef main()\n    print(Box().tag())\n' > "$W/zz_vspan.zbr"
+# 2026-12-30: the V route writes a class adding a mixin of its own file since d1d36cc, so the
+# mixin half is a class adding a mixin EXPOSED FROM ANOTHER MODULE, which it still refuses
+# with the class's line. (`-c` accepts that class and leaves the mixin's members off it, #206;
+# the probe calls none of them.)
+printf '# vspan mixin lib\n\nmixin Tagged\n    def tag(): str\n        return "t"\n' > "$W/zz_vspan_mx.zbr"
+printf '# vspan\nuse zz_vspan_mx exposing Tagged\n\nclass Box adds Tagged\n    var n: int\n\nextend byte\n    def twice(): int\n        return 2\n\ndef main()\n    print(Box().n)\n' > "$W/zz_vspan.zbr"
 run --target v --output-dir vspan_out zz_vspan.zbr
-chk "\`--target v\` names the line of a refused mixin and extend declaration, never line 0" \
-    "$([ "$RC" != 0 ] && case "$ERR" in *"mixin Tagged (zz_vspan.zbr:3)"*) case "$ERR" in *"extend byte ("*"(zz_vspan.zbr:10)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
+chk "\`--target v\` names the line of a refused mixin-adding class and extend declaration, never line 0" \
+    "$([ "$RC" != 0 ] && case "$ERR" in *"class Box adds a mixin its own file does not declare"*"(zz_vspan.zbr:4)"*) case "$ERR" in *"extend byte ("*"(zz_vspan.zbr:7)"*) case "$ERR" in *".zbr:0)"*) echo 1;; *) echo 0;; esac;; *) echo 1;; esac;; *) echo 1;; esac || echo 1)" \
     "exit=$RC stderr=[$(echo "$ERR" | grep -E 'mixin|extend' | head -2 | tr '\n' ' ')]"
 # GH-67: an `--also` entry Windows cannot spell -- the one Git Bash makes of `sub/c.zbr,C:/w/b.zbr`
 # (MSYS reads the value as a path LIST and rewrites it) -- PANICKED the compiler ("programmer
