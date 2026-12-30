@@ -67,6 +67,7 @@
 # pins: on the V route an `extend` of str, int, float, bool or char, of a class (an instance of a generic one too), of a struct, of a List, of a Set or of a HashMap is a free function whose first parameter is the receiver and `x.name(...)` a call of it (a class or a container is the instance itself, a struct a value), found on a char method's result and on a struct read through `^` too; a lambda in an extension method captures the receiver, a local or a parameter of the method as one in a method does (GH-195); an extension of an interface is refused by name with nothing written; an extension call is the program's own code to the evaluation order whatever its name; an extension belongs to the file that declares it; an extension method takes named and default arguments and holds its require and ensure as any def does, a breached clause stopping both routes in the same words (the extend rows: test/v_extend_test.zbr, test/v_extend_mod_test.zbr, test/v_extend_types_test.zbr, test/bug573_extend_every_target_test.zbr, test/gh191_extend_unused_self_test.zbr, test/gh189_extend_named_args_test.zbr, test/gh190_extend_contracts_ok_test.zbr, test/gh192_extend_char_chain_test.zbr, test/gh193_extend_set_map_test.zbr, test/gh195_extend_lambda_capture_test.zbr, test/gh196_extend_print_list_test.zbr, and test/gh190_extend_require_fail_test.zbr and test/gh190_extend_ensure_fail_test.zbr as traps)
 # pins: on the V route a class that `adds` a mixin of its own file is that class with the mixin's fields and methods among its members: the mixin's fields are its own (not in the class's printed text, not in Reflect's lists, no key of Json.parseStrict), its methods satisfy an interface and hold their require and ensure, a generic class gets a copy per instance; a class that adds another file's mixin is refused by name with nothing written (the mixin rows: test/v_mixin_test.zbr, test/bug089_mixin_method_test.zbr, test/bug595_mixin_fields_test.zbr, test/bug598_generic_mixin_test.zbr, test/bug679_mixin_cue_init_test.zbr, test/bug921_mixin_bare_call_test.zbr)
 # pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
+# pins: GH-208 on the V route `target <<- value` inside an allocate block is a deep copy of whatever the value holds of the block's memory -- a class instance and every field of it, a struct's strings, a List's items each, an optional's value -- made in the enclosing context; a value it cannot copy (a HashMap or a Set, a union, an interface, a value of a type the emitter does not know) is refused by name, and a cycle stops the program (the copy-out rows: test/v_copyout_deep_test.zbr, also run under -d zbr_region_check)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -520,6 +521,91 @@ else
 fi
 if [ -n "$ql_bad" ]; then echo "qualified list literal: FAILED --$ql_bad"; fail=1
 else echo "qualified list literal: ok -- a list literal of values made by mod.Name(...) is written with its element type and prints the two parcels (the Zig route does not build it: issue 185)"; fi
+echo "── \`<<-\` of a value that holds the block's memory (2026-12-30) ──"
+# The Zig route's `<<-` is a structural deep copy. This route copied a string and a List's
+# own storage, deep only for a List of strings, and refused a class instance: a List of
+# class instances and a struct holding a string left their block SHALLOW, the exit freed
+# what they pointed at, and the program printed whatever lay there with exit 0 (`item0`
+# came out as `P\x01\x8a\x04`). The emitter now writes a copier per type (coFn) and the
+# runtime runs it in the enclosing context (zr_co_with).
+# A plain run reads freed memory when a copy is shallow, and what it reads is not fixed; the
+# second row runs the same emitted programs under -d zbr_region_check, where a block's exit
+# POISONS instead of freeing: a value that left without its copy reads `<freed at SITE>`.
+# Watched red by nine mutants, each against this section. Emitter: a List of class instances
+# through the runtime's shallow copy again, and a list's items not copied (the fixture DIFFERS
+# and the region check reads `[Item{name: "<freed a"`); an optional's value passed through
+# (the fixture DIFFERS at `note4`, the region check reads `<f <f <f`, and the cycle row's V
+# run exits 0); no depth guard (the cycle row: "V panic: stack overflow"); a class instance
+# copied by its handle (the region check reads `<freed a` for item0); the HashMap refusal
+# and the unknown-type refusal taken out (their rows: "emitted, exit 0", and "0 of 1
+# refusal line(s) name it"); a string inside a value not copied (V FAILED: that mutant
+# writes a call of no name, so it is red by a build failure, not by what it reads).
+# Runtime: the copier run in the block's own context (allocate_copyout_deep_test DIFFERS:
+# "Test 3 FAIL: head name").
+for t in v_copyout_deep_test allocate_copyout_deep_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+rows=$((rows + 1))
+cd_bad=""
+for t in v_copyout_deep_test allocate_copyout_deep_test; do
+  if [ ! -f "$WT/test/${t}_prog.v" ] || [ ! -s "$OUT/control_$t.txt" ]; then cd_bad="$cd_bad $t(NOT JUDGED: no emitted program or no control)"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -d zbr_region_check run "$WT/test/${t}_prog.v" > "$OUT/cd_${t}_chk_out.txt" 2> "$OUT/cd_${t}_chk_err.txt"); cd_rc=$?
+  if [ "$cd_rc" != 0 ]; then cd_bad="$cd_bad $t(exit $cd_rc: $(grep -m1 -E 'panic|error' "$OUT/cd_${t}_chk_err.txt" | cut -c1-100))"
+  elif ! diff -q <(tr -d '\r' < "$OUT/cd_${t}_chk_out.txt") <(tr -d '\r' < "$OUT/control_$t.txt") > /dev/null; then cd_bad="$cd_bad $t(differs: $(diff <(tr -d '\r' < "$OUT/cd_${t}_chk_out.txt") <(tr -d '\r' < "$OUT/control_$t.txt") | sed -n 2p | cut -c1-110))"; fi
+done
+if [ -n "$cd_bad" ]; then echo "copy-out under the region check: FAILED -- a copied-out value reads what its block's exit poisoned:$cd_bad"; fail=1
+else echo "copy-out under the region check: ok -- both fixtures print the Zig route's lines with every block's memory poisoned at its exit"; fi
+# a cycle: both routes stop, each in its own words (the copy is 64 links deep at most)
+rows=$((rows + 1))
+cy_bad=""
+printf 'class Ring\n    var name: str\n    var next: Ring?\n\n    cue init(name: str)\n        .name = name\n        .next = nil\n\ndef main()\n    var kept: Ring? = nil\n    print("before")\n    allocate Arena()\n        var a = Ring("a")\n        var b = Ring("b")\n        a.next = b\n        b.next = a\n        kept <<- a\n    print("not reached")\n    print(kept)\n' > "$OUT/cy_ring.zbr"
+rm -f "$OUT/cy_ring.v"
+(cd "$OUT" && "$ZEBRA" cy_ring.zbr > "$OUT/cy_zig_out.txt" 2> "$OUT/cy_zig_err.txt"); cy_zrc=$?
+(cd "$OUT" && "$ZEBRA" --target v cy_ring.zbr > "$OUT/cy_emit.txt" 2>&1)
+if [ ! -f "$OUT/cy_ring.v" ]; then cy_bad=" nothing emitted: $(refusal_lines "$OUT/cy_emit.txt" | head -1 | cut -c1-100)"
+else
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/cy_ring.v" > "$OUT/cy_v_out.txt" 2> "$OUT/cy_v_err.txt"); cy_vrc=$?
+  if [ "$cy_zrc" = 0 ] || ! grep -q 'panic: _zbr_deep_copy: cycle or excessive depth' "$OUT/cy_zig_err.txt" || grep -q 'not reached' "$OUT/cy_zig_out.txt"; then cy_bad=" NO CONTROL(zig exit $cy_zrc: $(grep -m1 -o 'panic: .*' "$OUT/cy_zig_err.txt" | cut -c1-80))"
+  elif [ "$cy_vrc" = 0 ] || grep -q 'not reached' "$OUT/cy_v_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/cy_v_out.txt") || ! grep -q 'V panic: copy-out: a cycle, or a value more than 64 links deep' "$OUT/cy_v_err.txt"; then cy_bad=" v exit $cy_vrc said '$(grep -m1 -o 'V panic: .*' "$OUT/cy_v_err.txt" | cut -c1-90)'"; fi
+fi
+if [ -n "$cy_bad" ]; then echo "copy-out of a cycle: FAILED --$cy_bad"; fail=1
+else echo "copy-out of a cycle: ok -- two instances that hold each other stop both routes at the copy, after the line before it"; fi
+# What is refused, by name and with nothing written. The Zig route's answer to each is the
+# control: a HashMap inside the value fails there too, inside zig ("HashMap copy-out via <-
+# is not supported"); a union it assigns as it is (its `<<-` copies no union: `n3` printed
+# from the block's memory); a closure's result it copies (`f3`), where this route does not
+# know the result's type and so cannot know what to copy.
+co_src() {
+  case $1 in
+    map)     printf 'class Shelf\n    var title: str\n    var counts: HashMap(str, int)\n\n    cue init(title: str)\n        .title = title\n        .counts = HashMap(str, int)()\n\ndef main()\n    var kept: Shelf = Shelf("none")\n    allocate Arena()\n        var k = 3\n        var s = Shelf("shelf" + k.toString())\n        kept <<- s\n    print(kept.title)\n' ;;
+    union)   printf 'union Shape\n    circle: int\n    named: str\n\ndef main()\n    var kept: Shape = Shape.circle(1)\n    allocate Arena()\n        var k = 3\n        var s: Shape = Shape.named("n" + k.toString())\n        kept <<- s\n    branch kept\n        on Shape.circle as c\n            print(c)\n        on Shape.named as n\n            print(n)\n' ;;
+    closure) printf 'def main()\n    var kept = ""\n    var f = def(n: int): str = "f" + n.toString()\n    allocate Arena()\n        var k = 3\n        kept <<- f(k)\n    print(kept)\n' ;;
+  esac
+}
+for t in map union closure; do
+  rows=$((rows + 1))
+  case $t in
+    map)     co_want='^    a copy-out of a HashMap or a Set, or of a value that holds one ('; co_zig='fails: HashMap copy-out via <- is not supported' ;;
+    union)   co_want='^    a copy-out of a Shape, or of a value that holds one ('; co_zig='prints: n3' ;;
+    closure) co_want='^    a copy-out of a value whose type this route does not know ('; co_zig='prints: f3' ;;
+  esac
+  co_bad=""
+  co_src $t > "$OUT/co_$t.zbr"
+  rm -f "$OUT/co_$t.v"
+  (cd "$OUT" && "$ZEBRA" co_$t.zbr > "$OUT/co_${t}_zig_out.txt" 2> "$OUT/co_${t}_zig_err.txt"); co_zrc=$?
+  (cd "$OUT" && "$ZEBRA" --target v co_$t.zbr > "$OUT/co_${t}_emit.txt" 2>&1); co_rc=$?
+  co_named=$(refusal_lines "$OUT/co_${t}_emit.txt" | grep -c "$co_want")
+  co_all=$(refusal_lines "$OUT/co_${t}_emit.txt" | wc -l)
+  case "$co_zig" in
+    fails:*)  if [ "$co_zrc" = 0 ] || ! grep -q "${co_zig#fails: }" "$OUT/co_${t}_zig_err.txt"; then co_bad=" NO CONTROL(the Zig route was to fail with '${co_zig#fails: }': exit $co_zrc)"; fi ;;
+    prints:*) if [ "$co_zrc" != 0 ] || ! grep -qx "${co_zig#prints: }" <(tr -d '\r' < "$OUT/co_${t}_zig_out.txt"); then co_bad=" NO CONTROL(the Zig route was to print '${co_zig#prints: }': exit $co_zrc)"; fi ;;
+  esac
+  if [ -n "$co_bad" ]; then :
+  elif [ "$co_rc" = 0 ] || [ -f "$OUT/co_$t.v" ]; then co_bad=" emitted, exit $co_rc"
+  elif [ "$co_named" != 1 ] || [ "$co_all" != 1 ]; then co_bad=" $co_named of $co_all refusal line(s) name it: $(refusal_lines "$OUT/co_${t}_emit.txt" | head -1 | cut -c1-100)"; fi
+  if [ -n "$co_bad" ]; then echo "copy-out refused ($t): FAILED --$co_bad"; fail=1
+  else echo "copy-out refused ($t): ok -- refused once by name with nothing written (the Zig route ${co_zig%%:*} here)"; fi
+done
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out

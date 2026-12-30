@@ -1,0 +1,162 @@
+# `<<-` of a value that holds the block's memory, on both routes (the V route, 2026-12-30).
+# The V route copied a string and a List's own storage and nothing under them: a List of
+# class instances and a struct holding a string left the block shallow, and the program
+# printed whatever lay where the block's memory had been (exit 0); a class instance was
+# refused. Every line below is the Zig route's, whose `<<-` is a structural deep copy.
+# Each value is built from a number the block computes, so no string here is a literal
+# (a literal's bytes are static and survive any exit: a shallow copy of one passes).
+# Not here: a List of optionals (no program can declare one on the V route), and what
+# the V route refuses by name -- a HashMap or a Set, a union, an interface, a closure's
+# result (v_check.sh's copy-out section has a row for each).
+enum Tone
+    low
+    high
+
+struct Tag
+    var label: str
+    var n: int
+
+mixin Stamped
+    var stamp: str = "unset"
+
+    def stampIt(s: str)
+        .stamp = s
+
+    def stampOf(): str
+        return .stamp
+
+class Item
+    var name: str
+    var n: int
+
+    cue init(name: str, n: int)
+        .name = name
+        .n = n
+
+class Node
+    var name: str
+    var next: Node?
+
+    cue init(name: str, next: Node?)
+        .name = name
+        .next = next
+
+class Crate adds Stamped
+    var title: str
+    var note: str?
+    var tone: Tone
+    var tag: Tag
+    var words: List(str)
+    var items: List(Item)
+    var lead: Item
+    var spare: Item?
+    var weights: List(float)
+
+    cue init(title: str)
+        .title = title
+        .note = nil
+        .tone = Tone.low
+        .tag = Tag("none", 0)
+        .words = List(str)()
+        .items = List(Item)()
+        .lead = Item("lead", 0)
+        .spare = nil
+        .weights = List(float)()
+
+def fill(k: int): Crate
+    var c = Crate("crate" + k.toString())
+    c.note = "note" + k.toString()
+    c.tone = Tone.high
+    c.tag = Tag("tag" + k.toString(), k)
+    c.words.add("w" + k.toString())
+    c.words.add("x" + k.toString())
+    c.items.add(Item("in" + k.toString(), k))
+    c.items.add(Item("in" + (k + 1).toString(), k + 1))
+    c.lead = Item("lead" + k.toString(), k * 10)
+    c.spare = Item("spare" + k.toString(), k * 100)
+    c.weights.add(1.5)
+    c.stampIt("st" + k.toString())
+    return c
+
+def main()
+    # 1. a List of class instances
+    var kept: List(Item) = List()
+    allocate Arena()
+        var inner: List(Item) = List()
+        var i = 0
+        while i < 3
+            inner.add(Item("item" + i.toString(), i))
+            i = i + 1
+        kept <<- inner
+        # the copy is its own: a change to the block's list and items after it is not seen
+        inner.at(0).name = "changed" + i.toString()
+        inner.add(Item("late", 9))
+    print(kept)
+
+    # 2. a struct that holds a string
+    var tag: Tag = Tag("none", 0)
+    allocate Arena()
+        var k = 7
+        var t = Tag("tag" + k.toString(), k)
+        tag <<- t
+    print(tag)
+
+    # 3. a linked list through an optional self link, copied from an optional
+    var head: Node? = nil
+    allocate Arena()
+        var j = 3
+        var n3 = Node("c" + j.toString(), nil)
+        var n2 = Node("b" + j.toString(), n3)
+        var first: Node? = Node("a" + j.toString(), n2)
+        head <<- first
+    var walk = head
+    var line = ""
+    while walk != nil
+        line = line + walk!.name + " "
+        walk = walk!.next
+    print(line)
+
+    # 4. a class with one field of every kind, a mixin's among them
+    var crate: Crate = Crate("empty")
+    allocate Arena()
+        var made = fill(4)
+        crate <<- made
+        made.title = "changed" + made.items.count().toString()
+        made.items.at(0).name = "changed" + made.items.count().toString()
+    print(crate)
+    print(crate.stampOf())
+    print(crate.note)
+    print(crate.spare)
+
+    # 5. through two blocks: out of the inner one, then out of the outer one
+    var twice: List(Item) = List()
+    allocate Arena()
+        var mid: List(Item) = List()
+        allocate Arena()
+            var deep: List(Item) = List()
+            var d = 5
+            deep.add(Item("deep" + d.toString(), d))
+            mid <<- deep
+        mid.add(Item("mid" + mid.count().toString(), 1))
+        twice <<- mid
+    print(twice)
+
+    # 6. one instance held twice is two instances in the copy (a structural copy, as the Zig route's)
+    var pair: List(Item) = List()
+    allocate Arena()
+        var both: List(Item) = List()
+        var one = Item("one" + both.count().toString(), 1)
+        both.add(one)
+        both.add(one)
+        print("in the block the same: ${both.at(0) == both.at(1)}")
+        pair <<- both
+    print("copied the same: ${pair.at(0) == pair.at(1)}")
+    print(pair)
+
+    # 7. an optional that is nil
+    var none_yet: Node? = Node("was", nil)
+    allocate Arena()
+        var gone: Node? = nil
+        none_yet <<- gone
+    print(none_yet)
+    print("v_copyout_deep_test: done")

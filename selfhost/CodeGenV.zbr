@@ -1716,6 +1716,7 @@ class VGen
     var tmpN: int                 # the temporaries bound for mutating calls on call results
     var show_names: HashMap(str, str)    # BUG-723: a nested container's printer, by its V type and quoting -> the helper's name
     var show_helpers: List(str)          # those helpers' V text, appended after the program (a top-level fn each)
+    var co_names: HashMap(str, str)      # `<<-`: a deep copier by the V type it copies -> its name (its text is one of show_helpers)
     var iface_decls: HashMap(str, DeclInterface)   # BUG-796: every interface by name (its methods' signatures, for ifaceHelper)
     var ifc_names: HashMap(str, str)     # BUG-796: "Iface.method" -> its by-value call helper's name ("" when it has none)
     var ifc_helpers: List(str)           # those helpers' V text, appended after the program
@@ -1904,6 +1905,7 @@ class VGen
         .tmpN = 0
         .show_names = HashMap(str, str)()
         .show_helpers = List(str)()
+        .co_names = HashMap(str, str)()
         .iface_decls = HashMap(str, DeclInterface)()
         .ifc_names = HashMap(str, str)()
         .ifc_helpers = List(str)()
@@ -5112,6 +5114,7 @@ class VGen
         # read the sibling.
         g.show_names = .show_names
         g.show_helpers = .show_helpers
+        g.co_names = .co_names
         g.class_decls = .class_decls
         g.extern_fns = .extern_fns
         g.c_defined = .c_defined
@@ -9102,10 +9105,136 @@ class VGen
         var val: str = .exprStr(co.value)
         if .region_depth > 0
             var vt: str = .vTypeOf(co.value)
-            if vt.startsWith("&") and not vt.startsWith("&ZList[")
-                .refuse("a copy-out of a " + vt + " (a string, a List or a value is the subset)", co.span)
-            val = .coWrap(co.value, val)
+            if vt == ""
+                # (assigned as it was, a value of a type nobody knew left the block uncopied:
+                # whatever it held of the block's was read after its free, without a word)
+                .refuse("a copy-out of a value whose type this route does not know (bind it to a typed local first: `var x: T = ...`, then `target <<- x`)", co.span)
+            else if vt == "string" or (vt.startsWith("&ZList[") and (.elemOf(vt) == "string" or .coPlain(.elemOf(vt))))
+                val = .coWrap(co.value, val)   # the runtime's own two: a string, a List of strings or of plain values
+            else
+                var cofn: str = .coFn(vt, co.span)
+                if cofn != ""
+                    val = "zr_co_with(" + val + ", " + cofn + ")"
         .line(.exprStr(co.target) + " = " + val)
+
+    # ── `<<-` of a value that holds the block's memory (2026-12-30) ──
+    # The Zig route's `<<-` is a structural deep copy (`_zbr_deep_copy`: a string's bytes, a
+    # List's items each, an optional's value, a class instance and every field of it, 64
+    # links deep at most). This route copied a string and a List -- the List's storage, and
+    # its items only when they were strings -- and refused a class instance. So a List of
+    # class instances, and a struct holding a string, left the block SHALLOW: the exit freed
+    # what they pointed at and the program printed whatever lay there (`P\x01\x8a\x04` for
+    # `item0`, exit 0). Now a copier is written per type, once, after the program (with the
+    # printers): `fn zco_hN(zr_e T, zr_d int) T`, run by the runtime's zr_co_with in the
+    # ENCLOSING context, so what it makes is the parent block's or the collector's.
+    #
+    # A type with nothing of the block's in it needs no copier ("" from coFn; coPlain).
+    # A type this cannot copy is refused by name: a HashMap or a Set (the Zig route refuses
+    # those too, inside zig), a union, an interface, a tuple, a Json value, a closure.
+    def coPlain(vt: str): bool
+        if vt == "i64" or vt == "f64" or vt == "f32" or vt == "bool" or vt == "rune" or vt == "u8" or vt == "byte"
+            return true
+        if vIntKind(vt) != 0 or .isEnumName(vt)
+            return true
+        if vt.startsWith("?")
+            return .coPlain(vt.substring(1, vt.len))
+        if .isStructName(vt)
+            # a value struct: plain when every field is (it cannot hold itself by value)
+            for fname in .coFields(vt)
+                if not .coPlain(.all_field_types.get(vt + "." + fname) orelse "")
+                    return false
+            return true
+        return false
+
+    # the instance fields of a class or a struct, in declared order (a mixin's among them:
+    # they are the object's memory like any other; a static var is a global, not a field)
+    def coFields(owner: str): List(str)
+        var out = List(str)()
+        var members = List(Decl)()
+        if .class_decls.get(owner) as cd
+            members = cd.members
+        else if .struct_decls.get(owner) as sd
+            members = sd.members
+        for mem in members
+            branch mem
+                on Decl.var_ as fv
+                    if not fv.mods.is_static
+                        out.add(fv.name)
+                else
+                    pass
+        return out
+
+    def reserveCo(vt: str): int
+        .co_names.set(vt, "zco_h" + .show_helpers.count().toString())
+        .show_helpers.add("")
+        return .show_helpers.count() - 1
+
+    # the lines of a copier that copy each field of `owner` that needs it
+    def coFieldLines(owner: str, span: Span): str
+        var lines: str = ""
+        for fname in .coFields(owner)
+            var ft: str = .all_field_types.get(owner + "." + fname) orelse ""
+            if ft == ""
+                .refuse("a copy-out of a " + owner + ": the type of its field `" + fname + "` is not one this route knows", span)
+                continue
+            var ffn: str = .coFn(ft, span)
+            if ffn != ""
+                lines = lines + "\tzr_c." + vSafe(fname) + " = " + ffn + "(zr_e." + vSafe(fname) + ", zr_d + 1)\n"
+        return lines
+
+    # The copier of V type `vt`, by name; "" when a value of the type holds nothing of the
+    # block's. A name is reserved BEFORE the type's parts are asked for: a class that holds
+    # itself (a linked list's `next`) finds its own copier there.
+    def coFn(vt: str, span: Span): str
+        if vt == "string"
+            return "zr_cod_str"
+        if .coPlain(vt)
+            return ""
+        if .co_names.get(vt) as known
+            return known
+        if vt.startsWith("?")
+            var oat: int = .reserveCo(vt)
+            var ofn: str = .coFn(vt.substring(1, vt.len), span)
+            .show_helpers.set(oat, "fn zco_h" + oat.toString() + "(zr_e " + vt + ", zr_d int) " + vt + " {\n\tif zr_v := zr_e {\n\t\treturn " + ofn + "(zr_v, zr_d)\n\t}\n\treturn none\n}\n")
+            return "zco_h" + oat.toString()
+        if vt.startsWith("&ZList[")
+            # (a List of optionals is the runtime's own list, which no program can declare on
+            # this route: it falls to the refusal at the end, by its V name)
+            var lat: int = .reserveCo(vt)
+            var et: str = .elemOf(vt)
+            var efn: str = .coFn(et, span)
+            var lbody: str = "\tmut zr_c := zr_l(&" + vt.substring(1, vt.len) + "{\n\t\titems: zr_e.items.clone()\n\t})\n"
+            if efn != ""
+                lbody = lbody + "\tfor zr_i in 0 .. zr_c.items.len {\n\t\tzr_c.items[zr_i] = " + efn + "(zr_c.items[zr_i], zr_d + 1)\n\t}\n"
+            else
+                lbody = lbody + "\t_ = zr_d\n"
+            .show_helpers.set(lat, "fn zco_h" + lat.toString() + "(zr_e " + vt + ", zr_d int) " + vt + " {\n" + lbody + "\treturn zr_c\n}\n")
+            return "zco_h" + lat.toString()
+        if vt.startsWith("&ZMap[") or vt.startsWith("&ZSet[")
+            .refuse("a copy-out of a HashMap or a Set, or of a value that holds one (`<<-` does not copy them on either route: build a new one outside the block from the keys and values)", span)
+            return ""
+        var bare: str = vt
+        if bare.startsWith("&")
+            bare = bare.substring(1, bare.len)
+        if vt.startsWith("&") and (.isClassName(bare) or .isStructName(bare))
+            # a class instance, or a struct some declaration takes by reference: a new one,
+            # every field copied. The depth is the Zig route's guard against a cycle.
+            var cat: int = .reserveCo(vt)
+            var cbody: str = "\tif zr_d > 64 {\n\t\tzbr_panic('copy-out: a cycle, or a value more than 64 links deep')\n\t}\n"
+            if .isClassName(bare)
+                cbody = cbody + "\tmut zr_c := zr_o(&" + bare + "{\n\t\t...*zr_e\n\t})\n"
+            else
+                cbody = cbody + "\tmut zr_c := &" + bare + "{\n\t\t...*zr_e\n\t}\n"
+            cbody = cbody + .coFieldLines(bare, span)
+            .show_helpers.set(cat, "fn zco_h" + cat.toString() + "(zr_e " + vt + ", zr_d int) " + vt + " {\n" + cbody + "\treturn zr_c\n}\n")
+            return "zco_h" + cat.toString()
+        if .isStructName(vt)
+            # a value struct with something to copy in it (coPlain said so above)
+            var sat: int = .reserveCo(vt)
+            .show_helpers.set(sat, "fn zco_h" + sat.toString() + "(zr_e " + vt + ", zr_d int) " + vt + " {\n\tmut zr_c := zr_e\n" + .coFieldLines(vt, span) + "\treturn zr_c\n}\n")
+            return "zco_h" + sat.toString()
+        .refuse("a copy-out of a " + vt + ", or of a value that holds one (`<<-` copies a string, a List, an optional, a class instance and a struct on this route; a union, an interface, a tuple, a Json value and a closure it does not)", span)
+        return ""
 
     # a rendered value copied into the enclosing context (zr_co_*) when its type
     # is one the runtime copies -- a string, a List -- else as it is

@@ -1077,6 +1077,26 @@ pub fn zr_co_list[T](zr_x &ZList[T]) &ZList[T] {
 	return zr_c
 }
 
+// `<<-` of a value the emitter wrote a copier for (a class instance, a struct that holds
+// a string, a List of either: CodeGenV's coFn): the copier run in the enclosing context,
+// so what it makes is the parent block's, or the collector's when none is open
+pub fn zr_co_with[T](zr_x T, zr_f fn (T, int) T) T {
+	if zr_regions.len == 0 {
+		return zr_x
+	}
+	zr_top := zr_regions.pop()
+	zr_c := zr_f(zr_x, 0)
+	zr_regions << zr_top
+	return zr_c
+}
+
+// a string inside such a value: its bytes copied into the context the copier runs in
+// (the depth is the copiers' shared signature; a string has none)
+pub fn zr_cod_str(zr_x string, zr_d int) string {
+	_ = zr_d
+	return zr_s(zr_x.clone())
+}
+
 fn zr_region_report() {
 	if zr_regions.len > 0 {
 		eprintln('regions: ${zr_regions.len} block(s) still OPEN at exit (an exit path the emitter did not close): ${zr_regions.map(it.site)}')

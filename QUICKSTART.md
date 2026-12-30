@@ -3870,6 +3870,7 @@ allocate Arena()
 - **Primitives (`int`, `float`, `bool`, `char`):** plain assignment — no heap involved.
 - **`HashMap`:** not supported — `HashMap` copy-out is a compile error. Iterate and rebuild manually.
 - **Outside a scoped block (or with a non-scoped wrapper):** plain assignment.
+- **`--target v`:** the same deep copy, made by a copier the emitter writes per type. A union, an interface and a value whose type the emitter cannot name (a closure's result) are refused by name there, as a `HashMap` is; bind the value to a typed local first, or build it outside the block.
 
 ### Why individual `free` calls are absent
 
