@@ -8124,6 +8124,40 @@ fn zr_err_details(zr_e IError) string {
 	return ''
 }
 
+// First-use initialisation of a program's computed module vars and statics (the emitter's
+// zgi_<name>(), gUse): the initialisers that are running, oldest first. One asked for while
+// it runs needs its own value, so none of the chain can run first: the Zig route's
+// `_zbr_init_cycle`, its words and its exit code.
+__global (
+	zr_init_chain []string
+)
+
+fn zr_init_enter(zr_name string) {
+	zr_init_chain << zr_name
+}
+
+fn zr_init_leave() {
+	zr_init_chain.delete_last()
+}
+
+@[noreturn]
+fn zr_init_cycle(zr_name string) {
+	mut zr_from := 0
+	for zr_i, zr_n in zr_init_chain {
+		if zr_n == zr_name {
+			zr_from = zr_i
+		}
+	}
+	mut zr_line := 'error: module initialisation cycle: '
+	for zr_i := zr_from; zr_i < zr_init_chain.len; zr_i++ {
+		zr_line += zr_init_chain[zr_i] + ' -> '
+	}
+	eprintln(zr_line + zr_name)
+	eprintln('  each initialiser needs the value of the next, so none of them can run first.')
+	eprintln('  fix: give one of these variables a value that does not read the others.')
+	exit(1)
+}
+
 // Every panic the runtime or an emitted program raises (an assert, a raise nothing catches,
 // a nil unwrapped, a map fetch of a missing key, a sqlite failure) comes through here. A host
 // built with `-d zbr_panic_hook` defines `zbr_host_panic(msg string)` in module main and hears

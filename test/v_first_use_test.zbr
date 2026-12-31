@@ -1,0 +1,49 @@
+# GH-214: on the V route a computed module var or static is initialised at FIRST USE, as on
+# the Zig route (BUG-295 / BUG-664). Until 2026-12-30 this route set them all in one sweep in
+# declaration order, and an initialiser that read one declared later read its zero (`a` below
+# was 1, with exit 0) or a nil container (`Early.xs`: an access violation at start-up).
+# The shapes are bug664_init_order_test's, under names this route takes, with two more: a
+# literal is set before any initialiser runs, and the initialisers run in the Zig route's
+# order (a module's vars, then its statics; one that another needs, when it is needed).
+def say(tag: str, n: int): int
+    print("init ${tag}")
+    return n
+
+class Reg
+    static var items: List(int) = [1, 2, 3]
+    # a static reading a module var declared after it
+    static var tag: str = "t" + base.upper()
+    static var mark: int = say("Reg.mark", 7)
+    static def count(): int
+        items.add(4)
+        return items.len
+
+# a static reading the static of a class declared later
+class Early
+    static var xs: List(int) = [Late.ys.len]
+
+class Late
+    static var ys: List(int) = [1, 2]
+
+def size(): int
+    return Reg.items.len
+
+# a module var reading a later module var
+var a: int = b.len + 1
+var b: List(int) = [1, 2]
+# a module var reading a static through a function -- no ordering can see this one
+var n: int = size() + 10
+# ...and directly
+var direct: int = Reg.items.len + 100
+var base: str = "x" + "y"
+# a literal, read by an initialiser above it
+var head: int = say("head", 1) + tail + lit
+var tail: int = say("tail", 2)
+var lit: int = 40
+
+def main()
+    Reg.items.add(5)
+    # a write through each name, after everything is set
+    tail = tail + 1
+    Reg.mark += 1
+    print("first use: ${a} ${n} ${direct} ${Early.xs.at(0)} ${Reg.tag} ${Reg.count()} ${Reg.items.len} ${head} ${tail} ${Reg.mark}")

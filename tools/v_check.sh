@@ -68,6 +68,7 @@
 # pins: on the V route a class that `adds` a mixin of its own file is that class with the mixin's fields and methods among its members: the mixin's fields are its own (not in the class's printed text, not in Reflect's lists, no key of Json.parseStrict), its methods satisfy an interface and hold their require and ensure, a generic class gets a copy per instance; a class that adds another file's mixin is refused by name with nothing written (the mixin rows: test/v_mixin_test.zbr, test/bug089_mixin_method_test.zbr, test/bug595_mixin_fields_test.zbr, test/bug598_generic_mixin_test.zbr, test/bug679_mixin_cue_init_test.zbr, test/bug921_mixin_bare_call_test.zbr)
 # pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
 # pins: GH-208 on the V route `target <<- value` inside an allocate block is a deep copy of whatever the value holds of the block's memory -- a class instance and every field of it, a struct's strings, a List's items each, an optional's value -- made in the enclosing context; a value it cannot copy (a HashMap or a Set, a union, an interface, a value of a type the emitter does not know) is refused by name, and a cycle stops the program (the copy-out rows: test/v_copyout_deep_test.zbr, also run under -d zbr_region_check)
+# pins: GH-214 on the V route a computed module var or static is initialised at first use and a literal before any initialiser, in the Zig route's order, and a cycle of initialisers stops with exit 1 naming its chain (the first-use section: v_first_use_test, v_first_use_cycle_test and five fixtures of the Zig route's rule)
 # pins: GH-210 a fixture that subtracts two sys.memStats().arenaBytes readings says UNMEASURED when the build has no figure (-1: the V route without its collector) and judges nothing from the difference, which is 0 for two unmeasured readings (the arenaBytes row: test/bug617_scoped_arena_frees_test.zbr, test/sig_borrowed_closure_test.zbr, test/bug556_json_parse_arena_test.zbr)
 # pins: on the V route `xs.count` read as a property of a List, a HashMap and a Set is the count, as `xs.len` and `xs.count()` are, and a Set has copy() (the count property rows: test/v_count_property_test.zbr, test/container_copy_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
@@ -636,6 +637,47 @@ for ab in "bug617_scoped_arena_frees_test|bug617: OK|bug617: UNMEASURED -- sys.m
 done
 if [ -n "$ab_bad" ]; then echo "arenaBytes unmeasured: FAILED -- a fixture judges a difference of two unmeasured readings:$ab_bad"; fail=1
 else echo "arenaBytes unmeasured: ok -- bug617, sig_borrowed_closure and bug556 say UNMEASURED on a build with no figure, and the Zig route prints each fixture's own line"; fi
+echo "── module vars and statics at first use (GH-214, 2026-12-30) ──"
+# The language's rule (QUICKSTART 2.1): a computed module var or static is initialised once,
+# on its first use, and in any case before main; a literal is set when the program loads;
+# initialisers that need each other stop the program naming their chain. This route set
+# every one in a single sweep in declaration order, so an initialiser that read a var
+# declared LATER read its zero with exit 0 (`var a: int = b * 2` above `var b: int = 40`: 0
+# for 80; gh22_namespace_class_statics_test: "inside: 6 0"), or a nil container (an access
+# violation at start-up, nothing printed: bug295_lazy_init_test, bug664_cycle_static_test),
+# and a cycle printed "unreachable" and exited 0. None of the five programs was a row here.
+# v_first_use_test is bug664_init_order_test under names this route takes (that fixture's
+# classes are `A` and `B`, which the route refuses by name), with a literal read by an
+# initialiser above it and each initialiser saying its name as it runs: the ORDER is the
+# Zig route's too (a module's vars, then its statics; one another needs, when it is needed).
+# Watched red by eight mutants (2026-12-30), the tree put back by bytes after each: no
+# first-use call written (five of the seven fail: the sweep's order again, and both cycles
+# print "unreachable" with exit 0); a literal set in the sweep in its place, not before
+# every initialiser (v_first_use_test "5 5 3 3 8" for "5 5 43 3 8", bug295_lazy_init_test
+# "0 1 0", gh22_namespace_class_statics_test panics); a static forced where its class stands
+# ("init Reg.mark" first of the three); a running initialiser asked for again returning in
+# silence (both cycle rows); a typed module var's type not known before the initialisers are
+# written (v_first_use_test does not build); the chain said from where the walk began
+# ("a -> b -> c -> b"); a finished initialiser left in the chain ("b -> fine -> c -> b");
+# an initialiser never marked done ("init tail" printed again and again).
+for t in v_first_use_test bug295_lazy_init_test bug664_cycle_static_test gh22_namespace_class_statics_test gh22_static_init_names_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+# a cycle: both routes stop with exit 1, nothing on stdout, and the same chain line
+for fu_t in v_first_use_cycle_test bug295_init_cycle_test; do
+  rows=$((rows + 1))
+  (cd "$WT" && "$ZEBRA" "test/$fu_t.zbr" > "$OUT/fu_${fu_t}_zig_out.txt" 2> "$OUT/fu_${fu_t}_zig_err.txt"); fu_zrc=$?
+  rm -f "$WT/test/${fu_t}_prog.v"
+  (cd "$WT" && "$ZEBRA" --target v "test/$fu_t.zbr" > "$OUT/fu_${fu_t}_emit.txt" 2>&1)
+  fu_zline=$(tr -d '\r' < "$OUT/fu_${fu_t}_zig_err.txt" | grep -a -m1 "^error: module initialisation cycle: ")
+  if [ "$fu_zrc" != 1 ] || [ -z "$fu_zline" ]; then echo "$fu_t: NO CONTROL (the Zig route exited $fu_zrc and named no cycle; nothing compared)"; fail=1; continue; fi
+  if [ ! -f "$WT/test/${fu_t}_prog.v" ]; then echo "$fu_t: EMIT FAILED"; refusal_lines "$OUT/fu_${fu_t}_emit.txt" | head -2 | cut -c1-160; fail=1; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$WT/test/${fu_t}_prog.v" > "$OUT/fu_${fu_t}_v_out.txt" 2> "$OUT/fu_${fu_t}_v_err.txt"); fu_vrc=$?
+  fu_vline=$(tr -d '\r' < "$OUT/fu_${fu_t}_v_err.txt" | grep -a -m1 "^error: module initialisation cycle: ")
+  if [ "$fu_vrc" != 1 ] || [ "$fu_vline" != "$fu_zline" ] || [ -s "$OUT/fu_${fu_t}_v_out.txt" ]; then
+    echo "$fu_t: DIFFERS -- v exit $fu_vrc, printed '$(tr -d '\r' < "$OUT/fu_${fu_t}_v_out.txt" | head -1 | cut -c1-80)', said '$fu_vline'; the Zig route exit 1 said '$fu_zline'"; fail=1
+  else echo "$fu_t: IDENTICAL (exit 1; ${fu_zline#error: module initialisation cycle: })"; fi
+done
 echo "── a container's count as a property, and a Set's copy (2026-12-30) ──"
 # `xs.count` (no parentheses) was written as V's method value: compared with a number it was
 # V's "cannot use `int literal` as `fn () i64`" under "nothing refused"; and `s.copy()` on a

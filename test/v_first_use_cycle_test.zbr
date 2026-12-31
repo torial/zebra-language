@@ -1,0 +1,18 @@
+# GH-214: a cycle of initialisers is said by its chain on the V route too, in the Zig route's
+# words and with its exit code. `a` needs `b`, `b` needs `c` through a function, `c` needs
+# `b`: the chain is said from the var that is needed twice (`b`), not from where the walk
+# began (`a`), and without `fine`, whose initialiser began and ended inside `b`'s. Until
+# 2026-12-30 this route printed its "unreachable" line and exited 0.
+def viaC(): int
+    return c + 1
+
+def five(): int
+    return 5
+
+var a: int = b + 1
+var b: int = fine + viaC()
+var c: int = b * 2
+var fine: int = five()
+
+def main()
+    print("unreachable ${a}")

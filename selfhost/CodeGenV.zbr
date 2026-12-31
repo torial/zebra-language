@@ -19,7 +19,7 @@
 # a class is a struct with `mut:` fields, `cue init` is `fn new_<name>()
 # &Name`, a method is `fn (mut self Name) m()`.
 
-use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes, bodyHasRaise
+use AstWalk exposing mightUseName, mightUseNameInExpr, mightUseNameStmt, structRecvTable, collectOldNodes, bodyHasRaise, isComptimeModuleInit
 use TypeChecker exposing namespaceMembers, intLitSuffix, intLitDigits, floatLitSuffix, floatLitDigits, isNumLit, sqliteOpenParamName, exprSpanLine
 use CodeGen exposing parseFmtSpec, boxInfoStmts, testIncluded
 use CgHelpers exposing StrSet, bodyHasAssert
@@ -1666,7 +1666,10 @@ class VGen
     var current_uses: List(str)       # the stems the module being emitted uses
     var capturing: bool               # a function body is being captured (a stub replaces it if anything is refused)
     var fn_names: List(str)           # every free function's V name (a local of that name is renamed)
-    var global_inits: List(str)       # `name = value` for every __global, set by zglobals_init() at main's start
+    var global_inits: List(str)       # zglobals_init()'s lines, run at main's start: a computed __global forced (`zgi_<name>()`)
+    var const_inits: List(str)        # `name = value` for a __global whose value is a literal: zglobals_const(), before any initialiser
+    var static_forces: List(str)      # the current module's computed statics, forced after its module vars (the Zig route's sweep order)
+    var lazy_globals: HashMap(str, str)   # a computed module var or static, by its V name -> its name in a cycle's chain: initialised at first use (gUse)
     var region_depth: int             # the `allocate` blocks (regions on the collected heap) open in the function being emitted
     var fn_region_base: int           # region_depth at the enclosing function's entry: a return / raise pops down to it
     var loop_region_base: int         # region_depth at the innermost loop's entry: a break / continue pops down to it
@@ -1865,6 +1868,9 @@ class VGen
         .pair_l = ""
         .fn_names = List(str)()
         .global_inits = List(str)()
+        .const_inits = List(str)()
+        .static_forces = List(str)()
+        .lazy_globals = HashMap(str, str)()
         .region_depth = 0
         .fn_region_base = 0
         .loop_region_base = 0
@@ -3953,6 +3959,30 @@ class VGen
         for sh in .static_hoisted
             if sh.type_ as sht
                 .global_types.set(.globalName(sh.name), .vType(sht))
+        # First use (gUse): the module vars and statics whose value is computed, by the V name
+        # each is emitted under, known before any body is written (a def above the var reads it)
+        for lm in ms
+            var lstem: str = moduleStem(lm.file)
+            var lwho: str = lstem
+            if .ns_path.get(lstem) as lnsp
+                lwho = lnsp
+            for ld in lm.decls
+                branch ld
+                    on Decl.var_ as lgv
+                        # (a typed module var's type, as a static's above: an initialiser that
+                        # reads a var declared LATER wrote `b.len` for `b.count()`, V's "no field
+                        # named `len`" under "nothing refused")
+                        if lgv.type_ as lgt
+                            if not lgv.is_const
+                                .global_types.set(.globalNameIn(lstem, lgv.name), .vType(lgt))
+                        if not lgv.is_const and lgv.init_expr != nil
+                            if not isComptimeModuleInit(lgv.init_expr!)
+                                var lshow: str = lwho + "." + lgv.name
+                                if .static_decl.get(lgv.name) as lsd
+                                    lshow = lwho + "." + lsd
+                                .lazy_globals.set(.globalNameIn(lstem, lgv.name), lshow)
+                    else
+                        pass
         var last: int = ms.count() - 1
         .claims_file = ms.at(last).file
         # the root's entry, decided before any def is written (#119: a test_ def's signature
@@ -4031,12 +4061,39 @@ class VGen
                             pass
                 if not skip
                     .genDecl(d)
+            for sfc in .static_forces
+                .global_inits.add(sfc)
+            .static_forces = List(str)()
             mi = mi + 1
         if .global_inits.count() > 0
-            .line("// the module-level vars, set before main runs (the Zig backend's _initModuleVars)")
+            .line("// the module-level vars whose value is a literal, set before any initialiser runs (the Zig")
+            .line("// route sets these statically): every zgi_<name>() calls this first")
+            .line("__global (")
+            .line("\tzgc_done bool")
+            .line(")")
+            .line("fn zglobals_const() {")
+            .line("\tif zgc_done {")
+            .line("\t\treturn")
+            .line("\t}")
+            .line("\tzgc_done = true")
+            for ci in .const_inits
+                .line("\t" + ci)
+            .line("}")
+            .line("")
+            .line("// the computed module-level vars, each forced once before main runs (the Zig backend's")
+            .line("// _initModuleVars): one that an earlier initialiser read is set already")
+            .line("__global (")
+            .line("\tzgi_swept bool")
+            .line(")")
             .line("fn zglobals_init() {")
+            .line("\tif zgi_swept {")
+            .line("\t\treturn")   # (once, as the Zig route's: a `main` called again does not force a var whose initialiser is running)
+            .line("\t}")
+            .line("\tzgi_swept = true")
+            .line("\tzglobals_const()")
             for gi in .global_inits
-                .line("\t" + gi)
+                if gi != "zglobals_const()"
+                    .line("\t" + gi)
             .line("}")
             .line("")
         if .check_claims
@@ -4969,6 +5026,19 @@ class VGen
                         return .prefixedFn(stem, name)
         return plain
 
+    # A module var's or a static's V name, where an expression reads it or a statement writes
+    # it. For a computed one (lazy_globals) the line that initialises it at first use is
+    # written first, before the statement the name stands in -- through .line, so an operand
+    # already rendered is bound before it (BUG-881) and a place that may not run, or runs
+    # again, keeps the line with the expression (lazyStr). The name itself stays a plain name,
+    # so a write target is still a place V can assign.
+    def gUse(gname: str): str
+        if .lazy_globals.get(gname) != nil
+            .line("if zgs_" + gname + " != 2 {")
+            .line("\tzgi_" + gname + "()")
+            .line("}")
+        return gname
+
     # the V name of a module-level var reached through a module (as freeFnNameIn)
     def globalNameIn(stem: str, name: str): str
         if .global_modules.get(name) as mods
@@ -5075,6 +5145,8 @@ class VGen
         g.fn_names = .fn_names
         g.renames = .renames
         g.global_inits = .global_inits
+        g.const_inits = .const_inits
+        g.lazy_globals = .lazy_globals
         g.region_depth = .region_depth
         g.fn_region_base = .fn_region_base
         g.loop_region_base = .loop_region_base
@@ -5686,9 +5758,45 @@ class VGen
                 else
                     .line("\t" + gname + " " + gt2)
                 .line(")")
-                for gl in glines
-                    .global_inits.add(gl.substring(0, gl.len - 1))   # (a caught line is ended; zglobals_init ends it again)
-                .global_inits.add(gname + " = " + rhs)
+                if .lazy_globals.get(gname) as gshow
+                    # First use (the Zig route's BUG-295 / BUG-664; this route since 2026-12-30). A
+                    # computed module var or static has an initialiser of its own, run by whoever
+                    # reads or writes the var first (gUse writes the call before that statement)
+                    # and by zglobals_init for the rest: 0 not begun, 1 running, 2 done. One that
+                    # is asked for while it runs needs its own value: a cycle, said by its chain.
+                    # Until this every initialiser ran in one sweep in declaration order, and one
+                    # that read a var declared LATER read its zero (`var a: int = b.len + 1` above
+                    # `var b`; a static reading a later namespace's var: 0 where the Zig route
+                    # answers 80, with exit 0).
+                    .line("__global (")
+                    .line("\tzgs_" + gname + " u8")
+                    .line(")")
+                    .line("fn zgi_" + gname + "() {")
+                    .line("\tif zgs_" + gname + " == 2 {")
+                    .line("\t\treturn")
+                    .line("\t}")
+                    .line("\tif zgs_" + gname + " == 1 {")
+                    .line("\t\tzr_init_cycle('" + gshow + "')")
+                    .line("\t}")
+                    .line("\tzglobals_const()")
+                    .line("\tzgs_" + gname + " = 1")
+                    .line("\tzr_init_enter('" + gshow + "')")
+                    for gl in glines
+                        .line("\t" + gl.substring(0, gl.len - 1))   # (a caught line is ended; .line ends it again)
+                    .line("\t" + gname + " = " + rhs)
+                    .line("\tzr_init_leave()")
+                    .line("\tzgs_" + gname + " = 2")
+                    .line("}")
+                    if .static_decl.get(v.name) != nil
+                        .static_forces.add("zgi_" + gname + "()")   # (after the module's own vars: genModule's end)
+                    else
+                        .global_inits.add("zgi_" + gname + "()")
+                else
+                    if .const_inits.count() == 0
+                        .global_inits.add("zglobals_const()")   # (zglobals_init is written when this list has a line; it calls zglobals_const first)
+                    for gl in glines
+                        .const_inits.add(gl.substring(0, gl.len - 1))
+                    .const_inits.add(gname + " = " + rhs)
                 .has_globals = true
         else if .static_decl.get(v.name) as sdn3
             .refuse("static var " + sdn3 + " without an initializer", v.span)
@@ -10727,9 +10835,9 @@ class VGen
                 if not .isLocalName(id.name)
                     var sgv: str = .staticVarOf(.current_class, id.name)
                     if sgv != ""
-                        return sgv   # BUG-856: a static var of the enclosing class, bare (before a module var of the name: the class is the nearer scope)
+                        return .gUse(sgv)   # BUG-856: a static var of the enclosing class, bare (before a module var of the name: the class is the nearer scope)
                 if .isGlobalName(id.name) and not .isLocalName(id.name) and not .isCurrentField(id.name) and not .bareIsDef(id.name)
-                    return .globalName(id.name)   # a module-level var, prefixed when two modules declare the name
+                    return .gUse(.globalName(id.name))   # a module-level var, prefixed when two modules declare the name
                 if .isCurrentField(id.name) and not .isLocalName(id.name)
                     .saw_receiver = true
                     return "self." + vSafe(id.name)   # a bare field name inside its class (Zebra allows it)
@@ -11878,7 +11986,7 @@ class VGen
         if owner != "" and .isClassName(owner)
             var sgs: str = .staticVarOf(owner, m.member)
             if sgs != ""
-                return sgs   # BUG-856: `Class.name`, a static var: the module var it was hoisted to
+                return .gUse(sgs)   # BUG-856: `Class.name`, a static var: the module var it was hoisted to
         if .isUnionName(owner)
             # a payload-less variant as a value, spelled as the sum type: into a
             # generic parameter V keeps the variant's own type (`g.button[T]` with
@@ -11890,7 +11998,7 @@ class VGen
             # emitted under when another module declares the same one
             var vstem: str = .moduleIdentName(m.object)
             if .isGlobalName(m.member)
-                return .globalNameIn(vstem, m.member)
+                return .gUse(.globalNameIn(vstem, m.member))
             if .def_modules.get(m.member) != nil
                 return .freeFnNameIn(vstem, m.member)
             return vSafe(m.member)
