@@ -1,0 +1,43 @@
+# GH-204: a method a class gets from a mixin takes named arguments by NAME and fills its
+# defaults, like a method declared in the class. On the previous compiler the named call
+# printed `0a3` (placed in the order written) and the defaulted calls failed inside zig
+# ("member function expected 3 argument(s), found 1").
+
+mixin Padded
+    def pad(s: str, left: int = 1, right: int = 2): str
+        return left.toString() + s + right.toString()
+
+class Label adds Padded
+    var text: str = "x"
+
+    # a bare call of the mixin's method from the class's own method
+    def both(): str
+        return pad(.text) + pad(.text, right: 0)
+
+# the control: the same method declared in the class itself
+class Own
+    def pad(s: str, left: int = 1, right: int = 2): str
+        return left.toString() + s + right.toString()
+
+    # a bare call of the class's OWN method placed its arguments by position too
+    def both(): str
+        return pad("y") + pad("y", right: 0, left: 5)
+
+def main()
+    var l = Label()
+    var named = l.pad("a", right: 0, left: 3)
+    var dflt = l.pad("a")
+    var one = l.pad("a", right: 9)
+    var pos = l.pad("a", 3, 4)
+    var bare = l.both()
+    var own = Own().pad("a", right: 0, left: 3)
+    var own_bare = Own().both()
+    print("gh204: ${named} ${dflt} ${one} ${pos} ${bare} ${own} ${own_bare}")
+    assert own_bare == "1y25y0"
+    assert named == "3a0"
+    assert dflt == "1a2"
+    assert one == "1a9"
+    assert pos == "3a4"
+    assert bare == "1x21x0"
+    assert own == "3a0"
+    print("gh204 mixin named args: OK")

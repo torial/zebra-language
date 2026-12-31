@@ -19896,7 +19896,17 @@ struct Generator
                 # a sig-typed parameter converts its argument (the compiler's own
                 # `scanWhile(isDigit)` is this shape)
                 if lookupFnParams(owner + "." + id.name) as own_ps
-                    genArgListByParams(own_ps, c.args)
+                    # GH-204: named arguments or an omitted default go through
+                    # genArgListFull (match by name, fill defaults), as a call through a
+                    # receiver does (genUserMethodArgs); a bare call placed them by position.
+                    var own_named: bool = false
+                    for own_a in c.args
+                        if own_a.name != nil
+                            own_named = true
+                    if own_named or c.args.len < own_ps.len
+                        genArgListFull(c.args, own_ps)
+                    else
+                        genArgListByParams(own_ps, c.args)
                 else
                     genArgList(c.args)
                 w.emit(")")
@@ -24088,6 +24098,15 @@ struct Generator
                                 var ns_key: str = cname + "." + ndm.name
                                 if ns_key == key
                                     return ndm.params
+                # GH-204: a method the class gets from a mixin it `adds`. Without its params
+                # a call placed named arguments in the order written (a wrong answer, no
+                # message) and filled no default. After the class's own members, so a method
+                # the class declares itself keeps its own params.
+                for mx_mem in mixinMethodDecls(c)
+                    if mx_mem is Decl.method as mxm
+                        var mx_key: str = cname + "." + mxm.name
+                        if mx_key == key
+                            return mxm.params
             if decl is Decl.struct_ as s
                 var sname: str = s.name
                 for mem in s.members

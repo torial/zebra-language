@@ -3572,6 +3572,7 @@ smoke_run test/gh97_map_tombstones_test.zbr "gh97: OK 10000"
 smoke_run test/map_grow_cap_test.zbr "map_grow_cap: OK 512 32768 512"
 smoke_run test/gh22_static_init_names_test.zbr "gh22 static init: OK 6 106 n=3 module 14 20"
 smoke_run test/gh22_namespace_class_statics_test.zbr "gh22 namespace statics: OK 11 80 42 42"
+smoke_run test/gh204_mixin_named_args_test.zbr "gh204 mixin named args: OK"
 # GH-98: a single-threaded build that links libc backs scoped arenas with malloc, not the page
 # allocator (bug696_scoped_backing_test covers the build without libc).
 smoke_run_flag test/gh98_scoped_backing_libc_test.zbr --single-threaded "gh98: OK c"
