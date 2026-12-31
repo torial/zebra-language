@@ -69,6 +69,7 @@
 # pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
 # pins: GH-208 on the V route `target <<- value` inside an allocate block is a deep copy of whatever the value holds of the block's memory -- a class instance and every field of it, a struct's strings, a List's items each, an optional's value -- made in the enclosing context; a value it cannot copy (a HashMap or a Set, a union, an interface, a value of a type the emitter does not know) is refused by name, and a cycle stops the program (the copy-out rows: test/v_copyout_deep_test.zbr, also run under -d zbr_region_check)
 # pins: GH-214 on the V route a computed module var or static is initialised at first use and a literal before any initialiser, in the Zig route's order, and a cycle of initialisers stops with exit 1 naming its chain (the first-use section: v_first_use_test, v_first_use_cycle_test and five fixtures of the Zig route's rule)
+# pins: GH-216 on the V route a local named like a module var reads the module's in its own initialiser and the name is the module's again, with the module's type, after the loop that declared the local; a capture named like a module var (`if x is U.v as name`, over an optional union too, an else-if's `as`) is the capture in its branch and the module's var after it; `e is U.v` on an optional union a call returns asks the call once; and a type two modules declare, named by its module's path, is that module's (the GH-216 section: bug834_local_named_like_fn_test, gh134_loop_var_module_shadow_test, gh137_optional_union_is_expr_test, bug664_same_name_test, gh216_capture_shadow_test, gh216_type_by_path_test, gh216_stem_as_value_test, and gh216_arm_binding_test on the V route alone)
 # pins: GH-210 a fixture that subtracts two sys.memStats().arenaBytes readings says UNMEASURED when the build has no figure (-1: the V route without its collector) and judges nothing from the difference, which is 0 for two unmeasured readings (the arenaBytes row: test/bug617_scoped_arena_frees_test.zbr, test/sig_borrowed_closure_test.zbr, test/bug556_json_parse_arena_test.zbr)
 # pins: on the V route `xs.count` read as a property of a List, a HashMap and a Set is the count, as `xs.len` and `xs.count()` are, and a Set has copy() (the count property rows: test/v_count_property_test.zbr, test/container_copy_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
@@ -678,6 +679,60 @@ for fu_t in v_first_use_cycle_test bug295_init_cycle_test; do
     echo "$fu_t: DIFFERS -- v exit $fu_vrc, printed '$(tr -d '\r' < "$OUT/fu_${fu_t}_v_out.txt" | head -1 | cut -c1-80)', said '$fu_vline'; the Zig route exit 1 said '$fu_zline'"; fail=1
   else echo "$fu_t: IDENTICAL (exit 1; ${fu_zline#error: module initialisation cycle: })"; fi
 done
+echo "── a shadowing local, an optional union a call returns, a type by its module's path (GH-216, 2026-12-31) ──"
+# Four fixtures of the Zig route's own fixes did not build here, each under "nothing
+# refused", and none was a row. (1) `var total = total + 1` beside a module var `total`:
+# the new local was bound before its initialiser was written, so it read ITSELF
+# (`mut total_v := i64((total_v + 1))`, V's "undefined variable"). (2) After `for item in
+# ["x"]` beside a module `var item = 100` the name was the module's again but still typed
+# by the loop's string (`item = (zr_s(item + 1))`). A capture of the forms gh134 does not
+# have -- `if x is U.v as name`, the same over an optional union -- was
+# written under the module var's own name (V: "variable `item` shadows a global variable"):
+# gh216_capture_shadow_test. A branch arm's binding had the same fault and is fixed with
+# them; the Zig route does not build that shape (#218), so its row below is the V route's
+# alone, against lines worked out by hand. There is no row at all for a `var` of a nested
+# block over a module var of another type, which the checker refuses (#217). (3) `fetch(d) is Animal.dog`
+# where fetch returns `Animal?` was written as V's bare `is` ("is an Optional, it needs to
+# be unwrapped first"): V's guard binds it once, as an expression, so the right side of an
+# `and` still runs only when the left holds. (4) A type two modules declare is renamed
+# `<Stem>_<Name>` in each module's source text (main.zbr), and a use BY PATH was left as
+# written: `lib.Reg.n` named a type the file no longer had and was emitted `reg.n`.
+# gh216_stem_as_value_test is that rename's hole, held: a file whose parameter is named like
+# the used module reads the VALUE's member `Reg` there, so the stem is left alone in it.
+# Watched red by eleven mutants, each a rebuild and this section (2026-12-31): the local
+# bound before its initialiser (bug834), the type left behind (gh134), the bare `is`
+# (gh137), no rename by path (bug664 and gh216_type_by_path), the own-stem guard off
+# (gh216_stem_as_value), every name after a dot renamed (gh216_type_by_path), the two
+# capture forms each (gh216_capture_shadow), and the arm's binding in the match form, in
+# the flag form and left a local after its arm (gh216_arm_binding). An `else if ... as`
+# reaches the emitter as an if alone in its else (StmtIf.else_ifs is filled by nothing).
+for t in bug834_local_named_like_fn_test gh134_loop_var_module_shadow_test gh137_optional_union_is_expr_test bug664_same_name_test gh216_capture_shadow_test gh216_type_by_path_test gh216_stem_as_value_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
+# a branch arm's binding named like a module var: the V route alone (#218: no control)
+rows=$((rows + 1))
+rm -f "$WT/test/gh216_arm_binding_test_prog.v"
+(cd "$WT" && "$ZEBRA" --target v test/gh216_arm_binding_test.zbr > "$OUT/gh216_arm_emit.txt" 2>&1)
+if [ ! -f "$WT/test/gh216_arm_binding_test_prog.v" ]; then
+  echo "gh216_arm_binding_test: EMIT FAILED"; grep -E "error" "$OUT/gh216_arm_emit.txt" | head -2 | cut -c1-160; fail=1
+elif [ "$(refusal_lines "$OUT/gh216_arm_emit.txt" | wc -l)" != 0 ]; then
+  echo "gh216_arm_binding_test: REFUSED"; refusal_lines "$OUT/gh216_arm_emit.txt" | head -2 | cut -c1-160; fail=1
+else
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$WT/test/gh216_arm_binding_test_prog.v" > "$OUT/gh216_arm_v_out.txt" 2> "$OUT/gh216_arm_v_err.txt"); g216a_rc=$?
+  g216a_out=$(tr -d '\r' < "$OUT/gh216_arm_v_out.txt" | tr '\n' ' ')
+  if [ "$g216a_rc" = 0 ] && [ "$g216a_out" = "102 105 7 100 gh216-arm: OK " ]; then echo "gh216_arm_binding_test: V RAN (102 105 7 100, the lines worked out by hand)"
+  else echo "gh216_arm_binding_test: V WRONG (exit $g216a_rc, printed '$g216a_out', want '102 105 7 100 gh216-arm: OK ')"; grep -E "error|panic" "$OUT/gh216_arm_v_err.txt" | head -2 | cut -c1-160; fail=1; fi
+fi
+# the control of (4): a type only the library declares, named by path in the same file,
+# is written as it always was -- its own name, no `<Stem>_` before it
+rows=$((rows + 1))
+g216_v="$WT/test/gh216_type_by_path_test_prog.v"
+if [ ! -f "$g216_v" ]; then echo "gh216 by-path control: NO CONTROL (no emitted file)"; fail=1
+else
+  g216_other=$(grep -c "^struct Other {" "$g216_v"); g216_moved=$(grep -c "Gh216_type_by_path_lib_Other" "$g216_v"); g216_reg=$(grep -c "^struct Gh216_type_by_path_lib_Reg {" "$g216_v")
+  if [ "$g216_other" = 1 ] && [ "$g216_moved" = 0 ] && [ "$g216_reg" = 1 ]; then echo "gh216 by-path control: ok -- the library's Reg is Gh216_type_by_path_lib_Reg, its Other is Other"
+  else echo "gh216 by-path control: FAILED -- struct Other $g216_other (want 1), a renamed Other $g216_moved (want 0), struct Gh216_type_by_path_lib_Reg $g216_reg (want 1)"; fail=1; fi
+fi
 echo "── a container's count as a property, and a Set's copy (2026-12-30) ──"
 # `xs.count` (no parentheses) was written as V's method value: compared with a number it was
 # V's "cannot use `int literal` as `fn () i64`" under "nothing refused"; and `s.copy()` on a

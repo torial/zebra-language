@@ -1957,7 +1957,15 @@ def vCollect(path: str, module_path: str, visited: List(str), out: List(Module),
 # module whose `use ... exposing` names it from that module (Zebra's own
 # resolution) -- so the parser, the resolver and the emitter never meet the
 # collision. The lexer's identifier tokens are the rename sites; a member
-# after `.` is not a type name and is left alone.
+# after `.` is not a type name and is left alone -- unless the name before the
+# `.` is a used module's stem (GH-216): `lib.Reg` names lib's type BY PATH, and
+# takes the name lib's own text gave it (`lib.Lib_Reg`). It was left as written,
+# so the path named a type the file no longer had: `lib.Reg.n` was emitted
+# `reg.n` (V: "undefined variable" under "nothing refused"). A text pass has no
+# scopes: a stem the file also declares as a name of its own (a `var lib`, a
+# parameter `lib: T`, a loop's or an `as` binding) is the VALUE wherever that
+# name is in scope, so such a stem's uses by path are left alone in the whole
+# file -- there the use by path of a colliding type still does not build.
 def vTypeNames(m: Module): List(str)
     var out = List(str)()
     for d in m.decls
@@ -1991,8 +1999,50 @@ def vCapStem(stem: str): str
         first = upper[idx..idx + 1]
     return first + stem[1..stem.len]
 
-def vRenameInText(src: str, map: HashMap(str, str)): str throws
+def vRenameInText(src: str, map: HashMap(str, str), quals: HashMap(str, HashMap(str, str))): str throws
     var toks = Lexer.tokenize(src)?
+    # the stems this file declares as names of its own (see the note above)
+    var own = List(str)()
+    if quals.count() > 0
+        var decl_next: bool = false    # the token before was var / const / as
+        var for_head: bool = false     # between `for` and its `in`
+        var last_id: str = ""          # the token before, when it was a name no `.` came before
+        var was_dot: bool = false
+        for t0 in toks
+            var k_id: bool = false
+            var k_decl: bool = false
+            var k_colon: bool = false
+            var k_dot: bool = false
+            branch t0.kind
+                on TokenKind.id
+                    k_id = true
+                on TokenKind.kw_var
+                    k_decl = true
+                on TokenKind.kw_const
+                    k_decl = true
+                on TokenKind.kw_as
+                    k_decl = true
+                on TokenKind.kw_for
+                    for_head = true
+                on TokenKind.kw_in
+                    for_head = false
+                on TokenKind.eol
+                    for_head = false
+                on TokenKind.colon
+                    k_colon = true
+                on TokenKind.dot
+                    k_dot = true
+                else
+                    pass
+            if k_id and (decl_next or for_head) and not was_dot and quals.get(t0.text) != nil and not own.contains(t0.text)
+                own.add(t0.text)
+            if k_colon and last_id != "" and quals.get(last_id) != nil and not own.contains(last_id)
+                own.add(last_id)
+            decl_next = k_decl
+            last_id = ""
+            if k_id and not was_dot
+                last_id = t0.text
+            was_dot = k_dot
     var starts = List(int)()
     starts.add(0)
     var i: int = 0
@@ -2003,6 +2053,8 @@ def vRenameInText(src: str, map: HashMap(str, str)): str throws
     var sb = StringBuilder()
     var at: int = 0
     var afterDot: bool = false
+    var prevName: str = ""     # the token before, when it was a name no `.` came before
+    var dotOwner: str = ""     # the name the last `.` followed ("" when it followed none)
     for t in toks
         # a name is an `id`, or an `open_call` (a name the `(` follows at
         # once: `TweenService()`, the word alone as its text)
@@ -2017,15 +2069,27 @@ def vRenameInText(src: str, map: HashMap(str, str)): str throws
                 isDot = true
             else
                 pass
+        var repl: str = ""
         if isName and not afterDot
             if map.get(t.text) as nn
-                var off: int = starts.at(t.line - 1) + t.col - 1
-                # the coordinates must point at the text (a token the lexer
-                # re-spelled would not): else it is left alone
-                if off + t.text.len <= src.len and src[off..off + t.text.len] == t.text and off >= at
-                    sb.append(src[at..off])
-                    sb.append(nn)
-                    at = off + t.text.len
+                repl = nn
+        else if isName and dotOwner != "" and not own.contains(dotOwner)
+            if quals.get(dotOwner) as qm
+                if qm.get(t.text) as qn
+                    repl = qn   # GH-216: `lib.Reg`, lib's type by path
+        if repl != ""
+            var off: int = starts.at(t.line - 1) + t.col - 1
+            # the coordinates must point at the text (a token the lexer
+            # re-spelled would not): else it is left alone
+            if off + t.text.len <= src.len and src[off..off + t.text.len] == t.text and off >= at
+                sb.append(src[at..off])
+                sb.append(repl)
+                at = off + t.text.len
+        if isDot
+            dotOwner = prevName
+        prevName = ""
+        if isName and not afterDot
+            prevName = t.text
         afterDot = isDot
     sb.append(src[at..src.len])
     return sb.build()
@@ -2048,11 +2112,23 @@ def vRenameCollisions(modules: List(Module)): List(Module) throws
                 colliding.add(n)
     if colliding.count() == 0
         return modules
+    # GH-216: each module's own renames, by its stem -- what a use BY PATH of its type takes
+    var by_stem = HashMap(str, HashMap(str, str))()
+    for m0 in modules
+        var stem0: str = Path.stem(m0.file)
+        var own0: List(str) = vTypeNames(m0)
+        var map0 = HashMap(str, str)()
+        for n0 in colliding
+            if own0.contains(n0)
+                map0.set(n0, vCapStem(stem0) + "_" + n0)
+        if map0.count() > 0
+            by_stem.set(stem0, map0)
     var out = List(Module)()
     for m in modules
         var stem: str = Path.stem(m.file)
         var own: List(str) = vTypeNames(m)
         var map = HashMap(str, str)()
+        var quals = HashMap(str, HashMap(str, str))()
         for n in colliding
             if own.contains(n)
                 map.set(n, vCapStem(stem) + "_" + n)
@@ -2062,10 +2138,21 @@ def vRenameCollisions(modules: List(Module)): List(Module) throws
                     for ex in u.exposed
                         if colliding.contains(ex) and map.get(ex) == nil
                             map.set(ex, vCapStem(Path.stem(u.path)) + "_" + ex)
+                    if by_stem.get(Path.stem(u.path)) as used_map
+                        quals.set(Path.stem(u.path), used_map)
                 else
                     pass
-        if map.count() == 0
+        if map.count() == 0 and quals.count() == 0
             out.add(m)
+        else if map.count() == 0
+            # only uses by path, if any: the text is parsed again only when one was renamed
+            var src_q: str = File.read(m.file)
+            var renamed_q: str = vRenameInText(src_q, map, quals)?
+            if renamed_q == src_q
+                out.add(m)
+            else
+                print("zebra --target v: " + m.file + ": a type two modules declare is named by its module's path here, renamed in the source as that module's own text was (V has one namespace per file)")
+                out.add(vLoadModuleText(renamed_q, m.file)?)
         else
             var names: str = ""
             for k in map.keys()
@@ -2074,7 +2161,7 @@ def vRenameCollisions(modules: List(Module)): List(Module) throws
                 if map.get(k) as nn
                     names = names + k + " -> " + nn
             print("zebra --target v: " + m.file + ": " + map.count().toString() + " type name(s) two modules declare, renamed in the source (V has one namespace per file): " + names)
-            var renamed: str = vRenameInText(File.read(m.file), map)?
+            var renamed: str = vRenameInText(File.read(m.file), map, quals)?
             out.add(vLoadModuleText(renamed, m.file)?)
     return out
 

@@ -123,5 +123,8 @@ bug827_method_free_lib  # helper module (Box and a same-named free total) for bu
 v_module_names_lib  # helper module (names the root also declares) for v_module_names_test; has no main()
 v_extend_mod_lib  # helper module (an `extend str` of its own) for v_extend_mod_test; has no main()
 gh207_qualified_ctor_lib  # helper module (the classes, the struct and the enum) for gh207_qualified_ctor_test; has no main()
+gh216_type_by_path_lib  # helper module (a class and an enum the root declares too, and one it does not) for gh216_type_by_path_test; has no main()
+gh216_stem_value_lib  # helper module (a class with a member named `Reg`) for gh216_stem_as_value_test; has no main()
+gh216_arm_binding_test  # the V route's alone, in tools/v_check.sh, against lines worked out by hand: the Zig route does not build a branch arm's binding named like a module var (#218); a smoke_run line when that is fixed
 gh170_arg_dashdash_test  # asserted INLINE in selfhost_smoke.sh (gh170_case: it needs argv after `--`, which no smoke_* helper passes); the registration scanner cannot see the inline form
 gh172_list_missing_dir_test  # asserted INLINE in selfhost_smoke.sh (gh172_case: it needs argv after `--`, which no smoke_* helper passes); the registration scanner cannot see the inline form

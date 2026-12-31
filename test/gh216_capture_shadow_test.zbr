@@ -1,0 +1,50 @@
+# GH-216: a capture named like a module var is the capture inside its branch and the module's
+# var after it -- `if x is U.v as name` over a union and over an optional union. (The
+# else-if's `as` below is the plain capture GH-134 fixed, alone in an else: held beside
+# them.) On the V route each was written under the module var's own name (V:
+# "variable `item` shadows a global variable" under "nothing refused"); GH-134's fixture has
+# the plain `if opt as name` only. Values worked out by hand.
+union Shape
+    dot: int
+    name: str
+
+var item: int = 100
+var slot: int = 50
+
+def pick(n: int): int?
+    if n > 0
+        return n
+    return nil
+
+def plainCap(s: Shape): int
+    var n = 0
+    if s is Shape.name as item
+        n = item.len
+    return n + item
+
+def optCap(s: Shape?): int
+    var n = 0
+    if s is Shape.dot as item
+        n = item
+    return n + item
+
+def elseIfCap(a: int, b: int): int
+    var n = 0
+    if pick(a) as slot
+        n = slot
+    else if pick(b) as slot
+        n = slot * 10
+    return n + slot
+
+def main()
+    print(plainCap(Shape.name("xy")))       # 102
+    print(plainCap(Shape.dot(1)))           # 100
+    var o: Shape? = Shape.dot(5)
+    var none: Shape? = nil
+    print(optCap(o))                        # 105
+    print(optCap(none))                     # 100
+    print(elseIfCap(3, 4))                  # 53
+    print(elseIfCap(0, 4))                  # 90
+    print(elseIfCap(0, 0))                  # 50
+    print("${item} ${slot}")                # 100 50
+    print("gh216-capture: OK")

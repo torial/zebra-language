@@ -8509,6 +8509,9 @@ class VGen
             i = i + 1
         while .narrowed.count() > nmark
             .narrowed.remove(.narrowed.count() - 1)
+        for ln_gone in .local_names
+            if not saved_ln.contains(ln_gone)
+                .local_types.remove(ln_gone)   # GH-216: a local this list declared is gone, and its type with it (popLocal's rule)
         .local_names = saved_ln
         .renames = saved_rn
 
@@ -9537,7 +9540,7 @@ class VGen
                         # as `var d = subject` declares it: an object stays the object
                         .genLocal(DeclVar(arm.span, Modifiers(), bnd, nil, Expr.ident(ExprIdent(arm.span, t)), false))
                     else
-                        .line(lead + vSafe(bnd) + " := " + src)
+                        .line(lead + .boundName(bnd) + " := " + src)   # (off a module var of the name: GH-216, see the match form below)
                     var read: bool = mightUseName(bnd, arm.stmts)
                     for g in arm.guard_expr
                         if mightUseNameInExpr(bnd, g)
@@ -9554,6 +9557,9 @@ class VGen
             else
                 .line(flag + " = true")
                 .genStmts(arm.stmts)
+            if arm.binding as bnd_end
+                if bnd_end != "_"
+                    .popLocal(bnd_end)   # (its rename and its type end with the arm)
             .local_names = saved_ln
             .renames = saved_rn
             .depth = .depth - 1
@@ -9609,10 +9615,19 @@ class VGen
                             .local_types.set(bnd, pt)
                             if .needsMut(pt)
                                 lead = "mut "   # V refuses `mut x.field` through an immutable binding
-                    .line(lead + vSafe(bnd) + " := " + t + ".payload" + .unbox(vk))
+                    # GH-216: a binding named like a module var takes a name of its own, as a
+                    # loop's variable does (`item := zm1.payload` beside `var item = 100` was
+                    # V's "variable `item` shadows a global variable" under "nothing refused"),
+                    # and ends with its arm: it stayed a local of the whole def, so with the
+                    # rename a read of the module's var AFTER the branch would be the arm's
+                    var bnd_v: str = .boundName(bnd)
+                    .line(lead + bnd_v + " := " + t + ".payload" + .unbox(vk))
                     if not mightUseName(bnd, arm.stmts)
-                        .line("_ = " + vSafe(bnd))
+                        .line("_ = " + bnd_v)
             .genStmts(arm.stmts)
+            if arm.binding as bnd_done
+                if bnd_done != "_"
+                    .popLocal(bnd_done)
             .depth = .depth - 1
             .line("}")
         # V wants a match exhaustive OR with an else, and refuses an else on
@@ -9749,19 +9764,21 @@ class VGen
         # engine's instance_test, 2026-11-16). The later local takes a name of
         # its own; every read of it goes through the rename.
         var held: bool = .isLocalName(v.name)
-        .local_names.add(v.name)
         .dropFnLocal(v.name)
         var name = vSafe(v.name)
+        var renamed: bool = false
         if .isFnName(name)
             name = name + "_v"   # V refuses a call ambiguous between a function and a local of its name
-            .renames.set(v.name, name)
+            renamed = true
         else if .isEmittedGlobal(name)
             name = name + "_v"   # a local shadowing a module-level const of any module: a warning -prod refuses
-            .renames.set(v.name, name)
+            renamed = true
         else if held
             .tmpN = .tmpN + 1
             name = name + "_r" + .tmpN.toString()
-            .renames.set(v.name, name)
+            renamed = true
+        if v.init_expr == nil
+            .bindLocal(v.name, name, renamed)
         if v.init_expr as ie
             var tname: str = ""
             if v.type_ as t
@@ -9851,6 +9868,7 @@ class VGen
                 # did not compile. A DECLARED interface local is made its type. (The optional
                 # `var p: Namer? = Dog("a")` is the arm above: BUG-783.)
                 rhs = tname + "(" + rhs + ")"
+            .bindLocal(v.name, name, renamed)   # (the initialiser is written: the name is the local from here)
             if .cellWanted(v.name)
                 .cells.add(v.name)   # BUG-841: shared with a lambda -- a cell, read and written as `name.v`
                 .line("mut " + name + " := zcell(" + rhs + ")")
@@ -9870,6 +9888,17 @@ class VGen
                 .aliasCheckCall(v)
             else
                 .refuse("var " + v.name + " without a type or a value", v.span)
+
+    # a declared local enters scope: from here its name is the local, read under its V name.
+    # Called once the declaration's initialiser is WRITTEN -- in its own initialiser the name
+    # is still the outer thing (BUG-834). GH-216: `var total = total + 1` beside a module var
+    # `total` was written `mut total_v := i64((total_v + 1))`, the new local read in its own
+    # declaration: V's "undefined variable" under "nothing refused". A second `var c` after a
+    # lambda's `capture var c` (the `_r<n>` rename) read itself the same way.
+    def bindLocal(zname: str, vname: str, renamed: bool)
+        .local_names.add(zname)
+        if renamed
+            .renames.set(zname, vname)
 
     def zeroOf(vt: str): str
         if vt == "i64": return "i64(0)"
@@ -10021,7 +10050,7 @@ class VGen
                             .local_types.set(cap, opt_pt)
                             if .needsMut(opt_pt)
                                 olead = "mut "
-                        return olead + vSafe(cap) + " := (" + zval + " as " + tc.type_name + "_" + vn + ").payload" + .unbox(tc.type_name + "_" + vn)
+                        return olead + .boundName(cap) + " := (" + zval + " as " + tc.type_name + "_" + vn + ").payload" + .unbox(tc.type_name + "_" + vn)
                     if not isNameExpr(tc.expr)
                         # V smart-casts a name, not a call's result or an unwrap: the subject bound first
                         .tmpN = .tmpN + 1
@@ -10036,7 +10065,7 @@ class VGen
                         .local_types.set(cap, pt)
                         if .needsMut(pt)
                             lead = "mut "
-                    return lead + vSafe(cap) + " := " + subj + ".payload" + .unbox(tc.type_name + "_" + vn)
+                    return lead + .boundName(cap) + " := " + subj + ".payload" + .unbox(tc.type_name + "_" + vn)
                 # `if x is C as y` over an optional C (or an optional of an interface, asked for
                 # that interface) is the nilable's own binding: `if x as y`
                 var cap_t: str = .vTypeOf(tc.expr)
@@ -10086,6 +10115,12 @@ class VGen
                 kept.add(.local_names.at(i))
             i = i + 1
         .local_names = kept
+        if not kept.contains(name)
+            # GH-216: its type ends with it too. After `for item in ["x"]` beside a module
+            # `var item = 100`, the name is the module's int again, and it was still typed
+            # by the loop's string: `item = item + 1` was written `item = (zr_s(item + 1))`
+            # (V: "cannot use `i64` as `string`" under "nothing refused")
+            .local_types.remove(name)
         # a rename boundName made for this binding ends with it: after `for item in xs`,
         # `item` is the module's again
         if .bound_rn.contains(name) and not kept.contains(name)
@@ -10928,6 +10963,16 @@ class VGen
                         # (an optional union: nil is no variant -- as genIfCapture)
                         var tce: str = .exprStr(tc.expr)
                         return "(!zis_none(" + tce + ") && (" + tce + " or { panic('unreachable: asked through zis_none') }) is " + tc.type_name + "_" + vn + ")"
+                    if .vTypeOf(tc.expr).startsWith("?")
+                        # GH-216: an optional union that is no name -- a call's result. The
+                        # form above writes its subject twice, which would call twice; the
+                        # bare `is` was V's "fetch(d) is an Optional, it needs to be
+                        # unwrapped first" under "nothing refused". V's guard binds it once,
+                        # as an expression, so the right side of an `and` still runs only
+                        # when the left is true; nil is no variant.
+                        .tmpN = .tmpN + 1
+                        var tcg: str = "zs" + .tmpN.toString()
+                        return "(if " + tcg + " := " + .exprStr(tc.expr) + " { " + tcg + " is " + tc.type_name + "_" + vn + " } else { false })"
                     return "(" + .exprStr(tc.expr) + " is " + tc.type_name + "_" + vn + ")"
                 return .isTypeStr(tc)
             on Expr.nil_

@@ -2700,6 +2700,10 @@ smoke_run test/v_copyout_deep_test.zbr "v_copyout_deep_test: done"
 smoke_run test/v_count_property_test.zbr "v_count_property_test: done"
 smoke_run test/v_first_use_test.zbr "first use: 3 13 103 2 tXY 5 5 43 3 8"
 smoke_run_fail test/v_first_use_cycle_test.zbr "module initialisation cycle: v_first_use_cycle_test.b -> v_first_use_cycle_test.c -> v_first_use_cycle_test.b"
+# GH-216: a capture named like a module var; a type two modules declare, named by path.
+smoke_run test/gh216_capture_shadow_test.zbr "gh216-capture: OK"
+smoke_run test/gh216_type_by_path_test.zbr "gh216-path: OK"
+smoke_run test/gh216_stem_as_value_test.zbr "gh216-stem: OK"
 # GH-188: ObjectPool(T) written as a type -- field, parameter, return, local, List element.
 smoke_run test/gh188_object_pool_type_test.zbr "gh188: 5 7 -1 1 1 2"
 smoke_run test/v_datetime_core_test.zbr "local: true true true"

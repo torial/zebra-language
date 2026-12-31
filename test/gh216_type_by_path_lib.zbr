@@ -1,0 +1,32 @@
+# The dependency half of gh216_type_by_path_test: a class and an enum whose names the root
+# declares too, and one class it does not.
+class Reg
+    static var n: int = 40
+    var id: int
+
+    cue init(id: int)
+        .id = id
+
+    def twice(): int
+        return .id * 2
+
+    static def make(k: int): Reg
+        return Reg(k + 1)
+
+enum Color
+    red
+    green
+
+class Other
+    var tag: str
+
+    cue init(tag: str)
+        .tag = tag
+
+    def show(): str
+        return "other:" + .tag
+
+def paint(c: Color): str
+    if c == Color.red
+        return "lib red"
+    return "lib green"

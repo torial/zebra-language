@@ -1,0 +1,7 @@
+# The second helper of gh216_stem_as_value_test: a class with a member named `Reg`, in a
+# module that declares no type of that name (so its own text is not renamed).
+class Holder
+    var Reg: int
+
+    cue init(n: int)
+        .Reg = n

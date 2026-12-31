@@ -1,0 +1,36 @@
+# GH-216: a branch arm's binding named like a module var is the binding inside its arm and
+# the module's var after the branch -- the plain match and the guarded form. On the V route
+# the binding was written under the module var's own name (V: "variable `item` shadows a
+# global variable" under "nothing refused"). The Zig route does not build this shape yet
+# (#218), so tools/v_check.sh holds it on the V route alone, against these lines.
+
+union Shape
+    dot: int
+    name: str
+
+var item: int = 100
+
+def armThenModule(s: Shape): int
+    var n = 0
+    branch s
+        on Shape.name as item
+            n = item.len
+        on Shape.dot as item
+            n = item
+    return n + item
+
+def guarded(s: Shape): int
+    var n = 0
+    branch s
+        on Shape.dot as item if item > 3
+            n = item
+        else
+            n = -1
+    return n
+
+def main()
+    print(armThenModule(Shape.name("xy")))    # 102: 2, plus the module's 100
+    print(armThenModule(Shape.dot(5)))        # 105
+    print(guarded(Shape.dot(7)))              # 7
+    print(item)                               # 100: no arm wrote the module's var
+    print("gh216-arm: OK")

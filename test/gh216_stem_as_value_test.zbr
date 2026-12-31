@@ -1,0 +1,22 @@
+# GH-216, the hole a text pass has: this file names the used module `gh216_type_by_path_lib`
+# and ALSO has a parameter of that name. Inside `read` the name is the value, and its `.Reg`
+# is the Holder's member, not the library's type `Reg` (which this file declares too, so the
+# V route renames it). A stem the file declares as a name of its own is left alone by the
+# rename in the whole file. Values worked out by hand.
+use gh216_type_by_path_lib
+use gh216_stem_value_lib exposing Holder
+
+class Reg
+    var name: str
+
+    cue init(name: str)
+        .name = name
+
+def read(gh216_type_by_path_lib: Holder): int
+    return gh216_type_by_path_lib.Reg + 1
+
+def main()
+    var mine = Reg("root")
+    print(mine.name)                       # root
+    print(read(Holder(41)))                # 42
+    print("gh216-stem: OK")

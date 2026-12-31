@@ -1,0 +1,31 @@
+# GH-216: a type two modules declare, named BY PATH. The V route keeps every module in one
+# V file, so such a type is renamed `<Stem>_<Name>` in each module's source text; a use by
+# path (`lib.Reg`) was left as written and named a type the file no longer had -- `lib.Reg.n`
+# was emitted `reg.n` (V: "undefined variable" under "nothing refused"). The four ways of
+# naming one by path: a call, a type annotation, a static, an enum member. `lib.Other` is the
+# control: a type only the library declares, by path, untouched. Values worked out by hand.
+use gh216_type_by_path_lib
+
+class Reg
+    static var n: int = 4
+    var name: str
+
+    cue init(name: str)
+        .name = name
+
+enum Color
+    blue
+    red
+
+def main()
+    var mine = Reg("root")
+    var theirs = gh216_type_by_path_lib.Reg(7)                            # a call by path
+    var typed: gh216_type_by_path_lib.Reg = gh216_type_by_path_lib.Reg.make(1)    # an annotation; a static def
+    print("${mine.name} ${theirs.id} ${theirs.twice()} ${typed.id}")        # root 7 14 2
+    print("${Reg.n} ${gh216_type_by_path_lib.Reg.n}")                     # 4 40: each module's static
+    var c: gh216_type_by_path_lib.Color = gh216_type_by_path_lib.Color.red        # an enum member by path
+    var d: Color = Color.red
+    print("${gh216_type_by_path_lib.paint(c)} ${c == gh216_type_by_path_lib.Color.red} ${d == Color.red}")   # lib red true true
+    var o: gh216_type_by_path_lib.Other = gh216_type_by_path_lib.Other("x")       # the control
+    print(o.show())                                               # other:x
+    print("gh216-path: OK")
