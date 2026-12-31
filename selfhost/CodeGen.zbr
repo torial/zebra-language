@@ -1750,6 +1750,28 @@ def lazyStaticOwners(decls: List(Decl)): List(Decl)
             out.add(d)
     return out
 
+# GH-22: the same owners, also inside namespaces (at any depth), each with the Zig path to
+# the namespace that holds it ("" at top level, `Geo.` inside `namespace Geo`). A class in a
+# namespace was never registered, so its computed statics were never forced before main,
+# and a bare read in its methods skipped the accessor: undefined memory. Keyed by the class
+# name alone, as the top-level ones are: a top-level `Sq` and a `Geo.Sq` whose same-named
+# static is computed in one and constant in the other read the accessor against the struct
+# that has none, which zig refuses -- a loud limit, not a wrong value.
+def lazyStaticOwnersIn(decls: List(Decl), prefix: str, out: List(Decl), paths: List(str))
+    for d in decls
+        if d is Decl.class_ as c
+            if c.type_params.len == 0
+                out.add(d)
+                paths.add(prefix)
+        else if d is Decl.struct_
+            out.add(d)
+            paths.add(prefix)
+        else if d is Decl.namespace_ as ns
+            var np: str = prefix
+            for part in ns.name.split(".")
+                np = np + zigSafeName(part) + "."
+            lazyStaticOwnersIn(ns.decls, np, out, paths)
+
 # BUG-649: a `static var` is a file-lifetime global inside its class's struct, so it
 # has the module var's problem (BUG-153/496) and gets the module var's answer: declared
 # `= undefined` and assigned in _initModuleVars(). Two shapes. An initializer that is not
@@ -1914,7 +1936,10 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
                 _lazy_mvs = _lazy_mvs + lzv.name + " "
     _lazy_sfs = " "
     _lazy_own_types = " "
-    for lzo in lazyStaticOwners(m.decls)
+    var lzo_all = List(Decl)()
+    var lzo_paths = List(str)()
+    lazyStaticOwnersIn(m.decls, "", lzo_all, lzo_paths)   # GH-22: namespaces too
+    for lzo in lzo_all
         var lzo_name: str = ""
         var lzo_members = List(Decl)()
         if lzo is Decl.class_ as lzc
@@ -2282,13 +2307,19 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
                 w.emit(";\n")
     # BUG-649: the statics genFieldDecl declared `= undefined` (non-generic classes and
     # structs at top level -- the ones whose Zig name is a file-scope struct).
-    for sd in m.decls
+    var sw_owners = List(Decl)()
+    var sw_paths = List(str)()
+    lazyStaticOwnersIn(m.decls, "", sw_owners, sw_paths)     # GH-22: namespaces too
+    var sw_i: int = 0
+    while sw_i < sw_owners.len
+        var sd: Decl = sw_owners[sw_i]
+        var sd_path: str = sw_paths[sw_i]
+        sw_i += 1
         var sd_name: str = ""
         var sd_members = List(Decl)()
         if sd is Decl.class_ as sdc
-            if sdc.type_params.len == 0
-                sd_name = sdc.name
-                sd_members = sdc.members
+            sd_name = sdc.name
+            sd_members = sdc.members
         else if sd is Decl.struct_ as sds
             sd_name = sds.name
             sd_members = sds.members
@@ -2297,7 +2328,7 @@ def generateModuleWith(m: Module, file: str, extra_class_names: List(str), deps_
                 if sm is Decl.var_ as sv
                     if isDeferredStaticField(sv)
                         # BUG-664: forced through its accessor, like a module var
-                        w.emit("    _ = ")
+                        w.emit("    _ = " + sd_path)
                         g.emitTypeName(sd_name)
                         w.emit("._zbr_sfref_" + sv.name + "();\n")
     w.emit("}\n")
@@ -4712,6 +4743,7 @@ struct Generator
     var is_generic           : bool     # true inside a generic class body
     var current_method_throws: bool     # true when current method is `throws`
     var in_test_fn           : bool     # BUG-386: inside a `test_*` fn -- `assert` fails the test, not the process
+    var in_static_init       : bool     # GH-22: emitting a static's initialiser -- a bare static name is the class's
     var claims_off           : bool     # output claims: inside an entry the run does not reach (round 2, B)
     var generic_type_params  : str      # BUG-418: `|K|V|` inside a generic class body, "" elsewhere
     var try_block_label      : str?     # non-nil inside a `try` block
@@ -4888,6 +4920,7 @@ struct Generator
         .is_generic            = is_generic
         .current_method_throws = current_method_throws
         .in_test_fn            = false
+        .in_static_init        = false
         .claims_off            = false
         .generic_type_params   = ""
         .try_block_label       = try_block_label
@@ -6462,15 +6495,15 @@ struct Generator
                 w.emit("    var " + sst + ": u8 = 0;\n")
                 # an inline fast path over a cold initialiser, as for a module var
                 w.emit("    pub inline fn _zbr_sfref_" + n.name + "() *@TypeOf(")
-                emitName(n.name)
+                emitStaticSelfRef(n.name)
                 w.emit(") {\n")
                 w.emit("        if (" + sst + " == 2) return &")
-                emitName(n.name)
+                emitStaticSelfRef(n.name)
                 w.emit(";\n")
                 w.emit("        return _zbr_sfinit_" + n.name + "();\n")
                 w.emit("    }\n")
                 w.emit("    fn _zbr_sfinit_" + n.name + "() *@TypeOf(")
-                emitName(n.name)
+                emitStaticSelfRef(n.name)
                 w.emit(") {\n")
                 w.emit("        @branchHint(.cold);\n")
                 w.emit("        if (" + sst + " == 1) _zbr_init_cycle(" + sq + ", " + sshared + ");\n")
@@ -6478,7 +6511,7 @@ struct Generator
                 w.emit("        var _zbr_frame: _ZbrInitFrame = .{ .name = " + sq + ", .prev = _zbr_init_head };\n")
                 w.emit("        _zbr_init_head = &_zbr_frame;\n")
                 w.emit("        ")
-                emitName(n.name)
+                emitStaticSelfRef(n.name)
                 w.emit(" = ")
                 if n.init_expr != nil
                     genModuleVarInit(n.init_expr!, n.type_)
@@ -6490,7 +6523,7 @@ struct Generator
                 w.emit("        _zbr_init_head = _zbr_frame.prev;\n")
                 w.emit("        " + sst + " = 2;\n")
                 w.emit("        return &")
-                emitName(n.name)
+                emitStaticSelfRef(n.name)
                 w.emit(";\n")
                 w.emit("    }\n")
                 return
@@ -12384,12 +12417,29 @@ struct Generator
     # BUG-496: a module var's initializer, emitted with a module-level inference context.
     # It binds no locals, so a reference to another module var still resolves through
     # the "" sentinel and keeps its `_zbr_mv_` spelling in genIdent.
+    # GH-22: a static named from inside its own first-use accessor, qualified by its type.
+    # Bare, it is ambiguous to zig when an enclosing namespace declares the same name (a
+    # namespace's members are unprefixed, BUG-853): `static var later` beside `def later()`.
+    def emitStaticSelfRef(name: str)
+        emitTypeName(owner)
+        w.emit(".")
+        emitName(name)
+
     def genModuleVarInit(e: Expr, tr: TypeRef?)
-        var mctx = InferCtx(.module_types, "")
+        # GH-22: a static's initialiser is typed with its class in scope, as the checker
+        # types it -- a bare `n` is the class's static `n`, not a module var `n`.
+        var mv_owner: str = ""
+        if owner != "" and not in_method
+            mv_owner = owner
+        var mctx = InferCtx(.module_types, mv_owner)
         mctx.withDepTypes(.dep_types)
         if ns_path != ""
             mctx.withNamespaces(ns_path)   # BUG-853
         var mg = withInferCtx(mctx)
+        # GH-22: a static's initialiser (owner set, outside any body) names its class's
+        # statics bare, as a method does: `static var t = n * 2` reads `Reg.n`, not a
+        # module var `n`. Module vars and namespace vars are emitted with owner "".
+        mg.in_static_init = owner != "" and not in_method
         mg.genFieldInitExprIn(e, tr)       # BUG-648: the declared type types an empty `[]`
 
     # Is this type a `sig` (or `def(P): R`) -- a fat pointer a value must be CONVERTED
@@ -17904,7 +17954,9 @@ struct Generator
             return
         # BUG-281 F: a bare field read inside a method. Distinct path from `.field`
         # (member access) — that one is genExpr's member arm, fixed under BUG-280.
-        if in_method and isFieldName(id.name)
+        # GH-22: and a bare STATIC in a static's initialiser (an instance field there has
+        # no receiver; the checker refuses it, so it is left to the paths below).
+        if (in_method or (in_static_init and isSharedField(id.name))) and isFieldName(id.name)
             if isSharedField(id.name)
                 emitTypeName(owner)                         # BUG-281 B
                 if ownStaticIsLazy(owner, id.name)   # BUG-664

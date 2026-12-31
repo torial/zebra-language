@@ -3564,6 +3564,8 @@ smoke_run test/gh96_allocate_param_test.zbr "gh96: 42 7 24 9 15"
 # that removing inside the loop that walks the map still visits every entry once.
 smoke_run test/gh97_map_tombstones_test.zbr "gh97: OK 10000"
 smoke_run test/map_grow_cap_test.zbr "map_grow_cap: OK 512 32768 512"
+smoke_run test/gh22_static_init_names_test.zbr "gh22 static init: OK 6 106 n=3 module 14 20"
+smoke_run test/gh22_namespace_class_statics_test.zbr "gh22 namespace statics: OK 11 80 42 42"
 # GH-98: a single-threaded build that links libc backs scoped arenas with malloc, not the page
 # allocator (bug696_scoped_backing_test covers the build without libc).
 smoke_run_flag test/gh98_scoped_backing_libc_test.zbr --single-threaded "gh98: OK c"
@@ -3945,6 +3947,7 @@ smoke_tc_fail test/fail_fixtures/gh198_extend_redeclare_builtin_fail.zbr "gh198_
 smoke_tc_fail test/fail_fixtures/gh199_extend_struct_this_assign_fail.zbr "gh199_extend_struct_this_assign_fail.zbr:8:9: error: a field of \`this\` in an extension assigned (\`this.a\`): an extension receives a struct as a value, so a change could not reach the caller. Return a changed copy instead (\`return this except a = ...\`), or make the method the struct's own"
 smoke_tc_fail test/fail_fixtures/gh195_extend_undefined_name_fail.zbr "gh195_extend_undefined_name_fail.zbr:5:31: error: undefined name: 'nosuchName'"
 smoke_tc_fail test/fail_fixtures/gh195_extend_struct_closure_fail.zbr "gh195_extend_struct_closure_fail.zbr:8:46: error: a closure in a struct method cannot read \`this\` -- a struct is a value, and the closure would get a copy; bind what it needs to a local first (\`var n = .n\`)"
+smoke_tc_fail test/fail_fixtures/gh22_static_init_instance_field_fail.zbr "gh22_static_init_instance_field_fail.zbr:5:27: error: a static's initialiser cannot read the instance field \`inst\` -- statics are set once for the class, with no instance; make \`inst\` static too, or compute the value where an instance exists"
 echo ""
 if [[ $FAIL -eq 0 ]]; then
     echo "selfhost smoke: $PASS/$((PASS + FAIL)) passed (infra-retries=$( [ -f "$ZBR_RUN_RETRY_FILE" ] && wc -l < "$ZBR_RUN_RETRY_FILE" | tr -d ' ' || echo 0))"

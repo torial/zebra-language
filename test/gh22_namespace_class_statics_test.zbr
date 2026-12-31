@@ -1,0 +1,46 @@
+# GH-22 (defect B): a class inside a namespace has computed statics like any other. They
+# were never registered, so none was set before main and a bare read in a method read
+# undefined memory (it printed -6148914691236517206). Reached through each namespace's own
+# functions: a namespace's class named by path from outside is #24, a separate bug.
+namespace Geo
+    var scale: int = 3
+    class Sq
+        static var same: int = scale * 2
+        static var later: int = Sea.depth * 2
+        static def show(): str
+            return "${same} ${later}"
+    def show(): str
+        return Sq.show()
+    def bump()
+        Sq.same = Sq.same + 5                 # written by path inside the namespace
+    def later(): int
+        return Sq.later
+
+namespace Sea
+    var depth: int = 40
+
+namespace Outer
+    namespace Inner
+        class Deep
+            static var v: int = Sea.depth + 2
+            static def get(): int
+                return v
+        def get(): int
+            return Deep.get()
+
+namespace Dotted.Path
+    class Dot
+        static var w: List(int) = [Sea.depth, 1]
+        static def total(): int
+            return w.len + w[0]
+    def total(): int
+        return Dot.total()
+
+def main()
+    assert Geo.show() == "6 80", "inside: ${Geo.show()}"
+    assert Geo.later() == 80, "later ${Geo.later()}"
+    Geo.bump()
+    assert Geo.show() == "11 80", "after the write: ${Geo.show()}"
+    assert Outer.Inner.get() == 42, "nested ${Outer.Inner.get()}"
+    assert Dotted.Path.total() == 42, "dotted ${Dotted.Path.total()}"
+    print("gh22 namespace statics: OK ${Geo.show()} ${Outer.Inner.get()} ${Dotted.Path.total()}")

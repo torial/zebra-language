@@ -1,0 +1,8 @@
+# GH-22: a static's initialiser runs once, for the class -- an instance field has nothing to
+# be read from. It reached zig as `inst` (an undeclared identifier there).
+class Reg
+    var inst: int = 4
+    static var bad: int = inst * 2
+
+def main()
+    print(Reg.bad)

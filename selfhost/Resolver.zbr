@@ -76,6 +76,8 @@ class Resolver
     # Scope levels (each maps name - kind-int)
     var module_scope: HashMap(str, int)   # class and union names + use aliases
     var class_scope : HashMap(str, int)   # current class's fields and methods
+    var instance_fields : HashMap(str, int)   # GH-22: the current class's non-static fields
+    var in_static_init : bool             # GH-22: resolving a static field's initialiser
     var method_scope: HashMap(str, int)   # current method's locals (params implicit)
     # BUG-921: each mixin declared in this module -> its method names, so a class that `adds`
     # it sees them bare, as it sees its own (a mixin's fields stay private to the mixin).
@@ -138,6 +140,8 @@ class Resolver
     cue init(file_name: str, source: str = "")
         .module_scope  = HashMap()
         .class_scope   = HashMap()
+        .instance_fields = HashMap()
+        .in_static_init = false
         .method_scope  = HashMap()
         .mixin_methods = HashMap()
         .ns_scope      = HashMap()
@@ -471,6 +475,7 @@ class Resolver
     # read-only iteration; the underlying array is shared with the parse tree.
     def enterClass(name: str, members: List(PNode), type_params: List(str), mixins: List(str)) throws
         .class_scope = HashMap()
+        .instance_fields = HashMap()
         .member_lines = HashMap()
         # Register generic type params so they resolve: valid names in method bodies.
         # A constrained parameter arrives as "T|Comparable(T)" (Parser.parseConstraintClause);
@@ -527,6 +532,8 @@ class Resolver
             on PNode.field_ as f
                 .declareMember(f.name, f.line, f.col)
                 .class_scope.put(f.name, 2)
+                if not f.is_static
+                    .instance_fields.put(f.name, 1)
                 .symbol_count = .symbol_count + 1
             else
                 pass
@@ -543,8 +550,10 @@ class Resolver
                 # class's own names are in scope (a static field or method may be named);
                 # no locals, as for a module var's initializer.
                 .method_scope = HashMap()
+                .in_static_init = f.is_static          # GH-22
                 for fe in f.init_expr
                     .resolveExpr(fe)?
+                .in_static_init = false
             else
                 pass
 
@@ -995,6 +1004,10 @@ class Resolver
                     .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "the default of the parameter " + .dflt_param + " names the parameter " + id.name + " of the same def: not yet supported (a default is written at the call, where a parameter has no name yet: until it is supported, pass the argument, or read the parameter in the body)")))
                 else if not .isInScope(id.name)
                     .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "undefined name: '" + id.name + "'")))
+                else if .in_static_init and .instance_fields.contains(id.name) and not .method_scope.contains(id.name)
+                    # GH-22: a static is set once, for the class -- no instance to read from.
+                    # A lambda parameter or local of the same name is in method_scope and wins.
+                    .errors.add(ResolveError(.fmtErrAt(id.line, id.col, "a static's initialiser cannot read the instance field `" + id.name + "` -- statics are set once for the class, with no instance; make `" + id.name + "` static too, or compute the value where an instance exists")))
                 else
                     .noteCapture(id.name, id.line, id.col)
             on PNode.expr_binary as b

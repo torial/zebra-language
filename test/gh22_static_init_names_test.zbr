@@ -1,0 +1,38 @@
+# GH-22 (defect A): a bare name in a static's initialiser is the class's static, as it is
+# in a method -- `static var twice = n * 2` reads `Reg.n`, not a module var `n`. The
+# module var `n` here is a str: read wrongly, `n * 2` repeated a string. `Q` is the silent
+# shape -- both ints, so the wrong read was a wrong number (200), never an error.
+var n: str = "module"
+var base: int = 100
+var k: int = 900
+
+class Q
+    static var base: int = 7
+    static var dbl: int = base * 2            # Q.base, 14 (it read the module var: 200)
+    static var k: int = 5
+    var unused_n: int = 0
+    static var xs: List(int) = [1, 2].map(def(k) = k * 10)   # the lambda's k wins
+
+class Reg
+    static var n: int = 3
+    static var twice: int = n * 2             # the static n
+    static var thrice = n * 3                 # untyped: inferred from the static n, an int
+    static var named: int = Reg.n + 1         # the qualified spelling, the control
+    static var mixed: int = twice + base      # a static and a module var in one
+    static var label: str = "n=${n}"
+
+    static def bare(): int
+        return n
+
+def main()
+    assert Reg.twice == 6, "twice ${Reg.twice}"
+    assert Reg.named == 4, "named ${Reg.named}"
+    assert Reg.mixed == 106, "mixed ${Reg.mixed}"
+    assert Reg.label == "n=3", "label ${Reg.label}"
+    print("thrice ${Reg.thrice}")
+    assert Reg.bare() == 3, "bare"
+    assert n == "module", "module var untouched: ${n}"
+    assert Q.dbl == 14, "Q.dbl ${Q.dbl}"
+    assert Q.xs[1] == 20, "lambda parameter ${Q.xs[1]}"
+    assert base == 100 and k == 900, "module ints untouched"
+    print("gh22 static init: OK ${Reg.twice} ${Reg.mixed} ${Reg.label} ${n} ${Q.dbl} ${Q.xs[1]}")
