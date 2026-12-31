@@ -974,8 +974,24 @@ fi
 # the cache had reached 84 GB at ~20 GB a day; Sean chose 3); the gate
 # caches beside them (zbr-verdicts/, zbr-outputs/) are left alone. Runs pass or fail, and
 # before the terminal line so that line stays last.
-if [[ "$MODE" == "daily" && -d .zig-cache ]]; then
-    bash tools/prune_zig_cache.sh .zig-cache --days 3 || echo "  (cache prune refused -- see above; the tier result is unaffected)"
+# 2026-12-31: the daily alone was outrun -- 66 GB here in under three days of
+# quick and full tiers, with the disk at 83.5 GB free. So any tier that compiles
+# (quick and up) prunes at 1 day when the disk is under ZBR_DISK_WARN_GB
+# (default 120, the line doctor warns at), and says why; a full also prunes at 3
+# days like the daily. A df that gives no number prunes nothing extra and says so.
+_prune_days=""; _prune_why=""
+if [[ "$MODE" == "daily" || "$MODE" == "full" ]]; then _prune_days=3; _prune_why="$MODE housekeeping"; fi
+if [[ "$MODE" == "quick" || "$MODE" == "full" || "$MODE" == "daily" ]]; then
+    _disk_gb="$(df -Pk . 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')"
+    if [[ ! "$_disk_gb" =~ ^[0-9]+$ ]]; then
+        echo "  (disk free space unmeasured: no low-disk prune)"
+    elif [[ "$_disk_gb" -lt "${ZBR_DISK_WARN_GB:-120}" ]]; then
+        _prune_days=1; _prune_why="disk at ${_disk_gb} GB free, under ${ZBR_DISK_WARN_GB:-120}"
+    fi
+fi
+if [[ -n "$_prune_days" && -d .zig-cache ]]; then
+    echo "  cache prune (${_prune_why}): entries untouched for ${_prune_days} day(s)"
+    bash tools/prune_zig_cache.sh .zig-cache --days "$_prune_days" || echo "  (cache prune refused -- see above; the tier result is unaffected)"
 fi
 
 echo

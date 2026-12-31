@@ -217,6 +217,26 @@ if command -v powershell.exe >/dev/null 2>&1; then
     fi
 fi
 
+# ── 7. disk headroom (the zig cache never evicts) ────────────────────────────
+# 2026-12-30: the disk was down to 83.5 GB free, and 94 GB of it was zig cache
+# (this checkout's .zig-cache 66 GB in under three days of tiers, a worktree's
+# 51 GB). Only the daily pruned, at 3 days, which a heavy stretch outruns. So:
+# warn below ZBR_DISK_WARN_GB (default 120) and name the command, and say
+# "unmeasured" rather than passing when df cannot answer. gates.sh prunes
+# harder by itself below the same line (its housekeeping block).
+disk_warn_gb="${ZBR_DISK_WARN_GB:-120}"
+if disk_gb="$(df -Pk . 2>/dev/null | awk 'NR==2 {print int($4/1048576)}')" && [[ "$disk_gb" =~ ^[0-9]+$ ]]; then
+    if [[ "$disk_gb" -lt "$disk_warn_gb" ]]; then
+        warn "disk: ${disk_gb} GB free (under ${disk_warn_gb})"
+        printf '           the zig cache is the usual cause: bash tools/prune_zig_cache.sh .zig-cache --days 1\n'
+        printf '           (and the same in each worktree; the global cache is %%LOCALAPPDATA%%\\zig)\n'
+    else
+        ok "disk: ${disk_gb} GB free"
+    fi
+else
+    warn "disk free space unmeasured (df gave no number)"
+fi
+
 echo
 if [[ $WRONG -gt 0 ]]; then
     printf '\033[31mdoctor: %d problem(s) that would make results untrustworthy\033[0m\n' "$WRONG"

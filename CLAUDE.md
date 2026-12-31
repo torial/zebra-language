@@ -511,6 +511,16 @@ reached 84 GB, growing ~20 GB a day; Sean chose 3), leaves the gate caches (`zbr
 fails the tier. Point it at another project's cache by hand; the directory is always named,
 never assumed.
 
+**The daily alone was outrun (2026-12-30), so the disk now decides too.** The disk was at
+83.5 GB free and 94 GB of it was zig cache: this checkout's 66 GB, almost all from quick
+and full tiers inside three days, so a 3-day daily prune would have removed little.
+A `--full` now prunes at 3 days like the daily. Any tier that compiles (`quick` and up) prunes
+at **1 day** when the disk is under `ZBR_DISK_WARN_GB` (default 120 GB; Sean is content
+above 150), and prints which rule fired. `doctor.sh` warns at the same line and names the
+command, so `--static` and `--fast`, which prune nothing, still say so. A `df` that gives no
+number is "unmeasured", never a pass. Worktrees and the global `%LOCALAPPDATA%\zig` are
+still by hand.
+
 ## Every document says what it is (read this before reading the docs)
 
 Line 1 of each `.md` carries `<!-- doc-status: ... -->`, one of four values. It exists so
