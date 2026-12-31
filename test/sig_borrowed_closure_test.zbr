@@ -32,7 +32,14 @@ def main()
         i += 1
     var grew = sys.memStats().arenaBytes - a
     assert total == 300000, "total ${total}"
-    assert grew < 4096, "borrowed closures grew the arena by ${grew} bytes"
+    if a < 0
+        # GH-210: no figure on this build (-1, the unmeasured value: the V route built without
+        # its collector). `grew` is then 0 from two unmeasured readings, and `grew < 4096`
+        # passed on it: a green from an instrument that measured nothing. Said instead; the
+        # claims below, which need no figure, are still judged.
+        print("sig_borrowed_closure: growth UNMEASURED -- sys.memStats().arenaBytes is ${a} on this build")
+    else
+        assert grew < 4096, "borrowed closures grew the arena by ${grew} bytes"
 
     # a MUTATING closure through the borrowed path: its state persists across the
     # two calls inside `twice`

@@ -25,4 +25,9 @@ def main()
     if doc as d
         if d.tryList() as xs
             n = xs.len
-    print("bug556: parsed into the ${place}, ${n} items")
+    if before < 0 or after < 0
+        # GH-210: no figure on this build (-1, the unmeasured value). The difference of two
+        # such readings is 0, which read as "parsed into the outside": an answer nobody measured.
+        print("bug556: UNMEASURED -- sys.memStats().arenaBytes is ${before} on this build; ${n} items parsed")
+    else
+        print("bug556: parsed into the ${place}, ${n} items")

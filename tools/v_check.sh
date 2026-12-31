@@ -68,6 +68,7 @@
 # pins: on the V route a class that `adds` a mixin of its own file is that class with the mixin's fields and methods among its members: the mixin's fields are its own (not in the class's printed text, not in Reflect's lists, no key of Json.parseStrict), its methods satisfy an interface and hold their require and ensure, a generic class gets a copy per instance; a class that adds another file's mixin is refused by name with nothing written (the mixin rows: test/v_mixin_test.zbr, test/bug089_mixin_method_test.zbr, test/bug595_mixin_fields_test.zbr, test/bug598_generic_mixin_test.zbr, test/bug679_mixin_cue_init_test.zbr, test/bug921_mixin_bare_call_test.zbr)
 # pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
 # pins: GH-208 on the V route `target <<- value` inside an allocate block is a deep copy of whatever the value holds of the block's memory -- a class instance and every field of it, a struct's strings, a List's items each, an optional's value -- made in the enclosing context; a value it cannot copy (a HashMap or a Set, a union, an interface, a value of a type the emitter does not know) is refused by name, and a cycle stops the program (the copy-out rows: test/v_copyout_deep_test.zbr, also run under -d zbr_region_check)
+# pins: GH-210 a fixture that subtracts two sys.memStats().arenaBytes readings says UNMEASURED when the build has no figure (-1: the V route without its collector) and judges nothing from the difference, which is 0 for two unmeasured readings (the arenaBytes row: test/bug617_scoped_arena_frees_test.zbr, test/sig_borrowed_closure_test.zbr, test/bug556_json_parse_arena_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -606,6 +607,34 @@ for t in map union closure; do
   if [ -n "$co_bad" ]; then echo "copy-out refused ($t): FAILED --$co_bad"; fail=1
   else echo "copy-out refused ($t): ok -- refused once by name with nothing written (the Zig route ${co_zig%%:*} here)"; fi
 done
+echo "── arenaBytes where the build has no figure (GH-210, 2026-12-30) ──"
+# sys.memStats().arenaBytes is -1, the unmeasured value, on this route without its collector
+# (which is how every row here is built). Three fixtures subtracted two readings and judged
+# the 0: bug617's control failed on "0 bytes", sig_borrowed_closure's `grew < 4096` PASSED
+# on it (a green from an instrument that measured nothing), and bug556 printed "parsed into
+# the outside". Each now says UNMEASURED on such a build; the Zig route's line is unchanged
+# and is the control here.
+# Watched red three times, one fixture put back as it was each time: bug617 ("v exit 1 ...
+# V panic: assert failed ... control: the same work outside a block m"), sig_borrowed_closure
+# ("v exit 0 printed 'sig_borrowed_closure: OK'") and bug556 ("printed 'bug556: parsed into
+# the outside, 200 items'").
+rows=$((rows + 1))
+ab_bad=""
+for ab in "bug617_scoped_arena_frees_test|bug617: OK|bug617: UNMEASURED -- sys.memStats().arenaBytes is -1 on this build, so nothing is judged" \
+          "sig_borrowed_closure_test|sig_borrowed_closure: OK|sig_borrowed_closure: growth UNMEASURED -- sys.memStats().arenaBytes is -1 on this build" \
+          "bug556_json_parse_arena_test|bug556: parsed into the arena, 200 items|bug556: UNMEASURED -- sys.memStats().arenaBytes is -1 on this build; 200 items parsed"; do
+  ab_t=${ab%%|*}; ab_rest=${ab#*|}; ab_zig=${ab_rest%%|*}; ab_v=${ab_rest#*|}
+  (cd "$WT" && "$ZEBRA" "test/$ab_t.zbr" > "$OUT/ab_${ab_t}_zig_out.txt" 2> "$OUT/ab_${ab_t}_zig_err.txt"); ab_zrc=$?
+  rm -f "$WT/test/${ab_t}_prog.v"
+  (cd "$WT" && "$ZEBRA" --target v "test/$ab_t.zbr" > "$OUT/ab_${ab_t}_emit.txt" 2>&1)
+  if [ "$ab_zrc" != 0 ] || [ "$(tr -d '\r' < "$OUT/ab_${ab_t}_zig_out.txt")" != "$ab_zig" ]; then ab_bad="$ab_bad $ab_t(NO CONTROL: the Zig route exit $ab_zrc printed '$(tr -d '\r' < "$OUT/ab_${ab_t}_zig_out.txt" | head -1 | cut -c1-70)')"; continue; fi
+  if [ ! -f "$WT/test/${ab_t}_prog.v" ]; then ab_bad="$ab_bad $ab_t(nothing emitted: $(refusal_lines "$OUT/ab_${ab_t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$WT/test/${ab_t}_prog.v" > "$OUT/ab_${ab_t}_v_out.txt" 2> "$OUT/ab_${ab_t}_v_err.txt"); ab_vrc=$?
+  if [ "$ab_vrc" != 0 ] || ! grep -qxF -- "$ab_v" <(tr -d '\r' < "$OUT/ab_${ab_t}_v_out.txt"); then ab_bad="$ab_bad $ab_t(v exit $ab_vrc printed '$(tr -d '\r' < "$OUT/ab_${ab_t}_v_out.txt" | head -1 | cut -c1-90)' $(grep -m1 -o 'V panic: .*' "$OUT/ab_${ab_t}_v_err.txt" | cut -c1-110))"
+  elif [ "$ab_t" != sig_borrowed_closure_test ] && grep -qxF -- "$ab_zig" <(tr -d '\r' < "$OUT/ab_${ab_t}_v_out.txt"); then ab_bad="$ab_bad $ab_t(says UNMEASURED and ALSO '$ab_zig')"; fi
+done
+if [ -n "$ab_bad" ]; then echo "arenaBytes unmeasured: FAILED -- a fixture judges a difference of two unmeasured readings:$ab_bad"; fail=1
+else echo "arenaBytes unmeasured: ok -- bug617, sig_borrowed_closure and bug556 say UNMEASURED on a build with no figure, and the Zig route prints each fixture's own line"; fi
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out

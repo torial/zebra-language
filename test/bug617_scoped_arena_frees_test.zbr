@@ -28,6 +28,15 @@ def main()
     # that later allocations fit into without the capacity moving -- measured: with the
     # control first, the broken compiler read `inside=0` too.
     var m1 = sys.memStats().arenaBytes
+    if m1 < 0
+        # GH-210: a build with no figure answers -1, the unmeasured value (the V route built
+        # without its collector). Two such readings subtract to 0, which the control below
+        # then reported as "0 bytes" -- a measurement nobody took. Said, and nothing judged.
+        # (With the collector the V route has a figure, the collected heap's size, and the
+        # control fails there by name: work that leaves only garbage does not grow a
+        # collected heap. That is the control refusing to judge, as it should.)
+        print("bug617: UNMEASURED -- sys.memStats().arenaBytes is ${m1} on this build, so nothing is judged")
+        return
     var b = 0
     var k = 0
     var kept = List(str)()
