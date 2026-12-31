@@ -469,6 +469,15 @@ pub fn (mut zr_s ZSet[T]) clear() {
 	zr_s.m.clear()
 }
 
+// copy: a new set of the same members (shallow, as a List's and a HashMap's copy: the
+// collector's, like theirs). The emitter wrote `s.copy()` as this method and the runtime
+// had none: the program was refused by name ("zebra_rt.v declares no such method").
+pub fn (zr_s &ZSet[T]) copy() &ZSet[T] {
+	return &ZSet[T]{
+		m: zr_s.m.clone()
+	}
+}
+
 pub fn (zr_s &ZSet[T]) items() &ZList[T] {
 	return &ZList[T]{
 		items: zr_s.m.keys()

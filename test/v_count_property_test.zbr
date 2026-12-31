@@ -1,0 +1,58 @@
+# `xs.count` read as a property of a List, a HashMap and a Set, as `xs.len` is and as
+# `xs.count()` answers (2026-12-30). On the V route the property form was written as V's
+# method VALUE: compared with a number it was V's "cannot use `int literal` as `fn () i64`"
+# under "nothing refused", and `Set.copy()` had no method in the runtime at all.
+# Every line is the Zig route's.
+class Bag
+    var items: List(str)
+    var count: int
+
+    cue init()
+        .items = List(str)()
+        .count = 40
+
+def sizes(lists: List(List(int))): List(int)
+    return lists.map(def(w: List(int)): int = w.count)
+
+# (no result type written: the lambda's result is the type of `w.count`)
+def sizesInferred(lists: List(List(int))): List(int)
+    return lists.map(def(w: List(int)) = w.count)
+
+def main()
+    var xs = List(int)()
+    xs.add(4)
+    xs.add(5)
+    var m = HashMap(str, int)()
+    m.set("a", 1)
+    var s = Set(int)()
+    s.add(7)
+    s.add(8)
+    s.add(8)
+    # printed, in a hole, compared, in arithmetic, bound to a local
+    print(xs.count)
+    print("holes ${xs.count} ${m.count} ${s.count}")
+    print(xs.count == 2 and m.count == 1 and s.count == 2)
+    var n = xs.count
+    print(n + s.count * 10)
+    print(xs.count + xs.count() + xs.len)
+    # a class's own field named count is the field, and its list's count is the list's
+    var b = Bag()
+    b.items.add("x")
+    print("bag ${b.count} ${b.items.count}")
+    # a lambda's result typed by it
+    var nested = List(List(int))()
+    nested.add(xs)
+    nested.add(List(int)())
+    print(sizes(nested))
+    print(sizesInferred(nested))
+    var doubled = xs.count * 2
+    print("${doubled} ${xs.count.toString()}")
+    # a set's copy is its own
+    var sc = s.copy()
+    sc.add(9)
+    sc.remove(7)
+    print("set ${s.count} ${sc.count} ${s.contains(7)} ${sc.contains(7)} ${sc.contains(9)} ${s.contains(9)}")
+    # a string has no count property: its length is len
+    var word = "seven"
+    print(word.len)
+    print("v_count_property_test: done")

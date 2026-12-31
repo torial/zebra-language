@@ -7190,6 +7190,8 @@ class VGen
                 # `words.map(def(w: str) = w.len)` had no result type)
                 if (m.member == "len" or m.member == "length") and (ot == "string" or ot.startsWith("ZList[") or ot.startsWith("ZMap[") or ot.startsWith("ZSet["))
                     return "i64"
+                if m.member == "count" and (ot.startsWith("ZList[") or ot.startsWith("ZMap[") or ot.startsWith("ZSet["))
+                    return "i64"   # the property form of count()
                 if ot != ""
                     if .all_field_types.get(ot + "." + m.member) as ft2
                         return ft2
@@ -11920,6 +11922,11 @@ class VGen
             if .isContainerType(ot)
                 return obj + ".count()"   # Zebra's `.len` on a container
             return obj + ".len"
+        if m.member == "count" and .isContainerType(ot)
+            # `xs.count` read as a property, as `xs.len` is (the Zig route takes both). Written
+            # as V's method VALUE it was compared with a number: "cannot use `int literal` as
+            # `fn () i64`", under "nothing refused" (container_copy_test, 2026-12-30).
+            return obj + ".count()"
         if m.member == "message" and .isCatchBinding(obj)
             return obj   # BUG-883: the capture IS the message
         if m.member == "details" and .isCatchBinding(obj)

@@ -69,6 +69,7 @@
 # pins: on the V route `mod.Name(...)`, a constructor called through its module's name, makes a value of the class or struct: a local initialised so prints, interpolates and compares as one written `Name(...)` in the module does, and a list literal of such values has its element type (GH-207; the qualified constructor rows: test/gh207_qualified_ctor_test.zbr with test/gh207_qualified_ctor_lib.zbr)
 # pins: GH-208 on the V route `target <<- value` inside an allocate block is a deep copy of whatever the value holds of the block's memory -- a class instance and every field of it, a struct's strings, a List's items each, an optional's value -- made in the enclosing context; a value it cannot copy (a HashMap or a Set, a union, an interface, a value of a type the emitter does not know) is refused by name, and a cycle stops the program (the copy-out rows: test/v_copyout_deep_test.zbr, also run under -d zbr_region_check)
 # pins: GH-210 a fixture that subtracts two sys.memStats().arenaBytes readings says UNMEASURED when the build has no figure (-1: the V route without its collector) and judges nothing from the difference, which is 0 for two unmeasured readings (the arenaBytes row: test/bug617_scoped_arena_frees_test.zbr, test/sig_borrowed_closure_test.zbr, test/bug556_json_parse_arena_test.zbr)
+# pins: on the V route `xs.count` read as a property of a List, a HashMap and a Set is the count, as `xs.len` and `xs.count()` are, and a Set has copy() (the count property rows: test/v_count_property_test.zbr, test/container_copy_test.zbr)
 # pins: on the V route ObjectPool(T)(n) hands out n distinct instances and then nil, takes one back, and counts those out, and a pool may be written as a type, a List's element included (the object pool row: test/v_object_pool_test.zbr, test/gh188_object_pool_type_test.zbr)
 # pins: on the V route `ch <- v` sends and `x <- ch` receives, as ch.send(v) and x = ch.recv() do (the channel arrow row: test/v_chan_arrow_test.zbr)
 # pins: on the V route Crypto.encrypt / decrypt / deriveKey write and read the Zig route's format: OpenSSL's sealed texts open, RFC 5869's keys are answered (the cipher row: test/v_cipher_test.zbr)
@@ -635,6 +636,19 @@ for ab in "bug617_scoped_arena_frees_test|bug617: OK|bug617: UNMEASURED -- sys.m
 done
 if [ -n "$ab_bad" ]; then echo "arenaBytes unmeasured: FAILED -- a fixture judges a difference of two unmeasured readings:$ab_bad"; fail=1
 else echo "arenaBytes unmeasured: ok -- bug617, sig_borrowed_closure and bug556 say UNMEASURED on a build with no figure, and the Zig route prints each fixture's own line"; fi
+echo "── a container's count as a property, and a Set's copy (2026-12-30) ──"
+# `xs.count` (no parentheses) was written as V's method value: compared with a number it was
+# V's "cannot use `int literal` as `fn () i64`" under "nothing refused"; and `s.copy()` on a
+# Set was refused by name, the runtime having no such method. container_copy_test (BUG-501's
+# shallow copy of all three containers) met both and was never a row here.
+# Watched red by three mutants, each against this section: the property form written as
+# V's method value again (both rows V FAILED: "cannot use `fn () i64` as type `i64`"), the
+# property given no type (v_count_property_test: EMIT FAILED, its lambda with no result
+# type written), and a Set's copy made the set itself (the fixture DIFFERS at its `set`
+# line; container_copy_test: V FAILED on its assert).
+for t in v_count_property_test container_copy_test; do
+  compare "$t" "$WT" "test/$t.zbr" "$OUT/control_$t.txt" "$WT/test/${t}_prog.v"
+done
 echo "── ObjectPool(T)(n): a fixed set of instances (2026-12-28) ──"
 # v_object_pool: `ObjectPool(Bullet)(n)` was refused (a call on a call's result). Four
 # mutants of the runtime were watched red against this fixture (one instance handed out
