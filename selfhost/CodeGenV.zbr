@@ -8970,6 +8970,14 @@ class VGen
                 if r.value as rv
                     var rvs: str = .placeLit(rv, .current_ret)   # `return []`, `return HashMap()`: the def's return type
                     if rvs == ""
+                        # GH-220: `return j["k"]?` from a def that returns int / float / str / bool /
+                        # List(JsonValue) is read by that type (it was "cannot use `&ZJson` as
+                        # type `!bool` in return argument", from V)
+                        var jret: str = .current_ret
+                        if jret.startsWith("!")
+                            jret = jret.substring(1, jret.len)
+                        rvs = .jsonTyped(rv, jret)
+                    if rvs == ""
                         rvs = .exprStr(rv)
                     if .region_depth > .fn_region_base and not isNilLit(rv)
                         # a value returned from inside an allocate block is computed
@@ -9787,6 +9795,10 @@ class VGen
             if v.type_ as t
                 tname = .vType(t)
             var rhs: str = .declLitStr(ie, tname)   # a literal with no type of its own takes the variable's
+            var json_typed: bool = false
+            if rhs == ""
+                rhs = .jsonTyped(ie, tname)   # GH-220: `var n: int = j["k"]?` is read by the slot's type
+                json_typed = rhs != ""
             if rhs == ""
                 var tn0: str = tname
                 if tn0.startsWith("?")
@@ -9837,6 +9849,8 @@ class VGen
                 pass   # (untyped value: no inner arm applies)
             else if tname.startsWith("?") and isNilLit(ie)
                 rhs = tname + "(none)"   # `var x: T? = nil`: V types `none` alone as none
+            else if json_typed
+                pass   # GH-220: read by the slot's type already
             else if .vTypeOf(ie) == "&ZJson" and (tname == "i64" or tname == "f64" or tname == "bool" or tname == "string" or tname == "&ZList[&ZJson]")
                 rhs = coerceRendered(rhs, tname)   # (rhs is rendered already: never render twice)
             else if tname == "i64"
@@ -12269,12 +12283,49 @@ class VGen
                     pass
         return ""
 
+    # GH-220: a Json value directly under `?` in a typed place (`var n: int = j["k"]?`,
+    # `var s: str = elem?`) is read BY that type: the runtime's zjson_idx_<mode> /
+    # zjson_idx_at_<mode> / zjson_conv_<mode>, which raise the Zig route's words when the
+    # value is of another kind (the Zig route's armJsonWant: _json_idx_int, _json_conv_int).
+    # It was converted without a check: an int took 0 from a string, a str "1" from a number.
+    # "" when `e` is not that shape, and then nothing was rendered.
+    def jsonTyped(e: Expr, want: str): str
+        var mode: str = jsonWantV(want)
+        if mode == ""
+            return ""
+        branch e
+            on Expr.try_ as t
+                branch t.expr
+                    on Expr.index as ix
+                        var ixt: str = .vTypeOf(ix.object)
+                        if ixt != "&ZJson" and ixt != "!&ZJson"
+                            return ""
+                        var jobj: str = .ownedStr(ix.object)
+                        if ixt == "!&ZJson"
+                            jobj = jobj + "!"
+                        if .vTypeOf(ix.index) == "string"
+                            return "zjson_idx_" + mode + "(" + jobj + ", " + .exprStr(ix.index) + ")!"
+                        return "zjson_idx_at_" + mode + "(" + jobj + ", " + .exprStr(ix.index) + ")!"
+                    else
+                        var tvt: str = .vTypeOf(t.expr)
+                        if tvt == "&ZJson"
+                            return "zjson_conv_" + mode + "(" + .exprStr(t.expr) + ")!"
+                        if tvt == "!&ZJson"
+                            return "zjson_conv_" + mode + "(" + .ownedStr(t.expr) + "!)!"
+                        return ""
+            else
+                pass
+        return ""
+
     # an expression rendered for a place of a known type: a Json value
     # converts (Zebra's `var n: int = j["n"]?` reads by the receiving type)
     def coerced(e: Expr, want: str): str
         var as_lit: str = .placeLit(e, want)
         if as_lit != ""
             return as_lit
+        var as_json: str = .jsonTyped(e, want)   # GH-220: a Json value under `?`, read by the place's type
+        if as_json != ""
+            return as_json
         var want0: str = want
         if want0.startsWith("?")
             want0 = want0.substring(1, want0.len)
@@ -15027,6 +15078,16 @@ def endsWithExit(stmts: List(Stmt)): bool
             return true
         else
             return false
+
+# GH-220: the read a Json value under `?` makes in a place of this V type ("" = none): the
+# Zig route's jsonWantMode
+def jsonWantV(want: str): str
+    if want == "i64": return "int"
+    if want == "f64": return "float"
+    if want == "bool": return "bool"
+    if want == "string": return "str"
+    if want == "&ZList[&ZJson]": return "list"
+    return ""
 
 # a rendered Json value converted to the receiving type
 def coerceRendered(s: str, want: str): str

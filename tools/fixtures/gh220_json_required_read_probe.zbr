@@ -1,0 +1,203 @@
+# GH-220: a required read of a JsonValue that fails says the same words on both routes, and a
+# read by the slot's type (`var n: int = j["k"]?`, `var s: str = elem?`, an assignment, a
+# return) raises when the value is of another kind. On the V route the words were its own
+# (`json: no key missing`) and a read of the wrong kind did not raise at all: an int slot
+# took 0 from a string, a str slot "1" from a number, a float slot 1.0 from true, an int
+# slot 9223372036854775807 from a long string of digits. Each def prints e.message.
+def keyMissing(v: JsonValue): int throws
+    var n: int = v["missing"]?
+    return n
+catch |e|
+    print("keyMissing: " + e.message)
+    return -1
+
+def keyEmpty(v: JsonValue): int throws
+    var n: int = v["e"]["k"]?
+    return n
+catch |e|
+    print("keyEmpty: " + e.message)
+    return -1
+
+def keyOnNumber(v: JsonValue): int throws
+    var n: int = v["a"]["k"]?
+    return n
+catch |e|
+    print("keyOnNumber: " + e.message)
+    return -1
+
+def indexPast(v: JsonValue): int throws
+    var n: int = v["l"][5]?
+    return n
+catch |e|
+    print("indexPast: " + e.message)
+    return -1
+
+def indexOnObject(v: JsonValue): int throws
+    var n: int = v["e"][1]?
+    return n
+catch |e|
+    print("indexOnObject: " + e.message)
+    return -1
+
+def intFromStr(v: JsonValue): int throws
+    var n: int = v["s"]?
+    return n
+catch |e|
+    print("intFromStr: " + e.message)
+    return -1
+
+def strFromInt(v: JsonValue): str throws
+    var s: str = v["a"]?
+    return s
+catch |e|
+    print("strFromInt: " + e.message)
+    return ""
+
+def boolFromList(v: JsonValue): bool throws
+    var b: bool = v["l"]?
+    return b
+catch |e|
+    print("boolFromList: " + e.message)
+    return false
+
+def floatFromBool(v: JsonValue): float throws
+    var f: float = v["t"]?
+    return f
+catch |e|
+    print("floatFromBool: " + e.message)
+    return -1.0
+
+def intFromLong(v: JsonValue): int throws
+    var n: int = v["long"]?
+    return n
+catch |e|
+    print("intFromLong: " + e.message)
+    return -1
+
+def intAtIndex(v: JsonValue): int throws
+    var n: int = v["l"][1]?
+    return n
+catch |e|
+    print("intAtIndex: " + e.message)
+    return -1
+
+def manyKeys(v: JsonValue): int throws
+    var n: int = v["m"]["zz"]?
+    return n
+catch |e|
+    print("manyKeys: " + e.message)
+    return -1
+
+def elemStr(v: JsonValue): str throws
+    var out: str = ""
+    var els: List(JsonValue) = v["l"]?
+    for el in els
+        var s: str = el?
+        out = out + s
+    return out
+catch |e|
+    print("elemStr: " + e.message)
+    return ""
+
+def assignInt(v: JsonValue): int throws
+    var n: int = 0
+    n = v["f"]?
+    return n
+catch |e|
+    print("assignInt: " + e.message)
+    return -1
+
+def returnBool(v: JsonValue): bool throws
+    return v["nul"]?
+catch |e|
+    print("returnBool: " + e.message)
+    return false
+
+def listFromObj(v: JsonValue): int throws
+    var xs: List(JsonValue) = v["e"]?
+    return xs.count()
+catch |e|
+    print("listFromObj: " + e.message)
+    return -1
+
+def listOk(v: JsonValue): int throws
+    var xs: List(JsonValue) = v["l"]?
+    return xs.count()
+
+def wholeFloat(v: JsonValue): int throws
+    var n: int = v["whole"]?
+    return n
+
+def floatFromInt(v: JsonValue): float throws
+    var f: float = v["a"]?
+    return f
+
+def strFromBig(v: JsonValue): str throws
+    var s: str = v["big"]?
+    return s
+catch |e|
+    print("strFromBig: " + e.message)
+    return ""
+
+def intFromBig(v: JsonValue): int throws
+    var n: int = v["big"]?
+    return n
+catch |e|
+    print("intFromBig: " + e.message)
+    return -1
+
+def deep(v: JsonValue): str throws
+    var s: str = v["m"]["inner"]["x"]?
+    return s
+catch |e|
+    print("deep: " + e.message)
+    return ""
+
+def elemInt(v: JsonValue): int throws
+    var total: int = 0
+    var els: List(JsonValue) = v["nums"]?
+    for el in els
+        var n: int = el?
+        total = total + n
+    return total
+catch |e|
+    print("elemInt: " + e.message)
+    return -1
+
+def negIndex(v: JsonValue): int throws
+    var n: int = v["l"][0 - 1]?
+    return n
+catch |e|
+    print("negIndex: " + e.message)
+    return -1
+
+def main()
+    var j1 = Json.parse("{\"a\": 1, \"s\": \"text\", \"l\": [1, \"two\"], \"e\": {}, \"t\": true, \"nul\": null, \"long\": \"0123456789012345678901234567890123456789012345\", \"m\": {\"k1\":1,\"k2\":2,\"k3\":3,\"k4\":4,\"k5\":5,\"k6\":6,\"k7\":7,\"k8\":8,\"k9\":9}}")
+    if j1 as v
+        print(keyMissing(v)?)
+        print(keyEmpty(v)?)
+        print(keyOnNumber(v)?)
+        print(indexPast(v)?)
+        print(indexOnObject(v)?)
+        print(intFromStr(v)?)
+        print(strFromInt(v)?)
+        print(boolFromList(v)?)
+        print(floatFromBool(v)?)
+        print(intFromLong(v)?)
+        print(intAtIndex(v)?)
+        print(manyKeys(v)?)
+    var j2 = Json.parse("{\"a\": 1, \"f\": 1.5, \"whole\": 30.0, \"l\": [\"x\", 2], \"e\": {}, \"nul\": null, \"big\": 123456789012345678901234567890, \"m\": {\"inner\": {\"x\": [1]}}, \"nums\": [1, 2, true]}")
+    if j2 as v
+        print(elemStr(v)?)
+        print(assignInt(v)?)
+        print(returnBool(v)?)
+        print(listFromObj(v)?)
+        print(listOk(v)?)
+        print(wholeFloat(v)?)
+        print(floatFromInt(v)?)
+        print(strFromBig(v)?)
+        print(intFromBig(v)?)
+        print(deep(v)?)
+        print(elemInt(v)?)
+        print(negIndex(v)?)
+    print("done")

@@ -3727,23 +3727,207 @@ pub fn zjson_tryk_list(zr_j &ZJson, zr_k string) ?&ZList[&ZJson] {
 	return zjson_try_list(zr_m)
 }
 
+// GH-220: the words of a required read that fails are the Zig route's (_json_idx and its
+// helpers in the preamble). A program reads them through e.message, and they are the
+// line an uncaught error prints.
+// (the kind, as a message names it, is zjson_kind_name, below)
+// what was there, for a read of the wrong kind: a scalar's value (a long string is
+// cut at 40 bytes), a container's kind
+fn zjson_found(zr_j &ZJson) string {
+	match zr_j.kind {
+		zjk_null {
+			return 'null'
+		}
+		zjk_bool {
+			return if zr_j.b { 'bool true' } else { 'bool false' }
+		}
+		zjk_int {
+			return 'number ' + zr_j.i.str()
+		}
+		zjk_float {
+			return 'number ' + zjson_float_text(zr_j.f)
+		}
+		zjk_numtext {
+			return 'number ' + zr_j.s
+		}
+		zjk_string {
+			if zr_j.s.len <= 40 {
+				return 'string "' + zr_j.s + '"'
+			}
+			return 'string "' + zr_j.s[..40] + '..."'
+		}
+		zjk_array {
+			return 'an array'
+		}
+		else {
+			return 'an object'
+		}
+	}
+}
+
+// the keys an object does have (the first 8), for a key that is not there
+fn zjson_key_list(zr_j &ZJson) string {
+	if zr_j.obj.len == 0 {
+		return ' (the object is empty)'
+	}
+	mut zr_t := ' (keys: '
+	mut zr_n := 0
+	for zr_k, _ in zr_j.obj {
+		if zr_n == 8 {
+			zr_t += ', ...'
+			break
+		}
+		if zr_n > 0 {
+			zr_t += ', '
+		}
+		zr_t += zr_k
+		zr_n++
+	}
+	return zr_t + ')'
+}
+
 // `j[key]?`: the member (a handle), or an error (Zebra's _json_idx)
 pub fn zjson_idx(zr_j &ZJson, zr_k string) !&ZJson {
 	if zr_j.kind == zjk_object {
-		return zr_j.obj[zr_k] or { return error('json: no key ' + zr_k) }
+		return zr_j.obj[zr_k] or {
+			return error("JSON key '" + zr_k + "' not found" + zjson_key_list(zr_j))
+		}
 	}
-	return error('json: not an object, indexed by ' + zr_k)
+	return error("JSON key '" + zr_k + "': the value is " + zjson_kind_name(zr_j) + ', not an object')
 }
 
 // `arr[i]?`: the element (a handle), or an error
 pub fn zjson_idx_at(zr_j &ZJson, zr_i i64) !&ZJson {
 	if zr_j.kind == zjk_array {
 		if zr_i < 0 || zr_i >= zr_j.arr.len {
-			return error('json: index ${zr_i} of ${zr_j.arr.len}')
+			return error('JSON index ${zr_i} out of range (the array has ${zr_j.arr.len} element(s))')
 		}
 		return zr_j.arr[int(zr_i)]
 	}
-	return error('json: not an array, indexed by ${zr_i}')
+	return error('JSON index ${zr_i}: the value is ' + zjson_kind_name(zr_j) + ', not an array')
+}
+
+// A read BY the slot's type (`var n: int = j["k"]?`, `var s: str = elem?`): the value when
+// it is of that kind (the try conversions' own rules), else an error that names the place
+// and what was found. Until GH-220 the value was converted without a check: an int slot
+// took 0 from a string, a str slot "1" from a number, a float slot 1.0 from true.
+fn zjson_mismatch(zr_where string, zr_want string, zr_j &ZJson) IError {
+	return error('JSON ' + zr_where + ': expected ' + zr_want + ', found ' + zjson_found(zr_j))
+}
+
+pub fn zjson_idx_int(zr_j &ZJson, zr_k string) !i64 {
+	zr_it := zjson_idx(zr_j, zr_k)!
+	if zr_v := zjson_try_int(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch("key '" + zr_k + "'", 'int', zr_it)
+}
+
+pub fn zjson_idx_at_int(zr_j &ZJson, zr_i i64) !i64 {
+	zr_it := zjson_idx_at(zr_j, zr_i)!
+	if zr_v := zjson_try_int(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch('index ${zr_i}', 'int', zr_it)
+}
+
+pub fn zjson_conv_int(zr_j &ZJson) !i64 {
+	if zr_v := zjson_try_int(zr_j) {
+		return zr_v
+	}
+	return zjson_mismatch('value', 'int', zr_j)
+}
+
+pub fn zjson_idx_float(zr_j &ZJson, zr_k string) !f64 {
+	zr_it := zjson_idx(zr_j, zr_k)!
+	if zr_v := zjson_try_float(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch("key '" + zr_k + "'", 'float', zr_it)
+}
+
+pub fn zjson_idx_at_float(zr_j &ZJson, zr_i i64) !f64 {
+	zr_it := zjson_idx_at(zr_j, zr_i)!
+	if zr_v := zjson_try_float(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch('index ${zr_i}', 'float', zr_it)
+}
+
+pub fn zjson_conv_float(zr_j &ZJson) !f64 {
+	if zr_v := zjson_try_float(zr_j) {
+		return zr_v
+	}
+	return zjson_mismatch('value', 'float', zr_j)
+}
+
+pub fn zjson_idx_str(zr_j &ZJson, zr_k string) !string {
+	zr_it := zjson_idx(zr_j, zr_k)!
+	if zr_v := zjson_try_str(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch("key '" + zr_k + "'", 'str', zr_it)
+}
+
+pub fn zjson_idx_at_str(zr_j &ZJson, zr_i i64) !string {
+	zr_it := zjson_idx_at(zr_j, zr_i)!
+	if zr_v := zjson_try_str(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch('index ${zr_i}', 'str', zr_it)
+}
+
+pub fn zjson_conv_str(zr_j &ZJson) !string {
+	if zr_v := zjson_try_str(zr_j) {
+		return zr_v
+	}
+	return zjson_mismatch('value', 'str', zr_j)
+}
+
+pub fn zjson_idx_bool(zr_j &ZJson, zr_k string) !bool {
+	zr_it := zjson_idx(zr_j, zr_k)!
+	if zr_v := zjson_try_bool(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch("key '" + zr_k + "'", 'bool', zr_it)
+}
+
+pub fn zjson_idx_at_bool(zr_j &ZJson, zr_i i64) !bool {
+	zr_it := zjson_idx_at(zr_j, zr_i)!
+	if zr_v := zjson_try_bool(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch('index ${zr_i}', 'bool', zr_it)
+}
+
+pub fn zjson_conv_bool(zr_j &ZJson) !bool {
+	if zr_v := zjson_try_bool(zr_j) {
+		return zr_v
+	}
+	return zjson_mismatch('value', 'bool', zr_j)
+}
+
+pub fn zjson_idx_list(zr_j &ZJson, zr_k string) !&ZList[&ZJson] {
+	zr_it := zjson_idx(zr_j, zr_k)!
+	if zr_v := zjson_try_list(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch("key '" + zr_k + "'", 'a list (JSON array)', zr_it)
+}
+
+pub fn zjson_idx_at_list(zr_j &ZJson, zr_i i64) !&ZList[&ZJson] {
+	zr_it := zjson_idx_at(zr_j, zr_i)!
+	if zr_v := zjson_try_list(zr_it) {
+		return zr_v
+	}
+	return zjson_mismatch('index ${zr_i}', 'a list (JSON array)', zr_it)
+}
+
+pub fn zjson_conv_list(zr_j &ZJson) !&ZList[&ZJson] {
+	if zr_v := zjson_try_list(zr_j) {
+		return zr_v
+	}
+	return zjson_mismatch('value', 'a list (JSON array)', zr_j)
 }
 
 // a float as JSON writes it on the Zig route: plain decimal digits, the

@@ -3,6 +3,7 @@
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
 # pins: GH-110 on the V route require / ensure / invariant are checked with the Zig route's words (they were dropped under "nothing refused"), --turbo strips them, and a clause the route writes no check for is refused (the gh110 rows)
 # pins: GH-219 on the V route a line printed before a stack overflow is in stdout when stdout is a file (on Windows V 0.5.3 left stdout block buffered: its own _IONBF is 2 where the Microsoft runtime's is 4, so its unbuffering call was refused); the runtime asks with the right value itself, and the row says whether the V in use still needs it
+# pins: GH-220 on the V route a required read of a JsonValue that fails says the Zig route's words (a key not found with the keys listed, an index out of range, a value that is no object / no array) and a read by the slot's type raises when the value is of another kind, in a declared local, an assignment and a return (it converted without a check: 0 from a string, "1" from a number, 1.0 from true): row gh220_json_required_read
 # pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= nil`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
 # pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
@@ -5520,6 +5521,19 @@ for t in plain deep details class rewrap; do
 done
 if [ -n "$ur_bad" ]; then echo "uncaught-raise: FAILED --$ur_bad"; fail=1
 else echo "uncaught-raise: ok -- $ur_n programs (raised in main, two calls down through ?, with details, from a class main, reworded in a def-level catch) end with the Zig route's line, Error at <file>:<line of the raise>: <message>, the same exit and stdout, and no V panic"; fi
+echo "── a required read of a JsonValue that fails: the Zig route's words, and a read of the wrong kind raises (GH-220; 2026-12-31) ──"
+# gh220_json_required_read: 24 reads, each printing e.message from a def-level catch: a key
+# an object lacks (its keys listed, the first 8; "the object is empty"), a key on a value
+# that is no object, an index past the array and below it, an index on an object, a read by
+# the slot's type of the wrong kind in a declared local, an assignment and a return (int /
+# float / str / bool / List(JsonValue)), a value converted (`var s: str = elem?`), a long
+# string cut at 40 bytes, a number kept as its text, and three reads that succeed (a whole
+# float as an int, an int as a float, a list). The V runtime had four short messages of its
+# own (`json: no key missing`) and a read of the wrong kind did not raise: an int slot took
+# 0 from a string, a str slot "1" from a number, a float slot 1.0 from true.
+# The fixture is under tools/fixtures (no smoke registration of its own): it runs from a copy.
+cp "$WT/tools/fixtures/gh220_json_required_read_probe.zbr" "$OUT/g220.zbr"
+compare gh220_json_required_read "$OUT" g220.zbr "$OUT/control_gh220_json_required_read.txt" "$OUT/g220.v"
 echo "── struct S implements I on the V route: a struct meets an interface as a COPY (the Zig route's rule); one taken by reference is refused by name ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the
