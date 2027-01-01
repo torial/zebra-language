@@ -5294,10 +5294,23 @@ pub fn zdir_try_delete_all(zr_path string) bool {
 	return !os.exists(zr_path) && !os.is_link(zr_path)
 }
 
+// GH-222: a directory is not a file. Outside Windows V's os.rm is C's remove(), which
+// unlinks a file AND removes an empty directory: on Linux File.tryDelete of an empty
+// directory answered true with the directory gone, and File.delete took it without a
+// word, where the Zig route (and this route on Windows) refuses. A real directory is
+// refused here, before os.rm is asked. A LINK to a directory is not one: the link
+// itself goes, as it did.
+fn zr_real_dir(zr_path string) bool {
+	return os.is_dir(zr_path) && !os.is_link(zr_path)
+}
+
 pub fn zfile_try_delete(zr_path string) bool {
 	// GH-171: the empty path names nothing. Written here, not left to what the system answers for ""
 	if zr_path == '' {
 		return true
+	}
+	if zr_real_dir(zr_path) {
+		return false // GH-222: it is there afterwards, and it was not asked to go
 	}
 	os.rm(zr_path) or {}
 	return !os.exists(zr_path)
@@ -5323,6 +5336,9 @@ pub fn zfile_delete(zr_path string) {
 	}
 	if !zr_name_there(zr_path) {
 		return
+	}
+	if zr_real_dir(zr_path) {
+		zbr_panic("File.delete failed on '${zr_path}': IsDir") // GH-222: the Zig route's words
 	}
 	os.rm(zr_path) or {
 		if zr_name_there(zr_path) {

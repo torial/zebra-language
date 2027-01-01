@@ -2,6 +2,7 @@
 # pins: GH-123 on the V route a def that returns an optional and has a def-level catch builds and answers as the Zig route does: its body's closure returns the runtime's ZOpt[T] (it was typed `!?T`, no V type, refused by V under "nothing refused") (the opt catch row: test/v_opt_catch_test.zbr)
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
 # pins: GH-110 on the V route require / ensure / invariant are checked with the Zig route's words (they were dropped under "nothing refused"), --turbo strips them, and a clause the route writes no check for is refused (the gh110 rows)
+# pins: GH-222 on the V route File.tryDelete answers false for an empty directory and leaves it, and File.delete stops with the Zig route's words (`File.delete failed on '<path>': IsDir`): outside Windows V's os.rm is C's remove(), which took the directory (the refused deletes row's third case, empty_dir)
 # pins: GH-219 on the V route a line printed before a stack overflow is in stdout when stdout is a file (on Windows V 0.5.3 left stdout block buffered: its own _IONBF is 2 where the Microsoft runtime's is 4, so its unbuffering call was refused); the runtime asks with the right value itself, and the row says whether the V in use still needs it
 # pins: GH-220 on the V route a required read of a JsonValue that fails says the Zig route's words (a key not found with the keys listed, an index out of range, a value that is no object / no array) and a read by the slot's type raises when the value is of another kind, in a declared local, an assignment and a return (it converted without a check: 0 from a string, "1" from a number, 1.0 from true): row gh220_json_required_read
 # pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= nil`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
@@ -1958,21 +1959,29 @@ echo "── the plain deletes: what is there goes, and a delete the system refu
 # line, and the V route must name the call and the path. With the emitter as it was, both V
 # programs print SURVIVED. NOT witnessed: a refused Dir.deleteAll (nothing portable makes a
 # tree undeletable from inside one program) and a file held open by another process.
+# GH-222 (2026-12-31): the third case is an EMPTY directory given to File.tryDelete and then
+# File.delete. Outside Windows V's os.rm is C's remove(), which removes one: on Linux the V
+# route answered true, took the directory and went on. On Windows the system refuses either
+# way, so there this case holds the WORDS (the Zig route's `...: IsDir`, which the runtime
+# says itself; it was V's `Failed to remove "...": Permission denied`); the behaviour is
+# witnessed on Linux.
 compare v_delete_plain_test "$WT" test/v_delete_plain_test.zbr "$OUT/control_v_delete_plain_test.txt" "$WT/test/v_delete_plain_test_prog.v"
 gh70_body() {
   case $1 in
     fdel_dir)  printf '    Dir.createAll("_gh70_fd/sub")\n    File.delete("_gh70_fd")\n' ;;
     ddel_full) printf '    Dir.createAll("_gh70_dd")\n    File.write("_gh70_dd/f.txt", "x")\n    Dir.delete("_gh70_dd")\n' ;;
+    empty_dir) printf '    Dir.create("_gh70_ed")\n    if File.tryDelete("_gh70_ed")\n        print("TRY TOOK IT")\n    File.delete("_gh70_ed")\n' ;;
   esac
 }
 gh70_bad=""; gh70_n=0
-for p in fdel_dir ddel_full; do
+for p in fdel_dir ddel_full empty_dir; do
   gh70_n=$((gh70_n + 1)); rows=$((rows + 1))
   case $p in
     fdel_dir)  zwant="File.delete failed on '_gh70_fd'"; vwant="File.delete failed on '_gh70_fd'" ;;
     ddel_full) zwant="Dir.delete error";                 vwant="Dir.delete failed on '_gh70_dd'" ;;
+    empty_dir) zwant="File.delete failed on '_gh70_ed': IsDir"; vwant="File.delete failed on '_gh70_ed': IsDir" ;;
   esac
-  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd
+  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/_gh70_ed "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd "$OUT"/scratch/_gh70_ed
   { printf 'def main()\n'; gh70_body $p; printf '    print("SURVIVED %s")\n' $p; } > "$OUT/gh70_$p.zbr"
   (cd "$OUT" && "$ZEBRA" gh70_$p.zbr > "$OUT/gh70_${p}_zig_out.txt" 2> "$OUT/gh70_${p}_zig_err.txt"); zrc=$?
   rm -f "$OUT/gh70_$p.v"
@@ -1980,13 +1989,15 @@ for p in fdel_dir ddel_full; do
   (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/gh70_$p.v" > "$OUT/gh70_${p}_v_out.txt" 2> "$OUT/gh70_${p}_v_err.txt"); vrc=$?
   if [ "$zrc" = 0 ] || grep -q SURVIVED "$OUT/gh70_${p}_zig_out.txt" || ! grep -qF "$zwant" "$OUT/gh70_${p}_zig_err.txt"; then gh70_bad="$gh70_bad $p(zig exit $zrc, no '$zwant': NO CONTROL)"
   elif [ ! -f "$OUT/gh70_$p.v" ]; then gh70_bad="$gh70_bad $p(the V emit wrote nothing: $(grep -m1 -i error "$OUT/gh70_${p}_emit.txt" | cut -c1-120))"
+  elif grep -q "TRY TOOK IT" "$OUT/gh70_${p}_zig_out.txt"; then gh70_bad="$gh70_bad $p(the Zig route's tryDelete answered true for a directory: NO CONTROL)"
+  elif grep -q "TRY TOOK IT" "$OUT/gh70_${p}_v_out.txt"; then gh70_bad="$gh70_bad $p(the V route's File.tryDelete answered true for a directory)"
   elif grep -q SURVIVED "$OUT/gh70_${p}_v_out.txt"; then gh70_bad="$gh70_bad $p(the V program went on past the refused delete)"
   elif [ "$vrc" = 0 ] || ! grep -qF "$vwant" "$OUT/gh70_${p}_v_err.txt"; then gh70_bad="$gh70_bad $p(v exit $vrc, wanted '$vwant': $(grep -m1 -E 'panic|error' "$OUT/gh70_${p}_v_err.txt" | cut -c1-140))"
   elif [ ! -d "$OUT/scratch/_gh70_${p:0:1}d" ]; then gh70_bad="$gh70_bad $p(the refused delete took the directory anyway)"; fi
-  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd
+  rm -rf "$OUT"/_gh70_fd "$OUT"/_gh70_dd "$OUT"/_gh70_ed "$OUT"/scratch/_gh70_fd "$OUT"/scratch/_gh70_dd "$OUT"/scratch/_gh70_ed
 done
 if [ -n "$gh70_bad" ]; then echo "refused deletes: FAILED -- a delete the system refuses must stop the program on both routes:$gh70_bad"; fail=1
-else echo "refused deletes: ok -- $gh70_n cases stop on both routes, the V route naming the call and the path (File.delete of a directory, Dir.delete of a full one; a refused Dir.deleteAll is not witnessed)"; fi
+else echo "refused deletes: ok -- $gh70_n cases stop on both routes, the V route naming the call and the path (File.delete of a directory, Dir.delete of a full one, File.tryDelete and File.delete of an empty directory; a refused Dir.deleteAll is not witnessed)"; fi
 echo "── a Gui program emits with its section (GH-71, 2026-12-09) ──"
 # pins: GH-71 the three gui-emit rows below: every GUI example must emit with the libui-ng section,
 # pins: GH-71 the flag-less emit must be refused naming the flag, a method the section lacks by its name
