@@ -1,0 +1,10 @@
+# GH-219's probe: a line printed, then a stack overflow. tools/v_check.sh (row stdout-kept) builds
+# it on the V route, sends its stdout to a file and wants the first line there. It is a probe and
+# not a test: it ends abnormally on purpose.
+def down(n: int): int
+    return 1 + down(n + 1)
+
+def main()
+    print("before")
+    print(down(0))
+    print("not reached")

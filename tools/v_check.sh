@@ -2,6 +2,7 @@
 # pins: GH-123 on the V route a def that returns an optional and has a def-level catch builds and answers as the Zig route does: its body's closure returns the runtime's ZOpt[T] (it was typed `!?T`, no V type, refused by V under "nothing refused") (the opt catch row: test/v_opt_catch_test.zbr)
 # pins: GH-83 / GH-86 on the V route a SqliteRow keeps each value as SQLite stored it (a TEXT or BLOB read as a number is SQLite's reading, a REAL as a str is print's text, asBool is the numeric value not zero), row.has / row.isNull exist, two columns of one name read the first, and an accessor naming a column the row does not have stops with the Zig route's words -- the gh83 and gh83 traps rows
 # pins: GH-110 on the V route require / ensure / invariant are checked with the Zig route's words (they were dropped under "nothing refused"), --turbo strips them, and a clause the route writes no check for is refused (the gh110 rows)
+# pins: GH-219 on the V route a line printed before a stack overflow is in stdout when stdout is a file (on Windows V 0.5.3 left stdout block buffered: its own _IONBF is 2 where the Microsoft runtime's is 4, so its unbuffering call was refused); the runtime asks with the right value itself, and the row says whether the V in use still needs it
 # pins: GH-113 on the V route a sig-typed field without an initializer is emitted with a value (`= nil`): a bare `fn` struct field is noted by V 0.5.3 and refused by later V under -prod (the fn field rows: test/v_fn_field_test.zbr, V's own messages read, a planted bare field as the control)
 # pins: GH-79 on the V route Math.abs(x) of an int8 / int16 / int32 has x's type and stops at that type's minimum with the Zig route's words (the gh79 row: test/gh79_abs_narrow_test.zbr whole, test/gh79_abs_int8_min_trap_test.zbr as a trap, the emitted V reaching zabs_narrow); V's math.abs at i8 answered -128 for -128
 # pins: GH-85 on the V route a float inside a string prints as Zebra prints it whatever expression it comes from: a SqliteRow's accessors and a str's toFloat have their types in the emitter (untyped, the hole was written into the V string as it stood: 1e+20, 1e-07) -- the gh85 row
@@ -5385,12 +5386,52 @@ else
       m=${c%%:*}; rest=${c#*:}; op=${rest%%:*}; rest=${rest#*:}; ix=${rest%%:*}; ln=${rest#*:}
       "$OUT/scratch/oob_$gc.exe" $m > "$OUT/oob_${m}_${gc}_v_out.txt" 2> "$OUT/oob_${m}_${gc}_v_err.txt"; vrc=$?
       if [ "$vrc" = 0 ] || [ -s "$OUT/oob_${m}_${gc}_v_out.txt" ]; then oob_bad="$oob_bad $gc-$m(GOT THROUGH: exit $vrc, stdout $(tr '\n' '|' < "$OUT/oob_${m}_${gc}_v_out.txt" | cut -c1-80))"
-      elif ! grep -qF "array.$op: index out of range (i,a.len):$ix, $ln" "$OUT/oob_${m}_${gc}_v_err.txt"; then oob_bad="$oob_bad $gc-$m(refused, but not as array.$op $ix of $ln: $(grep -m1 -i 'panic' "$OUT/oob_${m}_${gc}_v_err.txt" | cut -c1-140))"; fi
+      else
+        # the language's words, which are the Zig route's (#128's index row): both are read, and each must be the words written here
+        oob_vmsg=$(grep -o 'V panic: .*' "$OUT/oob_${m}_${gc}_v_err.txt" | head -1 | sed 's/^V panic: //' | tr -d '\r')
+        oob_zmsg=$(grep -o 'panic: .*' "$OUT/oob_${m}_zig_err.txt" | head -1 | sed 's/^panic: //' | tr -d '\r')
+        if [ "$oob_zmsg" != "index out of range: $ix (length $ln)" ]; then oob_bad="$oob_bad zig-$m(NO CONTROL: the Zig route's words are [$oob_zmsg], not 'index out of range: $ix (length $ln)')"
+        elif [ "$oob_vmsg" != "$oob_zmsg" ]; then oob_bad="$oob_bad $gc-$m(refused, but not in the Zig route's words: V [$(printf '%s' "$oob_vmsg" | cut -c1-120)], Zig [$oob_zmsg])"; fi
+      fi
     done
   done
 fi
 if [ -n "$oob_bad" ]; then echo "index-bounds: FAILED --$oob_bad"; fail=1
-else echo "index-bounds: ok -- 6 out-of-range reads and writes (float, int, str, class) refused in V's words under -gc none and -gc boehm with nothing printed, the Zig route refusing the same 6, and the in-range run identical to Zig"; fi
+else echo "index-bounds: ok -- 6 out-of-range reads and writes (float, int, str, class) refused in the Zig route's words (index out of range: I (length N)) under -gc none and -gc boehm with nothing printed, and the in-range run identical to Zig"; fi
+echo "── GH-219: a line printed before a stack overflow is in stdout when stdout is a file (on Windows V 0.5.3 left stdout block buffered) ──"
+rows=$((rows + 1))
+# The attacker is the end that flushes nothing: V's stack-overflow handler ends the process with
+# TerminateProcess on Windows. Controls: the program must END ABNORMALLY (a non-zero exit, and the
+# line after the recursion never printed), or the row says NO CONTROL. On Windows the row also asks
+# the V in use for its own _IONBF: 4 means V unbuffers stdout by itself and the runtime's call only
+# repeats it; anything else means the runtime's call is what does it.
+cp "$WT/tools/fixtures/gh219_print_before_overflow_probe.zbr" "$OUT/g219.zbr"
+rm -f "$OUT/g219.v" "$OUT/scratch/g219.exe"
+(cd "$OUT" && "$ZEBRA" --target v g219.zbr > "$OUT/g219_emit.txt" 2>&1)
+g219_bad=""; g219_v=""
+if [ ! -f "$OUT/g219.v" ]; then g219_bad=" (nothing emitted: $(refusal_lines "$OUT/g219_emit.txt" | head -1 | cut -c1-120))"
+else
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals -o g219.exe "$OUT/g219.v" > "$OUT/g219_build.txt" 2>&1)
+  if [ ! -f "$OUT/scratch/g219.exe" ]; then g219_bad=" (no build: $(grep -m1 error "$OUT/g219_build.txt" | cut -c1-160))"
+  else
+    "$OUT/scratch/g219.exe" > "$OUT/g219_v_out.txt" 2> "$OUT/g219_v_err.txt"; vrc=$?
+    if [ "$vrc" = 0 ] || grep -q 'not reached' "$OUT/g219_v_out.txt"; then g219_bad=" (NO CONTROL: the program did not end abnormally: exit $vrc, stdout $(tr '\n' '|' < "$OUT/g219_v_out.txt" | cut -c1-80))"
+    elif ! grep -qx 'before' <(tr -d '\r' < "$OUT/g219_v_out.txt"); then g219_bad=" (the line printed before the overflow is NOT in stdout: exit $vrc, stdout [$(tr '\n' '|' < "$OUT/g219_v_out.txt" | cut -c1-80)], stderr [$(head -1 "$OUT/g219_v_err.txt" | cut -c1-80)])"; fi
+  fi
+  case "$(uname -s)" in
+    MINGW*|MSYS*|CYGWIN*)
+      printf 'fn main() {\n\tprintln(int(C._IONBF))\n}\n' > "$OUT/scratch/g219_mode.v"
+      g219_mode=$(cd "$OUT/scratch" && "$V" -gc none run g219_mode.v 2> "$OUT/g219_mode_err.txt" | tr -d '\r')
+      case "$g219_mode" in
+        4) g219_v="; this V's own _IONBF is 4, so V unbuffers stdout by itself and the runtime's call repeats it" ;;
+        [0-9]*) g219_v="; this V's own _IONBF is $g219_mode where the Microsoft runtime's is 4, so the runtime's call is what unbuffers stdout" ;;
+        *) g219_bad="$g219_bad (the V in use did not say its _IONBF: $(head -1 "$OUT/g219_mode_err.txt" | cut -c1-120))" ;;
+      esac ;;
+    *) g219_v="; not Windows: V's own call holds here, and the runtime makes none" ;;
+  esac
+fi
+if [ -n "$g219_bad" ]; then echo "stdout-kept: FAILED --$g219_bad"; fail=1
+else echo "stdout-kept: ok -- the program ended abnormally (exit $vrc) and the line it printed first is in its stdout, a file$g219_v"; fi
 echo "── struct S implements I on the V route: a struct meets an interface as a COPY (the Zig route's rule); one taken by reference is refused by name ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the

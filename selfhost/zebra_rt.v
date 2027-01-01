@@ -47,13 +47,16 @@ pub fn (mut zr_l ZList[T]) append(zr_x T) {
 // V's own checked access reloaded the data pointer and the length and multiplied the index by
 // the element size on every access, and a store went through the stack; with this the loops
 // of the benchmark (`a @ b`, `solve`) take 0.33 to 0.65 of their time and nothing is slower.
-// The refusal is V's own text, word for word, and lives in a function of its own that is
+// The refusal is the language's words, the Zig route's (#128's index row, 2026-12-31: until
+// then it was V's own text, `array.get: index out of range (i,a.len):7, 3`), and it goes
+// through zbr_panic, so a host's hook hears it. The operation (`zr_what`) is no longer said:
+// the language's words do not carry it. It lives in a function of its own that is
 // never inlined: with the panic's string built inside `at`, clang left `at` out of line where
 // a function indexes at many sites, two calls an element, and whole-array arithmetic was 1.4
 // to 1.7 times SLOWER. One unsigned compare covers a negative index and one past the end.
 @[noinline; noreturn]
 fn zr_index_fail(zr_what string, zr_i i64, zr_n int) {
-	panic('array.${zr_what}: index out of range (i,a.len):${zr_i}, ${zr_n}')
+	zbr_panic('index out of range: ${zr_i} (length ${zr_n})')
 }
 
 @[direct_array_access; inline]
@@ -828,6 +831,32 @@ __global (
 	zr_rng_g       &ZRandom = unsafe { nil } // the static Random.* stream (zrandom_static)
 	zr_rng_mu      sync.Mutex // guards it: one stream a program, drawn from by any thread
 )
+
+// GH-219: on Windows a program's stdout is not buffered, whoever builds it. V means it so (its
+// startup calls unbuffer_stdout()), but V 0.5.3 passes its own `_IONBF`, 2, where the Microsoft
+// C runtime's value is 4: setvbuf refuses the call and stdout stays block buffered whenever it
+// is a file or a pipe. What was still in the buffer was lost at any end that does not go through
+// exit (V's stack-overflow handler ends the process with TerminateProcess; a crash; a kill), and
+// a line printed before a stack overflow was never seen, where the Zig route shows it. So the
+// runtime asks for it with the right value, before main (a global's initialiser runs in V's
+// start-up, before any print). Under a V whose own value is right (master since December 2026)
+// this repeats what V did; `zr_stdout_mode` keeps V's value, and tools/v_check.sh's row says
+// which it is for the V in use. The price is a write a line: about 7 microseconds a line to a
+// file, measured (0.8 s against 3 s for 300,000 lines).
+const zr_win_ionbf = 4 // the Microsoft C runtimes' _IONBF (msvcrt and the UCRT)
+
+__global (
+	zr_stdout_mode = zr_stdout_unbuffer() // V's own _IONBF on Windows (4 when V's own call holds), 0 elsewhere
+)
+
+fn zr_stdout_unbuffer() int {
+	$if windows {
+		zr_v_mode := int(C._IONBF)
+		unsafe { C.setvbuf(C.stdout, &char(nil), zr_win_ionbf, 0) }
+		return zr_v_mode
+	}
+	return 0
+}
 
 fn C.GC_base(voidptr) voidptr
 fn C.GC_FREE(voidptr)
