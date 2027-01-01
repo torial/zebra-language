@@ -3388,8 +3388,8 @@ def main()
 - **On `--target v`** the checks, the lines and the exit codes are the same. `zebra --claims
   --target v f.zbr` writes the program that checks its claims when it runs, and `zebra test
   --target v f.zbr` the test runner that does; a plain `--target v` writes neither. There a
-  `main` that takes parameters is refused under `--claims`. An uncaught error's own message
-  is the route's (`V panic: ...`); the summary still follows it.
+  `main` that takes parameters is refused under `--claims`. An uncaught error's line is the
+  same too (`Error at <file>:<line>: <message>`, since 2026-12-31); the summary follows it.
 
 ---
 

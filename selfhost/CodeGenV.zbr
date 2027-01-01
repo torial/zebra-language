@@ -4127,9 +4127,9 @@ class VGen
             if .check_claims
                 .line("\tzr_claims_init()")
             if class_main_throws and .check_claims
-                .line("\t" + class_main + "() or { zr_claims_raised(err.msg()) }")
+                .line("\t" + class_main + "() or { zr_claims_raised(err) }")
             else if class_main_throws
-                .line("\t" + class_main + "() or { zbr_panic(err.msg()) }")
+                .line("\t" + class_main + "() or { zr_main_raised(err) }")
             else
                 .line("\t" + class_main + "()")
             if .check_claims
@@ -6194,7 +6194,7 @@ class VGen
         return out
 
     # a `throws` def returns V's result (`!T`, `!` for none); `raise` is
-    # `return error(...)`, `?` is `!`
+    # `return zr_raise_at(...)` (genRaise), `?` is `!`
     # `!?T` in the type table is spelled `!ZOpt[T]` in a signature (V has no `!?T`)
     def retSpelling(ret: str): str
         if ret.startsWith("!?")
@@ -6370,10 +6370,10 @@ class VGen
             if .check_claims and not .test_active
                 # an error nothing caught: its message, then the summary (the Zig route's order)
                 .line("\tzr_claims_init()")
-                .line("\tzr_user_main() or { zr_claims_raised(err.msg()) }")
+                .line("\tzr_user_main() or { zr_claims_raised(err) }")
                 .line("\tzr_claims_done()")
             else
-                .line("\tzr_user_main() or { zbr_panic(err.msg()) }")
+                .line("\tzr_user_main() or { zr_main_raised(err) }")
             .line("}")
             .line("")
 
@@ -9112,8 +9112,12 @@ class VGen
             est = est + "!"   # a throwing call as a statement stands in a try body or a throwing def: propagated
         .line(est)
 
-    # `raise msg` -> `return error(msg)`. `raise msg, details` -> `return zr_raise(msg,
-    # <the details as text>)`: the runtime's ZRaised carries the two apart, so the capture of
+    # `raise msg, details` -> `return zr_raise_at(msg, <the details as text>, 'f.zbr:12')`
+    # (`''` where there are no details). The third is the PLACE of the raise (2026-12-31,
+    # #128's raise row): an error nothing catches says `Error at f.zbr:12: msg` at main's end,
+    # the Zig route's words, where the V route said `V panic: msg`. It rides in the value, so
+    # it is right through every `?` and on any thread. Until then a raise without details was
+    # `return error(msg)`. The runtime's ZRaised carries the two apart, so the capture of
     # a catch is the message alone and `e.details` reads the rest, as on the Zig route. (The
     # details were appended to the message until 2026-12-22: `msg + ': ' + x` did not build
     # for an x that is no str, and changed what `catch |e|` read for one that is.) The text
@@ -9137,10 +9141,9 @@ class VGen
                 .line(et + "d := zr_co_str(" + det + ")")
                 det = et + "d"
         .popRegions(.fn_region_base)
-        if det != ""
-            .line("return zr_raise(" + msg + ", " + det + ")")
-        else
-            .line("return error(" + msg + ")")
+        if det == ""
+            det = "''"
+        .line("return zr_raise_at(" + msg + ", " + det + ", " + .vStringLit(.current_file + ":" + r.span.line.toString()) + ")")
 
     # the def-level `catch |e|`: the body as a result-returning closure over
     # the def's parameters, the catch as its `or` block (V has no try

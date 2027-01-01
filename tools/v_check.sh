@@ -1768,7 +1768,7 @@ if cl_go class clclass.zbr --claims; then cl_same class; [ "$cl_vrc" = 0 ] || cl
 if cl_go raise clraise.zbr --claims; then
   cl_same raise
   [ "$cl_vrc" = 1 ] || cl_bad="$cl_bad [an uncaught raise under --claims exits $cl_vrc on V (1)]"
-  # the raise's own message differs by route (`Error: boom` / `V panic: boom`): the ORDER is the rule.
+  # the ORDER is the rule here; the raise's own words are row uncaught-raise's (the same on both routes since 2026-12-31).
   cl_ord=$(grep -n -E '^claim failed|boom|^claims:' "$OUT/cl/raise_v_err.txt" | sed -E 's/^[0-9]+:(claim failed|claims:).*/\1/; s/^[0-9]+:.*boom.*/boom/' | tr '\n' ' ')
   [ "$cl_ord" = "claim failed boom claims: " ] || cl_bad="$cl_bad [raise: the order on V is [$cl_ord], not the failure, the message, the summary]"
 fi
@@ -5432,6 +5432,94 @@ else
 fi
 if [ -n "$g219_bad" ]; then echo "stdout-kept: FAILED --$g219_bad"; fail=1
 else echo "stdout-kept: ok -- the program ended abnormally (exit $vrc) and the line it printed first is in its stdout, a file$g219_v"; fi
+echo "── an error nothing catches says the Zig route's words at main's end: Error at <file>:<line of the raise>: <message> (#128's raise row) ──"
+rows=$((rows + 1))
+# Five ways an error reaches the end of main: raised in main; raised two calls down and passed up
+# by `?`; raised with details (which the words do not carry); from a class's static main; raised
+# again, reworded, in a def-level catch. Each on both routes: the Zig route must say the words
+# written here (else NO CONTROL), and the V route must say the same line, exit alike, print the
+# same stdout and say no `V panic`. Until 2026-12-31 the V route said `V panic: <message>`.
+mkdir -p "$OUT/ur"
+cat > "$OUT/ur/ur_plain.zbr" <<'ZBR'
+def main()
+    print("before")
+    raise "boom"
+ZBR
+cat > "$OUT/ur/ur_deep.zbr" <<'ZBR'
+def load(n: int): int throws
+    if n < 0
+        raise "negative"
+    return n
+
+def twice(n: int): int throws
+    return load(n)? * 2
+
+def main()
+    print("before")
+    print(twice(3)?)
+    print(twice(-1)?)
+    print("not reached")
+ZBR
+cat > "$OUT/ur/ur_details.zbr" <<'ZBR'
+def load(n: int): int throws
+    if n < 0
+        raise "negative", n
+    return n
+
+def main()
+    print("before")
+    print(load(-5)?)
+    print("not reached")
+ZBR
+cat > "$OUT/ur/ur_class.zbr" <<'ZBR'
+class App
+    static def main() throws
+        print("before")
+        raise "from a class main"
+ZBR
+cat > "$OUT/ur/ur_rewrap.zbr" <<'ZBR'
+def load(n: int): int throws
+    if n < 0
+        raise "negative"
+    return n
+
+def guarded(n: int): int throws
+    return load(n)?
+catch |e|
+    raise "wrapped: " + e.message
+
+def main()
+    print("before")
+    print(guarded(-1)?)
+    print("not reached")
+ZBR
+ur_want() {
+  case "$1" in
+    plain)   printf 'Error at ur_plain.zbr:3: boom' ;;
+    deep)    printf 'Error at ur_deep.zbr:3: negative' ;;
+    details) printf 'Error at ur_details.zbr:3: negative' ;;
+    class)   printf 'Error at ur_class.zbr:4: from a class main' ;;
+    rewrap)  printf 'Error at ur_rewrap.zbr:9: wrapped: negative' ;;
+  esac
+}
+ur_bad=""; ur_n=0
+for t in plain deep details class rewrap; do
+  ur_n=$((ur_n + 1))
+  (cd "$OUT/ur" && "$ZEBRA" ur_$t.zbr > "$OUT/ur/${t}_zig_out.txt" 2> "$OUT/ur/${t}_zig_err.txt"); zrc=$?
+  rm -f "$OUT/ur/ur_$t.v"
+  (cd "$OUT/ur" && "$ZEBRA" --target v ur_$t.zbr > "$OUT/ur/${t}_emit.txt" 2>&1)
+  zmsg=$(grep -m1 '^Error' <(tr -d '\r' < "$OUT/ur/${t}_zig_err.txt"))
+  if [ "$zrc" = 0 ] || [ "$zmsg" != "$(ur_want $t)" ] || grep -q 'not reached' "$OUT/ur/${t}_zig_out.txt" || ! grep -qx 'before' <(tr -d '\r' < "$OUT/ur/${t}_zig_out.txt"); then ur_bad="$ur_bad $t(NO CONTROL: the Zig route exited $zrc saying [$(printf '%s' "$zmsg" | cut -c1-100)], not [$(ur_want $t)])"; continue; fi
+  if [ ! -f "$OUT/ur/ur_$t.v" ]; then ur_bad="$ur_bad $t(nothing emitted: $(refusal_lines "$OUT/ur/${t}_emit.txt" | head -1 | cut -c1-90))"; continue; fi
+  (cd "$OUT/scratch" && "$V" -gc none -enable-globals run "$OUT/ur/ur_$t.v" > "$OUT/ur/${t}_v_out.txt" 2> "$OUT/ur/${t}_v_err.txt"); vrc=$?
+  vmsg=$(grep -m1 '^Error' <(tr -d '\r' < "$OUT/ur/${t}_v_err.txt"))
+  if [ "$vrc" != "$zrc" ]; then ur_bad="$ur_bad $t(exit $vrc on V, $zrc on Zig)"
+  elif grep -q 'V panic' "$OUT/ur/${t}_v_err.txt"; then ur_bad="$ur_bad $t(the V route says a panic: $(grep -m1 'V panic' "$OUT/ur/${t}_v_err.txt" | cut -c1-100))"
+  elif [ "$vmsg" != "$zmsg" ]; then ur_bad="$ur_bad $t(V says [$(printf '%s' "$vmsg" | cut -c1-100)], Zig [$zmsg])"
+  elif ! diff -q <(tr -d '\r' < "$OUT/ur/${t}_v_out.txt") <(tr -d '\r' < "$OUT/ur/${t}_zig_out.txt") > /dev/null; then ur_bad="$ur_bad $t(stdout differs: $(diff <(tr -d '\r' < "$OUT/ur/${t}_v_out.txt") <(tr -d '\r' < "$OUT/ur/${t}_zig_out.txt") | head -2 | tr '\n' '|' | cut -c1-100))"; fi
+done
+if [ -n "$ur_bad" ]; then echo "uncaught-raise: FAILED --$ur_bad"; fail=1
+else echo "uncaught-raise: ok -- $ur_n programs (raised in main, two calls down through ?, with details, from a class main, reworded in a def-level catch) end with the Zig route's line, Error at <file>:<line of the raise>: <message>, the same exit and stdout, and no V panic"; fi
 echo "── struct S implements I on the V route: a struct meets an interface as a COPY (the Zig route's rule); one taken by reference is refused by name ──"
 rows=$((rows + 1))
 # The Zig route converts a struct to an interface by COPYING it into a box that copies of the

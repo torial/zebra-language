@@ -8129,21 +8129,53 @@ pub fn zpath_join(zr_a string, zr_b string) string {
 // `e.details` prints, are read back by zr_err_details. Until 2026-12-22 the emitter wrote
 // `error(msg + ': ' + details)`: a detail that is no string did not build, and a string one
 // changed what the capture read. An error raised without details, or V's own, has none.
+// The PLACE of the raise rides along too (`zr_at`, 'f.zbr:12'; 2026-12-31, #128's raise row):
+// every `raise` is a ZRaised now, and an error nothing catches says its place at main's end
+// (zr_uncaught), as the Zig route does. The place is in the value, not in a global: it goes
+// where the error goes, through every `?`, on any thread, and a caught error leaves nothing
+// behind for a later one to wear.
 struct ZRaised {
 	Error
 	zr_message string
 	zr_details string
+	zr_at      string
 }
 
 fn (zr_e ZRaised) msg() string {
 	return zr_e.zr_message
 }
 
-fn zr_raise(zr_message string, zr_details string) IError {
+fn zr_raise_at(zr_message string, zr_details string, zr_at string) IError {
 	return IError(ZRaised{
 		zr_message: zr_message
 		zr_details: zr_details
+		zr_at:      zr_at
 	})
+}
+
+// The words for an error that reached the end of main (QUICKSTART, "An error that reaches the
+// end of main ends the program"): `Error at <file>:<line>: <message>` for a `raise`, the line
+// of the raise; `Error: <message>` for one that was born in the runtime and has no line. The
+// Zig route's words. (Until 2026-12-31 the V route said `V panic: <message>`.)
+fn zr_uncaught(zr_e IError) string {
+	if zr_e is ZRaised {
+		if zr_e.zr_at != '' {
+			return 'Error at ' + zr_e.zr_at + ': ' + zr_e.zr_message
+		}
+	}
+	return 'Error: ' + zr_e.msg()
+}
+
+// main's `or` block: the words on stderr and exit status 1, the Zig route's. A host built with
+// `-d zbr_panic_hook` hears the same words first, as it hears a panic's (zbr_panic).
+@[noreturn]
+fn zr_main_raised(zr_e IError) {
+	zr_text := zr_uncaught(zr_e)
+	$if zbr_panic_hook ? {
+		zbr_host_panic(zr_text)
+	}
+	eprintln(zr_text)
+	exit(1)
 }
 
 fn zr_err_details(zr_e IError) string {
@@ -8749,11 +8781,11 @@ pub fn zr_claims_done() {
 	}
 }
 
-// an error that left main under --claims: its message as the panic would word it, then the
+// an error that left main under --claims: its words as zr_main_raised says them, then the
 // summary; the run failed either way
 @[noreturn]
-pub fn zr_claims_raised(zr_msg string) {
-	eprintln('V panic: ' + zr_msg)
+pub fn zr_claims_raised(zr_e IError) {
+	eprintln(zr_uncaught(zr_e))
 	zr_claims_end()
 	exit(1)
 }
